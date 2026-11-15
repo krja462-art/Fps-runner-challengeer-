@@ -1,0 +1,331 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDayKey(dayKey) {
+      return dayKey is string && dayKey.size() == 10 && dayKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidAvatar(avatar) {
+      return avatar is string && avatar.size() <= 16 && (avatar == 'human' || avatar == 'robot');
+    }
+
+    function isValidSectorState(data, sectorId) {
+      return data.keys().hasAll([
+          'sectorId',
+          'sectorName',
+          'dayKey',
+          'kingUid',
+          'kingName',
+          'kingAvatar',
+          'kingScore',
+          'kingTopSpeed',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'sectorId',
+          'sectorName',
+          'dayKey',
+          'kingUid',
+          'kingName',
+          'kingAvatar',
+          'kingScore',
+          'kingTopSpeed',
+          'updatedAt'
+        ])
+        && data.sectorId == sectorId
+        && data.sectorName is string && data.sectorName.size() >= 1 && data.sectorName.size() <= 64
+        && isValidDayKey(data.dayKey)
+        && data.kingUid is string && data.kingUid.size() <= 128
+        && data.kingName is string && data.kingName.size() >= 1 && data.kingName.size() <= 24
+        && isValidAvatar(data.kingAvatar)
+        && data.kingScore is number && data.kingScore >= 0 && data.kingScore <= 5000000
+        && data.kingTopSpeed is number && data.kingTopSpeed >= 0 && data.kingTopSpeed <= 600
+        && data.updatedAt == request.time;
+    }
+
+    function isValidRunEntry(data, sectorId) {
+      return data.keys().hasAll([
+          'uid',
+          'sectorId',
+          'dayKey',
+          'playerName',
+          'avatarId',
+          'highScore',
+          'topSpeed',
+          'timestamp'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'sectorId',
+          'dayKey',
+          'playerName',
+          'avatarId',
+          'highScore',
+          'topSpeed',
+          'timestamp'
+        ])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.sectorId == sectorId
+        && isValidDayKey(data.dayKey)
+        && data.playerName is string && data.playerName.size() >= 1 && data.playerName.size() <= 24
+        && isValidAvatar(data.avatarId)
+        && data.highScore is number && data.highScore >= 0 && data.highScore <= 5000000
+        && data.topSpeed is number && data.topSpeed >= 0 && data.topSpeed <= 600
+        && data.timestamp == request.time;
+    }
+
+    function isValidArchive(data, sectorId, dayKey) {
+      return data.keys().hasAll([
+          'sectorId',
+          'dayKey',
+          'winnerUid',
+          'winnerName',
+          'winnerAvatar',
+          'highScore',
+          'topSpeed',
+          'jackpotCoins',
+          'badgeId',
+          'jackpotClaimed',
+          'archivedAt'
+        ])
+        && data.keys().hasOnly([
+          'sectorId',
+          'dayKey',
+          'winnerUid',
+          'winnerName',
+          'winnerAvatar',
+          'highScore',
+          'topSpeed',
+          'jackpotCoins',
+          'badgeId',
+          'jackpotClaimed',
+          'archivedAt',
+          'claimedAt'
+        ])
+        && data.sectorId == sectorId
+        && data.dayKey == dayKey
+        && isValidDayKey(data.dayKey)
+        && data.winnerUid is string && data.winnerUid.size() >= 1 && data.winnerUid.size() <= 128
+        && data.winnerName is string && data.winnerName.size() >= 1 && data.winnerName.size() <= 24
+        && isValidAvatar(data.winnerAvatar)
+        && data.highScore is number && data.highScore > 0 && data.highScore <= 5000000
+        && data.topSpeed is number && data.topSpeed >= 0 && data.topSpeed <= 600
+        && data.jackpotCoins == 5000
+        && data.badgeId == 'cyber_crown'
+        && data.jackpotClaimed is bool
+        && data.archivedAt is timestamp
+        && (!data.keys().hasAny(['claimedAt']) || data.claimedAt is timestamp);
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'playerName',
+          'avatarId',
+          'crownsWon',
+          'jackpotCoinsEarned',
+          'badges',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'playerName',
+          'avatarId',
+          'crownsWon',
+          'jackpotCoinsEarned',
+          'badges',
+          'lastClaimSector',
+          'lastClaimDay',
+          'updatedAt'
+        ])
+        && data.uid == userId
+        && data.playerName is string && data.playerName.size() >= 1 && data.playerName.size() <= 24
+        && isValidAvatar(data.avatarId)
+        && data.crownsWon is number && data.crownsWon >= 0 && data.crownsWon <= 10000
+        && data.jackpotCoinsEarned is number && data.jackpotCoinsEarned >= 0 && data.jackpotCoinsEarned <= 100000000
+        && data.badges is list && data.badges.size() <= 10
+        && (data.badges.size() == 0 || (data.badges[0] is string && data.badges[0].size() <= 32))
+        && (!data.keys().hasAny(['lastClaimSector']) || (isValidId(data.lastClaimSector) && data.lastClaimSector.size() <= 64))
+        && (!data.keys().hasAny(['lastClaimDay']) || isValidDayKey(data.lastClaimDay))
+        && data.updatedAt == request.time;
+    }
+
+    match /sectors/{sectorId} {
+      allow get: if isValidId(sectorId);
+      allow list: if request.query.limit <= 20;
+
+      allow create: if isVerifiedUser()
+        && isValidId(sectorId)
+        && isValidSectorState(incoming(), sectorId)
+        && ((incoming().kingUid == request.auth.uid && incoming().kingScore > 0)
+            || (incoming().kingUid == '' && incoming().kingScore == 0));
+
+      allow update: if isVerifiedUser()
+        && isValidId(sectorId)
+        && isValidSectorState(incoming(), sectorId)
+        && incoming().sectorId == existing().sectorId
+        && (
+          (
+            incoming().dayKey == existing().dayKey
+            && incoming().kingUid == request.auth.uid
+            && incoming().kingScore > existing().kingScore
+          )
+          ||
+          (
+            incoming().dayKey > existing().dayKey
+            && (
+              (incoming().kingUid == request.auth.uid && incoming().kingScore > 0)
+              || (incoming().kingUid == '' && incoming().kingScore == 0)
+            )
+            && (
+              existing().kingUid == ''
+              || existing().kingScore == 0
+              || existsAfter(/databases/$(database)/documents/sectors/$(sectorId)/archives/$(existing().dayKey))
+            )
+          )
+        );
+
+      allow delete: if false;
+
+      match /runs/{runId} {
+        allow get: if isValidId(sectorId) && isValidId(runId);
+        allow list: if isValidId(sectorId) && request.query.limit <= 40;
+
+        allow create: if isVerifiedUser()
+          && isValidId(sectorId)
+          && isValidId(runId)
+          && runId == (request.auth.uid + '_' + incoming().dayKey)
+          && isValidRunEntry(incoming(), sectorId)
+          && incoming().uid == request.auth.uid;
+
+        allow update: if isVerifiedUser()
+          && isValidId(sectorId)
+          && isValidId(runId)
+          && runId == (request.auth.uid + '_' + existing().dayKey)
+          && isValidRunEntry(incoming(), sectorId)
+          && incoming().uid == existing().uid
+          && incoming().sectorId == existing().sectorId
+          && incoming().dayKey == existing().dayKey
+          && incoming().highScore >= existing().highScore
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'playerName',
+            'avatarId',
+            'highScore',
+            'topSpeed',
+            'timestamp'
+          ]);
+
+        allow delete: if false;
+      }
+
+      match /archives/{dayKey} {
+        allow get: if isValidId(sectorId) && isValidDayKey(dayKey);
+        allow list: if isValidId(sectorId) && request.query.limit <= 20;
+
+        allow create: if isVerifiedUser()
+          && isValidId(sectorId)
+          && isValidDayKey(dayKey)
+          && isValidArchive(incoming(), sectorId, dayKey)
+          && incoming().jackpotClaimed == false
+          && incoming().archivedAt == request.time
+          && exists(/databases/$(database)/documents/sectors/$(sectorId))
+          && get(/databases/$(database)/documents/sectors/$(sectorId)).data.dayKey == dayKey
+          && incoming().winnerUid == get(/databases/$(database)/documents/sectors/$(sectorId)).data.kingUid
+          && incoming().highScore == get(/databases/$(database)/documents/sectors/$(sectorId)).data.kingScore;
+
+        allow update: if isVerifiedUser()
+          && isValidId(sectorId)
+          && isValidDayKey(dayKey)
+          && isValidArchive(incoming(), sectorId, dayKey)
+          && existing().winnerUid == request.auth.uid
+          && existing().jackpotClaimed == false
+          && incoming().jackpotClaimed == true
+          && incoming().claimedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['jackpotClaimed', 'claimedAt']);
+
+        allow delete: if false;
+      }
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().crownsWon == 0
+        && incoming().jackpotCoinsEarned == 0
+        && incoming().badges.size() == 0;
+
+      allow update: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'playerName',
+            'avatarId',
+            'updatedAt'
+          ])
+          ||
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'playerName',
+              'avatarId',
+              'crownsWon',
+              'jackpotCoinsEarned',
+              'badges',
+              'lastClaimSector',
+              'lastClaimDay',
+              'updatedAt'
+            ])
+            && incoming().crownsWon == existing().crownsWon + 1
+            && incoming().jackpotCoinsEarned == existing().jackpotCoinsEarned + 5000
+            && incoming().badges.size() >= 1
+            && incoming().badges.hasAll(['cyber_crown'])
+            && incoming().lastClaimSector is string
+            && incoming().lastClaimDay is string
+            && get(/databases/$(database)/documents/sectors/$(incoming().lastClaimSector)/archives/$(incoming().lastClaimDay)).data.winnerUid == request.auth.uid
+            && get(/databases/$(database)/documents/sectors/$(incoming().lastClaimSector)/archives/$(incoming().lastClaimDay)).data.jackpotClaimed == false
+            && getAfter(/databases/$(database)/documents/sectors/$(incoming().lastClaimSector)/archives/$(incoming().lastClaimDay)).data.jackpotClaimed == true
+          )
+        );
+
+      allow delete: if false;
+    }
+  }
+}

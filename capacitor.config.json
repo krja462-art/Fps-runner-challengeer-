@@ -1,0 +1,19 @@
+{
+  "appId": "com.neonrail.fpsrunner",
+  "appName": "Neon Rail FPS",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "android": {
+    "backgroundColor": "#060913",
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 1200,
+      "backgroundColor": "#060913",
+      "showSpinner": false
+    }
+  }
+}

@@ -1,0 +1,232 @@
+{
+  "entities": {
+    "SectorState": {
+      "title": "SectorState",
+      "description": "Current 24-hour King of the Sector crown holder state for a cyber district.",
+      "type": "object",
+      "properties": {
+        "sectorId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sectorName": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "dayKey": {
+          "type": "string",
+          "maxLength": 16,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "kingUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "kingName": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "kingAvatar": {
+          "type": "string",
+          "enum": ["human", "robot"]
+        },
+        "kingScore": {
+          "type": "number"
+        },
+        "kingTopSpeed": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "sectorId",
+        "sectorName",
+        "dayKey",
+        "kingUid",
+        "kingName",
+        "kingAvatar",
+        "kingScore",
+        "kingTopSpeed",
+        "updatedAt"
+      ]
+    },
+    "SectorRunEntry": {
+      "title": "SectorRunEntry",
+      "description": "Daily Top-10 leaderboard entry for a player in a sector.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "sectorId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dayKey": {
+          "type": "string",
+          "maxLength": 16,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "playerName": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "avatarId": {
+          "type": "string",
+          "enum": ["human", "robot"]
+        },
+        "highScore": {
+          "type": "number"
+        },
+        "topSpeed": {
+          "type": "number"
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "sectorId",
+        "dayKey",
+        "playerName",
+        "avatarId",
+        "highScore",
+        "topSpeed",
+        "timestamp"
+      ]
+    },
+    "SectorArchive": {
+      "title": "SectorArchive",
+      "description": "Archived previous-day King of the Sector record eligible for 5,000 Coin Jackpot claim.",
+      "type": "object",
+      "properties": {
+        "sectorId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dayKey": {
+          "type": "string",
+          "maxLength": 16,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "winnerUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "winnerName": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "winnerAvatar": {
+          "type": "string",
+          "enum": ["human", "robot"]
+        },
+        "highScore": {
+          "type": "number"
+        },
+        "topSpeed": {
+          "type": "number"
+        },
+        "jackpotCoins": {
+          "type": "number"
+        },
+        "badgeId": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "jackpotClaimed": {
+          "type": "boolean"
+        },
+        "archivedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "claimedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "sectorId",
+        "dayKey",
+        "winnerUid",
+        "winnerName",
+        "winnerAvatar",
+        "highScore",
+        "topSpeed",
+        "jackpotCoins",
+        "badgeId",
+        "jackpotClaimed",
+        "archivedAt"
+      ]
+    },
+    "RunnerProfile": {
+      "title": "RunnerProfile",
+      "description": "Authenticated user's private turf-war coin reward & Cyber Crown badge profile (no PII).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "playerName": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "avatarId": {
+          "type": "string",
+          "enum": ["human", "robot"]
+        },
+        "crownsWon": {
+          "type": "number"
+        },
+        "jackpotCoinsEarned": {
+          "type": "number"
+        },
+        "badges": {
+          "type": "array"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "playerName",
+        "avatarId",
+        "crownsWon",
+        "jackpotCoinsEarned",
+        "badges",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/sectors/{sectorId}": {
+      "schema": { "$ref": "#/entities/SectorState" },
+      "description": "Current daily Sector King state document per cyber district."
+    },
+    "/sectors/{sectorId}/runs/{runId}": {
+      "schema": { "$ref": "#/entities/SectorRunEntry" },
+      "description": "Player daily personal-best runs inside a sector for the Top 10 leaderboard."
+    },
+    "/sectors/{sectorId}/archives/{dayKey}": {
+      "schema": { "$ref": "#/entities/SectorArchive" },
+      "description": "Previous-day archived Sector winners awaiting 5,000 Coin Jackpot claims."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/RunnerProfile" },
+      "description": "Owner-only runner profile storing Cyber Crown badges and jackpot payouts."
+    }
+  }
+}
