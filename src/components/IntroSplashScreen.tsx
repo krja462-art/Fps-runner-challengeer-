@@ -2,13 +2,18 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 interface IntroSplashScreenProps {
   skipSignal?: number;
+  onExitStart?: () => void;
   onComplete: () => void;
 }
 
 const INTRO_HOLD_MS = 2300;
 const INTRO_EXIT_MS = 560;
 
-export function IntroSplashScreen({ skipSignal = 0, onComplete }: IntroSplashScreenProps) {
+export function IntroSplashScreen({
+  skipSignal = 0,
+  onExitStart,
+  onComplete,
+}: IntroSplashScreenProps) {
   const [imgReady, setImgReady] = useState(false);
   const [exiting, setExiting] = useState(false);
   const [imgFailed, setImgFailed] = useState(false);
@@ -19,6 +24,7 @@ export function IntroSplashScreen({ skipSignal = 0, onComplete }: IntroSplashScr
   const triggerAnimatedExit = useCallback(() => {
     if (exitStartedRef.current) return;
     exitStartedRef.current = true;
+    onExitStart?.();
     setExiting(true);
     exitTimerRef.current = window.setTimeout(() => {
       if (!completedRef.current) {
@@ -26,7 +32,7 @@ export function IntroSplashScreen({ skipSignal = 0, onComplete }: IntroSplashScr
         onComplete();
       }
     }, INTRO_EXIT_MS);
-  }, [onComplete]);
+  }, [onComplete, onExitStart]);
 
   // Start the Krafton-style hold timer only AFTER the image is loaded AND painted to screen
   useEffect(() => {

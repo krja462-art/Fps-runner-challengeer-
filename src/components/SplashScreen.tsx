@@ -31,6 +31,7 @@ interface SplashScreenProps {
   onSwitchToGuest: () => void;
   onToggleMute: () => void;
   onUpdateProfile: (playerName: string, avatarStyle: AvatarStyle) => void;
+  revealImmediately?: boolean;
 }
 
 type LoginModalMode = 'register' | 'help' | 'more' | null;
@@ -78,8 +79,9 @@ export function SplashScreen({
   onSwitchToGuest,
   onToggleMute,
   onUpdateProfile,
+  revealImmediately = false,
 }: SplashScreenProps) {
-  const [entered, setEntered] = useState(false);
+  const [entered, setEntered] = useState(revealImmediately);
   const [lang, setLang] = useState<'en' | 'hi'>('en');
   const [modal, setModal] = useState<LoginModalMode>(null);
   const [draftName, setDraftName] = useState(save.playerName);

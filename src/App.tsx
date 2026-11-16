@@ -103,6 +103,7 @@ export default function App() {
   const [signingIn, setSigningIn] = useState(false);
   const [splashAuthError, setSplashAuthError] = useState<string | null>(null);
   const [introSkipSignal, setIntroSkipSignal] = useState(0);
+  const [introExiting, setIntroExiting] = useState(false);
 
   // 4v4 Online Squad Matchmaking & Elimination State
   const [preferredTeam, setPreferredTeam] = useState<SquadTeamId>('alpha');
@@ -636,6 +637,7 @@ export default function App() {
 
   const handleIntroComplete = useCallback(() => {
     if (gameStateRef.current !== 'intro') return;
+    setIntroExiting(false);
     gameStateRef.current = 'splash';
     setGameState('splash');
   }, []);
@@ -843,19 +845,20 @@ export default function App() {
 
   return (
     <main className="relative w-screen h-screen overflow-hidden bg-[#060913]">
-      {/* Isolated WebGL Mount Container */}
+      {/* Isolated WebGL Mount Container (hidden behind intro/splash to prevent home-scene flash before sign-in) */}
       <div
         ref={canvasMountRef}
         data-testid="game-canvas-container"
-        className="game-canvas-host fixed inset-0 w-full h-full"
+        className={`game-canvas-host fixed inset-0 w-full h-full transition-opacity duration-300 ${
+          gameState === 'intro' || gameState === 'splash'
+            ? 'opacity-0 pointer-events-none'
+            : 'opacity-100'
+        }`}
       />
 
-      {gameState === 'intro' && (
-        <IntroSplashScreen skipSignal={introSkipSignal} onComplete={handleIntroComplete} />
-      )}
-
-      {gameState === 'splash' && (
+      {(gameState === 'splash' || (gameState === 'intro' && introExiting)) && (
         <SplashScreen
+          revealImmediately={gameState === 'intro'}
           save={save}
           authUser={authUser}
           runnerProfile={runnerProfile}
@@ -867,6 +870,14 @@ export default function App() {
           onSwitchToGuest={() => void handleSplashGuest()}
           onToggleMute={handleToggleMute}
           onUpdateProfile={handleUpdateProfile}
+        />
+      )}
+
+      {gameState === 'intro' && (
+        <IntroSplashScreen
+          skipSignal={introSkipSignal}
+          onExitStart={() => setIntroExiting(true)}
+          onComplete={handleIntroComplete}
         />
       )}
 
