@@ -1,40 +1,29 @@
 {
   "entities": {
-    "SectorState": {
-      "title": "SectorState",
-      "description": "Current 24-hour King of the Sector crown holder state for a cyber district.",
+    "RunnerProfile": {
+      "title": "RunnerProfile",
+      "description": "Authenticated user's squad runner stats & match history summary (no PII).",
       "type": "object",
       "properties": {
-        "sectorId": {
-          "type": "string",
-          "maxLength": 64,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "sectorName": {
-          "type": "string",
-          "maxLength": 64
-        },
-        "dayKey": {
-          "type": "string",
-          "maxLength": 16,
-          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
-        },
-        "kingUid": {
+        "uid": {
           "type": "string",
           "maxLength": 128
         },
-        "kingName": {
+        "playerName": {
           "type": "string",
           "maxLength": 24
         },
-        "kingAvatar": {
+        "avatarId": {
           "type": "string",
           "enum": ["human", "robot"]
         },
-        "kingScore": {
+        "matchesPlayed": {
           "type": "number"
         },
-        "kingTopSpeed": {
+        "matchesWon": {
+          "type": "number"
+        },
+        "bestDistance": {
           "type": "number"
         },
         "updatedAt": {
@@ -43,157 +32,53 @@
         }
       },
       "required": [
-        "sectorId",
-        "sectorName",
-        "dayKey",
-        "kingUid",
-        "kingName",
-        "kingAvatar",
-        "kingScore",
-        "kingTopSpeed",
+        "uid",
+        "playerName",
+        "avatarId",
+        "matchesPlayed",
+        "matchesWon",
+        "bestDistance",
         "updatedAt"
       ]
     },
-    "SectorRunEntry": {
-      "title": "SectorRunEntry",
-      "description": "Daily Top-10 leaderboard entry for a player in a sector.",
+    "SquadMatchRoom": {
+      "title": "SquadMatchRoom",
+      "description": "Real-time 4v4 online squad matchmaking & battle room.",
       "type": "object",
       "properties": {
-        "uid": {
+        "matchId": {
           "type": "string",
-          "maxLength": 128
-        },
-        "sectorId": {
-          "type": "string",
-          "maxLength": 64,
+          "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
-        "dayKey": {
+        "status": {
           "type": "string",
-          "maxLength": 16,
-          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          "enum": ["waiting", "active", "finished"]
         },
-        "playerName": {
-          "type": "string",
-          "maxLength": 24
-        },
-        "avatarId": {
-          "type": "string",
-          "enum": ["human", "robot"]
-        },
-        "highScore": {
-          "type": "number"
-        },
-        "topSpeed": {
-          "type": "number"
-        },
-        "timestamp": {
-          "type": "string",
-          "format": "date-time"
-        }
-      },
-      "required": [
-        "uid",
-        "sectorId",
-        "dayKey",
-        "playerName",
-        "avatarId",
-        "highScore",
-        "topSpeed",
-        "timestamp"
-      ]
-    },
-    "SectorArchive": {
-      "title": "SectorArchive",
-      "description": "Archived previous-day King of the Sector record eligible for 5,000 Coin Jackpot claim.",
-      "type": "object",
-      "properties": {
-        "sectorId": {
-          "type": "string",
-          "maxLength": 64,
-          "pattern": "^[a-zA-Z0-9_\\-]+$"
-        },
-        "dayKey": {
-          "type": "string",
-          "maxLength": 16,
-          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
-        },
-        "winnerUid": {
+        "hostUid": {
           "type": "string",
           "maxLength": 128
         },
-        "winnerName": {
+        "difficulty": {
           "type": "string",
-          "maxLength": 24
+          "enum": ["chill", "classic", "turbo", "extreme"]
         },
-        "winnerAvatar": {
+        "winningTeam": {
           "type": "string",
-          "enum": ["human", "robot"]
+          "enum": ["", "alpha", "bravo"]
         },
-        "highScore": {
+        "alphaAliveCount": {
           "type": "number"
         },
-        "topSpeed": {
+        "bravoAliveCount": {
           "type": "number"
         },
-        "jackpotCoins": {
+        "playerCount": {
           "type": "number"
         },
-        "badgeId": {
-          "type": "string",
-          "maxLength": 32
-        },
-        "jackpotClaimed": {
-          "type": "boolean"
-        },
-        "archivedAt": {
+        "createdAt": {
           "type": "string",
           "format": "date-time"
-        },
-        "claimedAt": {
-          "type": "string",
-          "format": "date-time"
-        }
-      },
-      "required": [
-        "sectorId",
-        "dayKey",
-        "winnerUid",
-        "winnerName",
-        "winnerAvatar",
-        "highScore",
-        "topSpeed",
-        "jackpotCoins",
-        "badgeId",
-        "jackpotClaimed",
-        "archivedAt"
-      ]
-    },
-    "RunnerProfile": {
-      "title": "RunnerProfile",
-      "description": "Authenticated user's private turf-war coin reward & Cyber Crown badge profile (no PII).",
-      "type": "object",
-      "properties": {
-        "uid": {
-          "type": "string",
-          "maxLength": 128
-        },
-        "playerName": {
-          "type": "string",
-          "maxLength": 24
-        },
-        "avatarId": {
-          "type": "string",
-          "enum": ["human", "robot"]
-        },
-        "crownsWon": {
-          "type": "number"
-        },
-        "jackpotCoinsEarned": {
-          "type": "number"
-        },
-        "badges": {
-          "type": "array"
         },
         "updatedAt": {
           "type": "string",
@@ -201,32 +86,97 @@
         }
       },
       "required": [
+        "matchId",
+        "status",
+        "hostUid",
+        "difficulty",
+        "winningTeam",
+        "alphaAliveCount",
+        "bravoAliveCount",
+        "playerCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SquadMatchMember": {
+      "title": "SquadMatchMember",
+      "description": "Online player slot (1-4 on Team Alpha or Team Bravo) tracking live distance and survival status.",
+      "type": "object",
+      "properties": {
+        "memberId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "matchId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "team": {
+          "type": "string",
+          "enum": ["alpha", "bravo"]
+        },
+        "slot": {
+          "type": "number"
+        },
+        "playerName": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "avatarId": {
+          "type": "string",
+          "enum": ["human", "robot"]
+        },
+        "distance": {
+          "type": "number"
+        },
+        "alive": {
+          "type": "boolean"
+        },
+        "ready": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "memberId",
+        "matchId",
         "uid",
+        "team",
+        "slot",
         "playerName",
+        "title",
         "avatarId",
-        "crownsWon",
-        "jackpotCoinsEarned",
-        "badges",
+        "distance",
+        "alive",
+        "ready",
         "updatedAt"
       ]
     }
   },
   "firestore": {
-    "/sectors/{sectorId}": {
-      "schema": { "$ref": "#/entities/SectorState" },
-      "description": "Current daily Sector King state document per cyber district."
-    },
-    "/sectors/{sectorId}/runs/{runId}": {
-      "schema": { "$ref": "#/entities/SectorRunEntry" },
-      "description": "Player daily personal-best runs inside a sector for the Top 10 leaderboard."
-    },
-    "/sectors/{sectorId}/archives/{dayKey}": {
-      "schema": { "$ref": "#/entities/SectorArchive" },
-      "description": "Previous-day archived Sector winners awaiting 5,000 Coin Jackpot claims."
-    },
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/RunnerProfile" },
-      "description": "Owner-only runner profile storing Cyber Crown badges and jackpot payouts."
+      "description": "Owner-only runner profile storing squad wins and match counts."
+    },
+    "/squadMatches/{matchId}": {
+      "schema": { "$ref": "#/entities/SquadMatchRoom" },
+      "description": "Real-time 4v4 squad matchmaking room state."
+    },
+    "/squadMatches/{matchId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/SquadMatchMember" },
+      "description": "Squad member slot state (team, slot 1-4, name, title, live distance, alive)."
     }
   }
 }

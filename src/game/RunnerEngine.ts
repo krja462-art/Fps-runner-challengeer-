@@ -11,7 +11,6 @@ import {
   buildCloudCluster,
   buildCoinGroup,
   buildCyberBikeGroup,
-  buildDethroneGateGroup,
   buildFlyingCarGroup,
   buildHighBarrierGroup,
   buildHumanLegsGroup,
@@ -27,7 +26,6 @@ import {
   buildTrackSegmentGroup,
   createSharedAssets,
   type CelestialRig,
-  type DethroneGateRig,
   type PlayerArmsRig,
   type PlayerLegsRig,
   type RealisticSkyDome,
@@ -50,15 +48,9 @@ import {
 } from './simulation';
 import {
   createProceduralTextures,
-  updateSectorBillboardTexture,
+  updateArenaBillboardTexture,
   type ProceduralTextures,
 } from './textures';
-import {
-  createEmptySectorKing,
-  getDethroneTargetDistance,
-  hasCrossedCrownTarget,
-  type SectorKingState,
-} from './turfWar';
 import type {
   ActiveWeather,
   GameState,
@@ -81,7 +73,6 @@ export interface EngineCallbacks {
   onGameOver: (stats: RunStats) => void;
   onPauseRequest: () => void;
   onHitFlash: (color: 'red' | 'cyan') => void;
-  onDethrone?: (info: { targetDistance: number; newDistance: number; kingName: string }) => void;
 }
 
 interface ParticleSlot {
@@ -277,9 +268,6 @@ export class RunnerEngine {
   private gameState: GameState = 'title';
   private titleTourZ = 0;
 
-  private activeSectorKing: SectorKingState = createEmptySectorKing();
-  private dethroneGateRig!: DethroneGateRig;
-  private dethronedThisRun = false;
   private peakSpeedKmh = 86;
 
   private frameId = 0;
@@ -496,11 +484,6 @@ export class RunnerEngine {
     this.hoverboardGlowMat = hb.glowMat;
     this.hoverboardMesh.visible = false;
     this.scene.add(this.hoverboardMesh);
-
-    // King of the Sector: Glowing Gold/Cyan Dethrone Finish Gate spawned at target distance
-    this.dethroneGateRig = buildDethroneGateGroup(this.assets);
-    this.dethroneGateRig.group.position.set(0, 0, -getDethroneTargetDistance(this.activeSectorKing));
-    this.scene.add(this.dethroneGateRig.group);
 
     // Pooled InstancedMesh particles
     const pGeo = new THREE.BoxGeometry(0.16, 0.16, 0.16);
@@ -1158,7 +1141,13 @@ export class RunnerEngine {
   }
 
   private syncWorldMeshes(timeSec: number, dt: number): void {
-    const refZ = this.gameState === 'title' ? this.titleTourZ : this.world.player.z;
+    const refZ =
+      this.gameState === 'intro' ||
+      this.gameState === 'title' ||
+      this.gameState === 'splash' ||
+      this.gameState === 'matchmaking'
+        ? this.titleTourZ
+        : this.world.player.z;
 
     // 1. Recycle track segments seamlessly & update segment district accent colors
     for (const seg of this.trackSegments) {
@@ -1318,14 +1307,9 @@ export class RunnerEngine {
     }
   }
 
-  public setSectorKing(king: SectorKingState): void {
-    this.activeSectorKing = king;
+  public setArenaBillboardSubtitle(subtitle: string): void {
     if (this.textures?.sectorBillboard) {
-      updateSectorBillboardTexture(this.textures.sectorBillboard, king);
-    }
-    if (this.dethroneGateRig) {
-      const targetDist = getDethroneTargetDistance(king);
-      this.dethroneGateRig.group.position.set(0, 0, -targetDist);
+      updateArenaBillboardTexture(this.textures.sectorBillboard, subtitle);
     }
   }
 
@@ -1339,12 +1323,7 @@ export class RunnerEngine {
     this.world = createRunnerWorld(this.saveData, Math.floor(Math.random() * 999999) + 1);
     this.syncActiveArmsRig();
     this.snapAtmosphere = true;
-    this.dethronedThisRun = false;
     this.peakSpeedKmh = Math.round(this.world.player.speed * 3.6);
-    if (this.dethroneGateRig) {
-      this.dethroneGateRig.group.visible = true;
-      this.dethroneGateRig.group.position.set(0, 0, -getDethroneTargetDistance(this.activeSectorKing));
-    }
     this.gameState = 'playing';
     this.keysDown.clear();
     this.hudSyncTimer = 0;
@@ -1364,8 +1343,45 @@ export class RunnerEngine {
     );
   }
 
+  public completeSquadVictory(): void {
+    if (this.gameState !== 'playing' && this.gameState !== 'gameover') return;
+    const p = this.world.player;
+    soundEngine.playCrownDethrone();
+    soundEngine.stopMusic();
+    this.callbacks.onHitFlash('cyan');
+    this.spawnParticleBurst(p.x - 1.0, 2.0, p.z - 2.0, 16, 0x22d3ee, 9.5);
+    this.spawnParticleBurst(p.x + 1.0, 2.0, p.z - 2.0, 16, 0xfacc15, 9.5);
+    this.gameState = 'gameover';
+  }
+
+  public getCurrentRunStats(): RunStats {
+    const p = this.world.player;
+    const hud = extractHUDState(
+      p,
+      this.saveData.weatherMode,
+      this.saveData.timeOfDay,
+      this.elapsedSec,
+    );
+    return {
+      score: hud.score,
+      distance: hud.distance,
+      coinsEarned: hud.runCoins,
+      topSpeedKmh: Math.max(this.peakSpeedKmh, hud.speedKmh),
+      isNewHighScore: hud.score > this.saveData.highScore && hud.score > 0,
+      revivedOnce: p.revivedOnce,
+    };
+  }
+
   public setPaused(paused: boolean): void {
-    if (this.gameState === 'title' || this.gameState === 'gameover') return;
+    if (
+      this.gameState === 'intro' ||
+      this.gameState === 'title' ||
+      this.gameState === 'splash' ||
+      this.gameState === 'matchmaking' ||
+      this.gameState === 'gameover'
+    ) {
+      return;
+    }
     if (paused) {
       this.gameState = 'paused';
       soundEngine.stopMusic();
@@ -1438,7 +1454,12 @@ export class RunnerEngine {
       const timeSec = now / 1000;
       this.elapsedSec += dt;
 
-      if (this.gameState === 'title') {
+      if (
+        this.gameState === 'intro' ||
+        this.gameState === 'title' ||
+        this.gameState === 'splash' ||
+        this.gameState === 'matchmaking'
+      ) {
         // Atmospheric Live World Camera Tour across Districts, Weather & Day/Evening/Night
         this.titleTourZ -= 7.5 * dt;
         const swayX = Math.sin(timeSec * 0.45) * 0.85;
@@ -1512,29 +1533,10 @@ export class RunnerEngine {
           const trail = getTrailConfig(this.saveData.equippedTrail);
           this.spawnParticleBurst(p.x, p.y + 1.1, p.z - 2.0, 24, trail.primaryHex, 12.0);
         }
-        // Track peak run speed & animate/check King of the Sector Dethrone Finish Line Gate
+        // Track peak run speed
         const curSpeedKmh = p.speed * 3.6;
         if (curSpeedKmh > this.peakSpeedKmh) {
           this.peakSpeedKmh = Math.round(curSpeedKmh);
-        }
-        if (this.dethroneGateRig) {
-          this.dethroneGateRig.crownMesh.rotation.y = timeSec * 1.9;
-          this.dethroneGateRig.crownMesh.position.y = 5.85 + Math.sin(timeSec * 3.2) * 0.16;
-          this.dethroneGateRig.ringMesh.rotation.z = timeSec * 1.4;
-          const targetDist = getDethroneTargetDistance(this.activeSectorKing);
-          if (hasCrossedCrownTarget(p.distance, targetDist, this.dethronedThisRun)) {
-            this.dethronedThisRun = true;
-            soundEngine.playCrownDethrone();
-            triggerHaptic([30, 20, 45, 20, 75]);
-            this.callbacks.onHitFlash('cyan');
-            this.spawnParticleBurst(p.x - 1.2, 2.2, p.z - 2.2, 16, 0xfacc15, 9.5);
-            this.spawnParticleBurst(p.x + 1.2, 2.2, p.z - 2.2, 14, 0x22d3ee, 9.5);
-            this.callbacks.onDethrone?.({
-              targetDistance: targetDist,
-              newDistance: Math.round(p.distance),
-              kingName: this.activeSectorKing.kingName,
-            });
-          }
         }
 
         if (events.crashed) {

@@ -1,49 +1,54 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { GameHUD } from './components/GameHUD';
-import { GameOverModal, type SectorSubmitStatus } from './components/GameOverModal';
+import { GameOverModal } from './components/GameOverModal';
+import { IntroSplashScreen } from './components/IntroSplashScreen';
 import { ExitConfirmModal, PauseModal } from './components/PauseModal';
-import { SectorLeaderboardModal } from './components/SectorLeaderboardModal';
 import { ShopModal } from './components/ShopModal';
+import { SplashScreen } from './components/SplashScreen';
+import { SquadMatchModal } from './components/SquadMatchModal';
 import { TitleScreen } from './components/TitleScreen';
 import {
   auth,
-  claimPreviousDayJackpot,
   ensureRunnerProfile,
-  fetchPreviousDayArchive,
+  finalizeSquadMatchInFirestore,
+  findOrJoinOpenSquadRoom,
   signInWithGoogle,
   signOutUser,
-  submitSectorRun,
+  startOnlineSquadRoom,
   subscribeAuth,
-  subscribeSectorKing,
-  subscribeTopRuns,
-  syncDailySectorReset,
+  subscribeSquadRoom,
+  switchTeamSlotInRoom,
+  syncLiveMemberProgress,
   testFirestoreConnection,
-} from './firebase/turfWarService';
+  type RunnerStatsProfile,
+} from './firebase/squadMatchService';
 import { soundEngine } from './game/audio';
 import {
   grantAdReward,
-  grantJackpotCoins,
   loadSaveData,
   persistSaveData,
   purchaseOrEquipTrail,
   purchaseUpgrade,
   recordRunOutcome,
+  recordSquadMatchResult,
+  resolveSignedInPlayerName,
   TIME_OF_DAY_OPTIONS,
   updatePlayerProfile,
   WEATHER_OPTIONS,
 } from './game/economy';
 import { RunnerEngine } from './game/RunnerEngine';
 import {
-  ACTIVE_SECTOR_ID,
-  createEmptySectorKing,
-  getUtcDayKey,
-  JACKPOT_COINS,
-  type RunnerCrownProfile,
-  type SectorArchiveState,
-  type SectorKingState,
-  type SectorRunEntry,
-} from './game/turfWar';
+  computeTeamSummary,
+  createSquadRoster,
+  getRunnerRankTitle,
+  SQUAD_WIN_BONUS_COINS,
+  stepSquadMatch,
+  type RemoteSquadMember,
+  type SquadMatchState,
+  type SquadSlot,
+  type SquadTeamId,
+} from './game/squadMatch';
 import type {
   AvatarStyle,
   DifficultyId,
@@ -85,45 +90,70 @@ export default function App() {
   const engineRef = useRef<RunnerEngine | null>(null);
 
   const [save, setSave] = useState<PersistentSaveData>(() => loadSaveData());
-  const [gameState, setGameState] = useState<GameState>('title');
+  const [gameState, setGameState] = useState<GameState>('intro');
   const [hud, setHud] = useState<HUDState>(INITIAL_HUD);
   const [runStats, setRunStats] = useState<RunStats | null>(null);
   const [showShop, setShowShop] = useState(false);
-  const [showTurfWar, setShowTurfWar] = useState(false);
   const [showExitConfirm, setShowExitConfirm] = useState(false);
   const [hitFlash, setHitFlash] = useState<'red' | 'cyan' | null>(null);
 
-  // King of the Sector (24-Hour Turf War) & Firebase state
-  const [activeSectorId, setActiveSectorId] = useState<string>(ACTIVE_SECTOR_ID);
-  const [sectorKing, setSectorKing] = useState<SectorKingState>(() =>
-    createEmptySectorKing(ACTIVE_SECTOR_ID),
-  );
-  const [topRuns, setTopRuns] = useState<SectorRunEntry[]>([]);
-  const [previousArchive, setPreviousArchive] = useState<SectorArchiveState | null>(null);
+  // Firebase Auth & Runner Stats Profile
   const [authUser, setAuthUser] = useState<User | null>(() => auth.currentUser);
-  const [runnerProfile, setRunnerProfile] = useState<RunnerCrownProfile | null>(null);
-  const [dethronedThisRun, setDethronedThisRun] = useState(false);
-  const [dethronedBanner, setDethronedBanner] = useState(false);
-  const [sectorSubmitStatus, setSectorSubmitStatus] = useState<SectorSubmitStatus>('idle');
-  const [claimingJackpot, setClaimingJackpot] = useState(false);
-  const [claimFeedback, setClaimFeedback] = useState<string | null>(null);
+  const [runnerProfile, setRunnerProfile] = useState<RunnerStatsProfile | null>(null);
+  const [signingIn, setSigningIn] = useState(false);
+  const [splashAuthError, setSplashAuthError] = useState<string | null>(null);
+  const [introSkipSignal, setIntroSkipSignal] = useState(0);
 
+  // 4v4 Online Squad Matchmaking & Elimination State
+  const [preferredTeam, setPreferredTeam] = useState<SquadTeamId>('alpha');
+  const [preferredSlot, setPreferredSlot] = useState<SquadSlot>(1);
+  const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
+  const [remoteMembers, setRemoteMembers] = useState<RemoteSquadMember[]>([]);
+  const [connectingRoom, setConnectingRoom] = useState(false);
+  const [squadMatch, setSquadMatch] = useState<SquadMatchState>(() =>
+    createSquadRoster({
+      userTeam: 'alpha',
+      userSlot: 1,
+      userName: loadSaveData().playerName,
+      userAvatar: loadSaveData().avatarStyle,
+      userBestDistance: loadSaveData().bestDistance,
+      seed: 101,
+    }),
+  );
+  const [localEliminated, setLocalEliminated] = useState(false);
+  const [localRevivedOnce, setLocalRevivedOnce] = useState(false);
+  const [localFinalStats, setLocalFinalStats] = useState<RunStats | null>(null);
+
+  // Stable refs for callbacks & intervals
   const saveRef = useRef(save);
   saveRef.current = save;
   const gameStateRef = useRef(gameState);
   gameStateRef.current = gameState;
   const showShopRef = useRef(showShop);
   showShopRef.current = showShop;
-  const showTurfWarRef = useRef(showTurfWar);
-  showTurfWarRef.current = showTurfWar;
-  const activeSectorIdRef = useRef(activeSectorId);
-  activeSectorIdRef.current = activeSectorId;
-  const sectorKingRef = useRef(sectorKing);
-  sectorKingRef.current = sectorKing;
+  const hudRef = useRef(hud);
+  hudRef.current = hud;
+  const squadMatchRef = useRef(squadMatch);
+  squadMatchRef.current = squadMatch;
+  const remoteMembersRef = useRef(remoteMembers);
+  remoteMembersRef.current = remoteMembers;
+  const activeRoomIdRef = useRef(activeRoomId);
+  activeRoomIdRef.current = activeRoomId;
+  const localEliminatedRef = useRef(localEliminated);
+  localEliminatedRef.current = localEliminated;
+  const localFinalStatsRef = useRef(localFinalStats);
+  localFinalStatsRef.current = localFinalStats;
+  const preferredTeamRef = useRef(preferredTeam);
+  preferredTeamRef.current = preferredTeam;
+  const preferredSlotRef = useRef(preferredSlot);
+  preferredSlotRef.current = preferredSlot;
+  const matchFinalizedRef = useRef(false);
+  const roomUnsubRef = useRef<(() => void) | null>(null);
   const flashTimerRef = useRef<number | null>(null);
-  const dethroneBannerTimerRef = useRef<number | null>(null);
+  const lastLiveSyncMsRef = useRef(0);
 
   const updateSave = useCallback((next: PersistentSaveData) => {
+    saveRef.current = next;
     setSave(next);
     persistSaveData(next);
     engineRef.current?.updateSaveData(next);
@@ -139,43 +169,92 @@ export default function App() {
     }, 170);
   }, []);
 
-  const triggerDethroneBanner = useCallback(() => {
-    setDethronedThisRun(true);
-    setDethronedBanner(true);
-    if (dethroneBannerTimerRef.current !== null) {
-      window.clearTimeout(dethroneBannerTimerRef.current);
+  const cleanupRoomListener = useCallback(() => {
+    if (roomUnsubRef.current) {
+      roomUnsubRef.current();
+      roomUnsubRef.current = null;
     }
-    dethroneBannerTimerRef.current = window.setTimeout(() => {
-      setDethronedBanner(false);
-    }, 3400);
   }, []);
 
-  const pushCompletedRunToSector = useCallback(
-    async (stats: RunStats) => {
-      if (!auth.currentUser) {
-        setSectorSubmitStatus('signin_required');
-        return;
+  // Finalize 4v4 match when either Alpha or Bravo reaches 0/4 alive
+  const finalizeCompletedMatch = useCallback(
+    (finalMatch: SquadMatchState, crashStats?: RunStats) => {
+      if (matchFinalizedRef.current) return;
+      matchFinalizedRef.current = true;
+
+      const userWon = finalMatch.winningTeam === finalMatch.userTeam;
+      let resolvedStats = crashStats ?? localFinalStatsRef.current;
+
+      if (!resolvedStats) {
+        engineRef.current?.completeSquadVictory();
+        const liveStats = engineRef.current?.getCurrentRunStats();
+        if (liveStats) {
+          const outcome = recordRunOutcome(
+            saveRef.current,
+            liveStats.score,
+            liveStats.distance,
+            liveStats.coinsEarned,
+          );
+          updateSave(outcome.save);
+          resolvedStats = {
+            ...liveStats,
+            isNewHighScore: outcome.isNewHighScore,
+          };
+        }
       }
-      if (stats.distance <= 0) {
-        setSectorSubmitStatus('idle');
-        return;
+
+      const fallbackStats: RunStats = resolvedStats ?? {
+        score: hudRef.current.score,
+        distance: hudRef.current.distance,
+        coinsEarned: hudRef.current.runCoins,
+        topSpeedKmh: hudRef.current.speedKmh,
+        isNewHighScore: false,
+        revivedOnce: false,
+      };
+
+      const afterSquadSave = recordSquadMatchResult(
+        saveRef.current,
+        userWon,
+        SQUAD_WIN_BONUS_COINS,
+      );
+      updateSave(afterSquadSave);
+
+      const alphaSum = computeTeamSummary(finalMatch.runners, 'alpha');
+      const bravoSum = computeTeamSummary(finalMatch.runners, 'bravo');
+      if (finalMatch.winningTeam && auth.currentUser) {
+        void finalizeSquadMatchInFirestore({
+          matchId: finalMatch.matchId,
+          winningTeam: finalMatch.winningTeam,
+          alphaAliveCount: alphaSum.aliveCount,
+          bravoAliveCount: bravoSum.aliveCount,
+          playerDistance: fallbackStats.distance,
+          playerWon: userWon,
+          playerName: afterSquadSave.playerName,
+          avatarId: afterSquadSave.avatarStyle,
+        })
+          .then(() => {
+            if (auth.currentUser) {
+              return ensureRunnerProfile(
+                auth.currentUser,
+                afterSquadSave.playerName,
+                afterSquadSave.avatarStyle,
+              );
+            }
+            return null;
+          })
+          .then((profile) => {
+            if (profile) setRunnerProfile(profile);
+          })
+          .catch(() => {});
       }
-      setSectorSubmitStatus('submitting');
-      try {
-        const res = await submitSectorRun({
-          sectorId: activeSectorIdRef.current,
-          playerName: saveRef.current.playerName,
-          avatarId: saveRef.current.avatarStyle,
-          distanceMeters: stats.distance,
-          topSpeedKmh: stats.topSpeedKmh,
-        });
-        setSectorSubmitStatus(res.becameSectorKing ? 'crowned' : 'posted');
-      } catch (err) {
-        console.warn('Sector run submission paused:', err);
-        setSectorSubmitStatus('error');
-      }
+
+      squadMatchRef.current = finalMatch;
+      setSquadMatch(finalMatch);
+      setRunStats(fallbackStats);
+      gameStateRef.current = 'gameover';
+      setGameState('gameover');
     },
-    [],
+    [updateSave],
   );
 
   // Initialize Firebase connection probe & Google Auth subscription
@@ -184,60 +263,190 @@ export default function App() {
     const unsub = subscribeAuth((user) => {
       setAuthUser(user);
       if (user) {
-        void ensureRunnerProfile(user, saveRef.current.playerName, saveRef.current.avatarStyle)
+        const nextName = resolveSignedInPlayerName(saveRef.current.playerName, user.displayName);
+        if (nextName !== saveRef.current.playerName) {
+          const updatedSave = updatePlayerProfile(saveRef.current, nextName, saveRef.current.avatarStyle);
+          updateSave(updatedSave);
+        }
+        void ensureRunnerProfile(user, nextName, saveRef.current.avatarStyle)
           .then((profile) => setRunnerProfile(profile))
           .catch(() => {});
-        void syncDailySectorReset(activeSectorIdRef.current).catch(() => {});
       } else {
         setRunnerProfile(null);
       }
     });
-    return () => unsub();
-  }, []);
-
-  // Subscribe live to active Sector King, Top 10 Daily Leaderboard & Yesterday's Archive
-  useEffect(() => {
-    const todayKey = getUtcDayKey();
-    const unsubKing = subscribeSectorKing(
-      activeSectorId,
-      (king) => {
-        setSectorKing(king);
-        engineRef.current?.setSectorKing(king);
-      },
-      (err) => console.warn('Sector listener warning:', err.message),
-    );
-    const unsubRuns = subscribeTopRuns(
-      activeSectorId,
-      todayKey,
-      (runs) => setTopRuns(runs),
-      (err) => console.warn('Leaderboard listener warning:', err.message),
-    );
-    void fetchPreviousDayArchive(activeSectorId, todayKey)
-      .then((arch) => setPreviousArchive(arch))
-      .catch(() => setPreviousArchive(null));
-
-    if (auth.currentUser) {
-      void syncDailySectorReset(activeSectorId).catch(() => {});
-    }
-
     return () => {
-      unsubKing();
-      unsubRuns();
+      unsub();
+      cleanupRoomListener();
     };
-  }, [activeSectorId, authUser]);
+  }, [cleanupRoomListener, updateSave]);
 
-  const handleStartRun = useCallback(() => {
+  // Open 4v4 Online Squad Matchmaking & Team Select Modal
+  const handleOpenMatchmaking = useCallback(() => {
+    cleanupRoomListener();
     setShowShop(false);
-    setShowTurfWar(false);
     setShowExitConfirm(false);
     setRunStats(null);
-    setDethronedThisRun(false);
-    setDethronedBanner(false);
-    setSectorSubmitStatus('idle');
+    setLocalEliminated(false);
+    setLocalRevivedOnce(false);
+    setLocalFinalStats(null);
+    localEliminatedRef.current = false;
+    localFinalStatsRef.current = null;
+    matchFinalizedRef.current = false;
+    setRemoteMembers([]);
+    setActiveRoomId(null);
+    activeRoomIdRef.current = null;
+
+    if (gameStateRef.current === 'gameover' || gameStateRef.current === 'paused') {
+      engineRef.current?.returnToTitle();
+    }
+
+    const seed = Math.floor(Date.now() % 1_000_000) + 7;
+    const initialRoster = createSquadRoster({
+      userTeam: preferredTeamRef.current,
+      userSlot: preferredSlotRef.current,
+      userName: saveRef.current.playerName,
+      userAvatar: saveRef.current.avatarStyle,
+      userBestDistance: saveRef.current.bestDistance,
+      seed,
+    });
+    squadMatchRef.current = initialRoster;
+    setSquadMatch(initialRoster);
+    gameStateRef.current = 'matchmaking';
+    setGameState('matchmaking');
+
+    if (auth.currentUser && auth.currentUser.emailVerified) {
+      setConnectingRoom(true);
+      void findOrJoinOpenSquadRoom({
+        difficulty: saveRef.current.difficulty,
+        preferredTeam: preferredTeamRef.current,
+        preferredSlot: preferredSlotRef.current,
+        playerName: saveRef.current.playerName,
+        avatarId: saveRef.current.avatarStyle,
+        bestDistance: saveRef.current.bestDistance,
+      })
+        .then((res) => {
+          if (gameStateRef.current !== 'matchmaking') return;
+          setPreferredTeam(res.team);
+          preferredTeamRef.current = res.team;
+          setPreferredSlot(res.slot);
+          preferredSlotRef.current = res.slot;
+          setActiveRoomId(res.matchId);
+          activeRoomIdRef.current = res.matchId;
+
+          if (res.matchId) {
+            const unsub = subscribeSquadRoom(
+              res.matchId,
+              () => {},
+              (members) => {
+                setRemoteMembers(members);
+                remoteMembersRef.current = members;
+                if (gameStateRef.current === 'matchmaking') {
+                  const syncedRoster = createSquadRoster({
+                    matchId: res.matchId,
+                    userUid: auth.currentUser?.uid,
+                    userTeam: preferredTeamRef.current,
+                    userSlot: preferredSlotRef.current,
+                    userName: saveRef.current.playerName,
+                    userAvatar: saveRef.current.avatarStyle,
+                    userBestDistance: saveRef.current.bestDistance,
+                    remoteMembers: members,
+                    seed,
+                  });
+                  squadMatchRef.current = syncedRoster;
+                  setSquadMatch(syncedRoster);
+                }
+              },
+            );
+            roomUnsubRef.current = unsub;
+          }
+        })
+        .catch(() => {
+          // Graceful fallback to instant local + matched squad arena
+        })
+        .finally(() => {
+          setConnectingRoom(false);
+        });
+    } else {
+      setConnectingRoom(false);
+    }
+  }, [cleanupRoomListener]);
+
+  const handleSelectTeamSlot = useCallback((team: SquadTeamId, slot: SquadSlot) => {
+    setPreferredTeam(team);
+    preferredTeamRef.current = team;
+    setPreferredSlot(slot);
+    preferredSlotRef.current = slot;
+
+    const updatedRoster = createSquadRoster({
+      matchId: activeRoomIdRef.current,
+      userUid: auth.currentUser?.uid,
+      userTeam: team,
+      userSlot: slot,
+      userName: saveRef.current.playerName,
+      userAvatar: saveRef.current.avatarStyle,
+      userBestDistance: saveRef.current.bestDistance,
+      remoteMembers: remoteMembersRef.current,
+      seed: Math.floor(Date.now() % 1_000_000) + 13,
+    });
+    squadMatchRef.current = updatedRoster;
+    setSquadMatch(updatedRoster);
+
+    if (activeRoomIdRef.current && auth.currentUser?.emailVerified) {
+      void switchTeamSlotInRoom({
+        matchId: activeRoomIdRef.current,
+        team,
+        slot,
+        playerName: saveRef.current.playerName,
+        avatarId: saveRef.current.avatarStyle,
+        bestDistance: saveRef.current.bestDistance,
+      }).catch(() => {});
+    }
+  }, []);
+
+  const handleLaunchSquadMatch = useCallback(() => {
+    setShowShop(false);
+    setShowExitConfirm(false);
+    setRunStats(null);
+    setLocalEliminated(false);
+    setLocalRevivedOnce(false);
+    setLocalFinalStats(null);
+    localEliminatedRef.current = false;
+    localFinalStatsRef.current = null;
+    matchFinalizedRef.current = false;
+    lastLiveSyncMsRef.current = 0;
+
+    const readyRoster = createSquadRoster({
+      matchId: activeRoomIdRef.current,
+      userUid: auth.currentUser?.uid,
+      userTeam: preferredTeamRef.current,
+      userSlot: preferredSlotRef.current,
+      userName: saveRef.current.playerName,
+      userAvatar: saveRef.current.avatarStyle,
+      userBestDistance: saveRef.current.bestDistance,
+      remoteMembers: remoteMembersRef.current,
+      seed: Math.floor(Math.random() * 900_000) + 17,
+    });
+    squadMatchRef.current = readyRoster;
+    setSquadMatch(readyRoster);
+
+    if (activeRoomIdRef.current && auth.currentUser?.emailVerified) {
+      void startOnlineSquadRoom(activeRoomIdRef.current).catch(() => {});
+    }
+
+    engineRef.current?.setArenaBillboardSubtitle('4V4 CYBER SQUAD ARENA · LIVE');
     gameStateRef.current = 'playing';
     setGameState('playing');
     engineRef.current?.startNewRun();
   }, []);
+
+  const handleCancelMatchmaking = useCallback(() => {
+    cleanupRoomListener();
+    setActiveRoomId(null);
+    activeRoomIdRef.current = null;
+    gameStateRef.current = 'title';
+    setGameState('title');
+  }, [cleanupRoomListener]);
 
   const handlePause = useCallback(() => {
     if (gameStateRef.current !== 'playing') return;
@@ -254,14 +463,20 @@ export default function App() {
   }, []);
 
   const handleConfirmExit = useCallback(() => {
+    cleanupRoomListener();
+    setActiveRoomId(null);
+    activeRoomIdRef.current = null;
     setShowExitConfirm(false);
     setRunStats(null);
-    setDethronedThisRun(false);
-    setDethronedBanner(false);
+    setLocalEliminated(false);
+    setLocalFinalStats(null);
+    localEliminatedRef.current = false;
+    localFinalStatsRef.current = null;
+    matchFinalizedRef.current = false;
     gameStateRef.current = 'title';
     setGameState('title');
     engineRef.current?.returnToTitle();
-  }, []);
+  }, [cleanupRoomListener]);
 
   const handleToggleMute = useCallback(() => {
     const next = { ...saveRef.current, muted: !saveRef.current.muted };
@@ -326,11 +541,45 @@ export default function App() {
     updateSave(next);
   }, [updateSave]);
 
-  const handleRevive = useCallback(() => {
-    setRunStats(null);
-    setGameState('playing');
+  const handleReviveInMatch = useCallback(() => {
+    if (localRevivedOnce || matchFinalizedRef.current) return;
+    setLocalEliminated(false);
+    localEliminatedRef.current = false;
+    setLocalFinalStats(null);
+    localFinalStatsRef.current = null;
+    setLocalRevivedOnce(true);
+
+    const revivedMatch = stepSquadMatch(
+      squadMatchRef.current,
+      0.01,
+      hudRef.current.distance,
+      true,
+      remoteMembersRef.current,
+    );
+    squadMatchRef.current = revivedMatch;
+    setSquadMatch(revivedMatch);
     engineRef.current?.reviveCurrentRun();
-  }, []);
+  }, [localRevivedOnce]);
+
+  const handleFastForwardMatch = useCallback(() => {
+    if (matchFinalizedRef.current) return;
+    let sim = squadMatchRef.current;
+    const dist = localFinalStatsRef.current?.distance ?? hudRef.current.distance;
+    for (let step = 0; step < 600 && sim.winningTeam === null; step++) {
+      sim = stepSquadMatch(sim, 0.5, dist, false, remoteMembersRef.current);
+    }
+    if (sim.winningTeam === null) {
+      // Tie-breaker fallback if an online remote player is still idling
+      const alphaSum = computeTeamSummary(sim.runners, 'alpha');
+      const bravoSum = computeTeamSummary(sim.runners, 'bravo');
+      sim = {
+        ...sim,
+        winningTeam:
+          alphaSum.totalDistance >= bravoSum.totalDistance ? 'alpha' : 'bravo',
+      };
+    }
+    finalizeCompletedMatch(sim, localFinalStatsRef.current ?? undefined);
+  }, [finalizeCompletedMatch]);
 
   const handleUpgrade = useCallback(
     (kind: 'magnet' | 'multiplier' | 'hoverboard') => {
@@ -354,23 +603,27 @@ export default function App() {
     [updateSave],
   );
 
-  const handleSignIn = useCallback(async () => {
-    setClaimFeedback(null);
+  const handleSignIn = useCallback(async (): Promise<boolean> => {
+    setSplashAuthError(null);
+    setSigningIn(true);
     try {
       const user = await signInWithGoogle();
-      const profile = await ensureRunnerProfile(
-        user,
-        saveRef.current.playerName,
-        saveRef.current.avatarStyle,
-      );
+      const nextName = resolveSignedInPlayerName(saveRef.current.playerName, user.displayName);
+      if (nextName !== saveRef.current.playerName) {
+        const nextSave = updatePlayerProfile(saveRef.current, nextName, saveRef.current.avatarStyle);
+        updateSave(nextSave);
+      }
+      const profile = await ensureRunnerProfile(user, nextName, saveRef.current.avatarStyle);
       setRunnerProfile(profile);
-      await syncDailySectorReset(activeSectorIdRef.current);
-      const arch = await fetchPreviousDayArchive(activeSectorIdRef.current);
-      setPreviousArchive(arch);
+      return true;
     } catch (err) {
       console.warn('Google sign-in cancelled or failed:', err);
+      setSplashAuthError('Google sign-in was cancelled or blocked. Try again or Play as Guest.');
+      return false;
+    } finally {
+      setSigningIn(false);
     }
-  }, []);
+  }, [updateSave]);
 
   const handleSignOut = useCallback(async () => {
     try {
@@ -381,48 +634,71 @@ export default function App() {
     }
   }, []);
 
-  const handleSignInAndPostRun = useCallback(async () => {
-    await handleSignIn();
-    if (auth.currentUser && runStats) {
-      await pushCompletedRunToSector(runStats);
-    }
-  }, [handleSignIn, pushCompletedRunToSector, runStats]);
+  const handleIntroComplete = useCallback(() => {
+    if (gameStateRef.current !== 'intro') return;
+    gameStateRef.current = 'splash';
+    setGameState('splash');
+  }, []);
 
-  const handleClaimJackpot = useCallback(async () => {
-    if (!previousArchive || claimingJackpot) return;
-    setClaimingJackpot(true);
-    setClaimFeedback(null);
-    try {
-      const res = await claimPreviousDayJackpot({
-        sectorId: previousArchive.sectorId,
-        dayKey: previousArchive.dayKey,
-        playerName: saveRef.current.playerName,
-        avatarId: saveRef.current.avatarStyle,
-      });
-      if (res.ok) {
-        const archiveKey = `${previousArchive.sectorId}_${previousArchive.dayKey}`;
-        const nextSave = grantJackpotCoins(saveRef.current, archiveKey, res.coinsAwarded);
-        updateSave(nextSave);
-        soundEngine.playCrownDethrone();
-        setPreviousArchive({ ...previousArchive, jackpotClaimed: true });
-        setClaimFeedback(`+${JACKPOT_COINS.toLocaleString()} COINS & CYBER CROWN CLAIMED!`);
-        if (auth.currentUser) {
-          const updated = await ensureRunnerProfile(
-            auth.currentUser,
-            nextSave.playerName,
-            nextSave.avatarStyle,
-          );
-          setRunnerProfile(updated);
-        }
-      } else if (res.error) {
-        setClaimFeedback(res.error);
-      }
-    } catch (err) {
-      setClaimFeedback(err instanceof Error ? err.message : 'Unable to claim jackpot.');
-    } finally {
-      setClaimingJackpot(false);
+  const handleEnterTitle = useCallback(() => {
+    setSplashAuthError(null);
+    gameStateRef.current = 'title';
+    setGameState('title');
+  }, []);
+
+  const handleSplashGoogle = useCallback(async () => {
+    const ok = await handleSignIn();
+    if (ok && gameStateRef.current === 'splash') {
+      handleEnterTitle();
     }
-  }, [claimingJackpot, previousArchive, updateSave]);
+  }, [handleEnterTitle, handleSignIn]);
+
+  const handleSplashGuest = useCallback(async () => {
+    setSplashAuthError(null);
+    if (auth.currentUser) {
+      await handleSignOut();
+    }
+    handleEnterTitle();
+  }, [handleEnterTitle, handleSignOut]);
+
+  // 200ms Squad Match Simulation & Remote Room Sync during active match
+  useEffect(() => {
+    if (gameState !== 'playing') return;
+    const timer = window.setInterval(() => {
+      if (matchFinalizedRef.current) return;
+      const dist = localEliminatedRef.current
+        ? (localFinalStatsRef.current?.distance ?? hudRef.current.distance)
+        : hudRef.current.distance;
+      const alive = !localEliminatedRef.current;
+
+      const nextMatch = stepSquadMatch(
+        squadMatchRef.current,
+        0.2,
+        dist,
+        alive,
+        remoteMembersRef.current,
+      );
+      squadMatchRef.current = nextMatch;
+      setSquadMatch(nextMatch);
+
+      const now = Date.now();
+      if (activeRoomIdRef.current && now - lastLiveSyncMsRef.current >= 950) {
+        lastLiveSyncMsRef.current = now;
+        void syncLiveMemberProgress({
+          matchId: activeRoomIdRef.current,
+          distance: dist,
+          alive,
+          title: getRunnerRankTitle(dist, saveRef.current.bestDistance),
+        });
+      }
+
+      if (nextMatch.winningTeam !== null) {
+        finalizeCompletedMatch(nextMatch);
+      }
+    }, 200);
+
+    return () => window.clearInterval(timer);
+  }, [finalizeCompletedMatch, gameState]);
 
   // Sync game state to document.body.dataset.state
   useEffect(() => {
@@ -439,9 +715,6 @@ export default function App() {
     const engine = new RunnerEngine(mountEl, saveRef.current, {
       onHUDUpdate: (nextHud) => setHud(nextHud),
       onHitFlash: triggerHitFlash,
-      onDethrone: () => {
-        triggerDethroneBanner();
-      },
       onPauseRequest: () => {
         if (gameStateRef.current === 'playing') {
           setGameState('paused');
@@ -460,30 +733,65 @@ export default function App() {
           ...stats,
           isNewHighScore: outcome.isNewHighScore,
         };
-        setRunStats(enrichedStats);
-        setGameState('gameover');
-        void pushCompletedRunToSector(enrichedStats);
+        setLocalEliminated(true);
+        localEliminatedRef.current = true;
+        setLocalRevivedOnce(stats.revivedOnce);
+        setLocalFinalStats(enrichedStats);
+        localFinalStatsRef.current = enrichedStats;
+
+        if (activeRoomIdRef.current) {
+          void syncLiveMemberProgress({
+            matchId: activeRoomIdRef.current,
+            distance: enrichedStats.distance,
+            alive: false,
+            title: getRunnerRankTitle(enrichedStats.distance, outcome.save.bestDistance),
+          });
+        }
+
+        const updatedMatch = stepSquadMatch(
+          squadMatchRef.current,
+          0.05,
+          enrichedStats.distance,
+          false,
+          remoteMembersRef.current,
+        );
+        squadMatchRef.current = updatedMatch;
+        setSquadMatch(updatedMatch);
+
+        if (updatedMatch.winningTeam !== null) {
+          finalizeCompletedMatch(updatedMatch, enrichedStats);
+        }
       },
     });
-    engine.setSectorKing(sectorKingRef.current);
+    engine.setArenaBillboardSubtitle('TEAM ALPHA VS BRAVO · 4V4');
     engineRef.current = engine;
 
-    // Support ?autostart=1 for automated testing and quick launch
+    // Support ?autostart=1 for automated testing and quick launch directly into active 4v4 gameplay
     const params = new URLSearchParams(window.location.search);
     if (params.get('autostart') === '1') {
+      const autoRoster = createSquadRoster({
+        userTeam: 'alpha',
+        userSlot: 1,
+        userName: saveRef.current.playerName,
+        userAvatar: saveRef.current.avatarStyle,
+        userBestDistance: saveRef.current.bestDistance,
+        seed: 404,
+      });
+      squadMatchRef.current = autoRoster;
+      setSquadMatch(autoRoster);
+      gameStateRef.current = 'playing';
       setGameState('playing');
       engine.startNewRun();
     }
 
     return () => {
       if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current);
-      if (dethroneBannerTimerRef.current !== null) window.clearTimeout(dethroneBannerTimerRef.current);
       engine.dispose();
       engineRef.current = null;
     };
-  }, [pushCompletedRunToSector, triggerDethroneBanner, triggerHitFlash, updateSave]);
+  }, [finalizeCompletedMatch, triggerHitFlash, updateSave]);
 
-  // Unified keyboard handshake for Title Start & Playing/Paused Escape/P toggle
+  // Unified keyboard handshake for Title Start, Matchmaking Escape, & Playing/Paused Escape/P toggle
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.repeat) return;
@@ -491,17 +799,27 @@ export default function App() {
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
         return;
       }
-      if (showTurfWarRef.current) {
-        if (e.code === 'Escape' || e.key === 'Escape') setShowTurfWar(false);
-        return;
-      }
       if (showShopRef.current) {
         if (e.code === 'Escape' || e.key === 'Escape') setShowShop(false);
         return;
       }
+      if (gameStateRef.current === 'intro') {
+        if (e.code === 'Enter' || e.code === 'Space' || e.code === 'Escape' || e.key === 'Escape') {
+          e.preventDefault();
+          setIntroSkipSignal((n) => n + 1);
+        }
+        return;
+      }
+      if (gameStateRef.current === 'matchmaking') {
+        if (e.code === 'Escape' || e.key === 'Escape') {
+          e.preventDefault();
+          handleCancelMatchmaking();
+        }
+        return;
+      }
       if (gameStateRef.current === 'title' && (e.code === 'Enter' || e.code === 'Space')) {
         e.preventDefault();
-        handleStartRun();
+        handleOpenMatchmaking();
       } else if (e.code === 'Escape' || e.key === 'Escape' || e.code === 'KeyP' || e.key === 'p' || e.key === 'P') {
         if (gameStateRef.current === 'playing') {
           e.preventDefault();
@@ -514,16 +832,14 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handlePause, handleResume, handleStartRun]);
+  }, [handleCancelMatchmaking, handleIntroComplete, handleOpenMatchmaking, handlePause, handleResume]);
 
-  const archiveKey = previousArchive ? `${previousArchive.sectorId}_${previousArchive.dayKey}` : '';
-  const hasUnclaimedJackpot = Boolean(
-    previousArchive &&
-      !previousArchive.jackpotClaimed &&
-      authUser &&
-      previousArchive.winnerUid === authUser.uid &&
-      !save.claimedArchiveIds.includes(archiveKey),
-  );
+  const yourSummary = computeTeamSummary(squadMatch.runners, squadMatch.userTeam);
+  const localEliminatedWhileTeamAlive =
+    gameState === 'playing' &&
+    localEliminated &&
+    yourSummary.aliveCount > 0 &&
+    squadMatch.winningTeam === null;
 
   return (
     <main className="relative w-screen h-screen overflow-hidden bg-[#060913]">
@@ -534,14 +850,34 @@ export default function App() {
         className="game-canvas-host fixed inset-0 w-full h-full"
       />
 
+      {gameState === 'intro' && (
+        <IntroSplashScreen skipSignal={introSkipSignal} onComplete={handleIntroComplete} />
+      )}
+
+      {gameState === 'splash' && (
+        <SplashScreen
+          save={save}
+          authUser={authUser}
+          runnerProfile={runnerProfile}
+          signingIn={signingIn}
+          authError={splashAuthError}
+          onContinueWithGoogle={() => void handleSplashGoogle()}
+          onContinueAsGuest={() => void handleSplashGuest()}
+          onEnterLobby={handleEnterTitle}
+          onSwitchToGuest={() => void handleSplashGuest()}
+          onToggleMute={handleToggleMute}
+          onUpdateProfile={handleUpdateProfile}
+        />
+      )}
+
       {gameState === 'title' && (
         <TitleScreen
           save={save}
-          sectorKing={sectorKing}
-          hasUnclaimedJackpot={hasUnclaimedJackpot}
-          onStart={handleStartRun}
+          authUser={authUser}
+          onSignIn={() => void handleSignIn()}
+          onSignOut={() => void handleSignOut()}
+          onStart={handleOpenMatchmaking}
           onOpenShop={() => setShowShop(true)}
-          onOpenTurfWar={() => setShowTurfWar(true)}
           onToggleMute={handleToggleMute}
           onSelectDifficulty={handleSelectDifficulty}
           onSelectWeather={handleSelectWeather}
@@ -551,22 +887,37 @@ export default function App() {
         />
       )}
 
+      {gameState === 'matchmaking' && (
+        <SquadMatchModal
+          save={save}
+          roster={squadMatch}
+          authUser={authUser}
+          connectingRoom={connectingRoom}
+          difficulty={save.difficulty}
+          onSelectTeamSlot={handleSelectTeamSlot}
+          onLaunchMatch={handleLaunchSquadMatch}
+          onCancel={handleCancelMatchmaking}
+        />
+      )}
+
       {gameState === 'playing' && (
         <GameHUD
           hud={hud}
+          squadMatch={squadMatch}
           muted={save.muted}
           weatherMode={save.weatherMode}
           timeOfDayMode={save.timeOfDay}
           equippedTrail={save.equippedTrail}
           hitFlash={hitFlash}
-          sectorKing={sectorKing}
-          dethronedThisRun={dethronedThisRun}
-          dethronedBanner={dethronedBanner}
+          localEliminatedWhileTeamAlive={localEliminatedWhileTeamAlive}
+          revivedOnce={localRevivedOnce}
           onPause={handlePause}
           onToggleMute={handleToggleMute}
           onCycleWeather={handleCycleWeather}
           onCycleTimeOfDay={handleCycleTimeOfDay}
           onActivateHoverboard={() => engineRef.current?.triggerHoverboard()}
+          onReviveInMatch={handleReviveInMatch}
+          onFastForwardMatch={handleFastForwardMatch}
         />
       )}
 
@@ -574,7 +925,7 @@ export default function App() {
         <PauseModal
           muted={save.muted}
           onResume={handleResume}
-          onRestart={handleStartRun}
+          onRestart={handleLaunchSquadMatch}
           onToggleMute={handleToggleMute}
           onRequestExit={() => setShowExitConfirm(true)}
         />
@@ -591,13 +942,10 @@ export default function App() {
         <GameOverModal
           stats={runStats}
           save={save}
-          sectorSubmitStatus={sectorSubmitStatus}
-          onPlayAgain={handleStartRun}
-          onRevive={handleRevive}
+          squadMatch={squadMatch}
+          onPlayAgain={handleOpenMatchmaking}
           onWatchAdCoins={handleWatchAdCoins}
           onOpenShop={() => setShowShop(true)}
-          onOpenTurfWar={() => setShowTurfWar(true)}
-          onSignInAndPost={() => void handleSignInAndPostRun()}
           onMainMenu={handleConfirmExit}
         />
       )}
@@ -608,29 +956,6 @@ export default function App() {
           onUpgrade={handleUpgrade}
           onSelectTrail={handleSelectTrail}
           onClose={() => setShowShop(false)}
-        />
-      )}
-
-      {showTurfWar && (
-        <SectorLeaderboardModal
-          save={save}
-          activeSectorId={activeSectorId}
-          sectorKing={sectorKing}
-          topRuns={topRuns}
-          previousArchive={previousArchive}
-          authUser={authUser}
-          runnerProfile={runnerProfile}
-          claimingJackpot={claimingJackpot}
-          claimFeedback={claimFeedback}
-          onSelectSector={(id) => {
-            setClaimFeedback(null);
-            setActiveSectorId(id);
-          }}
-          onSignIn={() => void handleSignIn()}
-          onSignOut={() => void handleSignOut()}
-          onClaimJackpot={() => void handleClaimJackpot()}
-          onPlaySector={handleStartRun}
-          onClose={() => setShowTurfWar(false)}
         />
       )}
     </main>

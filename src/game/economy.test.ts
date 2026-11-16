@@ -10,6 +10,8 @@ import {
   purchaseOrEquipTrail,
   purchaseUpgrade,
   recordRunOutcome,
+  recordSquadMatchResult,
+  resolveSignedInPlayerName,
   sanitizePlayerName,
   updatePlayerProfile,
 } from './economy';
@@ -72,4 +74,21 @@ test('sanitizePlayerName and updatePlayerProfile clamp and fallback cleanly', ()
   const updated = updatePlayerProfile(base, '  NeonAce  ', 'robot');
   assert.equal(updated.playerName, 'NeonAce');
   assert.equal(updated.avatarStyle, 'robot');
+
+  assert.equal(resolveSignedInPlayerName('PLAYER', 'Kartik Runner'), 'Kartik Runner');
+  assert.equal(resolveSignedInPlayerName('NeonAce', 'Kartik Runner'), 'NeonAce');
+  assert.equal(resolveSignedInPlayerName('PLAYER', null), 'PLAYER');
+});
+
+test('recordSquadMatchResult tracks wins, matches played, and bonus coins', () => {
+  const base = createDefaultSaveData();
+  const afterWin = recordSquadMatchResult(base, true, 250);
+  assert.equal(afterWin.matchesPlayed, 1);
+  assert.equal(afterWin.matchesWon, 1);
+  assert.equal(afterWin.coins, base.coins + 250);
+
+  const afterLoss = recordSquadMatchResult(afterWin, false, 250);
+  assert.equal(afterLoss.matchesPlayed, 2);
+  assert.equal(afterLoss.matchesWon, 1);
+  assert.equal(afterLoss.coins, afterWin.coins);
 });

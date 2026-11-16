@@ -147,8 +147,8 @@ export function createDefaultSaveData(): PersistentSaveData {
     coins: 120,
     highScore: 0,
     bestDistance: 0,
-    cyberCrownsWon: 0,
-    claimedArchiveIds: [],
+    matchesPlayed: 0,
+    matchesWon: 0,
     magnetLevel: 1,
     multiplierLevel: 1,
     hoverboardLevel: 1,
@@ -208,21 +208,20 @@ export function loadSaveData(): PersistentSaveData {
         ? parsed.avatarStyle
         : defaults.avatarStyle;
 
-    const claimedArchiveIds = Array.isArray(parsed.claimedArchiveIds)
-      ? parsed.claimedArchiveIds.filter((id): id is string => typeof id === 'string' && id.length > 0)
-      : defaults.claimedArchiveIds;
-
     return {
       playerName: sanitizePlayerName(parsed.playerName),
       avatarStyle,
       coins: typeof parsed.coins === 'number' && Number.isFinite(parsed.coins) ? Math.max(0, Math.floor(parsed.coins)) : defaults.coins,
       highScore: typeof parsed.highScore === 'number' && Number.isFinite(parsed.highScore) ? Math.max(0, Math.floor(parsed.highScore)) : defaults.highScore,
       bestDistance: typeof parsed.bestDistance === 'number' && Number.isFinite(parsed.bestDistance) ? Math.max(0, Math.floor(parsed.bestDistance)) : defaults.bestDistance,
-      cyberCrownsWon:
-        typeof parsed.cyberCrownsWon === 'number' && Number.isFinite(parsed.cyberCrownsWon)
-          ? Math.max(0, Math.floor(parsed.cyberCrownsWon))
-          : defaults.cyberCrownsWon,
-      claimedArchiveIds,
+      matchesPlayed:
+        typeof parsed.matchesPlayed === 'number' && Number.isFinite(parsed.matchesPlayed)
+          ? Math.max(0, Math.floor(parsed.matchesPlayed))
+          : defaults.matchesPlayed,
+      matchesWon:
+        typeof parsed.matchesWon === 'number' && Number.isFinite(parsed.matchesWon)
+          ? Math.max(0, Math.floor(parsed.matchesWon))
+          : defaults.matchesWon,
       magnetLevel: clampLevel(parsed.magnetLevel, defaults.magnetLevel),
       multiplierLevel: clampLevel(parsed.multiplierLevel, defaults.multiplierLevel),
       hoverboardLevel: clampLevel(parsed.hoverboardLevel, defaults.hoverboardLevel),
@@ -339,19 +338,16 @@ export function grantAdReward(save: PersistentSaveData, amount = AD_REWARD_COINS
   };
 }
 
-export function grantJackpotCoins(
+export function recordSquadMatchResult(
   save: PersistentSaveData,
-  archiveKey: string,
-  amount = 5000,
+  won: boolean,
+  winBonusCoins = 250,
 ): PersistentSaveData {
-  if (save.claimedArchiveIds.includes(archiveKey)) {
-    return save;
-  }
   return {
     ...save,
-    coins: save.coins + Math.max(0, Math.floor(amount)),
-    cyberCrownsWon: save.cyberCrownsWon + 1,
-    claimedArchiveIds: [...save.claimedArchiveIds, archiveKey],
+    coins: save.coins + (won ? Math.max(0, Math.floor(winBonusCoins)) : 0),
+    matchesPlayed: save.matchesPlayed + 1,
+    matchesWon: save.matchesWon + (won ? 1 : 0),
   };
 }
 
@@ -369,6 +365,18 @@ export function updatePlayerProfile(
     playerName: sanitizePlayerName(playerName),
     avatarStyle,
   };
+}
+
+export function resolveSignedInPlayerName(
+  currentName: string,
+  googleDisplayName: string | null | undefined,
+): string {
+  const cleanCurrent = sanitizePlayerName(currentName);
+  if (cleanCurrent !== 'PLAYER') {
+    return cleanCurrent;
+  }
+  const cleanGoogle = sanitizePlayerName(googleDisplayName);
+  return cleanGoogle || 'PLAYER';
 }
 
 export function recordRunOutcome(

@@ -1,0 +1,553 @@
+import { initializeApp, getApps, getApp } from 'firebase/app';
+import {
+  getAuth,
+  GoogleAuthProvider,
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut,
+  type User,
+} from 'firebase/auth';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocFromServer,
+  getDocs,
+  getFirestore,
+  limit,
+  onSnapshot,
+  query,
+  runTransaction,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+  type Timestamp,
+} from 'firebase/firestore';
+import firebaseConfig from '../../firebase-applet-config.json';
+import { sanitizePlayerName } from '../game/economy';
+import {
+  getRunnerRankTitle,
+  SQUAD_SLOTS,
+  type RemoteSquadMember,
+  type SquadSlot,
+  type SquadTeamId,
+} from '../game/squadMatch';
+import type { AvatarStyle, DifficultyId } from '../game/types';
+
+export enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+export interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId: string | undefined;
+    email: string | null | undefined;
+    emailVerified: boolean | undefined;
+    isAnonymous: boolean | undefined;
+    tenantId: string | null | undefined;
+    providerInfo: Array<{
+      providerId: string;
+      displayName: string | null;
+      email: string | null;
+      photoUrl: string | null;
+    }>;
+  };
+}
+
+export interface RunnerStatsProfile {
+  uid: string;
+  playerName: string;
+  avatarId: AvatarStyle;
+  matchesPlayed: number;
+  matchesWon: number;
+  bestDistance: number;
+}
+
+export interface SquadRoomSnapshot {
+  matchId: string;
+  status: 'waiting' | 'active' | 'finished';
+  hostUid: string;
+  difficulty: DifficultyId;
+  winningTeam: '' | SquadTeamId;
+  alphaAliveCount: number;
+  bravoAliveCount: number;
+  playerCount: number;
+  updatedAtMs: number;
+}
+
+const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
+export const auth = getAuth(app);
+export const db = firebaseConfig.firestoreDatabaseId
+  ? getFirestore(app, firebaseConfig.firestoreDatabaseId)
+  : getFirestore(app);
+
+const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null,
+): never {
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth.currentUser?.uid,
+      email: auth.currentUser?.email,
+      emailVerified: auth.currentUser?.emailVerified,
+      isAnonymous: auth.currentUser?.isAnonymous,
+      tenantId: auth.currentUser?.tenantId,
+      providerInfo:
+        auth.currentUser?.providerData.map((provider) => ({
+          providerId: provider.providerId,
+          displayName: provider.displayName,
+          email: provider.email,
+          photoUrl: provider.photoURL,
+        })) ?? [],
+    },
+    operationType,
+    path,
+  };
+  const payload = JSON.stringify(errInfo);
+  console.error('Firestore Error:', payload);
+  throw new Error(payload);
+}
+
+let connectionTested = false;
+export async function testFirestoreConnection(): Promise<void> {
+  if (connectionTested) return;
+  connectionTested = true;
+  try {
+    await getDocFromServer(doc(db, 'test', 'connection'));
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('the client is offline')) {
+      console.error('Please check your Firebase configuration: client is offline.');
+    }
+  }
+}
+
+function tsToMs(val: unknown): number {
+  if (!val) return Date.now();
+  if (typeof val === 'number') return val;
+  if (typeof val === 'object' && val !== null && 'toMillis' in val) {
+    return (val as Timestamp).toMillis();
+  }
+  return Date.now();
+}
+
+function normalizeAvatar(raw: unknown): AvatarStyle {
+  return raw === 'robot' ? 'robot' : 'human';
+}
+
+export function subscribeAuth(cb: (user: User | null) => void): () => void {
+  return onAuthStateChanged(auth, cb);
+}
+
+export async function signInWithGoogle(): Promise<User> {
+  const res = await signInWithPopup(auth, googleProvider);
+  return res.user;
+}
+
+export async function signOutUser(): Promise<void> {
+  await signOut(auth);
+}
+
+export async function ensureRunnerProfile(
+  user: User,
+  playerName: string,
+  avatarId: AvatarStyle,
+): Promise<RunnerStatsProfile> {
+  const cleanName = sanitizePlayerName(playerName);
+  const path = `users/${user.uid}`;
+  const userRef = doc(db, 'users', user.uid);
+  try {
+    const snap = await getDoc(userRef);
+    if (!snap.exists()) {
+      await setDoc(userRef, {
+        uid: user.uid,
+        playerName: cleanName,
+        avatarId,
+        matchesPlayed: 0,
+        matchesWon: 0,
+        bestDistance: 0,
+        updatedAt: serverTimestamp(),
+      });
+      return {
+        uid: user.uid,
+        playerName: cleanName,
+        avatarId,
+        matchesPlayed: 0,
+        matchesWon: 0,
+        bestDistance: 0,
+      };
+    }
+    const d = snap.data();
+    return {
+      uid: user.uid,
+      playerName: typeof d.playerName === 'string' ? d.playerName : cleanName,
+      avatarId: normalizeAvatar(d.avatarId),
+      matchesPlayed: typeof d.matchesPlayed === 'number' ? d.matchesPlayed : 0,
+      matchesWon: typeof d.matchesWon === 'number' ? d.matchesWon : 0,
+      bestDistance: typeof d.bestDistance === 'number' ? d.bestDistance : 0,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function findOrJoinOpenSquadRoom(params: {
+  difficulty: DifficultyId;
+  preferredTeam: SquadTeamId;
+  preferredSlot: SquadSlot;
+  playerName: string;
+  avatarId: AvatarStyle;
+  bestDistance: number;
+}): Promise<{ matchId: string | null; isHost: boolean; team: SquadTeamId; slot: SquadSlot }> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) {
+    return {
+      matchId: null,
+      isHost: false,
+      team: params.preferredTeam,
+      slot: params.preferredSlot,
+    };
+  }
+
+  const cleanName = sanitizePlayerName(params.playerName);
+  const title = getRunnerRankTitle(0, params.bestDistance);
+  const roomsCol = collection(db, 'squadMatches');
+
+  try {
+    const q = query(
+      roomsCol,
+      where('status', '==', 'waiting'),
+      where('difficulty', '==', params.difficulty),
+      limit(10),
+    );
+    const snap = await getDocs(q);
+    const now = Date.now();
+    // Pick a fresh open room (< 5 minutes old, < 8 players)
+    const candidate = snap.docs.find((d) => {
+      const data = d.data();
+      const count = typeof data.playerCount === 'number' ? data.playerCount : 8;
+      const updated = tsToMs(data.updatedAt);
+      return count < 8 && now - updated < 300_000;
+    });
+
+    if (candidate) {
+      const matchId = candidate.id;
+      const membersSnap = await getDocs(
+        query(collection(db, 'squadMatches', matchId, 'members'), limit(12)),
+      );
+      const taken = new Set<string>();
+      membersSnap.docs.forEach((m) => {
+        const md = m.data();
+        if (m.id !== user.uid && (md.team === 'alpha' || md.team === 'bravo')) {
+          taken.add(`${md.team}_${md.slot}`);
+        }
+      });
+
+      let chosenTeam = params.preferredTeam;
+      let chosenSlot = params.preferredSlot;
+      if (taken.has(`${chosenTeam}_${chosenSlot}`)) {
+        const openOnPreferred = SQUAD_SLOTS.find((s) => !taken.has(`${chosenTeam}_${s}`));
+        if (openOnPreferred) {
+          chosenSlot = openOnPreferred;
+        } else {
+          const otherTeam: SquadTeamId = chosenTeam === 'alpha' ? 'bravo' : 'alpha';
+          const openOnOther = SQUAD_SLOTS.find((s) => !taken.has(`${otherTeam}_${s}`));
+          if (openOnOther) {
+            chosenTeam = otherTeam;
+            chosenSlot = openOnOther;
+          }
+        }
+      }
+
+      const memberRef = doc(db, 'squadMatches', matchId, 'members', user.uid);
+      const roomRef = doc(db, 'squadMatches', matchId);
+      await runTransaction(db, async (tx) => {
+        const roomSnap = await tx.get(roomRef);
+        const existingMember = await tx.get(memberRef);
+        if (!roomSnap.exists() || roomSnap.data().status !== 'waiting') {
+          throw new Error('Room already started');
+        }
+        const curCount =
+          typeof roomSnap.data().playerCount === 'number' ? roomSnap.data().playerCount : 1;
+        tx.set(memberRef, {
+          memberId: user.uid,
+          matchId,
+          uid: user.uid,
+          team: chosenTeam,
+          slot: chosenSlot,
+          playerName: cleanName,
+          title,
+          avatarId: params.avatarId,
+          distance: 0,
+          alive: true,
+          ready: true,
+          updatedAt: serverTimestamp(),
+        });
+        if (!existingMember.exists()) {
+          tx.update(roomRef, {
+            playerCount: Math.min(8, curCount + 1),
+            updatedAt: serverTimestamp(),
+          });
+        }
+      });
+
+      const hostUid = String(candidate.data().hostUid ?? '');
+      return {
+        matchId,
+        isHost: hostUid === user.uid,
+        team: chosenTeam,
+        slot: chosenSlot,
+      };
+    }
+
+    // Create fresh open 4v4 room
+    const newMatchId = `sq_${Date.now().toString(36)}_${user.uid.slice(0, 6)}`;
+    const roomRef = doc(db, 'squadMatches', newMatchId);
+    const memberRef = doc(db, 'squadMatches', newMatchId, 'members', user.uid);
+
+    await setDoc(roomRef, {
+      matchId: newMatchId,
+      status: 'waiting',
+      hostUid: user.uid,
+      difficulty: params.difficulty,
+      winningTeam: '',
+      alphaAliveCount: 4,
+      bravoAliveCount: 4,
+      playerCount: 1,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    await setDoc(memberRef, {
+      memberId: user.uid,
+      matchId: newMatchId,
+      uid: user.uid,
+      team: params.preferredTeam,
+      slot: params.preferredSlot,
+      playerName: cleanName,
+      title,
+      avatarId: params.avatarId,
+      distance: 0,
+      alive: true,
+      ready: true,
+      updatedAt: serverTimestamp(),
+    });
+
+    return {
+      matchId: newMatchId,
+      isHost: true,
+      team: params.preferredTeam,
+      slot: params.preferredSlot,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'squadMatches');
+  }
+}
+
+export function subscribeSquadRoom(
+  matchId: string,
+  onRoom: (room: SquadRoomSnapshot | null) => void,
+  onMembers: (members: RemoteSquadMember[]) => void,
+  onError?: (err: Error) => void,
+): () => void {
+  const roomRef = doc(db, 'squadMatches', matchId);
+  const membersCol = query(collection(db, 'squadMatches', matchId, 'members'), limit(12));
+
+  const unsubRoom = onSnapshot(
+    roomRef,
+    (snap) => {
+      if (!snap.exists()) {
+        onRoom(null);
+        return;
+      }
+      const d = snap.data();
+      onRoom({
+        matchId: snap.id,
+        status: d.status === 'active' || d.status === 'finished' ? d.status : 'waiting',
+        hostUid: typeof d.hostUid === 'string' ? d.hostUid : '',
+        difficulty: d.difficulty ?? 'classic',
+        winningTeam: d.winningTeam === 'alpha' || d.winningTeam === 'bravo' ? d.winningTeam : '',
+        alphaAliveCount: typeof d.alphaAliveCount === 'number' ? d.alphaAliveCount : 4,
+        bravoAliveCount: typeof d.bravoAliveCount === 'number' ? d.bravoAliveCount : 4,
+        playerCount: typeof d.playerCount === 'number' ? d.playerCount : 1,
+        updatedAtMs: tsToMs(d.updatedAt),
+      });
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.GET, `squadMatches/${matchId}`);
+      } catch (wrapped) {
+        onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+      }
+    },
+  );
+
+  const unsubMembers = onSnapshot(
+    membersCol,
+    (snap) => {
+      const list: RemoteSquadMember[] = snap.docs.map((docSnap) => {
+        const d = docSnap.data();
+        const rawSlot = Number(d.slot);
+        const slot: SquadSlot = rawSlot >= 1 && rawSlot <= 4 ? (rawSlot as SquadSlot) : 1;
+        return {
+          memberId: docSnap.id,
+          uid: typeof d.uid === 'string' ? d.uid : docSnap.id,
+          team: d.team === 'bravo' ? 'bravo' : 'alpha',
+          slot,
+          playerName: typeof d.playerName === 'string' ? d.playerName : 'RUNNER',
+          title: typeof d.title === 'string' ? d.title : 'Metro Runner',
+          avatarId: normalizeAvatar(d.avatarId),
+          distance: typeof d.distance === 'number' ? d.distance : 0,
+          alive: Boolean(d.alive),
+          ready: Boolean(d.ready),
+        };
+      });
+      onMembers(list);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, `squadMatches/${matchId}/members`);
+      } catch (wrapped) {
+        onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+      }
+    },
+  );
+
+  return () => {
+    unsubRoom();
+    unsubMembers();
+  };
+}
+
+export async function switchTeamSlotInRoom(params: {
+  matchId: string;
+  team: SquadTeamId;
+  slot: SquadSlot;
+  playerName: string;
+  avatarId: AvatarStyle;
+  bestDistance: number;
+}): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) return;
+  const memberRef = doc(db, 'squadMatches', params.matchId, 'members', user.uid);
+  const path = `squadMatches/${params.matchId}/members/${user.uid}`;
+  try {
+    await updateDoc(memberRef, {
+      team: params.team,
+      slot: params.slot,
+      playerName: sanitizePlayerName(params.playerName),
+      title: getRunnerRankTitle(0, params.bestDistance),
+      avatarId: params.avatarId,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function startOnlineSquadRoom(matchId: string): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) return;
+  const roomRef = doc(db, 'squadMatches', matchId);
+  try {
+    await updateDoc(roomRef, {
+      status: 'active',
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `squadMatches/${matchId}`);
+  }
+}
+
+export async function syncLiveMemberProgress(params: {
+  matchId: string;
+  distance: number;
+  alive: boolean;
+  title: string;
+}): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) return;
+  const memberRef = doc(db, 'squadMatches', params.matchId, 'members', user.uid);
+  try {
+    await updateDoc(memberRef, {
+      distance: Math.max(0, Math.round(params.distance)),
+      alive: params.alive,
+      title: params.title.slice(0, 32),
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Non-fatal if room finished concurrently
+  }
+}
+
+export async function finalizeSquadMatchInFirestore(params: {
+  matchId: string | null;
+  winningTeam: SquadTeamId;
+  alphaAliveCount: number;
+  bravoAliveCount: number;
+  playerDistance: number;
+  playerWon: boolean;
+  playerName: string;
+  avatarId: AvatarStyle;
+}): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) return;
+
+  if (params.matchId) {
+    const roomRef = doc(db, 'squadMatches', params.matchId);
+    try {
+      await runTransaction(db, async (tx) => {
+        const snap = await tx.get(roomRef);
+        if (!snap.exists()) return;
+        if (snap.data().status === 'finished') return;
+        tx.update(roomRef, {
+          status: 'finished',
+          winningTeam: params.winningTeam,
+          alphaAliveCount: Math.max(0, Math.min(4, params.alphaAliveCount)),
+          bravoAliveCount: Math.max(0, Math.min(4, params.bravoAliveCount)),
+          updatedAt: serverTimestamp(),
+        });
+      });
+    } catch {
+      // Ignore if finished concurrently by another player
+    }
+  }
+
+  const userRef = doc(db, 'users', user.uid);
+  const cleanName = sanitizePlayerName(params.playerName);
+  const cleanDist = Math.max(0, Math.round(params.playerDistance));
+  try {
+    await ensureRunnerProfile(user, cleanName, params.avatarId);
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(userRef);
+      if (!snap.exists()) return;
+      const d = snap.data();
+      const prevPlayed = typeof d.matchesPlayed === 'number' ? d.matchesPlayed : 0;
+      const prevWon = typeof d.matchesWon === 'number' ? d.matchesWon : 0;
+      const prevBest = typeof d.bestDistance === 'number' ? d.bestDistance : 0;
+      tx.update(userRef, {
+        playerName: cleanName,
+        avatarId: params.avatarId,
+        matchesPlayed: prevPlayed + 1,
+        matchesWon: prevWon + (params.playerWon ? 1 : 0),
+        bestDistance: Math.max(prevBest, cleanDist),
+        updatedAt: serverTimestamp(),
+      });
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `users/${user.uid}`);
+  }
+}

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import type { User } from 'firebase/auth';
 import {
   Volume2,
   VolumeX,
@@ -13,7 +14,7 @@ import {
   Sparkles,
   Pencil,
   UserCheck,
-  Crown,
+  Swords,
 } from 'lucide-react';
 import {
   DIFFICULTY_CONFIGS,
@@ -23,7 +24,6 @@ import {
   TIME_OF_DAY_OPTIONS,
   WEATHER_OPTIONS,
 } from '../game/economy';
-import type { SectorKingState } from '../game/turfWar';
 import type {
   AvatarStyle,
   DifficultyId,
@@ -32,15 +32,21 @@ import type {
   TimeOfDayMode,
   WeatherMode,
 } from '../game/types';
-import { AVATAR_PORTRAITS, CoinSvgIcon, PlayerAvatarSvg, TitleLockupSvg } from './GameIcons';
+import {
+  AVATAR_PORTRAITS,
+  CoinSvgIcon,
+  GoogleMarkSvg,
+  PlayerAvatarSvg,
+  TitleLockupSvg,
+} from './GameIcons';
 
 interface TitleScreenProps {
   save: PersistentSaveData;
-  sectorKing: SectorKingState;
-  hasUnclaimedJackpot: boolean;
+  authUser: User | null;
+  onSignIn: () => void;
+  onSignOut: () => void;
   onStart: () => void;
   onOpenShop: () => void;
-  onOpenTurfWar: () => void;
   onToggleMute: () => void;
   onSelectDifficulty: (difficulty: DifficultyId) => void;
   onSelectWeather: (weather: WeatherMode) => void;
@@ -53,11 +59,11 @@ type ActivePanel = 'profile' | 'skins' | 'stats' | 'settings' | null;
 
 export function TitleScreen({
   save,
-  sectorKing,
-  hasUnclaimedJackpot,
+  authUser,
+  onSignIn,
+  onSignOut,
   onStart,
   onOpenShop,
-  onOpenTurfWar,
   onToggleMute,
   onSelectDifficulty,
   onSelectWeather,
@@ -148,28 +154,8 @@ export function TitleScreen({
             </div>
           </button>
 
-          {/* Top-Right: Turf War Crown Button, Coin Wallet & Quick Mute */}
+          {/* Top-Right: Coin Wallet & Quick Mute */}
           <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
-            <button
-              type="button"
-              data-testid="turf-war-btn"
-              onClick={(e) => {
-                e.currentTarget.blur();
-                setActivePanel(null);
-                onOpenTurfWar();
-              }}
-              aria-label="Open King of the Sector Turf War Leaderboard"
-              className="relative flex items-center gap-1.5 px-2.5 py-2 sm:px-3.5 sm:py-2 rounded-xl bg-gradient-to-r from-[#0e1533]/92 via-[#1d1145]/92 to-[#0b233a]/92 border border-amber-300/65 hover:border-amber-200 shadow-[0_6px_20px_rgba(0,0,0,0.65)] transition-colors cursor-pointer"
-            >
-              <Crown className="w-4 h-4 text-amber-300 shrink-0" />
-              <span className="text-xs sm:text-sm font-black uppercase tracking-wider text-amber-200">
-                TURF WAR
-              </span>
-              {hasUnclaimedJackpot && (
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 border border-slate-950" />
-              )}
-            </button>
-
             <button
               type="button"
               onClick={(e) => {
@@ -206,7 +192,7 @@ export function TitleScreen({
           </div>
         </div>
 
-        {/* Floating Upper-Center Hero Lockup + Live Sector King Boss Chip */}
+        {/* Floating Upper-Center Hero Lockup + Compact 4v4 Squad Mode Pill */}
         <div className="mt-1 sm:mt-2 flex flex-col items-center">
           <div className="pointer-events-none">
             <TitleLockupSvg />
@@ -215,17 +201,17 @@ export function TitleScreen({
             type="button"
             onClick={(e) => {
               e.currentTarget.blur();
-              setActivePanel(null);
-              onOpenTurfWar();
+              onStart();
             }}
             className="pointer-events-auto mt-1 flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-[#070d1c]/88 border border-cyan-400/45 hover:border-amber-300 text-[11px] sm:text-xs font-extrabold uppercase tracking-wider shadow-[0_6px_18px_rgba(0,0,0,0.65)] transition-colors cursor-pointer"
           >
-            <Crown className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-            <span className="text-slate-300">{sectorKing.sectorName}:</span>
-            <span className="text-amber-300">
-              {sectorKing.kingUid
-                ? `${sectorKing.kingName} · ${Math.round(sectorKing.kingScore).toLocaleString()}M`
-                : 'CROWN OPEN · 5,000 JACKPOT'}
+            <Swords className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+            <span className="text-slate-200">4V4 SQUAD ARENA</span>
+            <span className="text-slate-500" aria-hidden="true">
+              ·
+            </span>
+            <span className="text-amber-300 tabular-nums">
+              {save.matchesWon} WINS / {save.matchesPlayed} MATCHES
             </span>
           </button>
         </div>
@@ -359,6 +345,36 @@ export function TitleScreen({
                 >
                   Save Profile
                 </button>
+
+                <div className="pt-2 border-t border-slate-700/60 flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-slate-300 truncate">
+                    {authUser ? authUser.email ?? 'Google Account Connected' : 'Guest Mode (Local Save)'}
+                  </span>
+                  {authUser ? (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        onSignOut();
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-[11px] font-bold uppercase tracking-wide whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      Switch to Guest
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        onSignIn();
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-cyan-50 text-slate-950 text-[11px] font-black uppercase tracking-wide flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <GoogleMarkSvg className="w-3.5 h-3.5 shrink-0" />
+                      <span>Google Login</span>
+                    </button>
+                  )}
+                </div>
               </form>
             )}
 
@@ -454,6 +470,18 @@ export function TitleScreen({
                     <div className="text-[10px] font-bold uppercase text-slate-400">Best Distance</div>
                     <div className="text-base font-black text-cyan-300 tabular-nums">
                       {save.bestDistance.toLocaleString()} m
+                    </div>
+                  </div>
+                  <div className="px-3 py-2 rounded-lg bg-[#0b1328] border border-slate-700/70">
+                    <div className="text-[10px] font-bold uppercase text-slate-400">Squad Wins</div>
+                    <div className="text-base font-black text-emerald-300 tabular-nums">
+                      {save.matchesWon.toLocaleString()}
+                    </div>
+                  </div>
+                  <div className="px-3 py-2 rounded-lg bg-[#0b1328] border border-slate-700/70">
+                    <div className="text-[10px] font-bold uppercase text-slate-400">Matches</div>
+                    <div className="text-base font-black text-white tabular-nums">
+                      {save.matchesPlayed.toLocaleString()}
                     </div>
                   </div>
                 </div>
@@ -614,7 +642,7 @@ export function TitleScreen({
           </button>
         </div>
 
-        {/* Center Hero START GAME / PLAY Button */}
+        {/* Center Hero START GAME / PLAY Button (Opens 4v4 Online Team Matching) */}
         <button
           type="button"
           data-start="true"

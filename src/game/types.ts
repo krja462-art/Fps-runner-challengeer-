@@ -1,4 +1,4 @@
-export type GameState = 'title' | 'playing' | 'paused' | 'gameover';
+export type GameState = 'intro' | 'splash' | 'title' | 'matchmaking' | 'playing' | 'paused' | 'gameover';
 
 export type Lane = -1 | 0 | 1;
 
@@ -53,8 +53,8 @@ export interface PersistentSaveData {
   coins: number;
   highScore: number;
   bestDistance: number;
-  cyberCrownsWon: number;
-  claimedArchiveIds: string[];
+  matchesPlayed: number;
+  matchesWon: number;
   magnetLevel: number;
   multiplierLevel: number;
   hoverboardLevel: number;

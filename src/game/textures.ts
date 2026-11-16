@@ -1,9 +1,4 @@
 import * as THREE from 'three';
-import {
-  createEmptySectorKing,
-  formatBillboardCrownText,
-  type SectorKingState,
-} from './turfWar';
 
 export interface ProceduralTextures {
   roadAlbedo: THREE.CanvasTexture;
@@ -44,109 +39,81 @@ function hashFloat(seed: number): number {
   return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
 }
 
-function drawSectorBillboardToCanvas(
-  canvas: HTMLCanvasElement,
-  king: Pick<SectorKingState, 'kingUid' | 'kingName' | 'kingScore' | 'kingTopSpeed' | 'sectorName'>,
-): void {
+function drawSquadArenaBillboard(canvas: HTMLCanvasElement, subtitle = 'TEAM ALPHA vs TEAM BRAVO · LAST SQUAD STANDING WINS'): void {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
   const w = canvas.width;
   const h = canvas.height;
-  const copy = formatBillboardCrownText(king);
 
-  // Dark-neon cyberpunk billboard backdrop
   const bg = ctx.createLinearGradient(0, 0, w, h);
   bg.addColorStop(0, '#070b1a');
-  bg.addColorStop(0.55, '#121036');
-  bg.addColorStop(1, '#081b2d');
+  bg.addColorStop(0.5, '#0d1a38');
+  bg.addColorStop(1, '#1c0f28');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
 
-  // Subtle circuit scanlines
   ctx.fillStyle = 'rgba(34, 211, 238, 0.06)';
   for (let y = 0; y < h; y += 8) {
     ctx.fillRect(0, y, w, 2);
   }
 
-  // Dual gold & cyan outer neon frame
-  ctx.strokeStyle = copy.isOpen ? '#22d3ee' : '#facc15';
+  // Dual Alpha Cyan & Bravo Rose-Amber neon frame
+  ctx.strokeStyle = '#22d3ee';
   ctx.lineWidth = 8;
   ctx.strokeRect(10, 10, w - 20, h - 20);
-  ctx.strokeStyle = '#38bdf8';
+  ctx.strokeStyle = '#f59e0b';
   ctx.lineWidth = 2.5;
   ctx.strokeRect(20, 20, w - 40, h - 40);
 
-  // Neon Crown Icon on the left
+  // Squad 4v4 Emblem Shield on the left
   ctx.save();
   ctx.translate(92, 128);
-  ctx.shadowColor = '#facc15';
-  ctx.shadowBlur = 18;
-  ctx.fillStyle = copy.isOpen ? '#38bdf8' : '#facc15';
+  ctx.shadowColor = '#22d3ee';
+  ctx.shadowBlur = 16;
+  ctx.fillStyle = '#0ea5e9';
   ctx.beginPath();
-  ctx.moveTo(-46, 32);
-  ctx.lineTo(-54, -22);
-  ctx.lineTo(-22, 6);
-  ctx.lineTo(0, -36);
-  ctx.lineTo(22, 6);
-  ctx.lineTo(54, -22);
-  ctx.lineTo(46, 32);
+  ctx.moveTo(0, -44);
+  ctx.lineTo(44, -22);
+  ctx.lineTo(36, 26);
+  ctx.lineTo(0, 48);
+  ctx.lineTo(-36, 26);
+  ctx.lineTo(-44, -22);
   ctx.closePath();
   ctx.fill();
-  ctx.fillStyle = '#0f172a';
-  ctx.fillRect(-46, 38, 92, 10);
-  ctx.strokeStyle = '#fef08a';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(-46, 38, 92, 10);
-  // Gem jewels on crown peaks
-  ctx.fillStyle = '#22d3ee';
-  for (const [gx, gy] of [
-    [-54, -22],
-    [0, -36],
-    [54, -22],
-  ]) {
-    ctx.beginPath();
-    ctx.arc(gx, gy, 5.5, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  ctx.strokeStyle = '#facc15';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 30px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('4v4', 0, 2);
   ctx.restore();
 
-  // Sector header badge
   ctx.textAlign = 'left';
   ctx.fillStyle = '#38bdf8';
   ctx.font = 'bold 21px sans-serif';
-  ctx.fillText(copy.header, 168, 72);
+  ctx.fillText('ONLINE SQUAD ARENA · 1-2-3-4 ELIMINATION', 168, 72);
 
-  // Main Sector King & Score Headline (auto-fit width cleanly)
   ctx.save();
-  ctx.shadowColor = copy.isOpen ? '#00f0ff' : '#facc15';
-  ctx.shadowBlur = 16;
+  ctx.shadowColor = '#22d3ee';
+  ctx.shadowBlur = 14;
   ctx.fillStyle = '#ffffff';
-  let fontSize = 44;
-  ctx.font = `900 ${fontSize}px sans-serif`;
-  while (ctx.measureText(copy.headline).width > w - 196 && fontSize > 24) {
-    fontSize -= 2;
-    ctx.font = `900 ${fontSize}px sans-serif`;
-  }
-  ctx.fillText(copy.headline, 168, 138);
+  ctx.font = '900 42px sans-serif';
+  ctx.fillText('4v4 CYBER SQUAD BATTLE', 168, 138);
   ctx.restore();
 
-  // Bottom turf war subtitle bar
-  ctx.fillStyle = copy.isOpen ? '#fde047' : '#a5f3fc';
-  ctx.font = 'bold 20px sans-serif';
-  ctx.fillText(copy.subline, 168, 192);
+  ctx.fillStyle = '#fde047';
+  ctx.font = 'bold 19px sans-serif';
+  ctx.fillText(subtitle, 168, 192);
 }
 
-/**
- * Updates the roadside 3D cyber-billboard CanvasTexture live whenever Sector King changes.
- */
-export function updateSectorBillboardTexture(
-  texture: THREE.CanvasTexture,
-  king: Pick<SectorKingState, 'kingUid' | 'kingName' | 'kingScore' | 'kingTopSpeed' | 'sectorName'>,
-): void {
+export function updateArenaBillboardTexture(texture: THREE.CanvasTexture, subtitle: string): void {
   const canvas = texture.image as HTMLCanvasElement | undefined;
   if (!canvas) return;
-  drawSectorBillboardToCanvas(canvas, king);
+  drawSquadArenaBillboard(canvas, subtitle);
   texture.needsUpdate = true;
 }
 
@@ -995,11 +962,11 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   cafeUmbrella.colorSpace = THREE.SRGBColorSpace;
   cafeUmbrella.wrapS = THREE.RepeatWrapping;
 
-  // 22. Dynamic Live 'King of the Sector' Roadside 3D Cyber-Billboard CanvasTexture (768x256)
+  // 22. Roadside 3D Squad Arena Cyber-Billboard CanvasTexture (768x256)
   const sectorBillboardCanvas = document.createElement('canvas');
   sectorBillboardCanvas.width = 768;
   sectorBillboardCanvas.height = 256;
-  drawSectorBillboardToCanvas(sectorBillboardCanvas, createEmptySectorKing('cyber_downtown'));
+  drawSquadArenaBillboard(sectorBillboardCanvas);
   const sectorBillboard = new THREE.CanvasTexture(sectorBillboardCanvas);
   sectorBillboard.colorSpace = THREE.SRGBColorSpace;
   sectorBillboard.anisotropy = maxAnisotropy;
