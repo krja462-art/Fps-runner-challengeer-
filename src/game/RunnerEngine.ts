@@ -1149,11 +1149,40 @@ export class RunnerEngine {
         ? this.titleTourZ
         : this.world.player.z;
 
-    // 1. Recycle track segments seamlessly & update segment district accent colors
+    // 1. Recycle track segments seamlessly, update district accents & animate glass skyscrapers
     for (const seg of this.trackSegments) {
       if (seg.position.z > refZ + SEGMENT_LENGTH * 1.5) {
         seg.position.z -= SEGMENT_COUNT * SEGMENT_LENGTH;
         this.applyDistrictToSegment(seg, Math.max(0, -seg.position.z));
+      }
+
+      const elevators = seg.userData.animatedElevators as THREE.Mesh[] | undefined;
+      if (elevators) {
+        for (let i = 0; i < elevators.length; i++) {
+          const el = elevators[i];
+          const baseY = el.userData.baseY as number;
+          const travelY = el.userData.travelY as number;
+          const speed = el.userData.speed as number;
+          const phase = el.userData.phase as number;
+          el.position.y = baseY + (0.5 + 0.5 * Math.sin(timeSec * speed + phase)) * travelY;
+        }
+      }
+
+      const rotors = seg.userData.animatedRotors as THREE.Mesh[] | undefined;
+      if (rotors) {
+        for (let i = 0; i < rotors.length; i++) {
+          const rot = rotors[i];
+          rot.rotation.y += (rot.userData.spinSpeed as number) * dt;
+        }
+      }
+
+      const beacons = seg.userData.animatedBeacons as THREE.Mesh[] | undefined;
+      if (beacons) {
+        for (let i = 0; i < beacons.length; i++) {
+          const b = beacons[i];
+          const s = 0.8 + Math.max(0, Math.sin(timeSec * 4.4 + (b.userData.phase as number))) * 0.45;
+          b.scale.setScalar(s);
+        }
       }
     }
     for (const cloud of this.clouds) {
@@ -1163,7 +1192,7 @@ export class RunnerEngine {
     }
     this.groundPlane.position.z = refZ - 70;
 
-    // Move colorful 3D sky-traffic flying cars smoothly above/along the city avenue
+    // Move colorful 3D sky-traffic flying cars & hover-cycles with spinning VTOL rotors and pulsing plasma jets
     for (const sc of this.skyCars) {
       sc.zOffset += sc.speedRel * dt;
       if (sc.zOffset > 12) sc.zOffset -= 190;
@@ -1171,6 +1200,20 @@ export class RunnerEngine {
       const hoverY = sc.y + Math.sin(timeSec * 2.4 + sc.bobPhase) * 0.42;
       sc.mesh.position.set(sc.x, hoverY, refZ + sc.zOffset);
       sc.mesh.rotation.z = Math.sin(timeSec * 1.7 + sc.bobPhase) * 0.08;
+
+      const scRotors = sc.mesh.userData.rotors as THREE.Group[] | undefined;
+      if (scRotors) {
+        for (let i = 0; i < scRotors.length; i++) {
+          scRotors[i].rotation.y += dt * 24;
+        }
+      }
+      const scJets = sc.mesh.userData.jets as THREE.Mesh[] | undefined;
+      if (scJets) {
+        const pulse = 0.82 + Math.sin(timeSec * 22 + sc.bobPhase) * 0.28;
+        for (let i = 0; i < scJets.length; i++) {
+          scJets[i].scale.set(1, pulse, 1);
+        }
+      }
     }
 
     // Move key sunlight directional light with player so shadows stay crisp
@@ -1178,7 +1221,8 @@ export class RunnerEngine {
     this.dirLight.target.position.set(0, 0, refZ - 18);
     this.dirLight.target.updateMatrixWorld();
 
-    // 2. Sync obstacles using pre-warmed mesh pools (zero runtime allocations)
+    // 2. Sync obstacles using pre-warmed mesh pools (spinning BMW/Dzire/R15 wheels, chassis bounce, VTOL rotors)
+    const roadSpinRate = (this.gameState === 'playing' ? 18 : 11) * dt;
     this.activeObstacleIds.clear();
     for (const obs of this.world.obstacles) {
       if (obs.destroyed) continue;
@@ -1190,14 +1234,48 @@ export class RunnerEngine {
         this.obstacleMeshTypes.set(obs.id, obs.type);
       }
       mesh.position.set(laneToX(obs.lane), 0, obs.z);
-      if (obs.type === 'hover_car') {
-        const hoverRoot = mesh.children[0];
+
+      const obsWheels = mesh.userData.wheels as THREE.Group[] | undefined;
+      if (obsWheels) {
+        for (let i = 0; i < obsWheels.length; i++) {
+          obsWheels[i].rotation.x += roadSpinRate;
+        }
+      }
+
+      if (obs.type === 'car') {
+        const chassis = mesh.userData.chassis as THREE.Group | undefined;
+        if (chassis) {
+          chassis.position.y = Math.sin(timeSec * 15 + obs.id) * 0.016;
+          chassis.rotation.z = Math.sin(timeSec * 3.2 + obs.id) * 0.012;
+        }
+      } else if (obs.type === 'hover_car') {
+        const hoverRoot = (mesh.userData.hoverRoot as THREE.Group | undefined) ?? mesh.children[0];
         if (hoverRoot) {
-          hoverRoot.position.y = 0.24 + Math.sin(timeSec * 5.2 + obs.id) * 0.08;
-          hoverRoot.rotation.z = Math.sin(timeSec * 3.1 + obs.id) * 0.04;
+          hoverRoot.position.y = 0.24 + Math.sin(timeSec * 5.2 + obs.id) * 0.085;
+          hoverRoot.rotation.z = Math.sin(timeSec * 3.1 + obs.id) * 0.055;
+        }
+        const obsRotors = mesh.userData.rotors as THREE.Group[] | undefined;
+        if (obsRotors) {
+          for (let i = 0; i < obsRotors.length; i++) {
+            obsRotors[i].rotation.y += dt * 26;
+          }
+        }
+        const obsJets = mesh.userData.jets as THREE.Mesh[] | undefined;
+        if (obsJets) {
+          const pulse = 0.8 + Math.sin(timeSec * 24 + obs.id) * 0.3;
+          for (let i = 0; i < obsJets.length; i++) {
+            obsJets[i].scale.set(1, pulse, 1);
+          }
         }
       } else if (obs.type === 'cyber_bike') {
-        mesh.rotation.z = Math.sin(timeSec * 3.8 + obs.id) * 0.075;
+        mesh.rotation.z = Math.sin(timeSec * 3.8 + obs.id) * 0.11;
+        const obsJets = mesh.userData.jets as THREE.Mesh[] | undefined;
+        if (obsJets) {
+          const pulse = 0.85 + Math.sin(timeSec * 26 + obs.id) * 0.32;
+          for (let i = 0; i < obsJets.length; i++) {
+            obsJets[i].scale.set(1, pulse, 1);
+          }
+        }
       }
     }
     for (const [id, mesh] of this.obstacleMeshes.entries()) {

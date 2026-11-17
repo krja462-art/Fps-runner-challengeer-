@@ -1,32 +1,32 @@
-# King of the Sector — Firestore Security Specification
+# Apex Runner (RGM) — Firestore Security Specification
 
 ## 1. Data Invariants
-1. **Sector State (`/sectors/{sectorId}`)**:
-   - `sectorId` matches document ID (`^[a-zA-Z0-9_\-]+$`, `<= 64`).
-   - `dayKey` matches `YYYY-MM-DD`, advancing monotonically on UTC midnight resets.
-   - A player can claim the crown on the same day only if `incoming().highScore > existing().kingScore` and `incoming().kingUid == request.auth.uid`.
-   - When advancing to a new `dayKey > existing().dayKey`, if yesterday had a winner (`existing().kingUid != '' && existing().kingScore > 0`), `/sectors/{sectorId}/archives/{existing().dayKey}` MUST be atomically created (`existsAfter(...)`).
-2. **Sector Runs (`/sectors/{sectorId}/runs/{runId}`)**:
-   - `runId` must equal `request.auth.uid + '_' + dayKey`.
-   - `uid` is immutable and equals `request.auth.uid`.
-   - `highScore` cannot decrease on update (`incoming().highScore >= existing().highScore`).
-3. **Sector Archives (`/sectors/{sectorId}/archives/{dayKey}`)**:
-   - Can only be created during a valid daily reset matching the prior day's actual `sectors/{sectorId}` king (`winnerUid`, `highScore`), with `jackpotCoins == 5000`, `badgeId == 'cyber_crown'`, and `jackpotClaimed == false`.
-   - Terminal State Lock: only `winnerUid` may flip `jackpotClaimed` from `false` to `true` once (`affectedKeys().hasOnly(['jackpotClaimed', 'claimedAt'])`). Subsequent updates are denied.
-4. **Runner Profiles (`/users/{userId}`)**:
-   - Private owner-only `get`, zero `list`. Contains no PII (no email/phone/address).
-   - `crownsWon`, `jackpotCoinsEarned`, and `badges` can only increment (`+1 crown`, `+5000 coins`) when paired atomically (`get` + `getAfter`) with an unclaimed `SectorArchive` won by `request.auth.uid`.
+1. **Runner Profiles (`/users/{userId}`)**:
+   - Strictly owner-only `get`, zero `list`. Contains no email/phone/address PII.
+   - `uid == userId` immutable. `matchesPlayed`, `matchesWon`, `bestDistance` cannot decrease; `todayDistance` may only increase for the same `todayDateKey` or reset cleanly when advancing `todayDateKey`.
+   - `photoUrl` must be empty or a bounded `https://` URL (`<= 512` chars).
+2. **Global Lobby Chat (`/chatMessages/{messageId}`)**:
+   - Signed-in users only (`isSignedIn()`), bounded `list` queries (`limit <= 60`).
+   - Verified writers only (`isVerifiedUser()`), `incoming().uid == request.auth.uid`, `messageId` matches `^[a-zA-Z0-9_\-]+$`, `text` `1..240` chars, `createdAt == request.time`.
+   - Immutable after creation (`allow update: if false`), author-only delete (`existing().uid == request.auth.uid`).
+3. **Today's Distance Leaderboard (`/dailyLeaderboard/{entryId}`)**:
+   - Keyed strictly as `{dayKey}_{uid}` (`entryId == incoming().dayKey + '_' + request.auth.uid`).
+   - Signed-in `get` / `list` (`limit <= 50`), zero PII.
+   - Only the owning verified user may create or update their daily score row; for same `dayKey`, `todayDistance >= existing().todayDistance` and `bestDistance >= existing().bestDistance`.
+4. **4v4 Squad Rooms (`/squadMatches/{matchId}` & `/members/{memberId}`)**:
+   - Terminal State Locking: once `status == 'finished'`, room updates and member writes are denied via `get()` Master Gate.
+   - `memberId == request.auth.uid` on create/update; `distance` monotonic non-decreasing; `updatedAt == request.time`.
 
 ## 2. Adversarial Payloads Blocked ("Dirty Dozen")
-1. Unauthenticated write to `/sectors/cyber_downtown` -> **DENIED**.
-2. Shadow field injection (`{ ..., isAdmin: true }`) on any collection -> **DENIED** via `keys().hasOnly(...)`.
-3. Submitting a lower `kingScore` than current `existing().kingScore` on same `dayKey` -> **DENIED**.
-4. Spoofing `uid` / `kingUid` of another player -> **DENIED**.
-5. Resetting `sectors/cyber_downtown` for a new day without archiving the previous winner -> **DENIED** via `existsAfter`.
-6. Creating a fake `/archives/{dayKey}` naming yourself winner with `jackpotCoins: 999999` -> **DENIED** via `get()` check against current `sector` doc and `jackpotCoins == 5000`.
-7. Claiming another user's `/archives/{dayKey}` jackpot -> **DENIED**.
-8. Double-claiming an already claimed `/archives/{dayKey}` (`jackpotClaimed == true`) -> **DENIED**.
-9. Modifying `users/{otherUid}` or listing `/users` -> **DENIED**.
-10. Self-awarding `crownsWon` or `jackpotCoinsEarned` on `/users/{uid}` without an atomic archive claim -> **DENIED** via `getAfter(...)`.
-11. Injecting oversized strings (`playerName` > 24 chars or `sectorId` > 64 chars) -> **DENIED**.
-12. Spoofing `timestamp` / `updatedAt` / `claimedAt` instead of `request.time` -> **DENIED**.
+1. Unauthenticated read or write to `/chatMessages/{id}` -> **DENIED**.
+2. Shadow field injection (`{ ..., isAdmin: true }`) on `/users`, `/chatMessages`, `/dailyLeaderboard`, or `/squadMatches` -> **DENIED** via `keys().hasOnly(...)`.
+3. Spoofing another user's `uid` in `/chatMessages` or `/dailyLeaderboard` -> **DENIED**.
+4. Editing someone else's or even your own chat message after posting -> **DENIED** (`allow update: if false`).
+5. Deleting another user's chat message -> **DENIED**.
+6. Writing a `/dailyLeaderboard/{entryId}` whose doc ID does not match `{dayKey}_{request.auth.uid}` -> **DENIED**.
+7. Decreasing `todayDistance` or `bestDistance` on `/dailyLeaderboard` -> **DENIED**.
+8. Injecting `javascript:` or oversized (`> 512` chars) strings into `photoUrl` / `senderPhotoUrl` -> **DENIED**.
+9. Oversized chat messages (`> 240` chars) or empty text (`""`) -> **DENIED**.
+10. Modifying `users/{otherUid}` or listing `/users` -> **DENIED**.
+11. Unbounded `list` query without `limit <= 60` on `/chatMessages` or `limit <= 50` on `/dailyLeaderboard` -> **DENIED**.
+12. Spoofing `createdAt` or `updatedAt` timestamps instead of `request.time` -> **DENIED**.

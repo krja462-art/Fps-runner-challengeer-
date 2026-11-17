@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { GameHUD } from './components/GameHUD';
 import { GameOverModal } from './components/GameOverModal';
@@ -13,18 +13,32 @@ import {
   ensureRunnerProfile,
   finalizeSquadMatchInFirestore,
   findOrJoinOpenSquadRoom,
+  sendLobbyChatMessage,
   signInWithGoogle,
   signOutUser,
   startOnlineSquadRoom,
   subscribeAuth,
+  subscribeDailyLeaderboard,
+  subscribeLobbyChat,
   subscribeSquadRoom,
   switchTeamSlotInRoom,
+  syncDailyLeaderboardEntry,
   syncLiveMemberProgress,
   testFirestoreConnection,
+  updateRunnerCloudProfile,
   type RunnerStatsProfile,
 } from './firebase/squadMatchService';
 import { soundEngine } from './game/audio';
 import {
+  buildDisplayLeaderboard,
+  sanitizeChatText,
+  type DailyLeaderboardRow,
+  type LobbyChatMessage,
+} from './game/community';
+import {
+  applyGoogleAuthToSave,
+  clearGoogleAvatarOnSignOut,
+  getTodayDateKey,
   grantAdReward,
   loadSaveData,
   persistSaveData,
@@ -32,7 +46,6 @@ import {
   purchaseUpgrade,
   recordRunOutcome,
   recordSquadMatchResult,
-  resolveSignedInPlayerName,
   TIME_OF_DAY_OPTIONS,
   updatePlayerProfile,
   WEATHER_OPTIONS,
@@ -50,6 +63,7 @@ import {
   type SquadTeamId,
 } from './game/squadMatch';
 import type {
+  AvatarSource,
   AvatarStyle,
   DifficultyId,
   GameState,
@@ -104,6 +118,13 @@ export default function App() {
   const [splashAuthError, setSplashAuthError] = useState<string | null>(null);
   const [introSkipSignal, setIntroSkipSignal] = useState(0);
   const [introExiting, setIntroExiting] = useState(false);
+
+  // Live Lobby Global Chat & Today's Distance Leaderboard
+  const [remoteChatMessages, setRemoteChatMessages] = useState<LobbyChatMessage[]>([]);
+  const [guestPreviewMessages, setGuestPreviewMessages] = useState<LobbyChatMessage[]>([]);
+  const [sendingChat, setSendingChat] = useState(false);
+  const [chatError, setChatError] = useState<string | null>(null);
+  const [remoteLeaderboard, setRemoteLeaderboard] = useState<DailyLeaderboardRow[]>([]);
 
   // 4v4 Online Squad Matchmaking & Elimination State
   const [preferredTeam, setPreferredTeam] = useState<SquadTeamId>('alpha');
@@ -223,6 +244,8 @@ export default function App() {
       const alphaSum = computeTeamSummary(finalMatch.runners, 'alpha');
       const bravoSum = computeTeamSummary(finalMatch.runners, 'bravo');
       if (finalMatch.winningTeam && auth.currentUser) {
+        const displayPhoto =
+          afterSquadSave.avatarSource === 'google' ? afterSquadSave.photoUrl : '';
         void finalizeSquadMatchInFirestore({
           matchId: finalMatch.matchId,
           winningTeam: finalMatch.winningTeam,
@@ -232,6 +255,10 @@ export default function App() {
           playerWon: userWon,
           playerName: afterSquadSave.playerName,
           avatarId: afterSquadSave.avatarStyle,
+          avatarSource: afterSquadSave.avatarSource,
+          photoUrl: displayPhoto,
+          todayDateKey: afterSquadSave.todayDateKey,
+          todayDistance: afterSquadSave.todayDistance,
         })
           .then(() => {
             if (auth.currentUser) {
@@ -239,6 +266,8 @@ export default function App() {
                 auth.currentUser,
                 afterSquadSave.playerName,
                 afterSquadSave.avatarStyle,
+                afterSquadSave.avatarSource,
+                afterSquadSave.photoUrl,
               );
             }
             return null;
@@ -264,16 +293,46 @@ export default function App() {
     const unsub = subscribeAuth((user) => {
       setAuthUser(user);
       if (user) {
-        const nextName = resolveSignedInPlayerName(saveRef.current.playerName, user.displayName);
-        if (nextName !== saveRef.current.playerName) {
-          const updatedSave = updatePlayerProfile(saveRef.current, nextName, saveRef.current.avatarStyle);
-          updateSave(updatedSave);
+        const syncedSave = applyGoogleAuthToSave(
+          saveRef.current,
+          user.displayName,
+          user.photoURL,
+          false,
+        );
+        if (
+          syncedSave.playerName !== saveRef.current.playerName ||
+          syncedSave.photoUrl !== saveRef.current.photoUrl ||
+          syncedSave.avatarSource !== saveRef.current.avatarSource
+        ) {
+          updateSave(syncedSave);
         }
-        void ensureRunnerProfile(user, nextName, saveRef.current.avatarStyle)
-          .then((profile) => setRunnerProfile(profile))
+        void ensureRunnerProfile(
+          user,
+          syncedSave.playerName,
+          syncedSave.avatarStyle,
+          syncedSave.avatarSource,
+          syncedSave.photoUrl,
+        )
+          .then((profile) => {
+            setRunnerProfile(profile);
+            if (user.emailVerified && syncedSave.todayDistance > profile.todayDistance) {
+              return syncDailyLeaderboardEntry({
+                dayKey: getTodayDateKey(),
+                playerName: syncedSave.playerName,
+                avatarId: syncedSave.avatarStyle,
+                photoUrl: syncedSave.avatarSource === 'google' ? syncedSave.photoUrl : '',
+                todayDistance: syncedSave.todayDistance,
+                bestDistance: Math.max(syncedSave.bestDistance, profile.bestDistance),
+                matchesWon: Math.max(syncedSave.matchesWon, profile.matchesWon),
+              });
+            }
+            return undefined;
+          })
           .catch(() => {});
       } else {
         setRunnerProfile(null);
+        setRemoteChatMessages([]);
+        setRemoteLeaderboard([]);
       }
     });
     return () => {
@@ -281,6 +340,33 @@ export default function App() {
       cleanupRoomListener();
     };
   }, [cleanupRoomListener, updateSave]);
+
+  // Subscribe to Global Lobby Chat & Today's Distance Leaderboard only when signed in with Google
+  useEffect(() => {
+    if (!authUser || !authUser.emailVerified) {
+      return undefined;
+    }
+    const todayKey = save.todayDateKey || getTodayDateKey();
+    const unsubChat = subscribeLobbyChat(
+      (messages) => {
+        setRemoteChatMessages(messages);
+        setChatError(null);
+      },
+      (err) => {
+        setChatError(err.message);
+      },
+    );
+    const unsubLeaderboard = subscribeDailyLeaderboard(
+      todayKey,
+      (entries) => {
+        setRemoteLeaderboard(entries);
+      },
+    );
+    return () => {
+      unsubChat();
+      unsubLeaderboard();
+    };
+  }, [authUser, save.todayDateKey]);
 
   // Open 4v4 Online Squad Matchmaking & Team Select Modal
   const handleOpenMatchmaking = useCallback(() => {
@@ -525,17 +611,71 @@ export default function App() {
   );
 
   const handleUpdateProfile = useCallback(
-    (playerName: string, avatarStyle: AvatarStyle) => {
-      const nextSave = updatePlayerProfile(saveRef.current, playerName, avatarStyle);
+    (
+      playerName: string,
+      avatarStyle: AvatarStyle,
+      avatarSource: AvatarSource = saveRef.current.avatarSource,
+    ) => {
+      const nextSave = updatePlayerProfile(
+        saveRef.current,
+        playerName,
+        avatarStyle,
+        avatarSource,
+        saveRef.current.photoUrl || auth.currentUser?.photoURL || '',
+      );
       updateSave(nextSave);
-      if (auth.currentUser) {
-        void ensureRunnerProfile(auth.currentUser, nextSave.playerName, nextSave.avatarStyle)
-          .then((profile) => setRunnerProfile(profile))
-          .catch(() => {});
+      if (auth.currentUser?.emailVerified) {
+        void updateRunnerCloudProfile({
+          playerName: nextSave.playerName,
+          avatarId: nextSave.avatarStyle,
+          avatarSource: nextSave.avatarSource,
+          photoUrl: nextSave.photoUrl,
+          todayDateKey: nextSave.todayDateKey,
+          todayDistance: nextSave.todayDistance,
+          bestDistance: nextSave.bestDistance,
+          matchesWon: nextSave.matchesWon,
+        }).catch(() => {});
       }
     },
     [updateSave],
   );
+
+  const handleSendChatMessage = useCallback(async (text: string) => {
+    const cleanText = sanitizeChatText(text);
+    if (!cleanText) return;
+    setChatError(null);
+    const activePhoto =
+      saveRef.current.avatarSource === 'google' ? saveRef.current.photoUrl : '';
+
+    if (auth.currentUser && auth.currentUser.emailVerified) {
+      setSendingChat(true);
+      try {
+        await sendLobbyChatMessage({
+          text: cleanText,
+          senderName: saveRef.current.playerName,
+          senderAvatarId: saveRef.current.avatarStyle,
+          senderPhotoUrl: activePhoto,
+        });
+      } catch (err) {
+        setChatError(err instanceof Error ? err.message : 'Unable to send chat message.');
+      } finally {
+        setSendingChat(false);
+      }
+    } else {
+      setGuestPreviewMessages((prev) => [
+        ...prev.slice(-24),
+        {
+          messageId: `local_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+          uid: 'local_guest',
+          senderName: saveRef.current.playerName,
+          senderAvatarId: saveRef.current.avatarStyle,
+          senderPhotoUrl: '',
+          text: cleanText,
+          createdAtMs: Date.now(),
+        },
+      ]);
+    }
+  }, []);
 
   const handleWatchAdCoins = useCallback(() => {
     const next = grantAdReward(saveRef.current);
@@ -609,13 +749,30 @@ export default function App() {
     setSigningIn(true);
     try {
       const user = await signInWithGoogle();
-      const nextName = resolveSignedInPlayerName(saveRef.current.playerName, user.displayName);
-      if (nextName !== saveRef.current.playerName) {
-        const nextSave = updatePlayerProfile(saveRef.current, nextName, saveRef.current.avatarStyle);
-        updateSave(nextSave);
-      }
-      const profile = await ensureRunnerProfile(user, nextName, saveRef.current.avatarStyle);
+      const nextSave = applyGoogleAuthToSave(
+        saveRef.current,
+        user.displayName,
+        user.photoURL,
+        true,
+      );
+      updateSave(nextSave);
+      const profile = await ensureRunnerProfile(
+        user,
+        nextSave.playerName,
+        nextSave.avatarStyle,
+        nextSave.avatarSource,
+        nextSave.photoUrl,
+      );
       setRunnerProfile(profile);
+      await syncDailyLeaderboardEntry({
+        dayKey: nextSave.todayDateKey,
+        playerName: nextSave.playerName,
+        avatarId: nextSave.avatarStyle,
+        photoUrl: nextSave.avatarSource === 'google' ? nextSave.photoUrl : '',
+        todayDistance: Math.max(nextSave.todayDistance, profile.todayDistance),
+        bestDistance: Math.max(nextSave.bestDistance, profile.bestDistance),
+        matchesWon: Math.max(nextSave.matchesWon, profile.matchesWon),
+      });
       return true;
     } catch (err) {
       console.warn('Google sign-in cancelled or failed:', err);
@@ -630,10 +787,11 @@ export default function App() {
     try {
       await signOutUser();
       setRunnerProfile(null);
+      updateSave(clearGoogleAvatarOnSignOut(saveRef.current));
     } catch (err) {
       console.warn('Sign out failed:', err);
     }
-  }, []);
+  }, [updateSave]);
 
   const handleIntroComplete = useCallback(() => {
     if (gameStateRef.current !== 'intro') return;
@@ -731,6 +889,17 @@ export default function App() {
           stats.coinsEarned,
         );
         updateSave(outcome.save);
+        if (auth.currentUser?.emailVerified) {
+          void syncDailyLeaderboardEntry({
+            dayKey: outcome.save.todayDateKey,
+            playerName: outcome.save.playerName,
+            avatarId: outcome.save.avatarStyle,
+            photoUrl: outcome.save.avatarSource === 'google' ? outcome.save.photoUrl : '',
+            todayDistance: outcome.save.todayDistance,
+            bestDistance: outcome.save.bestDistance,
+            matchesWon: outcome.save.matchesWon,
+          }).catch(() => {});
+        }
         const enrichedStats: RunStats = {
           ...stats,
           isNewHighScore: outcome.isNewHighScore,
@@ -836,6 +1005,21 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [handleCancelMatchmaking, handleIntroComplete, handleOpenMatchmaking, handlePause, handleResume]);
 
+  const activeChatMessages = authUser?.emailVerified
+    ? remoteChatMessages
+    : guestPreviewMessages;
+
+  const displayLeaderboard = useMemo(
+    () =>
+      buildDisplayLeaderboard(
+        remoteLeaderboard,
+        save,
+        authUser?.uid ?? null,
+        save.todayDateKey,
+      ),
+    [remoteLeaderboard, save, authUser?.uid],
+  );
+
   const yourSummary = computeTeamSummary(squadMatch.runners, squadMatch.userTeam);
   const localEliminatedWhileTeamAlive =
     gameState === 'playing' &&
@@ -885,6 +1069,10 @@ export default function App() {
         <TitleScreen
           save={save}
           authUser={authUser}
+          chatMessages={activeChatMessages}
+          chatError={chatError}
+          sendingChat={sendingChat}
+          leaderboardEntries={displayLeaderboard}
           onSignIn={() => void handleSignIn()}
           onSignOut={() => void handleSignOut()}
           onStart={handleOpenMatchmaking}
@@ -895,6 +1083,7 @@ export default function App() {
           onSelectTimeOfDay={handleSelectTimeOfDay}
           onSelectHandStyle={handleSelectHandStyle}
           onUpdateProfile={handleUpdateProfile}
+          onSendChatMessage={handleSendChatMessage}
         />
       )}
 

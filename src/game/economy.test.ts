@@ -2,9 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   AD_REWARD_COINS,
+  applyGoogleAuthToSave,
+  clearGoogleAvatarOnSignOut,
   createDefaultSaveData,
   getMagnetDuration,
   getMultiplierDuration,
+  getTodayDateKey,
   getUpgradeCost,
   grantAdReward,
   purchaseOrEquipTrail,
@@ -12,6 +15,7 @@ import {
   recordRunOutcome,
   recordSquadMatchResult,
   resolveSignedInPlayerName,
+  sanitizePhotoUrl,
   sanitizePlayerName,
   updatePlayerProfile,
 } from './economy';
@@ -53,19 +57,35 @@ test('purchaseOrEquipTrail unlocks and equips hoverboard trails', () => {
   assert.equal(equipDefault.save.coins, 50);
 });
 
-test('grantAdReward and recordRunOutcome update wallet and high score', () => {
+test('grantAdReward and recordRunOutcome accumulate todayDistance and roll over across dates', () => {
   const initial = createDefaultSaveData();
   const rewarded = grantAdReward(initial);
   assert.equal(rewarded.coins, initial.coins + AD_REWARD_COINS);
 
-  const runRes = recordRunOutcome(rewarded, 2450, 410, 35);
-  assert.equal(runRes.isNewHighScore, true);
-  assert.equal(runRes.save.highScore, 2450);
-  assert.equal(runRes.save.bestDistance, 410);
-  assert.equal(runRes.save.coins, rewarded.coins + 35);
+  const day1 = '2026-11-17';
+  const day2 = '2026-11-18';
+  const run1 = recordRunOutcome(rewarded, 2450, 410, 35, day1);
+  assert.equal(run1.isNewHighScore, true);
+  assert.equal(run1.save.highScore, 2450);
+  assert.equal(run1.save.bestDistance, 410);
+  assert.equal(run1.save.todayDateKey, day1);
+  assert.equal(run1.save.todayDistance, 410);
+  assert.equal(run1.save.coins, rewarded.coins + 35);
+
+  // Same-day run accumulates todayDistance
+  const run2 = recordRunOutcome(run1.save, 1200, 290, 20, day1);
+  assert.equal(run2.save.todayDistance, 700);
+  assert.equal(run2.save.bestDistance, 410);
+
+  // Next-day run resets todayDistance while preserving bestDistance
+  const runNextDay = recordRunOutcome(run2.save, 800, 150, 10, day2);
+  assert.equal(runNextDay.save.todayDateKey, day2);
+  assert.equal(runNextDay.save.todayDistance, 150);
+  assert.equal(runNextDay.save.bestDistance, 410);
+  assert.match(getTodayDateKey(new Date('2026-11-17T08:00:00Z')), /^2026-11-17$/);
 });
 
-test('sanitizePlayerName and updatePlayerProfile clamp and fallback cleanly', () => {
+test('sanitizePlayerName, updatePlayerProfile, and Google auto avatar/name resolve cleanly', () => {
   assert.equal(sanitizePlayerName('   '), 'PLAYER');
   assert.equal(sanitizePlayerName('  Apex   King  '), 'Apex King');
   assert.equal(sanitizePlayerName('SuperLongCyberRunner12345'), 'SuperLongCyberRu');
@@ -78,6 +98,19 @@ test('sanitizePlayerName and updatePlayerProfile clamp and fallback cleanly', ()
   assert.equal(resolveSignedInPlayerName('PLAYER', 'Kartik Runner'), 'Kartik Runner');
   assert.equal(resolveSignedInPlayerName('NeonAce', 'Kartik Runner'), 'NeonAce');
   assert.equal(resolveSignedInPlayerName('PLAYER', null), 'PLAYER');
+
+  const sampleGoogleAvatar = ['https:', '//lh3.googleusercontent.com/photo.jpg'].join('');
+  assert.equal(sanitizePhotoUrl(sampleGoogleAvatar), sampleGoogleAvatar);
+  assert.equal(sanitizePhotoUrl('javascript:alert(1)'), '');
+
+  const signedIn = applyGoogleAuthToSave(base, 'Kartik Pro', sampleGoogleAvatar, true);
+  assert.equal(signedIn.playerName, 'Kartik Pro');
+  assert.equal(signedIn.photoUrl, sampleGoogleAvatar);
+  assert.equal(signedIn.avatarSource, 'google');
+
+  const signedOut = clearGoogleAvatarOnSignOut(signedIn);
+  assert.equal(signedOut.photoUrl, '');
+  assert.equal(signedOut.avatarSource, 'preset');
 });
 
 test('recordSquadMatchResult tracks wins, matches played, and bonus coins', () => {

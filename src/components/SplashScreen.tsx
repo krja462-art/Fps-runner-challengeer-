@@ -15,8 +15,8 @@ import {
   X,
 } from 'lucide-react';
 import type { RunnerStatsProfile } from '../firebase/squadMatchService';
-import { MAX_PLAYER_NAME_LENGTH } from '../game/economy';
-import type { AvatarStyle, PersistentSaveData } from '../game/types';
+import { MAX_PLAYER_NAME_LENGTH, sanitizePhotoUrl } from '../game/economy';
+import type { AvatarSource, AvatarStyle, PersistentSaveData } from '../game/types';
 import { AVATAR_PORTRAITS, GoogleMarkSvg, PlayerAvatarSvg } from './GameIcons';
 
 interface SplashScreenProps {
@@ -30,7 +30,11 @@ interface SplashScreenProps {
   onEnterLobby: () => void;
   onSwitchToGuest: () => void;
   onToggleMute: () => void;
-  onUpdateProfile: (playerName: string, avatarStyle: AvatarStyle) => void;
+  onUpdateProfile: (
+    playerName: string,
+    avatarStyle: AvatarStyle,
+    avatarSource?: AvatarSource,
+  ) => void;
   revealImmediately?: boolean;
 }
 
@@ -86,7 +90,11 @@ export function SplashScreen({
   const [modal, setModal] = useState<LoginModalMode>(null);
   const [draftName, setDraftName] = useState(save.playerName);
   const [draftAvatar, setDraftAvatar] = useState<AvatarStyle>(save.avatarStyle);
+  const [draftSource, setDraftSource] = useState<AvatarSource>(save.avatarSource);
   const [heroFailed, setHeroFailed] = useState(false);
+
+  const googlePhotoUrl = sanitizePhotoUrl(save.photoUrl || authUser?.photoURL);
+  const displayAvatarPhoto = save.avatarSource === 'google' ? googlePhotoUrl : '';
 
   const t = LOGIN_COPY[lang];
   const winsCount = Math.max(save.matchesWon, runnerProfile?.matchesWon ?? 0);
@@ -100,7 +108,8 @@ export function SplashScreen({
   useEffect(() => {
     setDraftName(save.playerName);
     setDraftAvatar(save.avatarStyle);
-  }, [save.playerName, save.avatarStyle]);
+    setDraftSource(save.avatarSource);
+  }, [save.playerName, save.avatarStyle, save.avatarSource]);
 
   useEffect(() => {
     if (!modal) return;
@@ -116,7 +125,7 @@ export function SplashScreen({
 
   const handleSaveRegistration = (e: React.FormEvent) => {
     e.preventDefault();
-    onUpdateProfile(draftName, draftAvatar);
+    onUpdateProfile(draftName, draftAvatar, draftSource);
     setModal(null);
   };
 
@@ -250,7 +259,11 @@ export function SplashScreen({
           <>
             <div className="w-full rounded-xl bg-[#0e1320]/92 border border-cyan-400/45 px-3.5 py-2.5 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0 text-left">
-                <PlayerAvatarSvg className="w-10 h-10 shrink-0" avatarStyle={save.avatarStyle} />
+                <PlayerAvatarSvg
+                  className="w-10 h-10 shrink-0"
+                  avatarStyle={save.avatarStyle}
+                  photoUrl={displayAvatarPhoto}
+                />
                 <div className="min-w-0">
                   <div className="text-xs sm:text-sm font-black uppercase tracking-wide text-white truncate">
                     {save.playerName}
@@ -444,7 +457,25 @@ export function SplashScreen({
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
+                <div className={`grid gap-2 ${googlePhotoUrl ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                  {googlePhotoUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setDraftSource('google')}
+                      className={`flex items-center gap-2 p-2 rounded-lg border cursor-pointer ${
+                        draftSource === 'google'
+                          ? 'bg-cyan-500/20 border-cyan-400 text-white'
+                          : 'bg-[#0d162e] border-slate-700 text-slate-400'
+                      }`}
+                    >
+                      <PlayerAvatarSvg
+                        className="w-9 h-9 shrink-0"
+                        avatarStyle={draftAvatar}
+                        photoUrl={googlePhotoUrl}
+                      />
+                      <span className="text-[11px] font-bold uppercase text-left">Google</span>
+                    </button>
+                  )}
                   {(
                     [
                       { id: 'human', label: 'Pro Runner' },
@@ -454,9 +485,12 @@ export function SplashScreen({
                     <button
                       key={opt.id}
                       type="button"
-                      onClick={() => setDraftAvatar(opt.id)}
+                      onClick={() => {
+                        setDraftSource('preset');
+                        setDraftAvatar(opt.id);
+                      }}
                       className={`flex items-center gap-2 p-2 rounded-lg border cursor-pointer ${
-                        draftAvatar === opt.id
+                        draftSource === 'preset' && draftAvatar === opt.id
                           ? 'bg-cyan-500/20 border-cyan-400 text-white'
                           : 'bg-[#0d162e] border-slate-700 text-slate-400'
                       }`}

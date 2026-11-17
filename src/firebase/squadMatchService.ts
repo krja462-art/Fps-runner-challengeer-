@@ -16,6 +16,7 @@ import {
   getFirestore,
   limit,
   onSnapshot,
+  orderBy,
   query,
   runTransaction,
   serverTimestamp,
@@ -25,7 +26,13 @@ import {
   type Timestamp,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
-import { sanitizePlayerName } from '../game/economy';
+import { getTodayDateKey, sanitizePhotoUrl, sanitizePlayerName } from '../game/economy';
+import {
+  orderChatMessagesChronologically,
+  sanitizeChatText,
+  type DailyLeaderboardRow,
+  type LobbyChatMessage,
+} from '../game/community';
 import {
   getRunnerRankTitle,
   SQUAD_SLOTS,
@@ -33,7 +40,7 @@ import {
   type SquadSlot,
   type SquadTeamId,
 } from '../game/squadMatch';
-import type { AvatarStyle, DifficultyId } from '../game/types';
+import type { AvatarSource, AvatarStyle, DifficultyId } from '../game/types';
 
 export enum OperationType {
   CREATE = 'create',
@@ -67,6 +74,10 @@ export interface RunnerStatsProfile {
   uid: string;
   playerName: string;
   avatarId: AvatarStyle;
+  photoUrl: string;
+  avatarSource: AvatarSource;
+  todayDateKey: string;
+  todayDistance: number;
   matchesPlayed: number;
   matchesWon: number;
   bestDistance: number;
@@ -148,6 +159,10 @@ function normalizeAvatar(raw: unknown): AvatarStyle {
   return raw === 'robot' ? 'robot' : 'human';
 }
 
+function normalizeAvatarSource(raw: unknown, photoUrl: string): AvatarSource {
+  return raw === 'google' && photoUrl ? 'google' : 'preset';
+}
+
 export function subscribeAuth(cb: (user: User | null) => void): () => void {
   return onAuthStateChanged(auth, cb);
 }
@@ -165,8 +180,13 @@ export async function ensureRunnerProfile(
   user: User,
   playerName: string,
   avatarId: AvatarStyle,
+  avatarSource: AvatarSource = 'preset',
+  photoUrl = '',
 ): Promise<RunnerStatsProfile> {
   const cleanName = sanitizePlayerName(playerName);
+  const cleanPhoto = sanitizePhotoUrl(photoUrl || user.photoURL);
+  const resolvedSource: AvatarSource = avatarSource === 'google' && cleanPhoto ? 'google' : cleanPhoto && !photoUrl ? 'google' : avatarSource === 'google' && cleanPhoto ? 'google' : 'preset';
+  const todayKey = getTodayDateKey();
   const path = `users/${user.uid}`;
   const userRef = doc(db, 'users', user.uid);
   try {
@@ -176,6 +196,10 @@ export async function ensureRunnerProfile(
         uid: user.uid,
         playerName: cleanName,
         avatarId,
+        photoUrl: cleanPhoto,
+        avatarSource: resolvedSource,
+        todayDateKey: todayKey,
+        todayDistance: 0,
         matchesPlayed: 0,
         matchesWon: 0,
         bestDistance: 0,
@@ -185,22 +209,271 @@ export async function ensureRunnerProfile(
         uid: user.uid,
         playerName: cleanName,
         avatarId,
+        photoUrl: cleanPhoto,
+        avatarSource: resolvedSource,
+        todayDateKey: todayKey,
+        todayDistance: 0,
         matchesPlayed: 0,
         matchesWon: 0,
         bestDistance: 0,
       };
     }
     const d = snap.data();
+    const existingName = typeof d.playerName === 'string' ? sanitizePlayerName(d.playerName) : cleanName;
+    const existingAvatar = normalizeAvatar(d.avatarId);
+    const existingPhoto = sanitizePhotoUrl(typeof d.photoUrl === 'string' && d.photoUrl ? d.photoUrl : cleanPhoto);
+    const existingSource = normalizeAvatarSource(d.avatarSource ?? (existingPhoto ? 'google' : 'preset'), existingPhoto);
+    const matchesPlayed = typeof d.matchesPlayed === 'number' ? d.matchesPlayed : 0;
+    const matchesWon = typeof d.matchesWon === 'number' ? d.matchesWon : 0;
+    const bestDistance = typeof d.bestDistance === 'number' ? d.bestDistance : 0;
+    const sameDay = d.todayDateKey === todayKey;
+    const todayDistance = sameDay && typeof d.todayDistance === 'number' ? Math.max(0, Math.round(d.todayDistance)) : 0;
+
+    // Backfill legacy user docs created before community/photo fields existed
+    if (
+      typeof d.photoUrl !== 'string' ||
+      typeof d.avatarSource !== 'string' ||
+      typeof d.todayDateKey !== 'string' ||
+      typeof d.todayDistance !== 'number'
+    ) {
+      await updateDoc(userRef, {
+        playerName: existingName,
+        avatarId: existingAvatar,
+        photoUrl: existingPhoto,
+        avatarSource: existingSource,
+        todayDateKey: todayKey,
+        todayDistance,
+        matchesPlayed,
+        matchesWon,
+        bestDistance,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
     return {
       uid: user.uid,
-      playerName: typeof d.playerName === 'string' ? d.playerName : cleanName,
-      avatarId: normalizeAvatar(d.avatarId),
-      matchesPlayed: typeof d.matchesPlayed === 'number' ? d.matchesPlayed : 0,
-      matchesWon: typeof d.matchesWon === 'number' ? d.matchesWon : 0,
-      bestDistance: typeof d.bestDistance === 'number' ? d.bestDistance : 0,
+      playerName: existingName,
+      avatarId: existingAvatar,
+      photoUrl: existingPhoto,
+      avatarSource: existingSource,
+      todayDateKey: todayKey,
+      todayDistance,
+      matchesPlayed,
+      matchesWon,
+      bestDistance,
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function updateRunnerCloudProfile(params: {
+  playerName: string;
+  avatarId: AvatarStyle;
+  avatarSource: AvatarSource;
+  photoUrl: string;
+  todayDateKey: string;
+  todayDistance: number;
+  bestDistance: number;
+  matchesWon?: number;
+}): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) return;
+  const cleanName = sanitizePlayerName(params.playerName);
+  const cleanPhoto = sanitizePhotoUrl(params.photoUrl || user.photoURL);
+  const resolvedSource: AvatarSource = params.avatarSource === 'google' && cleanPhoto ? 'google' : 'preset';
+  const todayKey = params.todayDateKey || getTodayDateKey();
+  const userRef = doc(db, 'users', user.uid);
+
+  try {
+    await ensureRunnerProfile(user, cleanName, params.avatarId, resolvedSource, cleanPhoto);
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(userRef);
+      if (!snap.exists()) return;
+      const d = snap.data();
+      const prevBest = typeof d.bestDistance === 'number' ? d.bestDistance : 0;
+      const prevToday = d.todayDateKey === todayKey && typeof d.todayDistance === 'number' ? d.todayDistance : 0;
+      tx.update(userRef, {
+        playerName: cleanName,
+        avatarId: params.avatarId,
+        photoUrl: cleanPhoto,
+        avatarSource: resolvedSource,
+        todayDateKey: todayKey,
+        todayDistance: Math.max(prevToday, Math.round(params.todayDistance)),
+        bestDistance: Math.max(prevBest, Math.round(params.bestDistance)),
+        updatedAt: serverTimestamp(),
+      });
+    });
+
+    await syncDailyLeaderboardEntry({
+      dayKey: todayKey,
+      playerName: cleanName,
+      avatarId: params.avatarId,
+      photoUrl: resolvedSource === 'google' ? cleanPhoto : '',
+      todayDistance: params.todayDistance,
+      bestDistance: params.bestDistance,
+      matchesWon: params.matchesWon ?? 0,
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `users/${user.uid}`);
+  }
+}
+
+export function subscribeLobbyChat(
+  onMessages: (messages: LobbyChatMessage[]) => void,
+  onError?: (err: Error) => void,
+): () => void {
+  const q = query(collection(db, 'chatMessages'), orderBy('createdAt', 'desc'), limit(40));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const items: LobbyChatMessage[] = snap.docs.map((docSnap) => {
+        const d = docSnap.data();
+        return {
+          messageId: docSnap.id,
+          uid: typeof d.uid === 'string' ? d.uid : '',
+          senderName: sanitizePlayerName(d.senderName),
+          senderAvatarId: normalizeAvatar(d.senderAvatarId),
+          senderPhotoUrl: sanitizePhotoUrl(d.senderPhotoUrl),
+          text: sanitizeChatText(d.text),
+          createdAtMs: tsToMs(d.createdAt),
+        };
+      });
+      onMessages(orderChatMessagesChronologically(items, 50));
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, 'chatMessages');
+      } catch (wrapped) {
+        onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+      }
+    },
+  );
+}
+
+export async function sendLobbyChatMessage(params: {
+  text: string;
+  senderName: string;
+  senderAvatarId: AvatarStyle;
+  senderPhotoUrl: string;
+}): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) {
+    throw new Error('Sign in with Google to send messages in Global Chat.');
+  }
+  const cleanText = sanitizeChatText(params.text);
+  if (!cleanText) return;
+
+  const messageId = `msg_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}_${user.uid.slice(0, 6)}`;
+  const msgRef = doc(db, 'chatMessages', messageId);
+  try {
+    await setDoc(msgRef, {
+      messageId,
+      uid: user.uid,
+      senderName: sanitizePlayerName(params.senderName),
+      senderAvatarId: params.senderAvatarId,
+      senderPhotoUrl: sanitizePhotoUrl(params.senderPhotoUrl),
+      text: cleanText,
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `chatMessages/${messageId}`);
+  }
+}
+
+export function subscribeDailyLeaderboard(
+  dayKey: string,
+  onEntries: (entries: DailyLeaderboardRow[]) => void,
+  onError?: (err: Error) => void,
+): () => void {
+  const q = query(collection(db, 'dailyLeaderboard'), where('dayKey', '==', dayKey), limit(50));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const rows: DailyLeaderboardRow[] = snap.docs.map((docSnap) => {
+        const d = docSnap.data();
+        const bestDistance = typeof d.bestDistance === 'number' ? Math.max(0, Math.round(d.bestDistance)) : 0;
+        const todayDistance = typeof d.todayDistance === 'number' ? Math.max(0, Math.round(d.todayDistance)) : 0;
+        return {
+          entryId: docSnap.id,
+          uid: typeof d.uid === 'string' ? d.uid : '',
+          dayKey: typeof d.dayKey === 'string' ? d.dayKey : dayKey,
+          playerName: sanitizePlayerName(d.playerName),
+          avatarId: normalizeAvatar(d.avatarId),
+          photoUrl: sanitizePhotoUrl(d.photoUrl),
+          todayDistance,
+          bestDistance,
+          title: typeof d.title === 'string' && d.title ? d.title : getRunnerRankTitle(0, bestDistance),
+          updatedAtMs: tsToMs(d.updatedAt),
+        };
+      });
+      rows.sort((a, b) => b.todayDistance - a.todayDistance || b.bestDistance - a.bestDistance);
+      onEntries(rows);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, 'dailyLeaderboard');
+      } catch (wrapped) {
+        onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+      }
+    },
+  );
+}
+
+export async function syncDailyLeaderboardEntry(params: {
+  dayKey: string;
+  playerName: string;
+  avatarId: AvatarStyle;
+  photoUrl: string;
+  todayDistance: number;
+  bestDistance: number;
+  matchesWon?: number;
+}): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) return;
+
+  const dayKey = params.dayKey || getTodayDateKey();
+  const entryId = `${dayKey}_${user.uid}`;
+  const entryRef = doc(db, 'dailyLeaderboard', entryId);
+  const cleanName = sanitizePlayerName(params.playerName);
+  const cleanPhoto = sanitizePhotoUrl(params.photoUrl);
+  const cleanToday = Math.max(0, Math.round(params.todayDistance));
+  const cleanBest = Math.max(0, Math.round(params.bestDistance));
+  const title = getRunnerRankTitle(params.matchesWon ?? 0, cleanBest);
+
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(entryRef);
+      if (!snap.exists()) {
+        tx.set(entryRef, {
+          entryId,
+          uid: user.uid,
+          dayKey,
+          playerName: cleanName,
+          avatarId: params.avatarId,
+          photoUrl: cleanPhoto,
+          todayDistance: cleanToday,
+          bestDistance: cleanBest,
+          title,
+          updatedAt: serverTimestamp(),
+        });
+        return;
+      }
+      const d = snap.data();
+      const prevToday = typeof d.todayDistance === 'number' ? d.todayDistance : 0;
+      const prevBest = typeof d.bestDistance === 'number' ? d.bestDistance : 0;
+      tx.update(entryRef, {
+        playerName: cleanName,
+        avatarId: params.avatarId,
+        photoUrl: cleanPhoto,
+        todayDistance: Math.max(prevToday, cleanToday),
+        bestDistance: Math.max(prevBest, cleanBest),
+        title,
+        updatedAt: serverTimestamp(),
+      });
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `dailyLeaderboard/${entryId}`);
   }
 }
 
@@ -502,6 +775,10 @@ export async function finalizeSquadMatchInFirestore(params: {
   playerWon: boolean;
   playerName: string;
   avatarId: AvatarStyle;
+  avatarSource?: AvatarSource;
+  photoUrl?: string;
+  todayDateKey?: string;
+  todayDistance?: number;
 }): Promise<void> {
   const user = auth.currentUser;
   if (!user || !user.emailVerified) return;
@@ -529,8 +806,18 @@ export async function finalizeSquadMatchInFirestore(params: {
   const userRef = doc(db, 'users', user.uid);
   const cleanName = sanitizePlayerName(params.playerName);
   const cleanDist = Math.max(0, Math.round(params.playerDistance));
+  const cleanPhoto = sanitizePhotoUrl(params.photoUrl || user.photoURL);
+  const resolvedSource: AvatarSource =
+    params.avatarSource === 'google' && cleanPhoto ? 'google' : 'preset';
+  const todayKey = params.todayDateKey || getTodayDateKey();
+  const targetToday = Math.max(cleanDist, Math.round(params.todayDistance ?? cleanDist));
+
+  let resolvedBest = cleanDist;
+  let resolvedToday = targetToday;
+  let resolvedWins = params.playerWon ? 1 : 0;
+
   try {
-    await ensureRunnerProfile(user, cleanName, params.avatarId);
+    await ensureRunnerProfile(user, cleanName, params.avatarId, resolvedSource, cleanPhoto);
     await runTransaction(db, async (tx) => {
       const snap = await tx.get(userRef);
       if (!snap.exists()) return;
@@ -538,14 +825,33 @@ export async function finalizeSquadMatchInFirestore(params: {
       const prevPlayed = typeof d.matchesPlayed === 'number' ? d.matchesPlayed : 0;
       const prevWon = typeof d.matchesWon === 'number' ? d.matchesWon : 0;
       const prevBest = typeof d.bestDistance === 'number' ? d.bestDistance : 0;
+      const prevToday = d.todayDateKey === todayKey && typeof d.todayDistance === 'number' ? d.todayDistance : 0;
+      resolvedBest = Math.max(prevBest, cleanDist);
+      resolvedToday = Math.max(prevToday + cleanDist, targetToday);
+      resolvedWins = prevWon + (params.playerWon ? 1 : 0);
+
       tx.update(userRef, {
         playerName: cleanName,
         avatarId: params.avatarId,
+        photoUrl: cleanPhoto,
+        avatarSource: resolvedSource,
+        todayDateKey: todayKey,
+        todayDistance: resolvedToday,
         matchesPlayed: prevPlayed + 1,
-        matchesWon: prevWon + (params.playerWon ? 1 : 0),
-        bestDistance: Math.max(prevBest, cleanDist),
+        matchesWon: resolvedWins,
+        bestDistance: resolvedBest,
         updatedAt: serverTimestamp(),
       });
+    });
+
+    await syncDailyLeaderboardEntry({
+      dayKey: todayKey,
+      playerName: cleanName,
+      avatarId: params.avatarId,
+      photoUrl: resolvedSource === 'google' ? cleanPhoto : '',
+      todayDistance: resolvedToday,
+      bestDistance: resolvedBest,
+      matchesWon: resolvedWins,
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `users/${user.uid}`);

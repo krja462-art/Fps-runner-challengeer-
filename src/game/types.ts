@@ -22,6 +22,8 @@ export type HandStyle = 'robot' | 'human';
 
 export type AvatarStyle = 'human' | 'robot';
 
+export type AvatarSource = 'google' | 'preset';
+
 export interface DifficultyConfig {
   id: DifficultyId;
   label: string;
@@ -50,6 +52,10 @@ export interface HoverboardTrailConfig {
 export interface PersistentSaveData {
   playerName: string;
   avatarStyle: AvatarStyle;
+  photoUrl: string;
+  avatarSource: AvatarSource;
+  todayDateKey: string;
+  todayDistance: number;
   coins: number;
   highScore: number;
   bestDistance: number;

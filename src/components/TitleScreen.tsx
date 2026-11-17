@@ -1,30 +1,35 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
+  CloudRain,
+  Gauge,
+  Hand,
+  MessageSquare,
+  Pencil,
+  Settings,
+  ShoppingBag,
+  Sparkles,
+  SunMoon,
+  Swords,
+  Trophy,
+  UserCheck,
+  Users,
   Volume2,
   VolumeX,
-  ShoppingBag,
-  Settings,
-  Trophy,
-  Hand,
-  Gauge,
-  SunMoon,
-  CloudRain,
   X,
-  Sparkles,
-  Pencil,
-  UserCheck,
-  Swords,
 } from 'lucide-react';
+import type { DailyLeaderboardRow, LobbyChatMessage } from '../game/community';
 import {
   DIFFICULTY_CONFIGS,
   getDifficultyConfig,
   getTrailConfig,
   MAX_PLAYER_NAME_LENGTH,
+  sanitizePhotoUrl,
   TIME_OF_DAY_OPTIONS,
   WEATHER_OPTIONS,
 } from '../game/economy';
 import type {
+  AvatarSource,
   AvatarStyle,
   DifficultyId,
   HandStyle,
@@ -39,10 +44,15 @@ import {
   PlayerAvatarSvg,
   TitleLockupSvg,
 } from './GameIcons';
+import { DailyLeaderboardModal, LobbyChatPanel } from './LobbyCommunityDrawer';
 
 interface TitleScreenProps {
   save: PersistentSaveData;
   authUser: User | null;
+  chatMessages: LobbyChatMessage[];
+  chatError: string | null;
+  sendingChat: boolean;
+  leaderboardEntries: DailyLeaderboardRow[];
   onSignIn: () => void;
   onSignOut: () => void;
   onStart: () => void;
@@ -52,14 +62,23 @@ interface TitleScreenProps {
   onSelectWeather: (weather: WeatherMode) => void;
   onSelectTimeOfDay: (timeOfDay: TimeOfDayMode) => void;
   onSelectHandStyle: (handStyle: HandStyle) => void;
-  onUpdateProfile: (playerName: string, avatarStyle: AvatarStyle) => void;
+  onUpdateProfile: (
+    playerName: string,
+    avatarStyle: AvatarStyle,
+    avatarSource?: AvatarSource,
+  ) => void;
+  onSendChatMessage: (text: string) => Promise<void> | void;
 }
 
-type ActivePanel = 'profile' | 'skins' | 'stats' | 'settings' | null;
+type ActivePanel = 'profile' | 'skins' | 'settings' | 'leaderboard' | 'chat' | null;
 
 export function TitleScreen({
   save,
   authUser,
+  chatMessages,
+  chatError,
+  sendingChat,
+  leaderboardEntries,
   onSignIn,
   onSignOut,
   onStart,
@@ -70,10 +89,16 @@ export function TitleScreen({
   onSelectTimeOfDay,
   onSelectHandStyle,
   onUpdateProfile,
+  onSendChatMessage,
 }: TitleScreenProps) {
   const [activePanel, setActivePanel] = useState<ActivePanel>(null);
   const [draftName, setDraftName] = useState(save.playerName);
   const [draftAvatar, setDraftAvatar] = useState<AvatarStyle>(save.avatarStyle);
+  const [draftSource, setDraftSource] = useState<AvatarSource>(save.avatarSource);
+  const [seenMsgCount, setSeenMsgCount] = useState(chatMessages.length);
+
+  const googlePhotoUrl = sanitizePhotoUrl(save.photoUrl || authUser?.photoURL);
+  const displayAvatarPhoto = save.avatarSource === 'google' ? googlePhotoUrl : '';
 
   const trail = getTrailConfig(save.equippedTrail);
   const diffConfig = getDifficultyConfig(save.difficulty);
@@ -84,10 +109,20 @@ export function TitleScreen({
     (save.hoverboardLevel - 1) +
     Math.floor(save.bestDistance / 350);
 
+  const unreadChatCount =
+    activePanel === 'chat' ? 0 : Math.max(0, chatMessages.length - seenMsgCount);
+
+  useEffect(() => {
+    if (activePanel === 'chat') {
+      setSeenMsgCount(chatMessages.length);
+    }
+  }, [activePanel, chatMessages.length]);
+
   useEffect(() => {
     setDraftName(save.playerName);
     setDraftAvatar(save.avatarStyle);
-  }, [save.playerName, save.avatarStyle]);
+    setDraftSource(save.avatarSource);
+  }, [save.playerName, save.avatarStyle, save.avatarSource]);
 
   useEffect(() => {
     if (!activePanel) return;
@@ -105,22 +140,23 @@ export function TitleScreen({
     if (panel === 'profile') {
       setDraftName(save.playerName);
       setDraftAvatar(save.avatarStyle);
+      setDraftSource(save.avatarSource);
     }
     setActivePanel((prev) => (prev === panel ? null : panel));
   };
 
   const handleSaveProfile = (e: React.FormEvent) => {
     e.preventDefault();
-    onUpdateProfile(draftName, draftAvatar);
+    onUpdateProfile(draftName, draftAvatar, draftSource);
     setActivePanel(null);
   };
 
   return (
-    <div className="fixed inset-0 z-20 pointer-events-none flex flex-col justify-between px-3 pt-3 pb-3 sm:px-6 sm:pt-5 sm:pb-5">
-      {/* Top Bar + Floating Hero Title */}
+    <div className="fixed inset-0 z-20 pointer-events-none flex flex-col justify-between px-2.5 pt-2.5 pb-2.5 sm:px-6 sm:pt-5 sm:pb-5">
+      {/* Top Bar + Floating Hero Lockup */}
       <div className="flex flex-col items-center w-full">
         <div className="w-full flex items-start justify-between gap-2">
-          {/* Top-Left: Compact Player Profile Badge (Click to Edit Avatar & Nickname) */}
+          {/* Top-Left: Compact Player Profile Card (Google Avatar + Nickname + Level + Today Distance) */}
           <button
             type="button"
             data-testid="player-profile-btn"
@@ -129,24 +165,25 @@ export function TitleScreen({
               e.currentTarget.blur();
               togglePanel('profile');
             }}
-            className="pointer-events-auto flex items-center gap-2.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl bg-[#070d1c]/88 border border-cyan-400/40 hover:border-cyan-300 shadow-[0_6px_20px_rgba(0,0,0,0.65)] transition-colors text-left cursor-pointer group"
+            className="pointer-events-auto flex items-center gap-2 sm:gap-2.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl bg-[#070d1c]/90 border border-cyan-400/45 hover:border-cyan-300 shadow-[0_6px_20px_rgba(0,0,0,0.65)] transition-colors text-left cursor-pointer group min-w-0"
           >
             <PlayerAvatarSvg
-              className="w-10 h-10 sm:w-11 sm:h-11 shrink-0"
+              className="w-9 h-9 sm:w-11 sm:h-11 shrink-0"
               avatarStyle={save.avatarStyle}
+              photoUrl={displayAvatarPhoto}
             />
-            <div className="flex flex-col leading-tight pr-1">
+            <div className="flex flex-col leading-tight pr-0.5 min-w-0">
               <div className="flex items-center gap-1.5">
                 <span
                   data-testid="player-nickname"
-                  className="text-xs sm:text-sm font-black tracking-wider uppercase text-white max-w-[130px] sm:max-w-[165px] truncate"
+                  className="text-xs sm:text-sm font-black tracking-wider uppercase text-white max-w-[115px] sm:max-w-[165px] truncate"
                 >
                   {save.playerName}
                 </span>
-                <Pencil className="w-3 h-3 text-cyan-300 opacity-75 group-hover:opacity-100" />
+                <Pencil className="w-3 h-3 text-cyan-300 opacity-75 group-hover:opacity-100 shrink-0" />
               </div>
-              <span className="text-[11px] sm:text-xs font-extrabold tracking-wide text-cyan-300 tabular-nums">
-                LEVEL: {runnerLevel} · BEST{' '}
+              <span className="text-[10px] sm:text-xs font-extrabold tracking-wide text-cyan-300 tabular-nums whitespace-nowrap">
+                LVL {runnerLevel} · BEST{' '}
                 <span data-testid="high-score" className="text-amber-300">
                   {save.highScore.toLocaleString()}
                 </span>
@@ -154,8 +191,8 @@ export function TitleScreen({
             </div>
           </button>
 
-          {/* Top-Right: Coin Wallet & Quick Mute */}
-          <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2">
+          {/* Top-Right: Coin Wallet, Settings Gear & Audio Mute */}
+          <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2 shrink-0">
             <button
               type="button"
               onClick={(e) => {
@@ -163,11 +200,11 @@ export function TitleScreen({
                 onOpenShop();
               }}
               aria-label="Open Coin Shop"
-              className="flex items-center gap-2 px-3 py-2 sm:px-3.5 sm:py-2 rounded-xl bg-[#070d1c]/88 border border-amber-400/45 hover:border-amber-300 shadow-[0_6px_20px_rgba(0,0,0,0.65)] transition-colors cursor-pointer"
+              className="flex items-center gap-1.5 sm:gap-2 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-[#070d1c]/90 border border-amber-400/45 hover:border-amber-300 shadow-[0_6px_20px_rgba(0,0,0,0.65)] transition-colors cursor-pointer"
             >
-              <CoinSvgIcon className="w-5 h-5" />
+              <CoinSvgIcon className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
               <span
-                className="text-sm sm:text-base font-black text-amber-300 tabular-nums"
+                className="text-xs sm:text-base font-black text-amber-300 tabular-nums"
                 data-testid="wallet-coins"
               >
                 {save.coins.toLocaleString()}
@@ -178,10 +215,26 @@ export function TitleScreen({
               type="button"
               onClick={(e) => {
                 e.currentTarget.blur();
+                togglePanel('settings');
+              }}
+              aria-label="Open Settings"
+              className={`flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-xl border shadow-[0_6px_20px_rgba(0,0,0,0.65)] transition-colors cursor-pointer ${
+                activePanel === 'settings'
+                  ? 'bg-[#0c233a]/95 border-cyan-300 text-cyan-200'
+                  : 'bg-[#070d1c]/90 border-slate-500/45 hover:border-cyan-400 text-slate-100'
+              }`}
+            >
+              <Settings className="w-4 h-4 sm:w-5 sm:h-5 text-cyan-300" />
+            </button>
+
+            <button
+              type="button"
+              onClick={(e) => {
+                e.currentTarget.blur();
                 onToggleMute();
               }}
               aria-label={save.muted ? 'Unmute Audio' : 'Mute Audio'}
-              className="flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#070d1c]/88 border border-slate-500/45 hover:border-cyan-400 text-slate-100 shadow-[0_6px_20px_rgba(0,0,0,0.65)] transition-colors cursor-pointer"
+              className="flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#070d1c]/90 border border-slate-500/45 hover:border-cyan-400 text-slate-100 shadow-[0_6px_20px_rgba(0,0,0,0.65)] transition-colors cursor-pointer"
             >
               {save.muted ? (
                 <VolumeX className="w-4 h-4 sm:w-5 sm:h-5 text-rose-400" />
@@ -192,7 +245,7 @@ export function TitleScreen({
           </div>
         </div>
 
-        {/* Floating Upper-Center Hero Lockup + Compact 4v4 Squad Mode Pill */}
+        {/* Upper-Center Hero Lockup + Compact 4v4 Squad Mode Pill */}
         <div className="mt-1 sm:mt-2 flex flex-col items-center">
           <div className="pointer-events-none">
             <TitleLockupSvg />
@@ -203,7 +256,7 @@ export function TitleScreen({
               e.currentTarget.blur();
               onStart();
             }}
-            className="pointer-events-auto mt-1 flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-[#070d1c]/88 border border-cyan-400/45 hover:border-amber-300 text-[11px] sm:text-xs font-extrabold uppercase tracking-wider shadow-[0_6px_18px_rgba(0,0,0,0.65)] transition-colors cursor-pointer"
+            className="pointer-events-auto mt-1 flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#070d1c]/88 border border-cyan-400/45 hover:border-amber-300 text-[10px] sm:text-xs font-extrabold uppercase tracking-wider shadow-[0_6px_18px_rgba(0,0,0,0.65)] transition-colors cursor-pointer"
           >
             <Swords className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
             <span className="text-slate-200">4V4 SQUAD ARENA</span>
@@ -211,25 +264,46 @@ export function TitleScreen({
               ·
             </span>
             <span className="text-amber-300 tabular-nums">
-              {save.matchesWon} WINS / {save.matchesPlayed} MATCHES
+              {save.matchesWon}W / {save.matchesPlayed}M
             </span>
           </button>
         </div>
       </div>
 
-      {/* Center Viewport Intentionally Left 100% Open for Live 3D City, Cars, Coins & Jogging Hands */}
-      <div className="flex-1 relative flex items-end justify-center pb-3">
-        {activePanel && (
+      {/* Center Viewport Open for Live 3D Glass City, Cars, R15 Bikes & Avatar; Active Panels Float Cleanly */}
+      <div className="flex-1 relative flex items-end justify-center pb-2.5 sm:pb-3">
+        {activePanel === 'chat' && (
+          <LobbyChatPanel
+            messages={chatMessages}
+            save={save}
+            authUser={authUser}
+            chatError={chatError}
+            sending={sendingChat}
+            onSendMessage={onSendChatMessage}
+            onSignIn={onSignIn}
+            onClose={() => setActivePanel(null)}
+          />
+        )}
+
+        {activePanel === 'leaderboard' && (
+          <DailyLeaderboardModal
+            entries={leaderboardEntries}
+            todayDateKey={save.todayDateKey}
+            authUser={authUser}
+            onSignIn={onSignIn}
+            onClose={() => setActivePanel(null)}
+          />
+        )}
+
+        {(activePanel === 'profile' || activePanel === 'skins' || activePanel === 'settings') && (
           <div
             role="dialog"
             aria-label={
               activePanel === 'profile'
                 ? 'Player Profile & Nickname'
                 : activePanel === 'skins'
-                  ? 'Customize Skins'
-                  : activePanel === 'stats'
-                    ? 'Runner Stats & Controls'
-                    : 'Game Settings'
+                  ? 'Upgrades & Skins'
+                  : 'Game Settings'
             }
             className="pointer-events-auto w-full max-w-md rounded-2xl bg-[#070d1c]/95 border border-cyan-400/45 p-3.5 sm:p-4 shadow-[0_14px_40px_rgba(0,0,0,0.85)] flex flex-col gap-3"
           >
@@ -244,13 +318,7 @@ export function TitleScreen({
                 {activePanel === 'skins' && (
                   <>
                     <Sparkles className="w-4 h-4 text-cyan-400" />
-                    Customize Skins &amp; Hands
-                  </>
-                )}
-                {activePanel === 'stats' && (
-                  <>
-                    <Trophy className="w-4 h-4 text-amber-400" />
-                    Runner Stats &amp; Controls
+                    Upgrades &amp; Runner Skins
                   </>
                 )}
                 {activePanel === 'settings' && (
@@ -303,21 +371,50 @@ export function TitleScreen({
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
                     Select Runner Avatar
                   </span>
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div
+                    className={`grid gap-2 ${
+                      googlePhotoUrl ? 'grid-cols-3' : 'grid-cols-2'
+                    }`}
+                  >
+                    {googlePhotoUrl && (
+                      <button
+                        type="button"
+                        data-testid="avatar-google"
+                        onClick={() => setDraftSource('google')}
+                        className={`flex flex-col sm:flex-row items-center gap-2 p-2 rounded-xl border transition-colors cursor-pointer ${
+                          draftSource === 'google'
+                            ? 'bg-cyan-500/20 border-cyan-400 text-white'
+                            : 'bg-[#0b1328] border-slate-700 text-slate-400 hover:border-slate-500 hover:text-slate-200'
+                        }`}
+                      >
+                        <PlayerAvatarSvg
+                          className="w-10 h-10 shrink-0"
+                          avatarStyle={draftAvatar}
+                          photoUrl={googlePhotoUrl}
+                        />
+                        <span className="text-[10px] sm:text-xs font-extrabold uppercase tracking-wide text-center sm:text-left">
+                          Google Avatar
+                        </span>
+                      </button>
+                    )}
+
                     {(
                       [
                         { id: 'human', label: 'Pro Runner' },
                         { id: 'robot', label: 'Cyber Helmet' },
                       ] as const
                     ).map((opt) => {
-                      const active = draftAvatar === opt.id;
+                      const active = draftSource === 'preset' && draftAvatar === opt.id;
                       return (
                         <button
                           key={opt.id}
                           type="button"
                           data-testid={`avatar-${opt.id}`}
-                          onClick={() => setDraftAvatar(opt.id)}
-                          className={`flex items-center gap-2.5 p-2 rounded-xl border transition-colors cursor-pointer ${
+                          onClick={() => {
+                            setDraftSource('preset');
+                            setDraftAvatar(opt.id);
+                          }}
+                          className={`flex flex-col sm:flex-row items-center gap-2 p-2 rounded-xl border transition-colors cursor-pointer ${
                             active
                               ? 'bg-cyan-500/20 border-cyan-400 text-white'
                               : 'bg-[#0b1328] border-slate-700 text-slate-400 hover:border-slate-500 hover:text-slate-200'
@@ -327,14 +424,33 @@ export function TitleScreen({
                             src={AVATAR_PORTRAITS[opt.id]}
                             alt={opt.label}
                             referrerPolicy="no-referrer"
-                            className="w-11 h-11 rounded-lg object-cover object-top border border-slate-600/70 shrink-0"
+                            className="w-10 h-10 rounded-lg object-cover object-top border border-slate-600/70 shrink-0"
                           />
-                          <span className="text-xs font-extrabold uppercase tracking-wide text-left">
+                          <span className="text-[10px] sm:text-xs font-extrabold uppercase tracking-wide text-center sm:text-left">
                             {opt.label}
                           </span>
                         </button>
                       );
                     })}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 text-center">
+                  <div className="px-2.5 py-1.5 rounded-lg bg-[#0b1328] border border-slate-700/70">
+                    <span className="text-[9px] font-bold uppercase text-slate-400 block">
+                      Today Distance
+                    </span>
+                    <span className="text-xs font-black text-cyan-300 tabular-nums">
+                      {save.todayDistance.toLocaleString()} m
+                    </span>
+                  </div>
+                  <div className="px-2.5 py-1.5 rounded-lg bg-[#0b1328] border border-slate-700/70">
+                    <span className="text-[9px] font-bold uppercase text-slate-400 block">
+                      Best Distance
+                    </span>
+                    <span className="text-xs font-black text-amber-300 tabular-nums">
+                      {save.bestDistance.toLocaleString()} m
+                    </span>
                   </div>
                 </div>
 
@@ -430,71 +546,14 @@ export function TitleScreen({
                     }}
                     className="px-2.5 py-1 rounded-md bg-amber-400/20 border border-amber-400/60 text-amber-200 text-[11px] font-extrabold uppercase cursor-pointer hover:bg-amber-400/30"
                   >
-                    More Trails
+                    Upgrades &amp; Trails
                   </button>
-                </div>
-              </div>
-            )}
-
-            {activePanel === 'stats' && (
-              <div className="flex flex-col gap-2.5">
-                <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-[#0b1328] border border-slate-700/70">
-                  <div className="flex items-center gap-2.5">
-                    <PlayerAvatarSvg className="w-9 h-9" avatarStyle={save.avatarStyle} />
-                    <div className="flex flex-col leading-tight">
-                      <span className="text-xs font-black uppercase text-white">
-                        {save.playerName}
-                      </span>
-                      <span className="text-[10px] font-bold uppercase text-cyan-300">
-                        Level {runnerLevel}
-                      </span>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => togglePanel('profile')}
-                    className="px-2.5 py-1 rounded-md bg-cyan-500/15 border border-cyan-400/50 text-cyan-200 text-[11px] font-extrabold uppercase cursor-pointer hover:bg-cyan-500/25"
-                  >
-                    Edit Name
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="px-3 py-2 rounded-lg bg-[#0b1328] border border-slate-700/70">
-                    <div className="text-[10px] font-bold uppercase text-slate-400">High Score</div>
-                    <div className="text-base font-black text-amber-300 tabular-nums">
-                      {save.highScore.toLocaleString()}
-                    </div>
-                  </div>
-                  <div className="px-3 py-2 rounded-lg bg-[#0b1328] border border-slate-700/70">
-                    <div className="text-[10px] font-bold uppercase text-slate-400">Best Distance</div>
-                    <div className="text-base font-black text-cyan-300 tabular-nums">
-                      {save.bestDistance.toLocaleString()} m
-                    </div>
-                  </div>
-                  <div className="px-3 py-2 rounded-lg bg-[#0b1328] border border-slate-700/70">
-                    <div className="text-[10px] font-bold uppercase text-slate-400">Squad Wins</div>
-                    <div className="text-base font-black text-emerald-300 tabular-nums">
-                      {save.matchesWon.toLocaleString()}
-                    </div>
-                  </div>
-                  <div className="px-3 py-2 rounded-lg bg-[#0b1328] border border-slate-700/70">
-                    <div className="text-[10px] font-bold uppercase text-slate-400">Matches</div>
-                    <div className="text-base font-black text-white tabular-nums">
-                      {save.matchesPlayed.toLocaleString()}
-                    </div>
-                  </div>
-                </div>
-                <div className="px-3 py-2 rounded-lg bg-[#0b1328] border border-slate-700/70 text-[11px] text-slate-300 leading-relaxed">
-                  <span className="font-extrabold text-cyan-300 uppercase block mb-0.5">Controls</span>
-                  Swipe or Arrow Keys / WASD to Move, Jump &amp; Slide · Double-Tap or Space for Hoverboard · P Pause
                 </div>
               </div>
             )}
 
             {activePanel === 'settings' && (
               <div className="flex flex-col gap-2.5">
-                {/* Difficulty */}
                 <div className="flex flex-col gap-1">
                   <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400">
                     <span className="flex items-center gap-1.5">
@@ -529,7 +588,6 @@ export function TitleScreen({
                   </div>
                 </div>
 
-                {/* Sky Cycle */}
                 <div className="flex flex-col gap-1">
                   <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400">
                     <span className="flex items-center gap-1.5">
@@ -565,7 +623,6 @@ export function TitleScreen({
                   </div>
                 </div>
 
-                {/* Weather */}
                 <div className="flex flex-col gap-1">
                   <div className="flex items-center justify-between text-[11px] font-bold uppercase tracking-wider text-slate-400">
                     <span className="flex items-center gap-1.5">
@@ -606,43 +663,60 @@ export function TitleScreen({
         )}
       </div>
 
-      {/* Bottom 3-Column Dock Matching Reference Layout */}
-      <div className="w-full max-w-5xl mx-auto grid grid-cols-[1fr_auto_1fr] items-end gap-2 sm:gap-5">
+      {/* Bottom 3-Column Dock Matching Reference Image (Zero King of Sector / Daily Rewards / Missions) */}
+      <div className="w-full max-w-5xl mx-auto grid grid-cols-[1fr_auto_1fr] items-end gap-1.5 sm:gap-5">
         {/* Bottom-Left Stacked Buttons */}
-        <div className="pointer-events-auto flex flex-col gap-1.5 sm:gap-2 max-w-[148px] sm:max-w-[190px] justify-self-start w-full">
+        <div className="pointer-events-auto flex flex-col gap-1.5 sm:gap-2 max-w-[148px] sm:max-w-[196px] justify-self-start w-full">
           <button
             type="button"
+            data-testid="skins-btn"
             onClick={(e) => {
               e.currentTarget.blur();
               togglePanel('skins');
             }}
-            className={`px-2.5 py-2 sm:px-4 sm:py-2.5 rounded-xl border text-center font-black uppercase tracking-wide leading-tight shadow-[0_6px_18px_rgba(0,0,0,0.7)] transition-colors cursor-pointer ${
+            className={`px-2 py-2 sm:px-4 sm:py-2.5 rounded-xl border text-center font-black uppercase tracking-wide leading-tight shadow-[0_6px_18px_rgba(0,0,0,0.72)] transition-colors cursor-pointer ${
               activePanel === 'skins'
                 ? 'bg-[#0c233a]/95 border-cyan-300 text-cyan-200'
-                : 'bg-[#070d1c]/88 border-cyan-400/35 hover:border-cyan-300 text-white'
+                : 'bg-[#070d1c]/90 border-cyan-400/40 hover:border-cyan-300 text-white'
             }`}
           >
-            <span className="block text-[10px] sm:text-xs text-white">CUSTOMIZE</span>
-            <span className="block text-xs sm:text-sm text-cyan-300">SKINS</span>
+            <span className="block text-[9px] sm:text-[11px] text-white">UPGRADES /</span>
+            <span className="block text-[11px] sm:text-xs text-cyan-300">SKINS</span>
           </button>
 
           <button
             type="button"
+            data-testid="inventory-shop-btn"
             onClick={(e) => {
               e.currentTarget.blur();
-              togglePanel('stats');
+              setActivePanel(null);
+              onOpenShop();
             }}
-            className={`px-2.5 py-2 sm:px-4 sm:py-2.5 rounded-xl border text-center font-black uppercase tracking-wide text-[11px] sm:text-xs shadow-[0_6px_18px_rgba(0,0,0,0.7)] transition-colors cursor-pointer ${
-              activePanel === 'stats'
+            className="px-2 py-2 sm:px-4 sm:py-2.5 rounded-xl bg-[#070d1c]/90 border border-amber-400/45 hover:border-amber-300 text-amber-300 font-black uppercase tracking-wide text-[10px] sm:text-xs shadow-[0_6px_18px_rgba(0,0,0,0.72)] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <ShoppingBag className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+            <span className="truncate">INVENTORY / SHOP</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="settings-btn"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              togglePanel('settings');
+            }}
+            className={`px-2 py-2 sm:px-4 sm:py-2 rounded-xl border font-black uppercase tracking-wider text-[10px] sm:text-xs shadow-[0_6px_18px_rgba(0,0,0,0.72)] flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+              activePanel === 'settings'
                 ? 'bg-[#0c233a]/95 border-cyan-300 text-cyan-200'
-                : 'bg-[#070d1c]/88 border-cyan-400/35 hover:border-cyan-300 text-slate-100'
+                : 'bg-[#070d1c]/90 border-cyan-400/40 hover:border-cyan-300 text-slate-200'
             }`}
           >
-            BEST &amp; STATS
+            <Settings className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+            <span>SETTINGS</span>
           </button>
         </div>
 
-        {/* Center Hero START GAME / PLAY Button (Opens 4v4 Online Team Matching) */}
+        {/* Center Hero START MATCH / PLAY Button */}
         <button
           type="button"
           data-start="true"
@@ -650,45 +724,74 @@ export function TitleScreen({
             e.currentTarget.blur();
             onStart();
           }}
-          className="pointer-events-auto px-5 py-3 sm:px-10 sm:py-4 rounded-2xl bg-[#072b42]/92 hover:bg-[#093856] active:scale-[0.98] border-2 border-amber-300 shadow-[0_0_26px_rgba(250,204,21,0.45),0_8px_24px_rgba(0,0,0,0.75)] flex flex-col items-center justify-center leading-none transition-transform cursor-pointer"
+          className="pointer-events-auto px-4 py-3 sm:px-9 sm:py-4 rounded-2xl bg-[#072b42]/94 hover:bg-[#093856] active:scale-[0.98] border-2 border-amber-300 shadow-[0_0_26px_rgba(250,204,21,0.45),0_8px_24px_rgba(0,0,0,0.75)] flex flex-col items-center justify-center leading-none transition-transform cursor-pointer"
         >
-          <span className="text-xs sm:text-base font-black tracking-wider uppercase text-cyan-300">
-            START GAME
+          <span className="text-[11px] sm:text-sm font-black tracking-wider uppercase text-cyan-300 whitespace-nowrap">
+            START MATCH
           </span>
           <span className="mt-0.5 text-lg sm:text-2xl font-black tracking-widest uppercase text-amber-300">
             PLAY
           </span>
         </button>
 
-        {/* Bottom-Right Stacked Buttons */}
-        <div className="pointer-events-auto flex flex-col gap-1.5 sm:gap-2 max-w-[148px] sm:max-w-[190px] justify-self-end w-full">
+        {/* Bottom-Right Stacked Buttons: CHAT TOGGLE, 4V4 SQUAD, LEADERBOARD */}
+        <div className="pointer-events-auto flex flex-col gap-1.5 sm:gap-2 max-w-[148px] sm:max-w-[196px] justify-self-end w-full">
           <button
             type="button"
+            data-testid="chat-toggle-btn"
+            aria-pressed={activePanel === 'chat'}
             onClick={(e) => {
               e.currentTarget.blur();
-              setActivePanel(null);
-              onOpenShop();
+              togglePanel('chat');
             }}
-            className="px-2.5 py-2.5 sm:px-4 sm:py-3 rounded-xl bg-[#070d1c]/88 border border-amber-400/45 hover:border-amber-300 text-amber-300 font-black uppercase tracking-wider text-xs sm:text-sm shadow-[0_6px_18px_rgba(0,0,0,0.7)] flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+            className={`relative px-2 py-2 sm:px-4 sm:py-2.5 rounded-xl border font-black uppercase tracking-wider text-[10px] sm:text-xs shadow-[0_6px_18px_rgba(0,0,0,0.72)] flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+              activePanel === 'chat'
+                ? 'bg-[#0e2d48]/96 border-cyan-300 text-white shadow-[0_0_18px_rgba(34,211,238,0.35)]'
+                : 'bg-[#070d1c]/90 border-cyan-400/45 hover:border-cyan-300 text-cyan-200'
+            }`}
           >
-            <ShoppingBag className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-300" />
-            <span>SHOP</span>
+            <MessageSquare className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+            <span>CHAT</span>
+            <span
+              className={`px-1 py-0.5 rounded text-[8px] sm:text-[9px] font-black ${
+                activePanel === 'chat'
+                  ? 'bg-cyan-400 text-slate-950'
+                  : 'bg-slate-800 text-slate-300'
+              }`}
+            >
+              {activePanel === 'chat' ? 'ON' : unreadChatCount > 0 ? unreadChatCount : 'OFF'}
+            </span>
           </button>
 
           <button
             type="button"
+            data-testid="squad-lobby-btn"
             onClick={(e) => {
               e.currentTarget.blur();
-              togglePanel('settings');
+              setActivePanel(null);
+              onStart();
             }}
-            className={`px-2.5 py-2 sm:px-4 sm:py-2.5 rounded-xl border font-black uppercase tracking-wider text-[11px] sm:text-xs shadow-[0_6px_18px_rgba(0,0,0,0.7)] flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
-              activePanel === 'settings'
-                ? 'bg-[#0c233a]/95 border-cyan-300 text-cyan-200'
-                : 'bg-[#070d1c]/88 border-cyan-400/35 hover:border-cyan-300 text-cyan-300'
+            className="px-2 py-2 sm:px-4 sm:py-2.5 rounded-xl bg-[#070d1c]/90 border border-cyan-400/40 hover:border-cyan-300 text-white font-black uppercase tracking-wide leading-tight shadow-[0_6px_18px_rgba(0,0,0,0.72)] flex items-center justify-center gap-1.5 text-[10px] sm:text-xs transition-colors cursor-pointer"
+          >
+            <Users className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+            <span className="truncate">4V4 SQUAD</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="leaderboard-btn"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              togglePanel('leaderboard');
+            }}
+            className={`px-2 py-2 sm:px-4 sm:py-2 rounded-xl border font-black uppercase tracking-wider text-[10px] sm:text-xs shadow-[0_6px_18px_rgba(0,0,0,0.72)] flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+              activePanel === 'leaderboard'
+                ? 'bg-[#2a1f07]/95 border-amber-300 text-amber-200'
+                : 'bg-[#070d1c]/90 border-amber-400/45 hover:border-amber-300 text-amber-300'
             }`}
           >
-            <Settings className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-            <span>SETTINGS</span>
+            <Trophy className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+            <span className="truncate">LEADERBOARD</span>
           </button>
         </div>
       </div>

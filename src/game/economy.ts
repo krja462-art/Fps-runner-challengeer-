@@ -1,4 +1,5 @@
 import type {
+  AvatarSource,
   AvatarStyle,
   DifficultyConfig,
   DifficultyId,
@@ -16,6 +17,23 @@ export function sanitizePlayerName(raw: unknown): string {
   if (typeof raw !== 'string') return 'PLAYER';
   const cleaned = raw.replace(/\s+/g, ' ').trim().slice(0, MAX_PLAYER_NAME_LENGTH);
   return cleaned.length > 0 ? cleaned : 'PLAYER';
+}
+
+export function getTodayDateKey(date = new Date()): string {
+  return date.toISOString().slice(0, 10);
+}
+
+export function sanitizePhotoUrl(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 512) return '';
+  try {
+    const parsed = new URL(trimmed);
+    const httpsProto = 'https:';
+    return parsed.protocol === httpsProto ? trimmed : '';
+  } catch {
+    return '';
+  }
 }
 
 export const STORAGE_KEY = 'neon_rail_fps_save_v1';
@@ -144,6 +162,10 @@ export function createDefaultSaveData(): PersistentSaveData {
   return {
     playerName: 'PLAYER',
     avatarStyle: 'human',
+    photoUrl: '',
+    avatarSource: 'preset',
+    todayDateKey: getTodayDateKey(),
+    todayDistance: 0,
     coins: 120,
     highScore: 0,
     bestDistance: 0,
@@ -164,6 +186,7 @@ export function createDefaultSaveData(): PersistentSaveData {
 
 export function loadSaveData(): PersistentSaveData {
   const defaults = createDefaultSaveData();
+  const currentDayKey = getTodayDateKey();
   try {
     if (typeof window === 'undefined' || !window.localStorage) {
       return defaults;
@@ -208,9 +231,24 @@ export function loadSaveData(): PersistentSaveData {
         ? parsed.avatarStyle
         : defaults.avatarStyle;
 
+    const photoUrl = sanitizePhotoUrl(parsed.photoUrl);
+    const avatarSource: AvatarSource =
+      parsed.avatarSource === 'google' && photoUrl ? 'google' : 'preset';
+
+    const sameDay =
+      typeof parsed.todayDateKey === 'string' && parsed.todayDateKey === currentDayKey;
+    const todayDistance =
+      sameDay && typeof parsed.todayDistance === 'number' && Number.isFinite(parsed.todayDistance)
+        ? Math.max(0, Math.round(parsed.todayDistance))
+        : 0;
+
     return {
       playerName: sanitizePlayerName(parsed.playerName),
       avatarStyle,
+      photoUrl,
+      avatarSource,
+      todayDateKey: currentDayKey,
+      todayDistance,
       coins: typeof parsed.coins === 'number' && Number.isFinite(parsed.coins) ? Math.max(0, Math.floor(parsed.coins)) : defaults.coins,
       highScore: typeof parsed.highScore === 'number' && Number.isFinite(parsed.highScore) ? Math.max(0, Math.floor(parsed.highScore)) : defaults.highScore,
       bestDistance: typeof parsed.bestDistance === 'number' && Number.isFinite(parsed.bestDistance) ? Math.max(0, Math.floor(parsed.bestDistance)) : defaults.bestDistance,
@@ -359,11 +397,17 @@ export function updatePlayerProfile(
   save: PersistentSaveData,
   playerName: string,
   avatarStyle: AvatarStyle = save.avatarStyle,
+  avatarSource: AvatarSource = save.avatarSource,
+  photoUrl: string = save.photoUrl,
 ): PersistentSaveData {
+  const cleanPhoto = sanitizePhotoUrl(photoUrl);
+  const nextSource: AvatarSource = avatarSource === 'google' && cleanPhoto ? 'google' : 'preset';
   return {
     ...save,
     playerName: sanitizePlayerName(playerName),
     avatarStyle,
+    avatarSource: nextSource,
+    photoUrl: cleanPhoto,
   };
 }
 
@@ -379,19 +423,51 @@ export function resolveSignedInPlayerName(
   return cleanGoogle || 'PLAYER';
 }
 
+export function applyGoogleAuthToSave(
+  save: PersistentSaveData,
+  googleDisplayName: string | null | undefined,
+  googlePhotoUrl: string | null | undefined,
+  forceGoogleAvatar = false,
+): PersistentSaveData {
+  const nextName = resolveSignedInPlayerName(save.playerName, googleDisplayName);
+  const cleanPhoto = sanitizePhotoUrl(googlePhotoUrl);
+  const nextPhoto = cleanPhoto || save.photoUrl;
+  const shouldUseGoogleAvatar =
+    Boolean(nextPhoto) && (forceGoogleAvatar || !save.photoUrl || save.avatarSource === 'google');
+
+  return {
+    ...save,
+    playerName: nextName,
+    photoUrl: nextPhoto,
+    avatarSource: shouldUseGoogleAvatar ? 'google' : save.avatarSource,
+  };
+}
+
+export function clearGoogleAvatarOnSignOut(save: PersistentSaveData): PersistentSaveData {
+  return {
+    ...save,
+    photoUrl: '',
+    avatarSource: 'preset',
+  };
+}
+
 export function recordRunOutcome(
   save: PersistentSaveData,
   score: number,
   distance: number,
   coinsEarned: number,
+  todayKey = getTodayDateKey(),
 ): { save: PersistentSaveData; isNewHighScore: boolean } {
   const cleanScore = Math.max(0, Math.round(score));
   const cleanDist = Math.max(0, Math.round(distance));
   const cleanCoins = Math.max(0, Math.floor(coinsEarned));
   const isNewHighScore = cleanScore > save.highScore && cleanScore > 0;
+  const baseTodayDist = save.todayDateKey === todayKey ? save.todayDistance : 0;
   return {
     save: {
       ...save,
+      todayDateKey: todayKey,
+      todayDistance: baseTodayDist + cleanDist,
       coins: save.coins + cleanCoins,
       highScore: Math.max(save.highScore, cleanScore),
       bestDistance: Math.max(save.bestDistance, cleanDist),

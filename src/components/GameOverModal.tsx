@@ -90,7 +90,11 @@ export function GameOverModal({
         {/* Match Outcome Header */}
         <div className="flex items-center justify-between gap-3 border-b border-slate-800 pb-3">
           <div className="flex items-center gap-3 min-w-0">
-            <PlayerAvatarSvg className="w-11 h-11 shrink-0" avatarStyle={save.avatarStyle} />
+            <PlayerAvatarSvg
+              className="w-11 h-11 shrink-0"
+              avatarStyle={save.avatarStyle}
+              photoUrl={save.avatarSource === 'google' ? save.photoUrl : ''}
+            />
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <h2

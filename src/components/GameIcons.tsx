@@ -85,18 +85,30 @@ export function TitleLockupSvg() {
 export function PlayerAvatarSvg({
   className = 'w-9 h-9',
   avatarStyle = 'human',
+  photoUrl = '',
 }: {
   className?: string;
   avatarStyle?: AvatarStyle;
+  photoUrl?: string | null;
 }) {
+  const [photoFailed, setPhotoFailed] = React.useState(false);
+
+  React.useEffect(() => {
+    setPhotoFailed(false);
+  }, [photoUrl]);
+
+  const resolvedSrc =
+    photoUrl && !photoFailed ? photoUrl : AVATAR_PORTRAITS[avatarStyle];
+
   return (
     <div
       className={`${className} rounded-lg overflow-hidden border border-cyan-400/75 bg-[#071122] shadow-[0_0_12px_rgba(34,211,238,0.3)]`}
     >
       <img
-        src={AVATAR_PORTRAITS[avatarStyle]}
+        src={resolvedSrc}
         alt={avatarStyle === 'robot' ? 'Cyber Visor Runner Avatar' : 'Pro Runner Avatar'}
         referrerPolicy="no-referrer"
+        onError={() => setPhotoFailed(true)}
         className="w-full h-full object-cover object-top select-none"
       />
     </div>

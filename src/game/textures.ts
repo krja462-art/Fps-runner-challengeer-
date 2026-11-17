@@ -393,54 +393,80 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   hazardStripe.wrapT = THREE.RepeatWrapping;
   hazardStripe.anisotropy = maxAnisotropy;
 
-  // 7. Colorful Architectural Cyber-Metro Glass Curtain-Wall Facade (512x512)
+  // 7. Futuristic Animated Glass Curtain-Wall Skyscraper Facade (512x512)
   const glassCanvas = document.createElement('canvas');
   glassCanvas.width = 512;
   glassCanvas.height = 512;
   const gctx = glassCanvas.getContext('2d')!;
-  gctx.fillStyle = '#152236';
+  const baseGlassGrad = gctx.createLinearGradient(0, 0, 512, 512);
+  baseGlassGrad.addColorStop(0, '#0f2744');
+  baseGlassGrad.addColorStop(0.5, '#16385e');
+  baseGlassGrad.addColorStop(1, '#0d1f3a');
+  gctx.fillStyle = baseGlassGrad;
   gctx.fillRect(0, 0, 512, 512);
+
   const cyberWinPalette = [
     '#38bdf8',
     '#22d3ee',
+    '#7dd3fc',
+    '#a5f3fc',
     '#fbbf24',
     '#f472b6',
     '#60a5fa',
     '#34d399',
-    '#a78bfa',
-    '#fb7185',
   ];
   for (let y = 0; y < 512; y += 32) {
-    // Spandrel floor slab with metallic trim
-    gctx.fillStyle = '#0f1826';
-    gctx.fillRect(0, y, 512, 8);
-    gctx.fillStyle = 'rgba(148, 163, 184, 0.25)';
-    gctx.fillRect(0, y + 7, 512, 1);
+    const isSkyLobby = y === 128 || y === 384;
+    // Sleek brushed metallic spandrel transom + bright sky-lobby cyan strip
+    gctx.fillStyle = '#091526';
+    gctx.fillRect(0, y, 512, 6);
+    gctx.fillStyle = isSkyLobby ? 'rgba(56, 189, 248, 0.72)' : 'rgba(186, 230, 253, 0.34)';
+    gctx.fillRect(0, y + 5, 512, isSkyLobby ? 3 : 1.5);
 
     for (let x = 0; x < 512; x += 32) {
       const h = hashFloat(y * 37 + x * 53 + 77);
-      const isLit = h > 0.52;
+      const isLit = h > 0.44 || isSkyLobby;
       const winColor = isLit
-        ? cyberWinPalette[Math.floor(h * 100) % cyberWinPalette.length]
-        : h > 0.28
-          ? '#27496d'
-          : '#1b314b';
+        ? isSkyLobby
+          ? '#67e8f9'
+          : cyberWinPalette[Math.floor(h * 100) % cyberWinPalette.length]
+        : h > 0.22
+          ? '#1e4b75'
+          : '#143354';
 
-      const wg = gctx.createLinearGradient(x, y + 8, x, y + 30);
+      const wg = gctx.createLinearGradient(x, y + 7, x + 28, y + 31);
       wg.addColorStop(0, winColor);
-      wg.addColorStop(1, isLit ? '#1e293b' : '#0f1c2e');
+      wg.addColorStop(0.65, isLit ? '#1e3a5f' : '#0f2947');
+      wg.addColorStop(1, '#091a30');
       gctx.fillStyle = wg;
-      gctx.fillRect(x + 2, y + 9, 27, 21);
+      gctx.fillRect(x + 2, y + 8, 28, 23);
 
-      // Subtle architectural interior blinds / reflection sheen
-      gctx.fillStyle = 'rgba(255,255,255,0.18)';
-      gctx.fillRect(x + 4, y + 10, 6, 19);
-      if (isLit && hashFloat(x + y * 7) > 0.5) {
-        gctx.fillStyle = 'rgba(15, 23, 42, 0.25)';
-        gctx.fillRect(x + 2, y + 9, 27, 6);
-      }
+      // Vertical brushed silver-cyan glass curtain mullion
+      gctx.fillStyle = 'rgba(203, 213, 225, 0.32)';
+      gctx.fillRect(x, y + 6, 2, 26);
+
+      // Architectural glass specular diagonal sheen
+      gctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
+      gctx.beginPath();
+      gctx.moveTo(x + 3, y + 9);
+      gctx.lineTo(x + 14, y + 9);
+      gctx.lineTo(x + 7, y + 30);
+      gctx.lineTo(x + 3, y + 30);
+      gctx.closePath();
+      gctx.fill();
     }
   }
+
+  // Sweeping architectural facade reflection diagonal highlight across glass tower skin
+  const diagReflect = gctx.createLinearGradient(0, 0, 512, 512);
+  diagReflect.addColorStop(0, 'rgba(255, 255, 255, 0.0)');
+  diagReflect.addColorStop(0.42, 'rgba(186, 230, 253, 0.12)');
+  diagReflect.addColorStop(0.5, 'rgba(255, 255, 255, 0.22)');
+  diagReflect.addColorStop(0.58, 'rgba(125, 211, 252, 0.08)');
+  diagReflect.addColorStop(1, 'rgba(255, 255, 255, 0.0)');
+  gctx.fillStyle = diagReflect;
+  gctx.fillRect(0, 0, 512, 512);
+
   const buildingGlass = new THREE.CanvasTexture(glassCanvas);
   buildingGlass.colorSpace = THREE.SRGBColorSpace;
   buildingGlass.wrapS = THREE.RepeatWrapping;

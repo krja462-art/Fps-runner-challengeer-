@@ -113,7 +113,13 @@ export function SquadMatchModal({
                   >
                     {member.slot}
                   </span>
-                  <PlayerAvatarSvg className="w-7 h-7 shrink-0" avatarStyle={member.avatarId} />
+                  <PlayerAvatarSvg
+                    className="w-7 h-7 shrink-0"
+                    avatarStyle={member.avatarId}
+                    photoUrl={
+                      member.isLocalPlayer && save.avatarSource === 'google' ? save.photoUrl : ''
+                    }
+                  />
                   <div className="flex flex-col min-w-0 leading-tight">
                     <span className="text-xs font-black uppercase truncate">
                       {member.playerName}
