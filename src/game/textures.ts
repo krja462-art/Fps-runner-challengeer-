@@ -30,6 +30,8 @@ export interface ProceduralTextures {
   lightBeam: THREE.CanvasTexture;
   runicGlyph: THREE.CanvasTexture;
   cafeUmbrella: THREE.CanvasTexture;
+  holoKioskMap: THREE.CanvasTexture;
+  digitalBinMap: THREE.CanvasTexture;
 }
 
 function hashFloat(seed: number): number {
@@ -997,6 +999,113 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   sectorBillboard.colorSpace = THREE.SRGBColorSpace;
   sectorBillboard.anisotropy = maxAnisotropy;
 
+  // 23. Holographic Metro Information Kiosk Display Texture (256x384)
+  const holoCanvas = document.createElement('canvas');
+  holoCanvas.width = 256;
+  holoCanvas.height = 384;
+  const hktx = holoCanvas.getContext('2d')!;
+  const hkGrad = hktx.createLinearGradient(0, 0, 0, 384);
+  hkGrad.addColorStop(0, 'rgba(8, 36, 72, 0.92)');
+  hkGrad.addColorStop(0.5, 'rgba(12, 62, 108, 0.85)');
+  hkGrad.addColorStop(1, 'rgba(6, 28, 56, 0.94)');
+  hktx.fillStyle = hkGrad;
+  hktx.fillRect(0, 0, 256, 384);
+
+  // Horizontal holographic scanlines
+  hktx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+  for (let sy = 8; sy < 384; sy += 8) {
+    hktx.fillRect(10, sy, 236, 2);
+  }
+
+  // Outer glowing cyan/amber holographic bezel
+  hktx.strokeStyle = '#22d3ee';
+  hktx.lineWidth = 4;
+  hktx.strokeRect(10, 10, 236, 364);
+  hktx.strokeStyle = '#f59e0b';
+  hktx.lineWidth = 2;
+  hktx.strokeRect(18, 18, 220, 348);
+
+  // Header & live metro telemetry
+  hktx.fillStyle = '#67e8f9';
+  hktx.font = 'bold 20px sans-serif';
+  hktx.textAlign = 'center';
+  hktx.fillText('METRO INFO // 04', 128, 46);
+  hktx.fillStyle = '#fbbf24';
+  hktx.font = 'bold 13px monospace';
+  hktx.fillText('LIVE TRANSIT & SECTOR MAP', 128, 68);
+
+  // Vector Metro Transit Route Map Network
+  hktx.strokeStyle = '#38bdf8';
+  hktx.lineWidth = 4;
+  hktx.beginPath();
+  hktx.moveTo(48, 120);
+  hktx.lineTo(128, 152);
+  hktx.lineTo(206, 118);
+  hktx.moveTo(128, 152);
+  hktx.lineTo(128, 232);
+  hktx.lineTo(66, 268);
+  hktx.moveTo(128, 232);
+  hktx.lineTo(196, 272);
+  hktx.stroke();
+
+  const metroNodes: Array<[number, number, string]> = [
+    [48, 120, '#38bdf8'],
+    [128, 152, '#facc15'],
+    [206, 118, '#f472b6'],
+    [128, 232, '#22d3ee'],
+    [66, 268, '#34d399'],
+    [196, 272, '#fb923c'],
+  ];
+  for (const [nx, ny, nColor] of metroNodes) {
+    hktx.fillStyle = nColor;
+    hktx.beginPath();
+    hktx.arc(nx, ny, 9, 0, Math.PI * 2);
+    hktx.fill();
+    hktx.strokeStyle = '#ffffff';
+    hktx.lineWidth = 2;
+    hktx.stroke();
+  }
+
+  // Bottom route bar readouts
+  hktx.fillStyle = 'rgba(14, 165, 233, 0.25)';
+  hktx.fillRect(28, 300, 200, 50);
+  hktx.fillStyle = '#e0f2fe';
+  hktx.font = 'bold 14px monospace';
+  hktx.fillText('LINE A: 2 MIN  ·  ON TIME', 128, 322);
+  hktx.fillStyle = '#34d399';
+  hktx.fillText('SOLAR GRID: 98% CLEAN', 128, 342);
+
+  const holoKioskMap = new THREE.CanvasTexture(holoCanvas);
+  holoKioskMap.colorSpace = THREE.SRGBColorSpace;
+  holoKioskMap.anisotropy = maxAnisotropy;
+
+  // 24. Smart Digital Dustbin & E-Waste Display Panel Texture (128x128)
+  const binCanvas = document.createElement('canvas');
+  binCanvas.width = 128;
+  binCanvas.height = 128;
+  const binCtx = binCanvas.getContext('2d')!;
+  binCtx.fillStyle = '#071322';
+  binCtx.fillRect(0, 0, 128, 128);
+  binCtx.strokeStyle = '#10b981';
+  binCtx.lineWidth = 5;
+  binCtx.strokeRect(6, 6, 116, 116);
+  binCtx.fillStyle = '#34d399';
+  binCtx.font = 'bold 16px sans-serif';
+  binCtx.textAlign = 'center';
+  binCtx.fillText('RECYCLE', 64, 34);
+  binCtx.fillStyle = '#38bdf8';
+  binCtx.font = 'bold 14px monospace';
+  binCtx.fillText('E-WASTE', 64, 56);
+  // Digital fill level LED bars
+  const barColors = ['#10b981', '#10b981', '#22d3ee', '#334155'];
+  for (let b = 0; b < 4; b++) {
+    binCtx.fillStyle = barColors[b];
+    binCtx.fillRect(22 + b * 22, 74, 16, 30);
+  }
+  const digitalBinMap = new THREE.CanvasTexture(binCanvas);
+  digitalBinMap.colorSpace = THREE.SRGBColorSpace;
+  digitalBinMap.anisotropy = maxAnisotropy;
+
   return {
     roadAlbedo,
     roadBump,
@@ -1027,5 +1136,7 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     lightBeam,
     runicGlyph,
     cafeUmbrella,
+    holoKioskMap,
+    digitalBinMap,
   };
 }

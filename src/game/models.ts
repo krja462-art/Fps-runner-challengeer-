@@ -57,6 +57,8 @@ export interface SharedAssets {
   magnetBodyMat: THREE.MeshStandardMaterial;
   multiplierCoreMat: THREE.MeshStandardMaterial;
   hoverSkillMat: THREE.MeshStandardMaterial;
+  holoKioskMat: THREE.MeshBasicMaterial;
+  digitalBinMat: THREE.MeshStandardMaterial;
   shadowGeo: THREE.PlaneGeometry;
   coinRimGeo: THREE.TorusGeometry;
   coinDiscGeo: THREE.CylinderGeometry;
@@ -574,6 +576,23 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
       emissiveIntensity: 1.35,
       roughness: 0.2,
       metalness: 0.7,
+    }),
+    holoKioskMat: new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      map: textures.holoKioskMap,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    }),
+    digitalBinMat: new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: textures.digitalBinMap,
+      emissive: 0xffffff,
+      emissiveMap: textures.digitalBinMap,
+      emissiveIntensity: 1.35,
+      roughness: 0.22,
+      metalness: 0.2,
     }),
     shadowGeo: new THREE.PlaneGeometry(1, 1),
     coinRimGeo: new THREE.TorusGeometry(0.36, 0.085, 10, 20),
@@ -2612,27 +2631,103 @@ function buildStreetTree(assets: SharedAssets, seed: number): THREE.Group {
   return tree;
 }
 
-function buildSidewalkKiosk(assets: SharedAssets, seed: number, facingSide: -1 | 1): THREE.Group {
+/**
+ * Low-Poly Composite 11-Part Holographic Metro Information Kiosk
+ * Grounded octagonal emitter plinth, inclined touchscreen deck, dual titanium stanchions,
+ * floating translucent metro route hologram pane, and animated holographic orbit crown.
+ */
+function buildHolographicKiosk(
+  assets: SharedAssets,
+  facingSide: -1 | 1,
+  primaryMat: THREE.MeshStandardMaterial,
+  secondaryMat: THREE.MeshStandardMaterial,
+  seed: number,
+): THREE.Group {
   const kiosk = new THREE.Group();
-  const base = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.3, 1.9), assets.darkTrimMat);
-  base.position.y = 0.15;
-  const frame = new THREE.Mesh(new THREE.BoxGeometry(0.55, 2.35, 1.65), assets.steelMat);
-  frame.position.y = 1.42;
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.18, 2.15), assets.darkTrimMat);
-  roof.position.set(-facingSide * 0.15, 2.65, 0);
 
-  const screenMat = assets.neonSignMats[Math.abs(seed) % assets.neonSignMats.length];
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(1.42, 1.78), screenMat);
-  screen.position.set(-facingSide * 0.29, 1.45, 0);
-  screen.rotation.y = -facingSide * (Math.PI / 2);
-
-  const roofGlow = new THREE.Mesh(
-    new THREE.BoxGeometry(1.18, 0.08, 2.18),
-    seed % 2 === 0 ? assets.neonCyanMat : assets.neonMagentaMat,
+  // 1. Grounded octagonal low-poly pedestal base + perimeter glow ring
+  const plinth = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.62, 0.72, 0.26, 8),
+    assets.darkTrimMat,
   );
-  roofGlow.position.set(-facingSide * 0.15, 2.75, 0);
+  plinth.position.y = 0.13;
+  plinth.castShadow = true;
+  plinth.receiveShadow = true;
 
-  kiosk.add(base, frame, roof, screen, roofGlow);
+  const baseRing = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.66, 0.68, 0.05, 8),
+    primaryMat,
+  );
+  baseRing.position.y = 0.04;
+
+  // 2. Central structural spine + angled brushed-steel side stanchions
+  const spine = new THREE.Mesh(new THREE.BoxGeometry(0.34, 1.05, 0.56), assets.darkTrimMat);
+  spine.position.y = 0.76;
+  for (const sz of [-0.54, 0.54]) {
+    const stanchion = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.38, 0.12), assets.steelMat);
+    stanchion.position.set(0, 1.44, sz);
+    stanchion.castShadow = true;
+    const edgeGlow = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.85, 0.05), secondaryMat);
+    edgeGlow.position.set(-facingSide * 0.07, 1.62, sz);
+    kiosk.add(stanchion, edgeGlow);
+  }
+
+  // 3. Inclined tactile smart touchscreen console deck at pedestrian waist height
+  const consoleDeck = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.12, 0.96), assets.steelMat);
+  consoleDeck.position.set(-facingSide * 0.22, 1.12, 0);
+  consoleDeck.rotation.z = facingSide * 0.42;
+
+  const consolePad = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.04, 0.8), primaryMat);
+  consolePad.position.set(-facingSide * 0.25, 1.17, 0);
+  consolePad.rotation.z = facingSide * 0.42;
+
+  // 4. Floating Double-Sided Holographic Metro Map Screen + Projector Emitter Bars
+  const holoScreen = new THREE.Mesh(new THREE.PlaneGeometry(1.18, 1.54), assets.holoKioskMat);
+  holoScreen.position.set(-facingSide * 0.06, 2.02, 0);
+  holoScreen.rotation.y = -facingSide * (Math.PI / 2);
+
+  const lowerEmitter = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.07, 1.2), primaryMat);
+  lowerEmitter.position.set(-facingSide * 0.06, 1.25, 0);
+  const upperEmitter = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.07, 1.2), primaryMat);
+  upperEmitter.position.set(-facingSide * 0.06, 2.78, 0);
+
+  // 5. Sleek cantilevered low-poly canopy cap + animated spinning hexagonal holographic crest
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.14, 1.48), assets.darkTrimMat);
+  canopy.position.set(-facingSide * 0.06, 2.9, 0);
+  const canopyTrim = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.06, 1.52), secondaryMat);
+  canopyTrim.position.set(-facingSide * 0.06, 2.99, 0);
+
+  const holoOrbit = new THREE.Mesh(
+    new THREE.TorusGeometry(0.4, 0.032, 6, 6),
+    primaryMat,
+  );
+  holoOrbit.position.set(-facingSide * 0.06, 3.38, 0);
+  holoOrbit.rotation.x = Math.PI * 0.42;
+  holoOrbit.userData.animated = true;
+  holoOrbit.userData.animKind = 'rotor';
+  holoOrbit.userData.spinSpeed = (seed % 2 === 0 ? 1 : -1) * 1.9;
+
+  const holoCore = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.1, 0.32), secondaryMat);
+  holoCore.position.set(-facingSide * 0.06, 3.38, 0);
+  holoCore.rotation.y = Math.PI / 4;
+  holoCore.userData.animated = true;
+  holoCore.userData.animKind = 'beacon';
+  holoCore.userData.phase = (seed * 1.4) % (Math.PI * 2);
+
+  kiosk.add(
+    plinth,
+    baseRing,
+    spine,
+    consoleDeck,
+    consolePad,
+    holoScreen,
+    lowerEmitter,
+    upperEmitter,
+    canopy,
+    canopyTrim,
+    holoOrbit,
+    holoCore,
+  );
   return kiosk;
 }
 
@@ -2842,58 +2937,153 @@ function buildSidewalkCafeSet(assets: SharedAssets, seed: number): THREE.Group {
 }
 
 /**
- * Dual-Compartment Real-World Street Dustbin & Recycling Station
+ * Low-Poly Composite 9-Part Smart Digital Dustbin & E-Waste Recycling Station
+ * Faceted hexagonal canisters, slanted intake chutes, central telemetry tower with digital display screen,
+ * glowing fill-status bands, and pulsing solar sensor dome.
  */
-function buildStreetDustbin(assets: SharedAssets): THREE.Group {
+function buildDigitalDustbin(
+  assets: SharedAssets,
+  facingSide: -1 | 1,
+  primaryMat: THREE.MeshStandardMaterial,
+  seed: number,
+): THREE.Group {
   const bin = new THREE.Group();
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.08, 0.52), assets.darkTrimMat);
+
+  // 1. Anchored matte plinth pad
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.08, 1.04), assets.darkTrimMat);
   plinth.position.y = 0.04;
+  plinth.receiveShadow = true;
 
-  // Recycling unit (emerald) + general waste unit (steel)
-  const bodyL = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.88, 0.42), assets.dustbinGreenMat);
-  bodyL.position.set(-0.22, 0.5, 0);
-  const bodyR = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.88, 0.42), assets.steelMat);
-  bodyR.position.set(0.22, 0.5, 0);
+  // 2. Twin low-poly 6-sided tapered recycling & e-waste pods (roughness contrast)
+  const podGeo = new THREE.CylinderGeometry(0.21, 0.24, 0.84, 6);
+  const podRecycle = new THREE.Mesh(podGeo, assets.dustbinGreenMat);
+  podRecycle.position.set(0, 0.5, -0.25);
+  podRecycle.castShadow = true;
 
-  const hoodL = new THREE.Mesh(new THREE.BoxGeometry(0.43, 0.18, 0.46), assets.darkTrimMat);
-  hoodL.position.set(-0.22, 1.02, 0);
-  const hoodR = new THREE.Mesh(new THREE.BoxGeometry(0.43, 0.18, 0.46), assets.darkTrimMat);
-  hoodR.position.set(0.22, 1.02, 0);
+  const podEWaste = new THREE.Mesh(podGeo, assets.steelMat);
+  podEWaste.position.set(0, 0.5, 0.25);
+  podEWaste.castShadow = true;
 
-  const slotGeo = new THREE.BoxGeometry(0.24, 0.11, 0.48);
+  // 3. Beveled dark sensor hoods & recessed intake mouth chutes
+  const hoodGeo = new THREE.CylinderGeometry(0.18, 0.23, 0.18, 6);
+  const hoodL = new THREE.Mesh(hoodGeo, assets.darkTrimMat);
+  hoodL.position.set(0, 1.01, -0.25);
+  const hoodR = new THREE.Mesh(hoodGeo, assets.darkTrimMat);
+  hoodR.position.set(0, 1.01, 0.25);
+
+  const slotGeo = new THREE.BoxGeometry(0.14, 0.11, 0.22);
   const slotL = new THREE.Mesh(slotGeo, assets.carGrilleMat);
-  slotL.position.set(-0.22, 0.82, 0);
+  slotL.position.set(-facingSide * 0.17, 0.86, -0.25);
   const slotR = new THREE.Mesh(slotGeo, assets.carGrilleMat);
-  slotR.position.set(0.22, 0.82, 0);
+  slotR.position.set(-facingSide * 0.17, 0.86, 0.25);
 
-  const statusLed = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.035, 0.45), assets.neonEmeraldMat);
-  statusLed.position.set(0, 0.94, 0);
+  // 4. Glowing green/cyan smart status collar strips around each pod top
+  const ledRingGeo = new THREE.CylinderGeometry(0.225, 0.225, 0.04, 6);
+  const ledL = new THREE.Mesh(ledRingGeo, assets.neonEmeraldMat);
+  ledL.position.set(0, 0.92, -0.25);
+  const ledR = new THREE.Mesh(ledRingGeo, primaryMat);
+  ledR.position.set(0, 0.92, 0.25);
 
-  bin.add(plinth, bodyL, bodyR, hoodL, hoodR, slotL, slotR, statusLed);
+  // 5. Elevated Central Digital Telemetry Pylon + Glowing Display Face + Pulsing Sensor Crown
+  const mast = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.48, 0.22), assets.darkTrimMat);
+  mast.position.set(facingSide * 0.06, 0.78, 0);
+
+  const screenFrame = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.5, 0.46), assets.steelMat);
+  screenFrame.position.set(facingSide * 0.02, 1.42, 0);
+  const screenFaceRoad = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.42), assets.digitalBinMat);
+  screenFaceRoad.position.set(facingSide * 0.02 - facingSide * 0.236, 1.42, 0);
+  screenFaceRoad.rotation.y = -facingSide * (Math.PI / 2);
+  const screenFaceFront = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.42), assets.digitalBinMat);
+  screenFaceFront.position.set(facingSide * 0.02, 1.42, 0.236);
+
+  const sensorBeacon = new THREE.Mesh(new THREE.OctahedronGeometry(0.075, 0), assets.neonEmeraldMat);
+  sensorBeacon.position.set(facingSide * 0.02, 1.78, 0);
+  sensorBeacon.userData.animated = true;
+  sensorBeacon.userData.animKind = 'beacon';
+  sensorBeacon.userData.phase = (seed * 0.9) % (Math.PI * 2);
+
+  bin.add(
+    plinth,
+    podRecycle,
+    podEWaste,
+    hoodL,
+    hoodR,
+    slotL,
+    slotR,
+    ledL,
+    ledR,
+    mast,
+    screenFrame,
+    screenFaceRoad,
+    screenFaceFront,
+    sensorBeacon,
+  );
   return bin;
 }
 
 /**
- * Classic Avenue Park Bench with Wood Slats & Cast-Iron Armrests
+ * Low-Poly Composite 8-Part Futuristic Neon Avenue Bench
+ * Cantilevered matte titanium C-frames, contoured slate-wood slats, under-seat & backrest neon strips,
+ * and glowing wireless charging dock pylon.
  */
-function buildStreetBench(assets: SharedAssets, side: -1 | 1): THREE.Group {
+function buildNeonBench(
+  assets: SharedAssets,
+  side: -1 | 1,
+  primaryMat: THREE.MeshStandardMaterial,
+  secondaryMat: THREE.MeshStandardMaterial,
+): THREE.Group {
   const bench = new THREE.Group();
-  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.08, 1.75), assets.benchWoodMat);
-  seat.position.set(0, 0.46, 0);
-  const back = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.48, 1.75), assets.benchWoodMat);
-  back.position.set(side * 0.25, 0.74, 0);
-  back.rotation.z = side * -0.14;
 
-  const legGeo = new THREE.BoxGeometry(0.54, 0.46, 0.1);
-  const armGeo = new THREE.BoxGeometry(0.52, 0.07, 0.08);
-  for (const lz of [-0.74, 0.74]) {
-    const leg = new THREE.Mesh(legGeo, assets.darkTrimMat);
-    leg.position.set(0, 0.23, lz);
+  // 1. Contoured seat & tilted ergonomic backrest with dark cyber-frame shell
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.09, 1.88), assets.benchWoodMat);
+  seat.position.set(0, 0.47, 0);
+  seat.castShadow = true;
+  seat.receiveShadow = true;
+
+  const backShell = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.52, 1.94), assets.darkTrimMat);
+  backShell.position.set(side * 0.31, 0.77, 0);
+  backShell.rotation.z = side * -0.15;
+
+  const back = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.44, 1.84), assets.benchWoodMat);
+  back.position.set(side * 0.27, 0.77, 0);
+  back.rotation.z = side * -0.15;
+  back.castShadow = true;
+
+  // 2. Continuous Glowing Neon Light Tubing under front lip + top & center backrest rails
+  const seatNeon = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 1.88), primaryMat);
+  seatNeon.position.set(-side * 0.28, 0.43, 0);
+
+  const backNeon = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.06, 1.9), primaryMat);
+  backNeon.position.set(side * 0.3, 1.04, 0);
+
+  const backStripe = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.06, 1.56), secondaryMat);
+  backStripe.position.set(side * 0.22, 0.78, 0);
+  backStripe.rotation.z = side * -0.15;
+
+  // 3. Cantilevered Dark Metallic C-Frame Pedestals + Neon Armrest Accent Blades
+  const footGeo = new THREE.BoxGeometry(0.62, 0.08, 0.14);
+  const legGeo = new THREE.BoxGeometry(0.48, 0.42, 0.11);
+  const armGeo = new THREE.BoxGeometry(0.56, 0.07, 0.09);
+  const armNeonGeo = new THREE.BoxGeometry(0.44, 0.035, 0.1);
+  for (const lz of [-0.8, 0.8]) {
+    const foot = new THREE.Mesh(footGeo, assets.darkTrimMat);
+    foot.position.set(0, 0.04, lz);
+    const leg = new THREE.Mesh(legGeo, assets.steelMat);
+    leg.position.set(side * 0.04, 0.25, lz);
     const arm = new THREE.Mesh(armGeo, assets.darkTrimMat);
-    arm.position.set(0, 0.64, lz);
-    bench.add(leg, arm);
+    arm.position.set(0, 0.66, lz);
+    const armNeon = new THREE.Mesh(armNeonGeo, secondaryMat);
+    armNeon.position.set(-side * 0.03, 0.7, lz);
+    bench.add(foot, leg, arm, armNeon);
   }
-  bench.add(seat, back);
+
+  // 4. Side Charging / Transit Info End-Bollard integrated on bench flank
+  const dockPost = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.88, 0.18), assets.darkTrimMat);
+  dockPost.position.set(side * 0.1, 0.44, 1.04);
+  const dockGlow = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.2, 0.2), secondaryMat);
+  dockGlow.position.set(side * 0.1, 0.76, 1.04);
+
+  bench.add(seat, backShell, back, seatNeon, backNeon, backStripe, dockPost, dockGlow);
   return bench;
 }
 
@@ -3240,66 +3430,103 @@ export function buildTrackSegmentGroup(
   }
 
   const treeL = buildStreetTree(assets, index);
-  treeL.position.set(-8.9, 0.16, 0);
+  treeL.position.set(-9.3, 0.17, 0);
   const treeR = buildStreetTree(assets, index + 1);
-  treeR.position.set(8.9, 0.16, 0);
+  treeR.position.set(9.3, 0.17, 0);
   group.add(treeL, treeR);
 
-  // Illuminated cyber-metro transit kiosks along the boulevard
+  // 3b. Dense Low-Poly Cyber-Metro Street Furniture: Holographic Info Kiosks, Neon Benches & Digital Dustbins
+  // Holographic Information Kiosks angled diagonally toward oncoming runners along mid-promenade
+  const holoLeftA = buildHolographicKiosk(assets, -1, districtPrimaryMat, districtSecondaryMat, index);
+  holoLeftA.position.set(-10.6, 0.17, -9.6);
+  holoLeftA.rotation.y = 0.46;
+
+  const holoRightA = buildHolographicKiosk(assets, 1, districtSecondaryMat, districtPrimaryMat, index + 1);
+  holoRightA.position.set(10.6, 0.17, 4.4);
+  holoRightA.rotation.y = -0.46;
+  group.add(holoLeftA, holoRightA);
+
   if (index % 2 === 0) {
-    const kioskL = buildSidewalkKiosk(assets, index + 2, -1);
-    kioskL.position.set(-10.4, 0.17, -10);
-    const kioskR = buildSidewalkKiosk(assets, index + 3, 1);
-    kioskR.position.set(10.4, 0.17, 10);
-    group.add(kioskL, kioskR);
+    const holoRightB = buildHolographicKiosk(assets, 1, districtPrimaryMat, districtSecondaryMat, index + 2);
+    holoRightB.position.set(10.6, 0.17, -4.4);
+    holoRightB.rotation.y = -0.42;
+    group.add(holoRightB);
+  } else {
+    const holoLeftB = buildHolographicKiosk(assets, -1, districtSecondaryMat, districtPrimaryMat, index + 3);
+    holoLeftB.position.set(-10.6, 0.17, 4.4);
+    holoLeftB.rotation.y = 0.42;
+    group.add(holoLeftB);
   }
 
-  // 3b. Real-World Footpath Furniture (Cafe Tables/Chairs/Umbrellas, Dustbins, Benches, Hydrants, Bollards, Vending) + Runic Pylons
-  const dustbinL = buildStreetDustbin(assets);
-  dustbinL.position.set(-7.05, 0.16, 1.8);
-  const dustbinR = buildStreetDustbin(assets);
-  dustbinR.position.set(7.05, 0.16, -1.8);
-  group.add(dustbinL, dustbinR);
+  // Paired Neon Benches & Digital Dustbins creating lived-in seating pockets on both footpaths every segment
+  const benchLeftA = buildNeonBench(assets, -1, districtPrimaryMat, districtSecondaryMat);
+  benchLeftA.position.set(-7.55, 0.17, -4.6);
+  const binLeftA = buildDigitalDustbin(assets, -1, districtPrimaryMat, index);
+  binLeftA.position.set(-7.15, 0.17, -2.5);
+  binLeftA.rotation.y = 0.24;
 
-  const benchL = buildStreetBench(assets, -1);
-  benchL.position.set(-7.55, 0.16, -5.0);
-  const benchR = buildStreetBench(assets, 1);
-  benchR.position.set(7.55, 0.16, -5.0);
-  group.add(benchL, benchR);
+  const benchLeftB = buildNeonBench(assets, -1, districtSecondaryMat, districtPrimaryMat);
+  benchLeftB.position.set(-7.55, 0.17, -12.0);
+  const binLeftB = buildDigitalDustbin(assets, -1, districtSecondaryMat, index + 1);
+  binLeftB.position.set(-7.15, 0.17, 6.2);
+  binLeftB.rotation.y = 0.24;
+
+  const benchRightA = buildNeonBench(assets, 1, districtSecondaryMat, districtPrimaryMat);
+  benchRightA.position.set(7.55, 0.17, -4.6);
+  const binRightA = buildDigitalDustbin(assets, 1, districtSecondaryMat, index + 2);
+  binRightA.position.set(7.15, 0.17, -2.5);
+  binRightA.rotation.y = -0.24;
+
+  const benchRightB = buildNeonBench(assets, 1, districtPrimaryMat, districtSecondaryMat);
+  benchRightB.position.set(7.55, 0.17, -12.0);
+  const binRightB = buildDigitalDustbin(assets, 1, districtPrimaryMat, index + 3);
+  binRightB.position.set(7.15, 0.17, 6.2);
+  binRightB.rotation.y = -0.24;
+
+  group.add(
+    benchLeftA,
+    binLeftA,
+    benchLeftB,
+    binLeftB,
+    benchRightA,
+    binRightA,
+    benchRightB,
+    binRightB,
+  );
 
   // Curbside reflective safety bollards & classic red fire hydrant
   for (const bz of [-12, -3.2, 5.2, 12.6]) {
     const bolL = buildCurbBollard(assets, bz < 0);
-    bolL.position.set(-6.05, 0.16, bz);
+    bolL.position.set(-6.05, 0.17, bz);
     const bolR = buildCurbBollard(assets, bz > 0);
-    bolR.position.set(6.05, 0.16, -bz);
+    bolR.position.set(6.05, 0.17, -bz);
     group.add(bolL, bolR);
   }
   const hydrant = buildFireHydrant(assets);
-  hydrant.position.set(index % 2 === 0 ? -6.32 : 6.32, 0.16, -11.5);
+  hydrant.position.set(index % 2 === 0 ? -6.32 : 6.32, 0.17, -11.5);
   group.add(hydrant);
 
-  // Outdoor footpath Cafe Table & Striped Umbrella on alternating plazas
+  // Outdoor footpath Cafe Table & Striped Umbrella + Smart Vending Machines along storefront zone
   if (index % 2 === 0) {
     const cafeL = buildSidewalkCafeSet(assets, index);
-    cafeL.position.set(-9.6, 0.16, 10.6);
+    cafeL.position.set(-12.2, 0.17, 10.6);
     const vmR = buildVendingMachine(assets, 1, index);
-    vmR.position.set(11.3, 0.16, -9.8);
+    vmR.position.set(12.6, 0.17, -9.8);
     group.add(cafeL, vmR);
   } else {
     const cafeR = buildSidewalkCafeSet(assets, index + 1);
-    cafeR.position.set(9.6, 0.16, -10.6);
+    cafeR.position.set(12.2, 0.17, -10.6);
     const vmL = buildVendingMachine(assets, -1, index + 1);
-    vmL.position.set(-11.3, 0.16, 9.8);
+    vmL.position.set(-12.6, 0.17, 9.8);
     group.add(cafeR, vmL);
   }
 
   // Futuristic Cyber-Runic Energy Pylons flanking avenue plazas
   if (index % 2 === 1) {
     const pylonL = buildRunicPylon(assets, districtPrimaryMat, districtSecondaryMat);
-    pylonL.position.set(-7.8, 0.16, 11.4);
+    pylonL.position.set(-7.8, 0.17, 12.2);
     const pylonR = buildRunicPylon(assets, districtSecondaryMat, districtPrimaryMat);
-    pylonR.position.set(7.8, 0.16, 11.4);
+    pylonR.position.set(7.8, 0.17, 12.2);
     group.add(pylonL, pylonR);
   }
 
@@ -3422,7 +3649,7 @@ export function buildTrackSegmentGroup(
   if (index % 2 === 0) {
     for (const side of [-1, 1] as const) {
       const boardPivot = new THREE.Group();
-      boardPivot.position.set(side * 8.15, 0.16, side > 0 ? -15.5 : 3.5);
+      boardPivot.position.set(side * 8.15, 0.16, side > 0 ? -15.5 : -14.2);
       boardPivot.rotation.y = -side * 0.26;
 
       const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 4.6, 8), assets.steelMat);
