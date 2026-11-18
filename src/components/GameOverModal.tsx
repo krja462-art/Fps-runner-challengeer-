@@ -35,7 +35,8 @@ export function GameOverModal({
 
   const yourSummary = computeTeamSummary(squadMatch.runners, squadMatch.userTeam);
   const oppSummary = computeTeamSummary(squadMatch.runners, getOpponentTeam(squadMatch.userTeam));
-  const userWon = squadMatch.winningTeam === squadMatch.userTeam;
+  const isSoloPractice = oppSummary.totalCount === 0;
+  const userWon = !isSoloPractice && squadMatch.winningTeam === squadMatch.userTeam;
 
   useEffect(() => {
     if (!adActive) return;
@@ -101,10 +102,18 @@ export function GameOverModal({
                   id="gameover-title"
                   data-testid="match-result-title"
                   className={`text-xl sm:text-2xl font-black italic uppercase tracking-wide leading-none ${
-                    userWon ? 'text-emerald-300' : 'text-rose-400'
+                    isSoloPractice
+                      ? 'text-cyan-300'
+                      : userWon
+                        ? 'text-emerald-300'
+                        : 'text-rose-400'
                   }`}
                 >
-                  {userWon ? 'Victory · Your Team Wins!' : 'Defeat · Opponent Wins'}
+                  {isSoloPractice
+                    ? 'Solo Practice Complete'
+                    : userWon
+                      ? 'Victory · Your Team Wins!'
+                      : 'Defeat · Opponent Wins'}
                 </h2>
                 {userWon && (
                   <span className="px-2 py-0.5 rounded bg-amber-400 text-slate-950 text-[11px] font-black uppercase">
@@ -113,9 +122,11 @@ export function GameOverModal({
                 )}
               </div>
               <p className="text-xs font-bold uppercase tracking-wider text-slate-400 mt-1 truncate">
-                {userWon
-                  ? `${oppSummary.label} eliminated first (${yourSummary.aliveCount}/4 surviving)`
-                  : `${yourSummary.label} eliminated first (${oppSummary.aliveCount}/4 surviving)`}
+                {isSoloPractice
+                  ? 'Solo cyber metro practice run · Sign in with Google to match real players'
+                  : userWon
+                    ? `${oppSummary.label} eliminated first (${yourSummary.aliveCount}/${yourSummary.totalCount} surviving)`
+                    : `${yourSummary.label} eliminated first (${oppSummary.aliveCount}/${oppSummary.totalCount} surviving)`}
               </p>
             </div>
           </div>
@@ -155,13 +166,16 @@ export function GameOverModal({
           </div>
         </div>
 
-        {/* Full 4v4 Squad Scoreboard: Your Team vs Opponent Team */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          {[
-            { summary: yourSummary, label: `Your Team (${yourSummary.label})`, isYourSide: true },
-            { summary: oppSummary, label: `Opponent (${oppSummary.label})`, isYourSide: false },
-          ].map(({ summary, label, isYourSide }) => {
-            const sideWon = squadMatch.winningTeam === summary.team;
+        {/* Real Squad Scoreboard: Your Team vs Opponent Team */}
+        <div className={`grid grid-cols-1 ${isSoloPractice ? '' : 'sm:grid-cols-2'} gap-2.5`}>
+          {(isSoloPractice
+            ? [{ summary: yourSummary, label: `Your Run (${yourSummary.label})`, isYourSide: true }]
+            : [
+                { summary: yourSummary, label: `Your Team (${yourSummary.label})`, isYourSide: true },
+                { summary: oppSummary, label: `Opponent (${oppSummary.label})`, isYourSide: false },
+              ]
+          ).map(({ summary, label, isYourSide }) => {
+            const sideWon = !isSoloPractice && squadMatch.winningTeam === summary.team;
             return (
               <div
                 key={summary.team}
@@ -174,7 +188,11 @@ export function GameOverModal({
                 <div className="flex items-center justify-between text-[11px] font-black uppercase tracking-wider pb-1.5 mb-1.5 border-b border-slate-800">
                   <span className={isYourSide ? 'text-cyan-300' : 'text-rose-300'}>{label}</span>
                   <span className={sideWon ? 'text-emerald-300' : 'text-rose-400'}>
-                    {sideWon ? `WIN (${summary.aliveCount}/4)` : 'OUT (0/4)'}
+                    {isSoloPractice
+                      ? 'FINISHED'
+                      : sideWon
+                        ? `WIN (${summary.aliveCount}/${summary.totalCount})`
+                        : `OUT (0/${summary.totalCount})`}
                   </span>
                 </div>
                 <div className="flex flex-col gap-1">

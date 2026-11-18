@@ -3,6 +3,7 @@ import type { User } from 'firebase/auth';
 import { GameHUD } from './components/GameHUD';
 import { GameOverModal } from './components/GameOverModal';
 import { IntroSplashScreen } from './components/IntroSplashScreen';
+import { LoadingScreen } from './components/LoadingScreen';
 import { ExitConfirmModal, PauseModal } from './components/PauseModal';
 import { ShopModal } from './components/ShopModal';
 import { SplashScreen } from './components/SplashScreen';
@@ -13,6 +14,7 @@ import {
   ensureRunnerProfile,
   finalizeSquadMatchInFirestore,
   findOrJoinOpenSquadRoom,
+  leaveSquadRoom,
   sendLobbyChatMessage,
   signInWithGoogle,
   signOutUser,
@@ -41,6 +43,7 @@ import {
   getTodayDateKey,
   grantAdReward,
   loadSaveData,
+  markLobbySessionEntered,
   persistSaveData,
   purchaseOrEquipTrail,
   purchaseUpgrade,
@@ -55,6 +58,7 @@ import {
   computeRunnerLevel,
   computeTeamSummary,
   createSquadRoster,
+  getOpponentTeam,
   getRunnerRankTitle,
   SQUAD_WIN_BONUS_COINS,
   stepSquadMatch,
@@ -147,7 +151,6 @@ export default function App() {
         initialSave.bestDistance,
       ),
       userBestDistance: initialSave.bestDistance,
-      seed: 101,
     });
   });
   const [localEliminated, setLocalEliminated] = useState(false);
@@ -212,7 +215,8 @@ export default function App() {
       if (matchFinalizedRef.current) return;
       matchFinalizedRef.current = true;
 
-      const userWon = finalMatch.winningTeam === finalMatch.userTeam;
+      const oppSum = computeTeamSummary(finalMatch.runners, getOpponentTeam(finalMatch.userTeam));
+      const userWon = oppSum.totalCount > 0 && finalMatch.winningTeam === finalMatch.userTeam;
       let resolvedStats = crashStats ?? localFinalStatsRef.current;
 
       if (!resolvedStats) {
@@ -242,16 +246,17 @@ export default function App() {
         revivedOnce: false,
       };
 
-      const afterSquadSave = recordSquadMatchResult(
-        saveRef.current,
-        userWon,
-        SQUAD_WIN_BONUS_COINS,
-      );
-      updateSave(afterSquadSave);
+      const afterSquadSave =
+        oppSum.totalCount > 0
+          ? recordSquadMatchResult(saveRef.current, userWon, SQUAD_WIN_BONUS_COINS)
+          : saveRef.current;
+      if (afterSquadSave !== saveRef.current) {
+        updateSave(afterSquadSave);
+      }
 
       const alphaSum = computeTeamSummary(finalMatch.runners, 'alpha');
       const bravoSum = computeTeamSummary(finalMatch.runners, 'bravo');
-      if (finalMatch.winningTeam && auth.currentUser) {
+      if (finalMatch.winningTeam && oppSum.totalCount > 0 && auth.currentUser) {
         const displayPhoto =
           afterSquadSave.avatarSource === 'google' ? afterSquadSave.photoUrl : '';
         void finalizeSquadMatchInFirestore({
@@ -295,22 +300,27 @@ export default function App() {
     [updateSave],
   );
 
+  const authResolvedRef = useRef(Boolean(auth.currentUser));
+
   // Initialize Firebase connection probe & Google Auth subscription
   useEffect(() => {
     void testFirestoreConnection();
     const unsub = subscribeAuth((user) => {
+      authResolvedRef.current = true;
       setAuthUser(user);
       if (user) {
-        const syncedSave = applyGoogleAuthToSave(
+        const withAuth = applyGoogleAuthToSave(
           saveRef.current,
           user.displayName,
           user.photoURL,
           false,
         );
+        const syncedSave = markLobbySessionEntered(withAuth);
         if (
           syncedSave.playerName !== saveRef.current.playerName ||
           syncedSave.photoUrl !== saveRef.current.photoUrl ||
-          syncedSave.avatarSource !== saveRef.current.avatarSource
+          syncedSave.avatarSource !== saveRef.current.avatarSource ||
+          syncedSave.hasEnteredLobby !== saveRef.current.hasEnteredLobby
         ) {
           updateSave(syncedSave);
         }
@@ -376,146 +386,7 @@ export default function App() {
     };
   }, [authUser, save.todayDateKey]);
 
-  // Open 4v4 Online Squad Matchmaking & Team Select Modal
-  const handleOpenMatchmaking = useCallback(() => {
-    cleanupRoomListener();
-    setShowShop(false);
-    setShowExitConfirm(false);
-    setRunStats(null);
-    setLocalEliminated(false);
-    setLocalRevivedOnce(false);
-    setLocalFinalStats(null);
-    localEliminatedRef.current = false;
-    localFinalStatsRef.current = null;
-    matchFinalizedRef.current = false;
-    setRemoteMembers([]);
-    setActiveRoomId(null);
-    activeRoomIdRef.current = null;
-
-    if (gameStateRef.current === 'gameover' || gameStateRef.current === 'paused') {
-      engineRef.current?.returnToTitle();
-    }
-
-    const s = saveRef.current;
-    const localLevel = computeRunnerLevel(
-      s.magnetLevel,
-      s.multiplierLevel,
-      s.hoverboardLevel,
-      s.bestDistance,
-    );
-    const seed = Math.floor(Date.now() % 1_000_000) + 7;
-    const initialRoster = createSquadRoster({
-      userTeam: preferredTeamRef.current,
-      userSlot: preferredSlotRef.current,
-      userName: s.playerName,
-      userAvatar: s.avatarStyle,
-      userLevel: localLevel,
-      userBestDistance: s.bestDistance,
-      seed,
-    });
-    squadMatchRef.current = initialRoster;
-    setSquadMatch(initialRoster);
-    gameStateRef.current = 'matchmaking';
-    setGameState('matchmaking');
-
-    if (auth.currentUser && auth.currentUser.emailVerified) {
-      setConnectingRoom(true);
-      void findOrJoinOpenSquadRoom({
-        difficulty: saveRef.current.difficulty,
-        preferredTeam: preferredTeamRef.current,
-        preferredSlot: preferredSlotRef.current,
-        playerName: saveRef.current.playerName,
-        avatarId: saveRef.current.avatarStyle,
-        bestDistance: saveRef.current.bestDistance,
-      })
-        .then((res) => {
-          if (gameStateRef.current !== 'matchmaking') return;
-          setPreferredTeam(res.team);
-          preferredTeamRef.current = res.team;
-          setPreferredSlot(res.slot);
-          preferredSlotRef.current = res.slot;
-          setActiveRoomId(res.matchId);
-          activeRoomIdRef.current = res.matchId;
-
-          if (res.matchId) {
-            const unsub = subscribeSquadRoom(
-              res.matchId,
-              () => {},
-              (members) => {
-                setRemoteMembers(members);
-                remoteMembersRef.current = members;
-                if (gameStateRef.current === 'matchmaking') {
-                  const syncedRoster = createSquadRoster({
-                    matchId: res.matchId,
-                    userUid: auth.currentUser?.uid,
-                    userTeam: preferredTeamRef.current,
-                    userSlot: preferredSlotRef.current,
-                    userName: saveRef.current.playerName,
-                    userAvatar: saveRef.current.avatarStyle,
-                    userLevel: localLevel,
-                    userBestDistance: saveRef.current.bestDistance,
-                    remoteMembers: members,
-                    seed,
-                  });
-                  squadMatchRef.current = syncedRoster;
-                  setSquadMatch(syncedRoster);
-                }
-              },
-            );
-            roomUnsubRef.current = unsub;
-          }
-        })
-        .catch(() => {
-          // Graceful fallback to instant local + matched squad arena
-        })
-        .finally(() => {
-          setConnectingRoom(false);
-        });
-    } else {
-      setConnectingRoom(false);
-    }
-  }, [cleanupRoomListener]);
-
-  const handleSelectTeamSlot = useCallback((team: SquadTeamId, slot: SquadSlot) => {
-    setPreferredTeam(team);
-    preferredTeamRef.current = team;
-    setPreferredSlot(slot);
-    preferredSlotRef.current = slot;
-
-    const s = saveRef.current;
-    const updatedRoster = createSquadRoster({
-      matchId: activeRoomIdRef.current,
-      userUid: auth.currentUser?.uid,
-      userTeam: team,
-      userSlot: slot,
-      userName: s.playerName,
-      userAvatar: s.avatarStyle,
-      userLevel: computeRunnerLevel(
-        s.magnetLevel,
-        s.multiplierLevel,
-        s.hoverboardLevel,
-        s.bestDistance,
-      ),
-      userBestDistance: s.bestDistance,
-      remoteMembers: remoteMembersRef.current,
-      seed: Math.floor(Date.now() % 1_000_000) + 13,
-    });
-    squadMatchRef.current = updatedRoster;
-    setSquadMatch(updatedRoster);
-
-    if (activeRoomIdRef.current && auth.currentUser?.emailVerified) {
-      void switchTeamSlotInRoom({
-        matchId: activeRoomIdRef.current,
-        team,
-        slot,
-        playerName: saveRef.current.playerName,
-        avatarId: saveRef.current.avatarStyle,
-        bestDistance: saveRef.current.bestDistance,
-      }).catch(() => {});
-    }
-  }, []);
-
-  const handleLaunchSquadMatch = useCallback(() => {
+  const launchSquadMatchInternal = useCallback((skipRemoteStatusUpdate = false) => {
     setShowShop(false);
     setShowExitConfirm(false);
     setRunStats(null);
@@ -543,23 +414,186 @@ export default function App() {
       ),
       userBestDistance: s.bestDistance,
       remoteMembers: remoteMembersRef.current,
-      seed: Math.floor(Math.random() * 900_000) + 17,
     });
     squadMatchRef.current = readyRoster;
     setSquadMatch(readyRoster);
 
-    if (activeRoomIdRef.current && auth.currentUser?.emailVerified) {
+    if (!skipRemoteStatusUpdate && activeRoomIdRef.current && auth.currentUser?.emailVerified) {
       void startOnlineSquadRoom(activeRoomIdRef.current).catch(() => {});
     }
 
-    engineRef.current?.setArenaBillboardSubtitle('4V4 CYBER SQUAD ARENA · LIVE');
+    const oppCount = computeTeamSummary(
+      readyRoster.runners,
+      getOpponentTeam(readyRoster.userTeam),
+    ).totalCount;
+    engineRef.current?.setArenaBillboardSubtitle(
+      oppCount > 0 ? 'REAL ONLINE SQUAD ARENA · LIVE' : 'SOLO CYBER PRACTICE RUN',
+    );
     gameStateRef.current = 'playing';
     setGameState('playing');
     engineRef.current?.startNewRun();
   }, []);
 
+  const handleLaunchSquadMatch = useCallback(() => {
+    launchSquadMatchInternal(false);
+  }, [launchSquadMatchInternal]);
+
+  // Open Real-User 4v4 Online Squad Matchmaking & Team Select Modal
+  const handleOpenMatchmaking = useCallback(() => {
+    cleanupRoomListener();
+    if (activeRoomIdRef.current) {
+      void leaveSquadRoom(activeRoomIdRef.current);
+    }
+    setShowShop(false);
+    setShowExitConfirm(false);
+    setRunStats(null);
+    setLocalEliminated(false);
+    setLocalRevivedOnce(false);
+    setLocalFinalStats(null);
+    localEliminatedRef.current = false;
+    localFinalStatsRef.current = null;
+    matchFinalizedRef.current = false;
+    setRemoteMembers([]);
+    remoteMembersRef.current = [];
+    setActiveRoomId(null);
+    activeRoomIdRef.current = null;
+
+    if (gameStateRef.current === 'gameover' || gameStateRef.current === 'paused') {
+      engineRef.current?.returnToTitle();
+    }
+
+    const s = saveRef.current;
+    const localLevel = computeRunnerLevel(
+      s.magnetLevel,
+      s.multiplierLevel,
+      s.hoverboardLevel,
+      s.bestDistance,
+    );
+    const initialRoster = createSquadRoster({
+      userUid: auth.currentUser?.uid,
+      userTeam: preferredTeamRef.current,
+      userSlot: preferredSlotRef.current,
+      userName: s.playerName,
+      userAvatar: s.avatarStyle,
+      userLevel: localLevel,
+      userBestDistance: s.bestDistance,
+    });
+    squadMatchRef.current = initialRoster;
+    setSquadMatch(initialRoster);
+    gameStateRef.current = 'matchmaking';
+    setGameState('matchmaking');
+
+    if (auth.currentUser && auth.currentUser.emailVerified) {
+      setConnectingRoom(true);
+      void findOrJoinOpenSquadRoom({
+        difficulty: saveRef.current.difficulty,
+        preferredTeam: preferredTeamRef.current,
+        preferredSlot: preferredSlotRef.current,
+        playerName: saveRef.current.playerName,
+        avatarId: saveRef.current.avatarStyle,
+        bestDistance: saveRef.current.bestDistance,
+      })
+        .then((res) => {
+          if (gameStateRef.current !== 'matchmaking') {
+            if (res.matchId) void leaveSquadRoom(res.matchId);
+            return;
+          }
+          setPreferredTeam(res.team);
+          preferredTeamRef.current = res.team;
+          setPreferredSlot(res.slot);
+          preferredSlotRef.current = res.slot;
+          setActiveRoomId(res.matchId);
+          activeRoomIdRef.current = res.matchId;
+
+          if (res.matchId) {
+            const unsub = subscribeSquadRoom(
+              res.matchId,
+              (room) => {
+                if (
+                  room &&
+                  room.status === 'active' &&
+                  gameStateRef.current === 'matchmaking'
+                ) {
+                  launchSquadMatchInternal(true);
+                }
+              },
+              (members) => {
+                setRemoteMembers(members);
+                remoteMembersRef.current = members;
+                if (gameStateRef.current === 'matchmaking') {
+                  const syncedRoster = createSquadRoster({
+                    matchId: res.matchId,
+                    userUid: auth.currentUser?.uid,
+                    userTeam: preferredTeamRef.current,
+                    userSlot: preferredSlotRef.current,
+                    userName: saveRef.current.playerName,
+                    userAvatar: saveRef.current.avatarStyle,
+                    userLevel: localLevel,
+                    userBestDistance: saveRef.current.bestDistance,
+                    remoteMembers: members,
+                  });
+                  squadMatchRef.current = syncedRoster;
+                  setSquadMatch(syncedRoster);
+                }
+              },
+            );
+            roomUnsubRef.current = unsub;
+          }
+        })
+        .catch(() => {
+          // Real matchmaking scan can be retried cleanly without faking bots
+        })
+        .finally(() => {
+          setConnectingRoom(false);
+        });
+    } else {
+      setConnectingRoom(false);
+    }
+  }, [cleanupRoomListener, launchSquadMatchInternal]);
+
+  const handleSelectTeamSlot = useCallback((team: SquadTeamId, slot: SquadSlot) => {
+    setPreferredTeam(team);
+    preferredTeamRef.current = team;
+    setPreferredSlot(slot);
+    preferredSlotRef.current = slot;
+
+    const s = saveRef.current;
+    const updatedRoster = createSquadRoster({
+      matchId: activeRoomIdRef.current,
+      userUid: auth.currentUser?.uid,
+      userTeam: team,
+      userSlot: slot,
+      userName: s.playerName,
+      userAvatar: s.avatarStyle,
+      userLevel: computeRunnerLevel(
+        s.magnetLevel,
+        s.multiplierLevel,
+        s.hoverboardLevel,
+        s.bestDistance,
+      ),
+      userBestDistance: s.bestDistance,
+      remoteMembers: remoteMembersRef.current,
+    });
+    squadMatchRef.current = updatedRoster;
+    setSquadMatch(updatedRoster);
+
+    if (activeRoomIdRef.current && auth.currentUser?.emailVerified) {
+      void switchTeamSlotInRoom({
+        matchId: activeRoomIdRef.current,
+        team,
+        slot,
+        playerName: saveRef.current.playerName,
+        avatarId: saveRef.current.avatarStyle,
+        bestDistance: saveRef.current.bestDistance,
+      }).catch(() => {});
+    }
+  }, []);
+
   const handleCancelMatchmaking = useCallback(() => {
     cleanupRoomListener();
+    if (activeRoomIdRef.current) {
+      void leaveSquadRoom(activeRoomIdRef.current);
+    }
     setActiveRoomId(null);
     activeRoomIdRef.current = null;
     gameStateRef.current = 'title';
@@ -582,6 +616,9 @@ export default function App() {
 
   const handleConfirmExit = useCallback(() => {
     cleanupRoomListener();
+    if (activeRoomIdRef.current) {
+      void leaveSquadRoom(activeRoomIdRef.current);
+    }
     setActiveRoomId(null);
     activeRoomIdRef.current = null;
     setShowExitConfirm(false);
@@ -735,22 +772,12 @@ export default function App() {
 
   const handleFastForwardMatch = useCallback(() => {
     if (matchFinalizedRef.current) return;
-    let sim = squadMatchRef.current;
-    const dist = localFinalStatsRef.current?.distance ?? hudRef.current.distance;
-    for (let step = 0; step < 600 && sim.winningTeam === null; step++) {
-      sim = stepSquadMatch(sim, 0.5, dist, false, remoteMembersRef.current);
-    }
-    if (sim.winningTeam === null) {
-      // Tie-breaker fallback if an online remote player is still idling
-      const alphaSum = computeTeamSummary(sim.runners, 'alpha');
-      const bravoSum = computeTeamSummary(sim.runners, 'bravo');
-      sim = {
-        ...sim,
-        winningTeam:
-          alphaSum.totalDistance >= bravoSum.totalDistance ? 'alpha' : 'bravo',
-      };
-    }
-    finalizeCompletedMatch(sim, localFinalStatsRef.current ?? undefined);
+    const sim = squadMatchRef.current;
+    const resolved: SquadMatchState = {
+      ...sim,
+      winningTeam: sim.winningTeam ?? getOpponentTeam(sim.userTeam),
+    };
+    finalizeCompletedMatch(resolved, localFinalStatsRef.current ?? undefined);
   }, [finalizeCompletedMatch]);
 
   const handleUpgrade = useCallback(
@@ -780,12 +807,13 @@ export default function App() {
     setSigningIn(true);
     try {
       const user = await signInWithGoogle();
-      const nextSave = applyGoogleAuthToSave(
+      const withGoogle = applyGoogleAuthToSave(
         saveRef.current,
         user.displayName,
         user.photoURL,
         true,
       );
+      const nextSave = markLobbySessionEntered(withGoogle);
       updateSave(nextSave);
       const profile = await ensureRunnerProfile(
         user,
@@ -804,6 +832,9 @@ export default function App() {
         bestDistance: Math.max(nextSave.bestDistance, profile.bestDistance),
         matchesWon: Math.max(nextSave.matchesWon, profile.matchesWon),
       });
+      if (gameStateRef.current === 'matchmaking') {
+        handleOpenMatchmaking();
+      }
       return true;
     } catch (err) {
       console.warn('Google sign-in cancelled or failed:', err);
@@ -812,7 +843,7 @@ export default function App() {
     } finally {
       setSigningIn(false);
     }
-  }, [updateSave]);
+  }, [handleOpenMatchmaking, updateSave]);
 
   const handleSignOut = useCallback(async () => {
     try {
@@ -824,33 +855,77 @@ export default function App() {
     }
   }, [updateSave]);
 
-  const handleIntroComplete = useCallback(() => {
-    if (gameStateRef.current !== 'intro') return;
-    setIntroExiting(false);
+  const handleReturnToLogin = useCallback(async () => {
+    try {
+      if (auth.currentUser) {
+        await signOutUser();
+      }
+    } catch (err) {
+      console.warn('Sign out failed:', err);
+    }
+    setRunnerProfile(null);
+    updateSave(clearGoogleAvatarOnSignOut(saveRef.current));
+    setSplashAuthError(null);
     gameStateRef.current = 'splash';
     setGameState('splash');
-  }, []);
+  }, [updateSave]);
 
-  const handleEnterTitle = useCallback(() => {
-    setSplashAuthError(null);
+  const handleLoadingComplete = useCallback(() => {
+    if (gameStateRef.current !== 'loading') return;
     gameStateRef.current = 'title';
     setGameState('title');
   }, []);
 
+  const handleIntroComplete = useCallback(() => {
+    if (gameStateRef.current !== 'intro') return;
+    setIntroExiting(false);
+    const hasActiveSession = Boolean(auth.currentUser || saveRef.current.hasEnteredLobby);
+    if (hasActiveSession) {
+      gameStateRef.current = 'loading';
+      setGameState('loading');
+    } else {
+      gameStateRef.current = 'splash';
+      setGameState('splash');
+    }
+  }, []);
+
+  const handleEnterLoading = useCallback(() => {
+    setSplashAuthError(null);
+    const nextSave = markLobbySessionEntered(saveRef.current);
+    if (nextSave !== saveRef.current) {
+      updateSave(nextSave);
+    }
+    gameStateRef.current = 'loading';
+    setGameState('loading');
+  }, [updateSave]);
+
   const handleSplashGoogle = useCallback(async () => {
     const ok = await handleSignIn();
     if (ok && gameStateRef.current === 'splash') {
-      handleEnterTitle();
+      handleEnterLoading();
     }
-  }, [handleEnterTitle, handleSignIn]);
+  }, [handleEnterLoading, handleSignIn]);
 
   const handleSplashGuest = useCallback(async () => {
     setSplashAuthError(null);
     if (auth.currentUser) {
-      await handleSignOut();
+      try {
+        await signOutUser();
+      } catch {
+        // Ignore sign-out errors when entering guest session
+      }
+      setRunnerProfile(null);
     }
-    handleEnterTitle();
-  }, [handleEnterTitle, handleSignOut]);
+    updateSave(
+      markLobbySessionEntered({
+        ...saveRef.current,
+        photoUrl: '',
+        avatarSource: 'preset',
+      }),
+    );
+    gameStateRef.current = 'loading';
+    setGameState('loading');
+  }, [updateSave]);
 
   // 200ms Squad Match Simulation & Remote Room Sync during active match
   useEffect(() => {
@@ -973,6 +1048,7 @@ export default function App() {
     if (params.get('autostart') === '1') {
       const s = saveRef.current;
       const autoRoster = createSquadRoster({
+        userUid: auth.currentUser?.uid,
         userTeam: 'alpha',
         userSlot: 1,
         userName: s.playerName,
@@ -984,7 +1060,6 @@ export default function App() {
           s.bestDistance,
         ),
         userBestDistance: s.bestDistance,
-        seed: 404,
       });
       squadMatchRef.current = autoRoster;
       setSquadMatch(autoRoster);
@@ -1067,18 +1142,19 @@ export default function App() {
 
   return (
     <main className="relative w-screen h-screen overflow-hidden bg-[#060913]">
-      {/* Isolated WebGL Mount Container (hidden behind intro/splash to prevent home-scene flash before sign-in) */}
+      {/* Isolated WebGL Mount Container (hidden behind intro/splash/loading to prevent home-scene flash before lobby) */}
       <div
         ref={canvasMountRef}
         data-testid="game-canvas-container"
         className={`game-canvas-host fixed inset-0 w-full h-full transition-opacity duration-300 ${
-          gameState === 'intro' || gameState === 'splash'
+          gameState === 'intro' || gameState === 'splash' || gameState === 'loading'
             ? 'opacity-0 pointer-events-none'
             : 'opacity-100'
         }`}
       />
 
-      {(gameState === 'splash' || (gameState === 'intro' && introExiting)) && (
+      {(gameState === 'splash' ||
+        (gameState === 'intro' && introExiting && !authUser && !save.hasEnteredLobby)) && (
         <SplashScreen
           revealImmediately={gameState === 'intro'}
           save={save}
@@ -1088,10 +1164,19 @@ export default function App() {
           authError={splashAuthError}
           onContinueWithGoogle={() => void handleSplashGoogle()}
           onContinueAsGuest={() => void handleSplashGuest()}
-          onEnterLobby={handleEnterTitle}
+          onEnterLobby={handleEnterLoading}
           onSwitchToGuest={() => void handleSplashGuest()}
           onToggleMute={handleToggleMute}
           onUpdateProfile={handleUpdateProfile}
+        />
+      )}
+
+      {(gameState === 'loading' ||
+        (gameState === 'intro' && introExiting && (Boolean(authUser) || save.hasEnteredLobby))) && (
+        <LoadingScreen
+          save={save}
+          authUser={authUser}
+          onComplete={handleLoadingComplete}
         />
       )}
 
@@ -1113,6 +1198,7 @@ export default function App() {
           leaderboardEntries={displayLeaderboard}
           onSignIn={() => void handleSignIn()}
           onSignOut={() => void handleSignOut()}
+          onReturnToLogin={() => void handleReturnToLogin()}
           onStart={handleOpenMatchmaking}
           onOpenShop={() => setShowShop(true)}
           onToggleMute={handleToggleMute}
@@ -1135,6 +1221,8 @@ export default function App() {
           onSelectTeamSlot={handleSelectTeamSlot}
           onLaunchMatch={handleLaunchSquadMatch}
           onCancel={handleCancelMatchmaking}
+          onSignIn={() => void handleSignIn()}
+          onRefreshSearch={handleOpenMatchmaking}
         />
       )}
 

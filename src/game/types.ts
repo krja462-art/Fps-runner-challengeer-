@@ -1,4 +1,4 @@
-export type GameState = 'intro' | 'splash' | 'title' | 'matchmaking' | 'playing' | 'paused' | 'gameover';
+export type GameState = 'intro' | 'splash' | 'loading' | 'title' | 'matchmaking' | 'playing' | 'paused' | 'gameover';
 
 export type Lane = -1 | 0 | 1;
 
@@ -71,6 +71,7 @@ export interface PersistentSaveData {
   timeOfDay: TimeOfDayMode;
   handStyle: HandStyle;
   muted: boolean;
+  hasEnteredLobby: boolean;
 }
 
 export interface ObstacleEntity {

@@ -35,7 +35,7 @@ import {
 } from '../game/community';
 import {
   getRunnerRankTitle,
-  SQUAD_SLOTS,
+  pickBalancedTeamSlot,
   type RemoteSquadMember,
   type SquadSlot,
   type SquadTeamId,
@@ -503,47 +503,53 @@ export async function findOrJoinOpenSquadRoom(params: {
     const q = query(
       roomsCol,
       where('status', '==', 'waiting'),
-      where('difficulty', '==', params.difficulty),
-      limit(10),
+      limit(20),
     );
     const snap = await getDocs(q);
     const now = Date.now();
-    // Pick a fresh open room (< 5 minutes old, < 8 players)
-    const candidate = snap.docs.find((d) => {
-      const data = d.data();
-      const count = typeof data.playerCount === 'number' ? data.playerCount : 8;
-      const updated = tsToMs(data.updatedAt);
-      return count < 8 && now - updated < 300_000;
-    });
+    // Sort open waiting rooms: matching difficulty first, then newest active rooms (< 3 min old, < 8 players)
+    const openCandidates = snap.docs
+      .filter((d) => {
+        const data = d.data();
+        const count = typeof data.playerCount === 'number' ? data.playerCount : 8;
+        const updated = tsToMs(data.updatedAt);
+        return count > 0 && count < 8 && now - updated < 180_000;
+      })
+      .sort((a, b) => {
+        const aSame = a.data().difficulty === params.difficulty ? 1 : 0;
+        const bSame = b.data().difficulty === params.difficulty ? 1 : 0;
+        if (aSame !== bSame) return bSame - aSame;
+        return tsToMs(b.data().updatedAt) - tsToMs(a.data().updatedAt);
+      });
 
-    if (candidate) {
+    for (const candidate of openCandidates) {
       const matchId = candidate.id;
       const membersSnap = await getDocs(
         query(collection(db, 'squadMatches', matchId, 'members'), limit(12)),
       );
-      const taken = new Set<string>();
-      membersSnap.docs.forEach((m) => {
-        const md = m.data();
-        if (m.id !== user.uid && (md.team === 'alpha' || md.team === 'bravo')) {
-          taken.add(`${md.team}_${md.slot}`);
-        }
-      });
+      const activeMembers = membersSnap.docs
+        .map((m) => {
+          const md = m.data();
+          const rawSlot = Number(md.slot);
+          const slot: SquadSlot = rawSlot >= 1 && rawSlot <= 4 ? (rawSlot as SquadSlot) : 1;
+          return {
+            uid: typeof md.uid === 'string' ? md.uid : m.id,
+            team: (md.team === 'bravo' ? 'bravo' : 'alpha') as SquadTeamId,
+            slot,
+            ready: Boolean(md.ready),
+          };
+        })
+        .filter((m) => m.ready);
 
-      let chosenTeam = params.preferredTeam;
-      let chosenSlot = params.preferredSlot;
-      if (taken.has(`${chosenTeam}_${chosenSlot}`)) {
-        const openOnPreferred = SQUAD_SLOTS.find((s) => !taken.has(`${chosenTeam}_${s}`));
-        if (openOnPreferred) {
-          chosenSlot = openOnPreferred;
-        } else {
-          const otherTeam: SquadTeamId = chosenTeam === 'alpha' ? 'bravo' : 'alpha';
-          const openOnOther = SQUAD_SLOTS.find((s) => !taken.has(`${otherTeam}_${s}`));
-          if (openOnOther) {
-            chosenTeam = otherTeam;
-            chosenSlot = openOnOther;
-          }
-        }
-      }
+      // Skip ghost/abandoned rooms with zero ready human players
+      if (activeMembers.length === 0 || activeMembers.length >= 8) continue;
+
+      const { team: chosenTeam, slot: chosenSlot } = pickBalancedTeamSlot(
+        activeMembers,
+        user.uid,
+        params.preferredTeam,
+        params.preferredSlot,
+      );
 
       const memberRef = doc(db, 'squadMatches', matchId, 'members', user.uid);
       const roomRef = doc(db, 'squadMatches', matchId);
@@ -555,6 +561,7 @@ export async function findOrJoinOpenSquadRoom(params: {
         }
         const curCount =
           typeof roomSnap.data().playerCount === 'number' ? roomSnap.data().playerCount : 1;
+        const wasAlreadyReady = existingMember.exists() && Boolean(existingMember.data().ready);
         tx.set(memberRef, {
           memberId: user.uid,
           matchId,
@@ -569,7 +576,7 @@ export async function findOrJoinOpenSquadRoom(params: {
           ready: true,
           updatedAt: serverTimestamp(),
         });
-        if (!existingMember.exists()) {
+        if (!wasAlreadyReady) {
           tx.update(roomRef, {
             playerCount: Math.min(8, curCount + 1),
             updatedAt: serverTimestamp(),
@@ -671,23 +678,25 @@ export function subscribeSquadRoom(
   const unsubMembers = onSnapshot(
     membersCol,
     (snap) => {
-      const list: RemoteSquadMember[] = snap.docs.map((docSnap) => {
-        const d = docSnap.data();
-        const rawSlot = Number(d.slot);
-        const slot: SquadSlot = rawSlot >= 1 && rawSlot <= 4 ? (rawSlot as SquadSlot) : 1;
-        return {
-          memberId: docSnap.id,
-          uid: typeof d.uid === 'string' ? d.uid : docSnap.id,
-          team: d.team === 'bravo' ? 'bravo' : 'alpha',
-          slot,
-          playerName: typeof d.playerName === 'string' ? d.playerName : 'RUNNER',
-          title: typeof d.title === 'string' ? d.title : 'Metro Runner',
-          avatarId: normalizeAvatar(d.avatarId),
-          distance: typeof d.distance === 'number' ? d.distance : 0,
-          alive: Boolean(d.alive),
-          ready: Boolean(d.ready),
-        };
-      });
+      const list: RemoteSquadMember[] = snap.docs
+        .map((docSnap) => {
+          const d = docSnap.data();
+          const rawSlot = Number(d.slot);
+          const slot: SquadSlot = rawSlot >= 1 && rawSlot <= 4 ? (rawSlot as SquadSlot) : 1;
+          return {
+            memberId: docSnap.id,
+            uid: typeof d.uid === 'string' ? d.uid : docSnap.id,
+            team: (d.team === 'bravo' ? 'bravo' : 'alpha') as SquadTeamId,
+            slot,
+            playerName: typeof d.playerName === 'string' ? d.playerName : 'RUNNER',
+            title: typeof d.title === 'string' ? d.title : 'Metro Runner',
+            avatarId: normalizeAvatar(d.avatarId),
+            distance: typeof d.distance === 'number' ? d.distance : 0,
+            alive: Boolean(d.alive),
+            ready: Boolean(d.ready),
+          };
+        })
+        .filter((m) => m.ready || m.distance > 0);
       onMembers(list);
     },
     (error) => {
@@ -703,6 +712,38 @@ export function subscribeSquadRoom(
     unsubRoom();
     unsubMembers();
   };
+}
+
+export async function leaveSquadRoom(matchId: string): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified || !matchId) return;
+  const roomRef = doc(db, 'squadMatches', matchId);
+  const memberRef = doc(db, 'squadMatches', matchId, 'members', user.uid);
+  try {
+    await runTransaction(db, async (tx) => {
+      const roomSnap = await tx.get(roomRef);
+      const memberSnap = await tx.get(memberRef);
+      if (memberSnap.exists() && Boolean(memberSnap.data().ready)) {
+        tx.update(memberRef, {
+          ready: false,
+          alive: false,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      if (roomSnap.exists() && roomSnap.data().status === 'waiting') {
+        const curCount =
+          typeof roomSnap.data().playerCount === 'number' ? roomSnap.data().playerCount : 1;
+        const nextCount = Math.max(0, curCount - 1);
+        tx.update(roomRef, {
+          playerCount: nextCount,
+          status: nextCount <= 0 ? 'finished' : 'waiting',
+          updatedAt: serverTimestamp(),
+        });
+      }
+    });
+  } catch {
+    // Non-fatal if room already closed
+  }
 }
 
 export async function switchTeamSlotInRoom(params: {

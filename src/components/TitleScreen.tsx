@@ -54,6 +54,7 @@ interface TitleScreenProps {
   leaderboardEntries: DailyLeaderboardRow[];
   onSignIn: () => void;
   onSignOut: () => void;
+  onReturnToLogin?: () => void;
   onStart: () => void;
   onOpenShop: () => void;
   onToggleMute: () => void;
@@ -80,6 +81,7 @@ export function TitleScreen({
   leaderboardEntries,
   onSignIn,
   onSignOut,
+  onReturnToLogin,
   onStart,
   onOpenShop,
   onToggleMute,
@@ -444,34 +446,50 @@ export function TitleScreen({
                   Save Profile
                 </button>
 
-                <div className="pt-2 border-t border-slate-700/60 flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold text-slate-300 truncate">
+                <div className="pt-2 border-t border-slate-700/60 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-slate-300 truncate max-w-[180px]">
                     {authUser ? authUser.email ?? 'Google Account Connected' : 'Guest Mode (Local Save)'}
                   </span>
-                  {authUser ? (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.currentTarget.blur();
-                        onSignOut();
-                      }}
-                      className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-[11px] font-bold uppercase tracking-wide whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      Switch to Guest
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.currentTarget.blur();
-                        onSignIn();
-                      }}
-                      className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-cyan-50 text-slate-950 text-[11px] font-black uppercase tracking-wide flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      <GoogleMarkSvg className="w-3.5 h-3.5 shrink-0" />
-                      <span>Google Login</span>
-                    </button>
-                  )}
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {authUser ? (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.currentTarget.blur();
+                          onSignOut();
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 text-[11px] font-bold uppercase tracking-wide whitespace-nowrap cursor-pointer"
+                      >
+                        Switch to Guest
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.currentTarget.blur();
+                          onSignIn();
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-cyan-50 text-slate-950 text-[11px] font-black uppercase tracking-wide flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                      >
+                        <GoogleMarkSvg className="w-3.5 h-3.5 shrink-0" />
+                        <span>Google Login</span>
+                      </button>
+                    )}
+                    {onReturnToLogin && (
+                      <button
+                        type="button"
+                        data-testid="logout-to-login-btn"
+                        onClick={(e) => {
+                          e.currentTarget.blur();
+                          setActivePanel(null);
+                          onReturnToLogin();
+                        }}
+                        className="px-2.5 py-1.5 rounded-lg bg-rose-950/80 hover:bg-rose-900 border border-rose-500/45 text-rose-200 text-[11px] font-bold uppercase tracking-wide whitespace-nowrap cursor-pointer"
+                      >
+                        Login Page
+                      </button>
+                    )}
+                  </div>
                 </div>
               </form>
             )}

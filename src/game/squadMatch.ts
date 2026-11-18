@@ -29,12 +29,10 @@ export interface SquadRunner {
   level: number;
   badgeLabel: string;
   powerRatio: number;
-  isHuman: boolean;
+  isHuman: true;
   isLocalPlayer: boolean;
   distance: number;
   alive: boolean;
-  speedMps: number;
-  elimAtDistance: number;
   eliminatedAtSec: number | null;
 }
 
@@ -51,35 +49,10 @@ export interface TeamSummary {
   team: SquadTeamId;
   label: string;
   aliveCount: number;
+  totalCount: number;
   eliminatedCount: number;
   totalDistance: number;
   members: SquadRunner[];
-}
-
-const MATCHED_RUNNER_POOL: ReadonlyArray<{
-  name: string;
-  avatar: AvatarStyle;
-  baseSkill: number;
-  level: number;
-  badgeLabel: string;
-}> = [
-  { name: 'NOVA_PRIME', avatar: 'human', baseSkill: 0.92, level: 19, badgeLabel: 'CHAMPION' },
-  { name: 'BLITZ_404', avatar: 'robot', baseSkill: 0.88, level: 18, badgeLabel: 'CHAMPION' },
-  { name: 'KIRA_LUX', avatar: 'human', baseSkill: 0.94, level: 24, badgeLabel: 'LEADER' },
-  { name: 'RAVEN_9', avatar: 'human', baseSkill: 0.74, level: 15, badgeLabel: 'STREAK 3x' },
-  { name: 'APEX_VEX', avatar: 'robot', baseSkill: 0.95, level: 20, badgeLabel: 'STREAK 3x' },
-  { name: 'ZED_STRIKE', avatar: 'robot', baseSkill: 0.83, level: 17, badgeLabel: 'CHAMPION' },
-  { name: 'OPPONER_7', avatar: 'human', baseSkill: 0.79, level: 14, badgeLabel: 'CHAMPION' },
-  { name: 'KAI_ZERO', avatar: 'human', baseSkill: 0.78, level: 16, badgeLabel: 'STREAK 2x' },
-  { name: 'VALKYRIE', avatar: 'human', baseSkill: 0.85, level: 21, badgeLabel: 'CHAMPION' },
-  { name: 'VECTOR_7', avatar: 'robot', baseSkill: 0.67, level: 13, badgeLabel: 'STREAK 2x' },
-];
-
-function pseudoRandom01(seed: number): number {
-  let x = (seed ^ 0x9e3779b9) >>> 0;
-  x = Math.imul(x ^ (x >>> 16), 0x85ebca6b) >>> 0;
-  x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35) >>> 0;
-  return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
 }
 
 export function computeRunnerLevel(
@@ -121,6 +94,48 @@ export function getOpponentTeam(team: SquadTeamId): SquadTeamId {
   return team === 'alpha' ? 'bravo' : 'alpha';
 }
 
+/**
+ * Picks a balanced (team, slot) when a real player joins an open online room,
+ * ensuring the first opponent automatically faces Team Alpha from Team Bravo.
+ */
+export function pickBalancedTeamSlot(
+  existingMembers: ReadonlyArray<Pick<RemoteSquadMember, 'uid' | 'team' | 'slot'>>,
+  joiningUid: string,
+  preferredTeam: SquadTeamId,
+  preferredSlot: SquadSlot,
+): { team: SquadTeamId; slot: SquadSlot } {
+  const others = existingMembers.filter((m) => m.uid !== joiningUid);
+  const taken = new Set(others.map((m) => `${m.team}_${m.slot}`));
+  const alphaCount = others.filter((m) => m.team === 'alpha').length;
+  const bravoCount = others.filter((m) => m.team === 'bravo').length;
+
+  let targetTeam: SquadTeamId = preferredTeam;
+  if (alphaCount !== bravoCount) {
+    targetTeam = alphaCount < bravoCount ? 'alpha' : 'bravo';
+  }
+
+  if (!taken.has(`${targetTeam}_${preferredSlot}`)) {
+    return { team: targetTeam, slot: preferredSlot };
+  }
+
+  const openTargetSlot = SQUAD_SLOTS.find((s) => !taken.has(`${targetTeam}_${s}`));
+  if (openTargetSlot) {
+    return { team: targetTeam, slot: openTargetSlot };
+  }
+
+  const fallbackTeam = getOpponentTeam(targetTeam);
+  const openFallbackSlot = SQUAD_SLOTS.find((s) => !taken.has(`${fallbackTeam}_${s}`));
+  if (openFallbackSlot) {
+    return { team: fallbackTeam, slot: openFallbackSlot };
+  }
+
+  return { team: preferredTeam, slot: preferredSlot };
+}
+
+/**
+ * Builds the 4v4 squad roster exclusively from real joined human runners
+ * (local player + verified online Firestore members). Zero AI bots.
+ */
 export function createSquadRoster(params: {
   matchId?: string | null;
   userUid?: string;
@@ -131,9 +146,7 @@ export function createSquadRoster(params: {
   userLevel?: number;
   userBestDistance?: number;
   remoteMembers?: RemoteSquadMember[];
-  seed?: number;
 }): SquadMatchState {
-  const seed = params.seed ?? Date.now();
   const runners: SquadRunner[] = [];
   const usedRemoteUids = new Set<string>();
   const remoteList = params.remoteMembers ?? [];
@@ -141,8 +154,6 @@ export function createSquadRoster(params: {
   const localUid = params.userUid || 'local_player';
   const localBest = params.userBestDistance ?? 0;
   const localLevel = Math.max(1, params.userLevel ?? 1 + Math.floor(localBest / 350));
-
-  let poolCursor = Math.abs(Math.floor(seed)) % MATCHED_RUNNER_POOL.length;
 
   for (const team of ['alpha', 'bravo'] as const) {
     for (const slot of SQUAD_SLOTS) {
@@ -155,14 +166,12 @@ export function createSquadRoster(params: {
           title: getRunnerRankTitle(0, localBest),
           avatarId: params.userAvatar,
           level: localLevel,
-          badgeLabel: 'STREAK 3x',
-          powerRatio: Math.min(0.95, 0.56 + localLevel * 0.018),
+          badgeLabel: slot === 1 ? 'CAPTAIN' : 'READY',
+          powerRatio: Math.min(0.96, 0.56 + localLevel * 0.018),
           isHuman: true,
           isLocalPlayer: true,
           distance: 0,
           alive: true,
-          speedMps: 25,
-          elimAtDistance: Number.POSITIVE_INFINITY,
           eliminatedAtSec: null,
         });
         continue;
@@ -173,7 +182,7 @@ export function createSquadRoster(params: {
       );
       if (remoteMatch) {
         usedRemoteUids.add(remoteMatch.uid);
-        const derivedLevel = Math.max(4, 1 + Math.floor(Math.max(remoteMatch.distance, 120) / 180));
+        const derivedLevel = Math.max(1, 1 + Math.floor(Math.max(remoteMatch.distance, 0) / 180));
         runners.push({
           id: remoteMatch.uid,
           team,
@@ -183,44 +192,14 @@ export function createSquadRoster(params: {
           avatarId: remoteMatch.avatarId,
           level: derivedLevel,
           badgeLabel: team !== params.userTeam && slot === 1 ? 'LEADER' : 'ONLINE',
-          powerRatio: Math.min(0.95, 0.54 + derivedLevel * 0.018),
+          powerRatio: Math.min(0.96, 0.54 + derivedLevel * 0.018),
           isHuman: true,
           isLocalPlayer: false,
           distance: Math.max(0, Math.round(remoteMatch.distance)),
           alive: remoteMatch.alive,
-          speedMps: 26,
-          elimAtDistance: Number.POSITIVE_INFINITY,
           eliminatedAtSec: remoteMatch.alive ? null : 0,
         });
-        continue;
       }
-
-      const template = MATCHED_RUNNER_POOL[poolCursor % MATCHED_RUNNER_POOL.length];
-      poolCursor++;
-      const roll = pseudoRandom01(seed + (team === 'alpha' ? 11 : 47) * 31 + slot * 17);
-      const speedMps = 23.5 + template.baseSkill * 6.5 + roll * 2.5;
-      // Realistic staggered elimination thresholds (roughly 200m to 1350m) so 4v4 battles have dynamic pacing
-      const elimAtDistance = Math.round(210 + template.baseSkill * 680 + roll * 440);
-      const isOpponentLeader = team !== params.userTeam && slot === 1;
-
-      runners.push({
-        id: `online_${team}_${slot}`,
-        team,
-        slot,
-        playerName: template.name,
-        title: getRunnerRankTitle(0, Math.round(template.baseSkill * 450)),
-        avatarId: template.avatar,
-        level: template.level,
-        badgeLabel: isOpponentLeader ? 'LEADER' : template.badgeLabel,
-        powerRatio: Math.min(0.96, Math.max(0.45, 0.44 + template.baseSkill * 0.48)),
-        isHuman: false,
-        isLocalPlayer: false,
-        distance: 0,
-        alive: true,
-        speedMps,
-        elimAtDistance,
-        eliminatedAtSec: null,
-      });
     }
   }
 
@@ -237,10 +216,23 @@ export function createSquadRoster(params: {
 export function resolveEliminationWinner(
   alphaAlive: number,
   bravoAlive: number,
+  alphaTotalPlayers: number,
+  bravoTotalPlayers: number,
   alphaTotalDist: number,
   bravoTotalDist: number,
   userTeam: SquadTeamId,
 ): SquadTeamId | null {
+  if (alphaTotalPlayers === 0 && bravoTotalPlayers === 0) return null;
+
+  // Solo practice mode (0 real opponents joined): run continues until the active runner crashes
+  if (bravoTotalPlayers === 0) {
+    return alphaAlive === 0 ? 'bravo' : null;
+  }
+  if (alphaTotalPlayers === 0) {
+    return bravoAlive === 0 ? 'alpha' : null;
+  }
+
+  // Real online squad match: first team whose real players are all eliminated loses
   if (alphaAlive > 0 && bravoAlive > 0) return null;
   if (alphaAlive === 0 && bravoAlive > 0) return 'bravo';
   if (bravoAlive === 0 && alphaAlive > 0) return 'alpha';
@@ -268,8 +260,10 @@ export function stepSquadMatch(
 
   let alphaAlive = 0;
   let bravoAlive = 0;
-  let alphaTotal = 0;
-  let bravoTotal = 0;
+  let alphaTotalPlayers = 0;
+  let bravoTotalPlayers = 0;
+  let alphaTotalDist = 0;
+  let bravoTotalDist = 0;
 
   const nextRunners = state.runners.map((runner) => {
     let distance = runner.distance;
@@ -289,40 +283,30 @@ export function stepSquadMatch(
         eliminatedAtSec = null;
       }
       title = getRunnerRankTitle(distance);
-    } else if (runner.isHuman) {
+    } else {
       const remote = remoteByUid.get(runner.id);
       if (remote) {
         distance = Math.max(distance, Math.round(remote.distance));
         playerName = remote.playerName || playerName;
-        if (!remote.alive && alive) {
+        if ((!remote.alive || !remote.ready) && alive) {
           alive = false;
           eliminatedAtSec = nextElapsed;
-        } else if (remote.alive && !alive) {
+        } else if (remote.alive && remote.ready && !alive) {
           alive = true;
           eliminatedAtSec = null;
         }
         title = getRunnerRankTitle(distance);
       }
-    } else {
-      // Matched online cyber runner simulation
-      if (alive) {
-        const accelFactor = 1 + Math.min(0.45, nextElapsed * 0.012);
-        distance += runner.speedMps * accelFactor * dt;
-        title = getRunnerRankTitle(distance);
-        if (distance >= runner.elimAtDistance) {
-          distance = runner.elimAtDistance;
-          alive = false;
-          eliminatedAtSec = nextElapsed;
-        }
-      }
     }
 
     if (runner.team === 'alpha') {
+      alphaTotalPlayers++;
       if (alive) alphaAlive++;
-      alphaTotal += distance;
+      alphaTotalDist += distance;
     } else {
+      bravoTotalPlayers++;
       if (alive) bravoAlive++;
-      bravoTotal += distance;
+      bravoTotalDist += distance;
     }
 
     return {
@@ -338,8 +322,10 @@ export function stepSquadMatch(
   const winningTeam = resolveEliminationWinner(
     alphaAlive,
     bravoAlive,
-    alphaTotal,
-    bravoTotal,
+    alphaTotalPlayers,
+    bravoTotalPlayers,
+    alphaTotalDist,
+    bravoTotalDist,
     state.userTeam,
   );
 
@@ -365,6 +351,7 @@ export function computeTeamSummary(runners: SquadRunner[], team: SquadTeamId): T
     team,
     label: getTeamLabel(team),
     aliveCount,
+    totalCount: members.length,
     eliminatedCount: members.length - aliveCount,
     totalDistance,
     members,

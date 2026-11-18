@@ -1258,6 +1258,7 @@ export class RunnerEngine {
   private syncWorldMeshes(timeSec: number, dt: number): void {
     const refZ =
       this.gameState === 'intro' ||
+      this.gameState === 'loading' ||
       this.gameState === 'title' ||
       this.gameState === 'splash' ||
       this.gameState === 'matchmaking'
@@ -1568,6 +1569,7 @@ export class RunnerEngine {
   public setPaused(paused: boolean): void {
     if (
       this.gameState === 'intro' ||
+      this.gameState === 'loading' ||
       this.gameState === 'title' ||
       this.gameState === 'splash' ||
       this.gameState === 'matchmaking' ||
@@ -1649,6 +1651,7 @@ export class RunnerEngine {
 
       if (
         this.gameState === 'intro' ||
+        this.gameState === 'loading' ||
         this.gameState === 'title' ||
         this.gameState === 'splash' ||
         this.gameState === 'matchmaking'

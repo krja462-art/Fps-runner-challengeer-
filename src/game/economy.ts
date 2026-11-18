@@ -181,6 +181,7 @@ export function createDefaultSaveData(): PersistentSaveData {
     timeOfDay: 'auto',
     handStyle: 'robot',
     muted: false,
+    hasEnteredLobby: false,
   };
 }
 
@@ -270,6 +271,7 @@ export function loadSaveData(): PersistentSaveData {
       timeOfDay,
       handStyle,
       muted: Boolean(parsed.muted),
+      hasEnteredLobby: Boolean(parsed.hasEnteredLobby),
     };
   } catch {
     return defaults;
@@ -448,6 +450,15 @@ export function clearGoogleAvatarOnSignOut(save: PersistentSaveData): Persistent
     ...save,
     photoUrl: '',
     avatarSource: 'preset',
+    hasEnteredLobby: false,
+  };
+}
+
+export function markLobbySessionEntered(save: PersistentSaveData): PersistentSaveData {
+  if (save.hasEnteredLobby) return save;
+  return {
+    ...save,
+    hasEnteredLobby: true,
   };
 }
 

@@ -190,7 +190,7 @@ export function GameHUD({
             <div className="flex items-center justify-between px-2 py-0.5 sm:py-1 rounded-md bg-[#061529]/92 border border-cyan-400/55 text-[9px] sm:text-[11px] font-black uppercase tracking-wider">
               <span className="text-cyan-300 truncate">YOUR TEAM</span>
               <span className="text-white tabular-nums shrink-0" data-testid="hud-your-alive">
-                {yourSummary.aliveCount}/4
+                {yourSummary.aliveCount}/{Math.max(1, yourSummary.totalCount)}
               </span>
             </div>
             <div className="flex flex-col gap-1">
@@ -308,22 +308,30 @@ export function GameHUD({
             </div>
           </div>
 
-          {/* Top-Right: Opponent Team (1, 2, 3, 4) */}
+          {/* Top-Right: Real Online Opponents (or Solo Run Badge if 0 opponents) */}
           <div data-testid="hud-opp-team" className="flex flex-col gap-1 min-w-0">
             <div className="flex items-center justify-between px-2 py-0.5 sm:py-1 rounded-md bg-[#240a1a]/92 border border-rose-500/55 text-[9px] sm:text-[11px] font-black uppercase tracking-wider">
-              <span className="text-rose-300 truncate">OPPONENT</span>
+              <span className="text-rose-300 truncate">
+                {oppSummary.totalCount > 0 ? 'OPPONENT' : 'SOLO RUN'}
+              </span>
               <span className="text-white tabular-nums shrink-0" data-testid="hud-opp-alive">
-                {oppSummary.aliveCount}/4
+                {oppSummary.totalCount > 0 ? `${oppSummary.aliveCount}/${oppSummary.totalCount}` : '0v1'}
               </span>
             </div>
             <div className="flex flex-col gap-1">
-              {oppSummary.members.map((member) => (
-                <SquadMemberCard
-                  key={`enemy_${member.slot}`}
-                  runner={member}
-                  side="enemy"
-                />
-              ))}
+              {oppSummary.members.length > 0 ? (
+                oppSummary.members.map((member) => (
+                  <SquadMemberCard
+                    key={`enemy_${member.slot}`}
+                    runner={member}
+                    side="enemy"
+                  />
+                ))
+              ) : (
+                <div className="px-2 py-1.5 rounded-lg border border-slate-700/70 bg-[#0b1020]/85 text-[9px] sm:text-[10px] font-bold uppercase tracking-wide text-slate-400 text-center">
+                  No Real Opponents
+                </div>
+              )}
             </div>
           </div>
         </div>
