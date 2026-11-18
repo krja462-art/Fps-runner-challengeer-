@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  computeRunnerLevel,
   computeTeamSummary,
   createSquadRoster,
+  formatCountdownClock,
   getRunnerRankTitle,
   resolveEliminationWinner,
   stepSquadMatch,
@@ -15,6 +17,15 @@ test('getRunnerRankTitle scales progressively with distance', () => {
   assert.equal(getRunnerRankTitle(340), 'Cyber Striker');
   assert.equal(getRunnerRankTitle(680), 'Apex Vanguard');
   assert.equal(getRunnerRankTitle(1100), 'Rail Legend');
+});
+
+test('computeRunnerLevel and formatCountdownClock format lobby & matchmaking HUD values cleanly', () => {
+  assert.equal(computeRunnerLevel(1, 1, 1, 0), 1);
+  assert.equal(computeRunnerLevel(3, 2, 2, 750), 7);
+  assert.equal(formatCountdownClock(5), '00:05');
+  assert.equal(formatCountdownClock(0.2), '00:01');
+  assert.equal(formatCountdownClock(0), '00:00');
+  assert.equal(formatCountdownClock(75), '01:15');
 });
 
 test('createSquadRoster populates exact 4v4 slots (1-4 Alpha vs 1-4 Bravo) with user and remote humans', () => {
@@ -52,6 +63,7 @@ test('createSquadRoster populates exact 4v4 slots (1-4 Alpha vs 1-4 Bravo) with 
     userSlot: 2,
     userName: 'KARTIK',
     userAvatar: 'human',
+    userLevel: 12,
     userBestDistance: 450,
     remoteMembers,
     seed: 101,
@@ -75,6 +87,8 @@ test('createSquadRoster populates exact 4v4 slots (1-4 Alpha vs 1-4 Bravo) with 
   assert.equal(local.isLocalPlayer, true);
   assert.equal(local.playerName, 'KARTIK');
   assert.equal(local.title, 'Cyber Striker');
+  assert.equal(local.level, 12);
+  assert.ok(local.powerRatio > 0.5 && local.powerRatio <= 1);
 
   const ally = alpha.members.find((m) => m.slot === 1)!;
   assert.equal(ally.isHuman, true);
@@ -83,6 +97,9 @@ test('createSquadRoster populates exact 4v4 slots (1-4 Alpha vs 1-4 Bravo) with 
   const rival = bravo.members.find((m) => m.slot === 3)!;
   assert.equal(rival.isHuman, true);
   assert.equal(rival.playerName, 'RIVAL_99');
+
+  const oppLeader = bravo.members.find((m) => m.slot === 1)!;
+  assert.equal(oppLeader.badgeLabel, 'LEADER');
 });
 
 test('first team to lose all 4 runners loses and surviving team wins', () => {

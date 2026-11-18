@@ -3294,6 +3294,14 @@ export function buildCloudCluster(assets: SharedAssets, seed: number): THREE.Gro
   return cloud;
 }
 
+export interface FurnitureLightAnchor {
+  x: number;
+  y: number;
+  z: number;
+  kind: 'kiosk' | 'bench' | 'bin';
+  useSecondary: boolean;
+}
+
 /**
  * Recycled 3-Lane Rain-Slicked Asphalt Road & District-Reactive Cyber-Metro City Avenue Segment (32m long)
  */
@@ -3320,6 +3328,40 @@ export function buildTrackSegmentGroup(
   });
   group.userData.districtPrimaryMat = districtPrimaryMat;
   group.userData.districtSecondaryMat = districtSecondaryMat;
+
+  const furniturePrimaryPoolMat = new THREE.MeshBasicMaterial({
+    color: 0x00e5ff,
+    map: textures.lightPool,
+    transparent: true,
+    opacity: 0.22,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+  });
+  const furnitureSecondaryPoolMat = new THREE.MeshBasicMaterial({
+    color: 0xf59e0b,
+    map: textures.lightPool,
+    transparent: true,
+    opacity: 0.2,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+  });
+  const furnitureBinPoolMat = new THREE.MeshBasicMaterial({
+    color: 0x10b981,
+    map: textures.lightPool,
+    transparent: true,
+    opacity: 0.2,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+  });
+  group.userData.furniturePrimaryPoolMat = furniturePrimaryPoolMat;
+  group.userData.furnitureSecondaryPoolMat = furnitureSecondaryPoolMat;
+  group.userData.furnitureBinPoolMat = furnitureBinPoolMat;
 
   const roadMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
@@ -3446,16 +3488,23 @@ export function buildTrackSegmentGroup(
   holoRightA.rotation.y = -0.46;
   group.add(holoLeftA, holoRightA);
 
+  const furnitureLightAnchors: FurnitureLightAnchor[] = [
+    { x: -10.6, y: 0.17, z: -9.6, kind: 'kiosk', useSecondary: false },
+    { x: 10.6, y: 0.17, z: 4.4, kind: 'kiosk', useSecondary: true },
+  ];
+
   if (index % 2 === 0) {
     const holoRightB = buildHolographicKiosk(assets, 1, districtPrimaryMat, districtSecondaryMat, index + 2);
     holoRightB.position.set(10.6, 0.17, -4.4);
     holoRightB.rotation.y = -0.42;
     group.add(holoRightB);
+    furnitureLightAnchors.push({ x: 10.6, y: 0.17, z: -4.4, kind: 'kiosk', useSecondary: false });
   } else {
     const holoLeftB = buildHolographicKiosk(assets, -1, districtSecondaryMat, districtPrimaryMat, index + 3);
     holoLeftB.position.set(-10.6, 0.17, 4.4);
     holoLeftB.rotation.y = 0.42;
     group.add(holoLeftB);
+    furnitureLightAnchors.push({ x: -10.6, y: 0.17, z: 4.4, kind: 'kiosk', useSecondary: true });
   }
 
   // Paired Neon Benches & Digital Dustbins creating lived-in seating pockets on both footpaths every segment
@@ -3493,6 +3542,43 @@ export function buildTrackSegmentGroup(
     benchRightB,
     binRightB,
   );
+
+  furnitureLightAnchors.push(
+    { x: -7.55, y: 0.17, z: -4.6, kind: 'bench', useSecondary: false },
+    { x: -7.15, y: 0.17, z: -2.5, kind: 'bin', useSecondary: false },
+    { x: -7.55, y: 0.17, z: -12.0, kind: 'bench', useSecondary: true },
+    { x: -7.15, y: 0.17, z: 6.2, kind: 'bin', useSecondary: true },
+    { x: 7.55, y: 0.17, z: -4.6, kind: 'bench', useSecondary: true },
+    { x: 7.15, y: 0.17, z: -2.5, kind: 'bin', useSecondary: true },
+    { x: 7.55, y: 0.17, z: -12.0, kind: 'bench', useSecondary: false },
+    { x: 7.15, y: 0.17, z: 6.2, kind: 'bin', useSecondary: false },
+  );
+  group.userData.furnitureLightAnchors = furnitureLightAnchors;
+
+  // Soft color-matched radial ground glow pools under each street furniture asset (batched by material into 3 draw calls)
+  const kioskPoolGeo = new THREE.PlaneGeometry(4.6, 4.6);
+  const benchPoolGeo = new THREE.PlaneGeometry(3.8, 4.2);
+  const binPoolGeo = new THREE.PlaneGeometry(3.1, 3.3);
+  for (const anchor of furnitureLightAnchors) {
+    const poolGeo =
+      anchor.kind === 'kiosk'
+        ? kioskPoolGeo
+        : anchor.kind === 'bench'
+          ? benchPoolGeo
+          : binPoolGeo;
+    const poolMat =
+      anchor.kind === 'bin'
+        ? furnitureBinPoolMat
+        : anchor.useSecondary
+          ? furnitureSecondaryPoolMat
+          : furniturePrimaryPoolMat;
+    const poolMesh = new THREE.Mesh(poolGeo, poolMat);
+    poolMesh.rotation.x = -Math.PI / 2;
+    // Slight inward offset toward curb so soft ambient glow kisses the footpath and curb edge
+    const poolX = anchor.kind === 'kiosk' ? anchor.x * 0.94 : anchor.x * 0.92;
+    poolMesh.position.set(poolX, 0.19, anchor.z);
+    group.add(poolMesh);
+  }
 
   // Curbside reflective safety bollards & classic red fire hydrant
   for (const bz of [-12, -3.2, 5.2, 12.6]) {

@@ -10,14 +10,13 @@ import {
   ShoppingBag,
   Sparkles,
   SunMoon,
-  Swords,
   Trophy,
   UserCheck,
-  Users,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
+import { computeRunnerLevel } from '../game/squadMatch';
 import type { DailyLeaderboardRow, LobbyChatMessage } from '../game/community';
 import {
   DIFFICULTY_CONFIGS,
@@ -102,12 +101,12 @@ export function TitleScreen({
 
   const trail = getTrailConfig(save.equippedTrail);
   const diffConfig = getDifficultyConfig(save.difficulty);
-  const runnerLevel =
-    1 +
-    (save.magnetLevel - 1) +
-    (save.multiplierLevel - 1) +
-    (save.hoverboardLevel - 1) +
-    Math.floor(save.bestDistance / 350);
+  const runnerLevel = computeRunnerLevel(
+    save.magnetLevel,
+    save.multiplierLevel,
+    save.hoverboardLevel,
+    save.bestDistance,
+  );
 
   const unreadChatCount =
     activePanel === 'chat' ? 0 : Math.max(0, chatMessages.length - seenMsgCount);
@@ -245,28 +244,11 @@ export function TitleScreen({
           </div>
         </div>
 
-        {/* Upper-Center Hero Lockup + Compact 4v4 Squad Mode Pill */}
+        {/* Upper-Center Hero Lockup */}
         <div className="mt-1 sm:mt-2 flex flex-col items-center">
           <div className="pointer-events-none">
             <TitleLockupSvg />
           </div>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.currentTarget.blur();
-              onStart();
-            }}
-            className="pointer-events-auto mt-1 flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#070d1c]/88 border border-cyan-400/45 hover:border-amber-300 text-[10px] sm:text-xs font-extrabold uppercase tracking-wider shadow-[0_6px_18px_rgba(0,0,0,0.65)] transition-colors cursor-pointer"
-          >
-            <Swords className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
-            <span className="text-slate-200">4V4 SQUAD ARENA</span>
-            <span className="text-slate-500" aria-hidden="true">
-              ·
-            </span>
-            <span className="text-amber-300 tabular-nums">
-              {save.matchesWon}W / {save.matchesPlayed}M
-            </span>
-          </button>
         </div>
       </div>
 
@@ -734,7 +716,7 @@ export function TitleScreen({
           </span>
         </button>
 
-        {/* Bottom-Right Stacked Buttons: CHAT TOGGLE, 4V4 SQUAD, LEADERBOARD */}
+        {/* Bottom-Right Stacked Buttons: CHAT TOGGLE, LEADERBOARD */}
         <div className="pointer-events-auto flex flex-col gap-1.5 sm:gap-2 max-w-[148px] sm:max-w-[196px] justify-self-end w-full">
           <button
             type="button"
@@ -761,20 +743,6 @@ export function TitleScreen({
             >
               {activePanel === 'chat' ? 'ON' : unreadChatCount > 0 ? unreadChatCount : 'OFF'}
             </span>
-          </button>
-
-          <button
-            type="button"
-            data-testid="squad-lobby-btn"
-            onClick={(e) => {
-              e.currentTarget.blur();
-              setActivePanel(null);
-              onStart();
-            }}
-            className="px-2 py-2 sm:px-4 sm:py-2.5 rounded-xl bg-[#070d1c]/90 border border-cyan-400/40 hover:border-cyan-300 text-white font-black uppercase tracking-wide leading-tight shadow-[0_6px_18px_rgba(0,0,0,0.72)] flex items-center justify-center gap-1.5 text-[10px] sm:text-xs transition-colors cursor-pointer"
-          >
-            <Users className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
-            <span className="truncate">4V4 SQUAD</span>
           </button>
 
           <button

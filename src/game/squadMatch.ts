@@ -26,6 +26,9 @@ export interface SquadRunner {
   playerName: string;
   title: string;
   avatarId: AvatarStyle;
+  level: number;
+  badgeLabel: string;
+  powerRatio: number;
   isHuman: boolean;
   isLocalPlayer: boolean;
   distance: number;
@@ -57,17 +60,19 @@ const MATCHED_RUNNER_POOL: ReadonlyArray<{
   name: string;
   avatar: AvatarStyle;
   baseSkill: number;
+  level: number;
+  badgeLabel: string;
 }> = [
-  { name: 'NOVA_PRIME', avatar: 'robot', baseSkill: 0.92 },
-  { name: 'KAI_ZERO', avatar: 'human', baseSkill: 0.78 },
-  { name: 'VALKYRIE', avatar: 'human', baseSkill: 0.85 },
-  { name: 'SHADOW_X', avatar: 'robot', baseSkill: 0.71 },
-  { name: 'BLITZ_404', avatar: 'robot', baseSkill: 0.88 },
-  { name: 'RAVEN_9', avatar: 'human', baseSkill: 0.74 },
-  { name: 'APEX_VEX', avatar: 'robot', baseSkill: 0.95 },
-  { name: 'KIRA_LUX', avatar: 'human', baseSkill: 0.81 },
-  { name: 'VECTOR_7', avatar: 'robot', baseSkill: 0.67 },
-  { name: 'ZED_STRIKE', avatar: 'human', baseSkill: 0.83 },
+  { name: 'NOVA_PRIME', avatar: 'human', baseSkill: 0.92, level: 19, badgeLabel: 'CHAMPION' },
+  { name: 'BLITZ_404', avatar: 'robot', baseSkill: 0.88, level: 18, badgeLabel: 'CHAMPION' },
+  { name: 'KIRA_LUX', avatar: 'human', baseSkill: 0.94, level: 24, badgeLabel: 'LEADER' },
+  { name: 'RAVEN_9', avatar: 'human', baseSkill: 0.74, level: 15, badgeLabel: 'STREAK 3x' },
+  { name: 'APEX_VEX', avatar: 'robot', baseSkill: 0.95, level: 20, badgeLabel: 'STREAK 3x' },
+  { name: 'ZED_STRIKE', avatar: 'robot', baseSkill: 0.83, level: 17, badgeLabel: 'CHAMPION' },
+  { name: 'OPPONER_7', avatar: 'human', baseSkill: 0.79, level: 14, badgeLabel: 'CHAMPION' },
+  { name: 'KAI_ZERO', avatar: 'human', baseSkill: 0.78, level: 16, badgeLabel: 'STREAK 2x' },
+  { name: 'VALKYRIE', avatar: 'human', baseSkill: 0.85, level: 21, badgeLabel: 'CHAMPION' },
+  { name: 'VECTOR_7', avatar: 'robot', baseSkill: 0.67, level: 13, badgeLabel: 'STREAK 2x' },
 ];
 
 function pseudoRandom01(seed: number): number {
@@ -75,6 +80,28 @@ function pseudoRandom01(seed: number): number {
   x = Math.imul(x ^ (x >>> 16), 0x85ebca6b) >>> 0;
   x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35) >>> 0;
   return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
+}
+
+export function computeRunnerLevel(
+  magnetLevel: number,
+  multiplierLevel: number,
+  hoverboardLevel: number,
+  bestDistance: number,
+): number {
+  return (
+    1 +
+    Math.max(0, magnetLevel - 1) +
+    Math.max(0, multiplierLevel - 1) +
+    Math.max(0, hoverboardLevel - 1) +
+    Math.floor(Math.max(0, bestDistance) / 350)
+  );
+}
+
+export function formatCountdownClock(seconds: number): string {
+  const clamped = Math.max(0, Math.min(599, Math.ceil(seconds)));
+  const mins = Math.floor(clamped / 60);
+  const secs = clamped % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
 export function getRunnerRankTitle(distanceMeters: number, bestDistance = 0): string {
@@ -101,6 +128,7 @@ export function createSquadRoster(params: {
   userSlot: SquadSlot;
   userName: string;
   userAvatar: AvatarStyle;
+  userLevel?: number;
   userBestDistance?: number;
   remoteMembers?: RemoteSquadMember[];
   seed?: number;
@@ -112,6 +140,7 @@ export function createSquadRoster(params: {
 
   const localUid = params.userUid || 'local_player';
   const localBest = params.userBestDistance ?? 0;
+  const localLevel = Math.max(1, params.userLevel ?? 1 + Math.floor(localBest / 350));
 
   let poolCursor = Math.abs(Math.floor(seed)) % MATCHED_RUNNER_POOL.length;
 
@@ -125,6 +154,9 @@ export function createSquadRoster(params: {
           playerName: params.userName,
           title: getRunnerRankTitle(0, localBest),
           avatarId: params.userAvatar,
+          level: localLevel,
+          badgeLabel: 'STREAK 3x',
+          powerRatio: Math.min(0.95, 0.56 + localLevel * 0.018),
           isHuman: true,
           isLocalPlayer: true,
           distance: 0,
@@ -141,6 +173,7 @@ export function createSquadRoster(params: {
       );
       if (remoteMatch) {
         usedRemoteUids.add(remoteMatch.uid);
+        const derivedLevel = Math.max(4, 1 + Math.floor(Math.max(remoteMatch.distance, 120) / 180));
         runners.push({
           id: remoteMatch.uid,
           team,
@@ -148,6 +181,9 @@ export function createSquadRoster(params: {
           playerName: remoteMatch.playerName,
           title: remoteMatch.title || getRunnerRankTitle(remoteMatch.distance),
           avatarId: remoteMatch.avatarId,
+          level: derivedLevel,
+          badgeLabel: team !== params.userTeam && slot === 1 ? 'LEADER' : 'ONLINE',
+          powerRatio: Math.min(0.95, 0.54 + derivedLevel * 0.018),
           isHuman: true,
           isLocalPlayer: false,
           distance: Math.max(0, Math.round(remoteMatch.distance)),
@@ -165,6 +201,7 @@ export function createSquadRoster(params: {
       const speedMps = 23.5 + template.baseSkill * 6.5 + roll * 2.5;
       // Realistic staggered elimination thresholds (roughly 200m to 1350m) so 4v4 battles have dynamic pacing
       const elimAtDistance = Math.round(210 + template.baseSkill * 680 + roll * 440);
+      const isOpponentLeader = team !== params.userTeam && slot === 1;
 
       runners.push({
         id: `online_${team}_${slot}`,
@@ -173,6 +210,9 @@ export function createSquadRoster(params: {
         playerName: template.name,
         title: getRunnerRankTitle(0, Math.round(template.baseSkill * 450)),
         avatarId: template.avatar,
+        level: template.level,
+        badgeLabel: isOpponentLeader ? 'LEADER' : template.badgeLabel,
+        powerRatio: Math.min(0.96, Math.max(0.45, 0.44 + template.baseSkill * 0.48)),
         isHuman: false,
         isLocalPlayer: false,
         distance: 0,

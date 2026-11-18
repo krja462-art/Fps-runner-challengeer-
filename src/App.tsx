@@ -52,6 +52,7 @@ import {
 } from './game/economy';
 import { RunnerEngine } from './game/RunnerEngine';
 import {
+  computeRunnerLevel,
   computeTeamSummary,
   createSquadRoster,
   getRunnerRankTitle,
@@ -132,16 +133,23 @@ export default function App() {
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
   const [remoteMembers, setRemoteMembers] = useState<RemoteSquadMember[]>([]);
   const [connectingRoom, setConnectingRoom] = useState(false);
-  const [squadMatch, setSquadMatch] = useState<SquadMatchState>(() =>
-    createSquadRoster({
+  const [squadMatch, setSquadMatch] = useState<SquadMatchState>(() => {
+    const initialSave = loadSaveData();
+    return createSquadRoster({
       userTeam: 'alpha',
       userSlot: 1,
-      userName: loadSaveData().playerName,
-      userAvatar: loadSaveData().avatarStyle,
-      userBestDistance: loadSaveData().bestDistance,
+      userName: initialSave.playerName,
+      userAvatar: initialSave.avatarStyle,
+      userLevel: computeRunnerLevel(
+        initialSave.magnetLevel,
+        initialSave.multiplierLevel,
+        initialSave.hoverboardLevel,
+        initialSave.bestDistance,
+      ),
+      userBestDistance: initialSave.bestDistance,
       seed: 101,
-    }),
-  );
+    });
+  });
   const [localEliminated, setLocalEliminated] = useState(false);
   const [localRevivedOnce, setLocalRevivedOnce] = useState(false);
   const [localFinalStats, setLocalFinalStats] = useState<RunStats | null>(null);
@@ -388,13 +396,21 @@ export default function App() {
       engineRef.current?.returnToTitle();
     }
 
+    const s = saveRef.current;
+    const localLevel = computeRunnerLevel(
+      s.magnetLevel,
+      s.multiplierLevel,
+      s.hoverboardLevel,
+      s.bestDistance,
+    );
     const seed = Math.floor(Date.now() % 1_000_000) + 7;
     const initialRoster = createSquadRoster({
       userTeam: preferredTeamRef.current,
       userSlot: preferredSlotRef.current,
-      userName: saveRef.current.playerName,
-      userAvatar: saveRef.current.avatarStyle,
-      userBestDistance: saveRef.current.bestDistance,
+      userName: s.playerName,
+      userAvatar: s.avatarStyle,
+      userLevel: localLevel,
+      userBestDistance: s.bestDistance,
       seed,
     });
     squadMatchRef.current = initialRoster;
@@ -436,6 +452,7 @@ export default function App() {
                     userSlot: preferredSlotRef.current,
                     userName: saveRef.current.playerName,
                     userAvatar: saveRef.current.avatarStyle,
+                    userLevel: localLevel,
                     userBestDistance: saveRef.current.bestDistance,
                     remoteMembers: members,
                     seed,
@@ -465,14 +482,21 @@ export default function App() {
     setPreferredSlot(slot);
     preferredSlotRef.current = slot;
 
+    const s = saveRef.current;
     const updatedRoster = createSquadRoster({
       matchId: activeRoomIdRef.current,
       userUid: auth.currentUser?.uid,
       userTeam: team,
       userSlot: slot,
-      userName: saveRef.current.playerName,
-      userAvatar: saveRef.current.avatarStyle,
-      userBestDistance: saveRef.current.bestDistance,
+      userName: s.playerName,
+      userAvatar: s.avatarStyle,
+      userLevel: computeRunnerLevel(
+        s.magnetLevel,
+        s.multiplierLevel,
+        s.hoverboardLevel,
+        s.bestDistance,
+      ),
+      userBestDistance: s.bestDistance,
       remoteMembers: remoteMembersRef.current,
       seed: Math.floor(Date.now() % 1_000_000) + 13,
     });
@@ -503,14 +527,21 @@ export default function App() {
     matchFinalizedRef.current = false;
     lastLiveSyncMsRef.current = 0;
 
+    const s = saveRef.current;
     const readyRoster = createSquadRoster({
       matchId: activeRoomIdRef.current,
       userUid: auth.currentUser?.uid,
       userTeam: preferredTeamRef.current,
       userSlot: preferredSlotRef.current,
-      userName: saveRef.current.playerName,
-      userAvatar: saveRef.current.avatarStyle,
-      userBestDistance: saveRef.current.bestDistance,
+      userName: s.playerName,
+      userAvatar: s.avatarStyle,
+      userLevel: computeRunnerLevel(
+        s.magnetLevel,
+        s.multiplierLevel,
+        s.hoverboardLevel,
+        s.bestDistance,
+      ),
+      userBestDistance: s.bestDistance,
       remoteMembers: remoteMembersRef.current,
       seed: Math.floor(Math.random() * 900_000) + 17,
     });
@@ -940,12 +971,19 @@ export default function App() {
     // Support ?autostart=1 for automated testing and quick launch directly into active 4v4 gameplay
     const params = new URLSearchParams(window.location.search);
     if (params.get('autostart') === '1') {
+      const s = saveRef.current;
       const autoRoster = createSquadRoster({
         userTeam: 'alpha',
         userSlot: 1,
-        userName: saveRef.current.playerName,
-        userAvatar: saveRef.current.avatarStyle,
-        userBestDistance: saveRef.current.bestDistance,
+        userName: s.playerName,
+        userAvatar: s.avatarStyle,
+        userLevel: computeRunnerLevel(
+          s.magnetLevel,
+          s.multiplierLevel,
+          s.hoverboardLevel,
+          s.bestDistance,
+        ),
+        userBestDistance: s.bestDistance,
         seed: 404,
       });
       squadMatchRef.current = autoRoster;

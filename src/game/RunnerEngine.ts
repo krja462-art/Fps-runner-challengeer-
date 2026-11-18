@@ -26,6 +26,7 @@ import {
   buildTrackSegmentGroup,
   createSharedAssets,
   type CelestialRig,
+  type FurnitureLightAnchor,
   type PlayerArmsRig,
   type PlayerLegsRig,
   type RealisticSkyDome,
@@ -198,6 +199,7 @@ export class RunnerEngine {
   private dirLight!: THREE.DirectionalLight;
   private rimLight!: THREE.DirectionalLight;
   private roadLights: THREE.PointLight[] = [];
+  private furnitureLights: THREE.PointLight[] = [];
   private groundMat!: THREE.MeshStandardMaterial;
   private textures!: ProceduralTextures;
   private assets!: SharedAssets;
@@ -392,6 +394,14 @@ export class RunnerEngine {
       roadLight.castShadow = false;
       this.scene.add(roadLight);
       this.roadLights.push(roadLight);
+    }
+
+    // 4 reusable unshadowed color-matched ambient PointLights tracking nearest street furniture (kiosks, benches, bins)
+    for (let i = 0; i < 4; i++) {
+      const furnLight = new THREE.PointLight(0x00e5ff, 0, 14, 1.6);
+      furnLight.castShadow = false;
+      this.scene.add(furnLight);
+      this.furnitureLights.push(furnLight);
     }
 
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
@@ -646,6 +656,10 @@ export class RunnerEngine {
       sMat.color.setHex(zone.secondaryAccentHex);
       sMat.emissive.setHex(zone.secondaryAccentHex);
     }
+    const fPrimaryPool = seg.userData.furniturePrimaryPoolMat as THREE.MeshBasicMaterial | undefined;
+    const fSecondaryPool = seg.userData.furnitureSecondaryPoolMat as THREE.MeshBasicMaterial | undefined;
+    if (fPrimaryPool) fPrimaryPool.color.setHex(zone.accentHex);
+    if (fSecondaryPool) fSecondaryPool.color.setHex(zone.secondaryAccentHex);
   }
 
   private updateArmsFraming(): void {
@@ -908,7 +922,25 @@ export class RunnerEngine {
       signMat.emissiveIntensity = 0.85 * tod.neonBoost;
     }
 
-    // Adjust road wetness sheen, district emissives & roadside streetlamp bulbs/cones/pools
+    // Subtle ambient glow from street furniture (2 closest Left + 2 closest Right anchors ahead/beside runner)
+    let bestL1: FurnitureLightAnchor | null = null;
+    let bestL1SegZ = 0;
+    let bestL1Dist = Number.POSITIVE_INFINITY;
+    let bestL2: FurnitureLightAnchor | null = null;
+    let bestL2SegZ = 0;
+    let bestL2Dist = Number.POSITIVE_INFINITY;
+
+    let bestR1: FurnitureLightAnchor | null = null;
+    let bestR1SegZ = 0;
+    let bestR1Dist = Number.POSITIVE_INFINITY;
+    let bestR2: FurnitureLightAnchor | null = null;
+    let bestR2SegZ = 0;
+    let bestR2Dist = Number.POSITIVE_INFINITY;
+
+    const furnitureAmbientBase = 1.6 + tod.eveningWeight * 1.45 + tod.nightWeight * 2.15;
+    const targetFurnPoolOpacity = 0.16 + tod.eveningWeight * 0.14 + tod.nightWeight * 0.22;
+
+    // Adjust road wetness sheen, district emissives, roadside streetlamps & street furniture ambient glow pools
     const targetRoadRoughness =
       activeWeather === 'storm'
         ? 0.34
@@ -927,6 +959,19 @@ export class RunnerEngine {
       if (pMat) pMat.emissiveIntensity = 1.65 * tod.neonBoost;
       if (sMat) sMat.emissiveIntensity = 1.5 * tod.neonBoost;
 
+      const fPrimPool = seg.userData.furniturePrimaryPoolMat as THREE.MeshBasicMaterial | undefined;
+      const fSecPool = seg.userData.furnitureSecondaryPoolMat as THREE.MeshBasicMaterial | undefined;
+      const fBinPool = seg.userData.furnitureBinPoolMat as THREE.MeshBasicMaterial | undefined;
+      if (fPrimPool) {
+        fPrimPool.opacity += (targetFurnPoolOpacity - fPrimPool.opacity) * blend;
+      }
+      if (fSecPool) {
+        fSecPool.opacity += (targetFurnPoolOpacity * 0.9 - fSecPool.opacity) * blend;
+      }
+      if (fBinPool) {
+        fBinPool.opacity += (targetFurnPoolOpacity * 0.92 - fBinPool.opacity) * blend;
+      }
+
       const bulbMat = seg.userData.lampBulbMat as THREE.MeshStandardMaterial | undefined;
       const coneMat = seg.userData.lampConeMat as THREE.MeshBasicMaterial | undefined;
       const poolMat = seg.userData.lampPoolMat as THREE.MeshBasicMaterial | undefined;
@@ -939,7 +984,77 @@ export class RunnerEngine {
         poolMat.opacity += (roadLightPower * 0.48 - poolMat.opacity) * blend;
         poolMat.visible = poolMat.opacity > 0.004;
       }
+
+      const anchors = seg.userData.furnitureLightAnchors as FurnitureLightAnchor[] | undefined;
+      if (anchors) {
+        const segZ = seg.position.z;
+        for (let aIdx = 0; aIdx < anchors.length; aIdx++) {
+          const anchor = anchors[aIdx];
+          const wz = segZ + anchor.z;
+          // Prefer furniture visible ahead of or passing right beside the runner (-38m .. +6m)
+          const delta = refZ - wz;
+          if (delta < -6 || delta > 38) continue;
+          const distMetric = Math.abs(delta - 9);
+          if (anchor.x < 0) {
+            if (distMetric < bestL1Dist) {
+              bestL2 = bestL1;
+              bestL2SegZ = bestL1SegZ;
+              bestL2Dist = bestL1Dist;
+              bestL1 = anchor;
+              bestL1SegZ = segZ;
+              bestL1Dist = distMetric;
+            } else if (distMetric < bestL2Dist) {
+              bestL2 = anchor;
+              bestL2SegZ = segZ;
+              bestL2Dist = distMetric;
+            }
+          } else {
+            if (distMetric < bestR1Dist) {
+              bestR2 = bestR1;
+              bestR2SegZ = bestR1SegZ;
+              bestR2Dist = bestR1Dist;
+              bestR1 = anchor;
+              bestR1SegZ = segZ;
+              bestR1Dist = distMetric;
+            } else if (distMetric < bestR2Dist) {
+              bestR2 = anchor;
+              bestR2SegZ = segZ;
+              bestR2Dist = distMetric;
+            }
+          }
+        }
+      }
     }
+
+    const updateFurnLightSlot = (
+      light: THREE.PointLight | undefined,
+      anchor: FurnitureLightAnchor | null,
+      segZ: number,
+    ) => {
+      if (!light) return;
+      if (!anchor) {
+        light.intensity += (0 - light.intensity) * blend;
+        return;
+      }
+      const wz = segZ + anchor.z;
+      light.position.set(anchor.x * 0.78, anchor.y + 1.35, wz);
+      const targetHex =
+        anchor.kind === 'bin'
+          ? 0x10b981
+          : anchor.useSecondary
+            ? zone.secondaryAccentHex
+            : zone.accentHex;
+      light.color.lerp(_targetColor.setHex(targetHex), blend);
+      const kindScale = anchor.kind === 'kiosk' ? 1.15 : anchor.kind === 'bench' ? 0.95 : 0.85;
+      const distFade = THREE.MathUtils.clamp(1 - Math.abs(refZ - 9 - wz) / 30, 0.35, 1.0);
+      const targetInt = furnitureAmbientBase * kindScale * distFade;
+      light.intensity += (targetInt - light.intensity) * blend;
+    };
+
+    updateFurnLightSlot(this.furnitureLights[0], bestL1, bestL1SegZ);
+    updateFurnLightSlot(this.furnitureLights[1], bestL2, bestL2SegZ);
+    updateFurnLightSlot(this.furnitureLights[2], bestR1, bestR1SegZ);
+    updateFurnLightSlot(this.furnitureLights[3], bestR2, bestR2SegZ);
 
     // 3. Unified All-Weather Instanced Particle Simulation (Zero GC per frame)
     if (!this.weatherInstanced) return;
