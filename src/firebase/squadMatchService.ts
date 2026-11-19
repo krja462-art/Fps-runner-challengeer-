@@ -507,13 +507,13 @@ export async function findOrJoinOpenSquadRoom(params: {
     );
     const snap = await getDocs(q);
     const now = Date.now();
-    // Sort open waiting rooms: matching difficulty first, then newest active rooms (< 3 min old, < 8 players)
+    // Sort open waiting 1v1 rooms: matching difficulty first, then newest active rooms (< 3 min old, < 2 players)
     const openCandidates = snap.docs
       .filter((d) => {
         const data = d.data();
-        const count = typeof data.playerCount === 'number' ? data.playerCount : 8;
+        const count = typeof data.playerCount === 'number' ? data.playerCount : 2;
         const updated = tsToMs(data.updatedAt);
-        return count > 0 && count < 8 && now - updated < 180_000;
+        return count > 0 && count < 2 && now - updated < 180_000;
       })
       .sort((a, b) => {
         const aSame = a.data().difficulty === params.difficulty ? 1 : 0;
@@ -530,25 +530,23 @@ export async function findOrJoinOpenSquadRoom(params: {
       const activeMembers = membersSnap.docs
         .map((m) => {
           const md = m.data();
-          const rawSlot = Number(md.slot);
-          const slot: SquadSlot = rawSlot >= 1 && rawSlot <= 4 ? (rawSlot as SquadSlot) : 1;
           return {
             uid: typeof md.uid === 'string' ? md.uid : m.id,
             team: (md.team === 'bravo' ? 'bravo' : 'alpha') as SquadTeamId,
-            slot,
+            slot: 1 as SquadSlot,
             ready: Boolean(md.ready),
           };
         })
         .filter((m) => m.ready);
 
-      // Skip ghost/abandoned rooms with zero ready human players
-      if (activeMembers.length === 0 || activeMembers.length >= 8) continue;
+      // Skip ghost/abandoned or full 1v1 rooms
+      if (activeMembers.length === 0 || activeMembers.length >= 2) continue;
 
       const { team: chosenTeam, slot: chosenSlot } = pickBalancedTeamSlot(
         activeMembers,
         user.uid,
         params.preferredTeam,
-        params.preferredSlot,
+        1,
       );
 
       const memberRef = doc(db, 'squadMatches', matchId, 'members', user.uid);
@@ -562,6 +560,9 @@ export async function findOrJoinOpenSquadRoom(params: {
         const curCount =
           typeof roomSnap.data().playerCount === 'number' ? roomSnap.data().playerCount : 1;
         const wasAlreadyReady = existingMember.exists() && Boolean(existingMember.data().ready);
+        if (!wasAlreadyReady && curCount >= 2) {
+          throw new Error('1v1 room is full');
+        }
         tx.set(memberRef, {
           memberId: user.uid,
           matchId,
@@ -578,7 +579,7 @@ export async function findOrJoinOpenSquadRoom(params: {
         });
         if (!wasAlreadyReady) {
           tx.update(roomRef, {
-            playerCount: Math.min(8, curCount + 1),
+            playerCount: Math.min(2, curCount + 1),
             updatedAt: serverTimestamp(),
           });
         }
@@ -593,8 +594,8 @@ export async function findOrJoinOpenSquadRoom(params: {
       };
     }
 
-    // Create fresh open 4v4 room
-    const newMatchId = `sq_${Date.now().toString(36)}_${user.uid.slice(0, 6)}`;
+    // Create fresh open 1v1 room
+    const newMatchId = `duel_${Date.now().toString(36)}_${user.uid.slice(0, 6)}`;
     const roomRef = doc(db, 'squadMatches', newMatchId);
     const memberRef = doc(db, 'squadMatches', newMatchId, 'members', user.uid);
 
@@ -604,8 +605,8 @@ export async function findOrJoinOpenSquadRoom(params: {
       hostUid: user.uid,
       difficulty: params.difficulty,
       winningTeam: '',
-      alphaAliveCount: 4,
-      bravoAliveCount: 4,
+      alphaAliveCount: 1,
+      bravoAliveCount: 1,
       playerCount: 1,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
@@ -615,8 +616,8 @@ export async function findOrJoinOpenSquadRoom(params: {
       memberId: user.uid,
       matchId: newMatchId,
       uid: user.uid,
-      team: params.preferredTeam,
-      slot: params.preferredSlot,
+      team: 'alpha',
+      slot: 1,
       playerName: cleanName,
       title,
       avatarId: params.avatarId,
@@ -629,8 +630,8 @@ export async function findOrJoinOpenSquadRoom(params: {
     return {
       matchId: newMatchId,
       isHost: true,
-      team: params.preferredTeam,
-      slot: params.preferredSlot,
+      team: 'alpha',
+      slot: 1,
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'squadMatches');
@@ -660,8 +661,8 @@ export function subscribeSquadRoom(
         hostUid: typeof d.hostUid === 'string' ? d.hostUid : '',
         difficulty: d.difficulty ?? 'classic',
         winningTeam: d.winningTeam === 'alpha' || d.winningTeam === 'bravo' ? d.winningTeam : '',
-        alphaAliveCount: typeof d.alphaAliveCount === 'number' ? d.alphaAliveCount : 4,
-        bravoAliveCount: typeof d.bravoAliveCount === 'number' ? d.bravoAliveCount : 4,
+        alphaAliveCount: typeof d.alphaAliveCount === 'number' ? d.alphaAliveCount : 1,
+        bravoAliveCount: typeof d.bravoAliveCount === 'number' ? d.bravoAliveCount : 1,
         playerCount: typeof d.playerCount === 'number' ? d.playerCount : 1,
         updatedAtMs: tsToMs(d.updatedAt),
       });
@@ -834,8 +835,8 @@ export async function finalizeSquadMatchInFirestore(params: {
         tx.update(roomRef, {
           status: 'finished',
           winningTeam: params.winningTeam,
-          alphaAliveCount: Math.max(0, Math.min(4, params.alphaAliveCount)),
-          bravoAliveCount: Math.max(0, Math.min(4, params.bravoAliveCount)),
+          alphaAliveCount: Math.max(0, Math.min(1, params.alphaAliveCount)),
+          bravoAliveCount: Math.max(0, Math.min(1, params.bravoAliveCount)),
           updatedAt: serverTimestamp(),
         });
       });

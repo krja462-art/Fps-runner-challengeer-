@@ -795,6 +795,7 @@ export interface SprintCameraMotion {
   shakeX: number;
   shakeY: number;
   shakeRoll: number;
+  screenShakeIntensity: number;
 }
 
 /**
@@ -812,10 +813,30 @@ export function computeMotionBlurStrength(
 }
 
 /**
- * Balanced FPS sprinting camera motion: smooth footstrike bounce, lateral weight shift,
- * subtle head-nod, controlled landing dip, and damped impact trauma (zero jitter).
+ * Pure screen-shake intensity parameter [0..1] scaling smoothly with the runner's speedKmh.
+ * Returns 0 when crashed or below baseline cruising speed, ramping smoothly during high-speed overdrive.
  */
-export function getSprintCameraMotion(p: PlayerSimState, timeSec: number): SprintCameraMotion {
+export function computeScreenShakeIntensity(
+  speedKmh: number,
+  alive: boolean,
+  hoverboardActive = false,
+): number {
+  if (!alive) return 0;
+  const normalized = Math.max(0, Math.min(1, (speedKmh - 75) / 135));
+  const curved = Math.pow(normalized, 1.35);
+  const hoverDamp = hoverboardActive ? 0.72 : 1.0;
+  return Math.max(0, Math.min(1, curved * hoverDamp));
+}
+
+/**
+ * Balanced FPS sprinting camera motion: smooth footstrike bounce, lateral weight shift,
+ * subtle head-nod, controlled landing dip, speed-scaled screen-shake intensity, and impact trauma.
+ */
+export function getSprintCameraMotion(
+  p: PlayerSimState,
+  timeSec: number,
+  screenShakeIntensity = 0,
+): SprintCameraMotion {
   const speedRatio = Math.max(0, Math.min(1, (p.speed - p.baseSpeed) / Math.max(1, p.maxSpeed - p.baseSpeed)));
   const sprinting = p.alive && p.isGrounded && !p.isSliding && p.hoverboardTimer <= 0;
   const strideAmp = sprinting ? 0.72 + speedRatio * 0.35 : 0;
@@ -838,8 +859,20 @@ export function getSprintCameraMotion(p: PlayerSimState, timeSec: number): Sprin
     slidePitch;
   const rollOffset = Math.cos(stride) * 0.007 * strideAmp + slideRoll;
 
-  // Only trigger trauma shake on landings/impacts rather than constant noisy sprint tremor
+  // Impact trauma + optional speed-scaled high-velocity camera vibration
   const traumaSq = p.trauma * p.trauma;
+  const clampedSpeedShake = p.alive ? Math.max(0, Math.min(1, screenShakeIntensity)) : 0;
+  const speedShakeX =
+    clampedSpeedShake > 0
+      ? (Math.sin(timeSec * 31.7) * 0.65 + Math.sin(timeSec * 53.3) * 0.35) * 0.022 * clampedSpeedShake
+      : 0;
+  const speedShakeY =
+    clampedSpeedShake > 0
+      ? (Math.cos(timeSec * 37.1) * 0.65 + Math.cos(timeSec * 61.9) * 0.35) * 0.018 * clampedSpeedShake
+      : 0;
+  const speedShakeRoll =
+    clampedSpeedShake > 0 ? Math.sin(timeSec * 29.3) * 0.0065 * clampedSpeedShake : 0;
+
   const traumaX = Math.sin(timeSec * 48) * 0.16 * traumaSq;
   const traumaY = Math.cos(timeSec * 56) * 0.16 * traumaSq;
   const traumaRoll = Math.sin(timeSec * 43) * 0.045 * traumaSq;
@@ -849,9 +882,10 @@ export function getSprintCameraMotion(p: PlayerSimState, timeSec: number): Sprin
     offsetY: footImpactBounce + strideLift + landingDip,
     pitchOffset,
     rollOffset,
-    shakeX: traumaX,
-    shakeY: traumaY,
-    shakeRoll: traumaRoll,
+    shakeX: traumaX + speedShakeX,
+    shakeY: traumaY + speedShakeY,
+    shakeRoll: traumaRoll + speedShakeRoll,
+    screenShakeIntensity: clampedSpeedShake,
   };
 }
 

@@ -1,16 +1,131 @@
+export interface ZoneAudioProfile {
+  id: string;
+  name: string;
+  chordFreqs: [number, number, number];
+  waveform: OscillatorType;
+  subWaveform: OscillatorType;
+  filterFreq: number;
+  lfoHz: number;
+  lfoDepthHz: number;
+  noiseGain: number;
+  noiseFilterType: BiquadFilterType;
+  noiseFilterFreq: number;
+  noiseQ: number;
+  droneGain: number;
+}
+
+export const ZONE_AMBIENCE_CROSSFADE_SEC = 1.4;
+
+export const ZONE_AUDIO_PROFILES: Record<string, ZoneAudioProfile> = {
+  'Cyber Downtown': {
+    id: 'cyber_downtown',
+    name: 'Cyber Downtown',
+    chordFreqs: [110.0, 164.81, 220.0], // A2 - E3 - A3 neon dusk fifth
+    waveform: 'triangle',
+    subWaveform: 'sine',
+    filterFreq: 420,
+    lfoHz: 0.18,
+    lfoDepthHz: 110,
+    noiseGain: 0.22, // Urban neon rain texture
+    noiseFilterType: 'bandpass',
+    noiseFilterFreq: 1450,
+    noiseQ: 0.9,
+    droneGain: 0.16,
+  },
+  'Sakura Twilight': {
+    id: 'sakura_twilight',
+    name: 'Sakura Twilight',
+    chordFreqs: [146.83, 220.0, 293.66], // D3 - A3 - D4 airy blossom wash
+    waveform: 'sine',
+    subWaveform: 'triangle',
+    filterFreq: 680,
+    lfoHz: 0.24,
+    lfoDepthHz: 140,
+    noiseGain: 0.14, // Soft snowfall petal breeze
+    noiseFilterType: 'bandpass',
+    noiseFilterFreq: 2100,
+    noiseQ: 1.4,
+    droneGain: 0.18,
+  },
+  'Solar Harbor': {
+    id: 'solar_harbor',
+    name: 'Solar Harbor',
+    chordFreqs: [98.0, 146.83, 246.94], // G2 - D3 - B3 warm amber coastal pad
+    waveform: 'triangle',
+    subWaveform: 'sine',
+    filterFreq: 560,
+    lfoHz: 0.14,
+    lfoDepthHz: 130,
+    noiseGain: 0.17, // Harbor wind & distant surf
+    noiseFilterType: 'lowpass',
+    noiseFilterFreq: 680,
+    noiseQ: 0.7,
+    droneGain: 0.18,
+  },
+  'Emerald Bio-Sector': {
+    id: 'emerald_sector',
+    name: 'Emerald Bio-Sector',
+    chordFreqs: [82.41, 123.47, 196.0], // E2 - B2 - G3 jade misty resonance
+    waveform: 'sine',
+    subWaveform: 'triangle',
+    filterFreq: 380,
+    lfoHz: 0.31,
+    lfoDepthHz: 170,
+    noiseGain: 0.19, // Bio-mist filtered hiss
+    noiseFilterType: 'bandpass',
+    noiseFilterFreq: 980,
+    noiseQ: 1.8,
+    droneGain: 0.17,
+  },
+  'Midnight Storm Spire': {
+    id: 'midnight_storm',
+    name: 'Midnight Storm Spire',
+    chordFreqs: [65.41, 98.0, 155.56], // C2 - G2 - Eb3 high-voltage storm rumble
+    waveform: 'sawtooth',
+    subWaveform: 'sawtooth',
+    filterFreq: 310,
+    lfoHz: 0.42,
+    lfoDepthHz: 150,
+    noiseGain: 0.28, // Heavy storm wind & electrical static
+    noiseFilterType: 'lowpass',
+    noiseFilterFreq: 520,
+    noiseQ: 1.2,
+    droneGain: 0.14,
+  },
+};
+
+export function resolveZoneAudioProfile(zoneName: string): ZoneAudioProfile {
+  return ZONE_AUDIO_PROFILES[zoneName] ?? ZONE_AUDIO_PROFILES['Cyber Downtown'];
+}
+
+interface AmbientChannelHandle {
+  zoneName: string;
+  profileId: string;
+  gainNode: GainNode;
+  cleanup: () => void;
+  cleanupTimer: number | null;
+}
+
 class SoundEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
   private musicGain: GainNode | null = null;
+  private ambientGain: GainNode | null = null;
+  private noiseBuffer: AudioBuffer | null = null;
   private muted = false;
   private musicPlaying = false;
   private stepTimer: number | null = null;
   private stepIndex = 0;
+  private targetZoneName = 'Cyber Downtown';
+  private activeAmbientChannel: AmbientChannelHandle | null = null;
+  private fadingAmbientChannels = new Set<AmbientChannelHandle>();
 
   private ensureContext(): AudioContext | null {
     if (typeof window === 'undefined') return null;
     if (!this.ctx) {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return null;
       this.ctx = new AudioCtx();
       this.masterGain = this.ctx.createGain();
@@ -20,11 +135,178 @@ class SoundEngine {
       this.musicGain = this.ctx.createGain();
       this.musicGain.gain.value = 0.24;
       this.musicGain.connect(this.masterGain);
+
+      this.ambientGain = this.ctx.createGain();
+      this.ambientGain.gain.value = 0.28;
+      this.ambientGain.connect(this.masterGain);
     }
     if (this.ctx.state === 'suspended') {
       void this.ctx.resume().catch(() => {});
     }
     return this.ctx;
+  }
+
+  private getAmbientNoiseBuffer(ctx: AudioContext): AudioBuffer {
+    if (this.noiseBuffer && this.noiseBuffer.sampleRate === ctx.sampleRate) {
+      return this.noiseBuffer;
+    }
+    // 3-second seamless soft pink-tinted noise loop
+    const length = Math.floor(ctx.sampleRate * 3);
+    const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    let b0 = 0;
+    let b1 = 0;
+    let b2 = 0;
+    for (let i = 0; i < length; i++) {
+      const white = Math.random() * 2 - 1;
+      b0 = 0.997 * b0 + white * 0.029;
+      b1 = 0.985 * b1 + white * 0.032;
+      b2 = 0.95 * b2 + white * 0.048;
+      data[i] = (b0 + b1 + b2 + white * 0.08) * 0.55;
+    }
+    this.noiseBuffer = buffer;
+    return buffer;
+  }
+
+  private spawnAmbientChannel(profile: ZoneAudioProfile): AmbientChannelHandle | null {
+    const ctx = this.ensureContext();
+    if (!ctx || !this.ambientGain) return null;
+
+    const now = ctx.currentTime;
+    const channelGain = ctx.createGain();
+    channelGain.gain.setValueAtTime(0.0001, now);
+    channelGain.gain.linearRampToValueAtTime(1.0, now + ZONE_AMBIENCE_CROSSFADE_SEC);
+    channelGain.connect(this.ambientGain);
+
+    const stoppableNodes: Array<{ stop: () => void; disconnect: () => void }> = [];
+    const disconnectNodes: AudioNode[] = [channelGain];
+
+    // 1. Looping atmospheric noise layer tailored per zone weather/texture
+    const noiseSource = ctx.createBufferSource();
+    noiseSource.buffer = this.getAmbientNoiseBuffer(ctx);
+    noiseSource.loop = true;
+
+    const noiseFilter = ctx.createBiquadFilter();
+    noiseFilter.type = profile.noiseFilterType;
+    noiseFilter.frequency.setValueAtTime(profile.noiseFilterFreq, now);
+    noiseFilter.Q.setValueAtTime(profile.noiseQ, now);
+
+    const noiseGainNode = ctx.createGain();
+    noiseGainNode.gain.setValueAtTime(profile.noiseGain, now);
+
+    noiseSource.connect(noiseFilter);
+    noiseFilter.connect(noiseGainNode);
+    noiseGainNode.connect(channelGain);
+    noiseSource.start(now);
+
+    stoppableNodes.push(noiseSource);
+    disconnectNodes.push(noiseFilter, noiseGainNode);
+
+    // 2. Warm harmonic zone drone pad with slow LFO filter sweep
+    const droneFilter = ctx.createBiquadFilter();
+    droneFilter.type = 'lowpass';
+    droneFilter.frequency.setValueAtTime(profile.filterFreq, now);
+    droneFilter.Q.setValueAtTime(1.3, now);
+
+    const droneGainNode = ctx.createGain();
+    droneGainNode.gain.setValueAtTime(profile.droneGain, now);
+
+    droneFilter.connect(droneGainNode);
+    droneGainNode.connect(channelGain);
+    disconnectNodes.push(droneFilter, droneGainNode);
+
+    const lfo = ctx.createOscillator();
+    const lfoGain = ctx.createGain();
+    lfo.type = 'sine';
+    lfo.frequency.setValueAtTime(profile.lfoHz, now);
+    lfoGain.gain.setValueAtTime(profile.lfoDepthHz, now);
+    lfo.connect(lfoGain);
+    lfoGain.connect(droneFilter.frequency);
+    lfo.start(now);
+    stoppableNodes.push(lfo);
+    disconnectNodes.push(lfoGain);
+
+    profile.chordFreqs.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      osc.type = idx === 0 ? profile.subWaveform : profile.waveform;
+      osc.frequency.setValueAtTime(freq, now);
+      // Subtle stereo-less analog shimmer detune across voices
+      osc.detune.setValueAtTime((idx - 1) * 6, now);
+
+      const voiceGain = ctx.createGain();
+      voiceGain.gain.setValueAtTime(idx === 0 ? 0.52 : 0.28, now);
+
+      osc.connect(voiceGain);
+      voiceGain.connect(droneFilter);
+      osc.start(now);
+      stoppableNodes.push(osc);
+      disconnectNodes.push(voiceGain);
+    });
+
+    let cleaned = false;
+    const cleanup = () => {
+      if (cleaned) return;
+      cleaned = true;
+      for (const node of stoppableNodes) {
+        try {
+          node.stop();
+        } catch {
+          // Ignore already-stopped nodes
+        }
+        try {
+          node.disconnect();
+        } catch {
+          // Ignore disconnect errors
+        }
+      }
+      for (const node of disconnectNodes) {
+        try {
+          node.disconnect();
+        } catch {
+          // Ignore disconnect errors
+        }
+      }
+    };
+
+    return {
+      zoneName: profile.name,
+      profileId: profile.id,
+      gainNode: channelGain,
+      cleanup,
+      cleanupTimer: null,
+    };
+  }
+
+  private fadeOutAndDisposeChannel(channel: AmbientChannelHandle, durationSec: number): void {
+    const ctx = this.ctx;
+    if (channel.cleanupTimer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(channel.cleanupTimer);
+      channel.cleanupTimer = null;
+    }
+    this.fadingAmbientChannels.add(channel);
+
+    if (ctx) {
+      const now = ctx.currentTime;
+      try {
+        channel.gainNode.gain.cancelScheduledValues(now);
+        const currentVal = Math.max(0.0001, channel.gainNode.gain.value);
+        channel.gainNode.gain.setValueAtTime(currentVal, now);
+        channel.gainNode.gain.linearRampToValueAtTime(0.0001, now + durationSec);
+      } catch {
+        // Ignore automation errors on teardown
+      }
+    }
+
+    if (typeof window !== 'undefined') {
+      channel.cleanupTimer = window.setTimeout(() => {
+        channel.cleanupTimer = null;
+        this.fadingAmbientChannels.delete(channel);
+        channel.cleanup();
+      }, Math.ceil((durationSec + 0.12) * 1000));
+    } else {
+      this.fadingAmbientChannels.delete(channel);
+      channel.cleanup();
+    }
   }
 
   public unlock(): void {
@@ -42,11 +324,57 @@ class SoundEngine {
     return this.muted;
   }
 
+  public setZoneAmbience(zoneName: string): void {
+    const profile = resolveZoneAudioProfile(zoneName);
+    this.targetZoneName = profile.name;
+
+    if (!this.musicPlaying) return;
+    if (this.activeAmbientChannel?.profileId === profile.id) return;
+
+    if (this.activeAmbientChannel) {
+      this.fadeOutAndDisposeChannel(this.activeAmbientChannel, ZONE_AMBIENCE_CROSSFADE_SEC);
+      this.activeAmbientChannel = null;
+    }
+
+    const nextChannel = this.spawnAmbientChannel(profile);
+    if (nextChannel) {
+      this.activeAmbientChannel = nextChannel;
+    }
+  }
+
+  public getZoneAmbienceState(): {
+    targetZoneName: string;
+    activeProfileId: string | null;
+    isMusicPlaying: boolean;
+    fadingCount: number;
+  } {
+    return {
+      targetZoneName: this.targetZoneName,
+      activeProfileId: this.activeAmbientChannel?.profileId ?? null,
+      isMusicPlaying: this.musicPlaying,
+      fadingCount: this.fadingAmbientChannels.size,
+    };
+  }
+
+  private stopZoneAmbience(): void {
+    if (this.activeAmbientChannel) {
+      this.fadeOutAndDisposeChannel(this.activeAmbientChannel, 0.22);
+      this.activeAmbientChannel = null;
+    }
+    for (const channel of Array.from(this.fadingAmbientChannels)) {
+      this.fadeOutAndDisposeChannel(channel, 0.18);
+    }
+  }
+
   public startMusic(): void {
     if (this.musicPlaying) return;
     this.ensureContext();
     this.musicPlaying = true;
     this.stepIndex = 0;
+
+    // Start ambient loop matching current HUD district zone immediately
+    this.setZoneAmbience(this.targetZoneName);
+
     const stepMs = 115; // ~130 BPM 16th-note pulse
     const schedule = () => {
       if (!this.musicPlaying) return;
@@ -62,6 +390,7 @@ class SoundEngine {
       window.clearTimeout(this.stepTimer);
       this.stepTimer = null;
     }
+    this.stopZoneAmbience();
   }
 
   private triggerBeatStep(step: number): void {

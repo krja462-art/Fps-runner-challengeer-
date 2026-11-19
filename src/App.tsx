@@ -49,9 +49,7 @@ import {
   purchaseUpgrade,
   recordRunOutcome,
   recordSquadMatchResult,
-  TIME_OF_DAY_OPTIONS,
   updatePlayerProfile,
-  WEATHER_OPTIONS,
 } from './game/economy';
 import { RunnerEngine } from './game/RunnerEngine';
 import {
@@ -427,7 +425,7 @@ export default function App() {
       getOpponentTeam(readyRoster.userTeam),
     ).totalCount;
     engineRef.current?.setArenaBillboardSubtitle(
-      oppCount > 0 ? 'REAL ONLINE SQUAD ARENA · LIVE' : 'SOLO CYBER PRACTICE RUN',
+      oppCount > 0 ? '1V1 ONLINE DUEL ARENA · LIVE' : 'SOLO CYBER PRACTICE RUN',
     );
     gameStateRef.current = 'playing';
     setGameState('playing');
@@ -652,24 +650,12 @@ export default function App() {
     [updateSave],
   );
 
-  const handleCycleWeather = useCallback(() => {
-    const idx = WEATHER_OPTIONS.findIndex((w) => w.id === saveRef.current.weatherMode);
-    const nextOption = WEATHER_OPTIONS[(idx + 1) % WEATHER_OPTIONS.length];
-    updateSave({ ...saveRef.current, weatherMode: nextOption.id });
-  }, [updateSave]);
-
   const handleSelectTimeOfDay = useCallback(
     (timeOfDay: TimeOfDayMode) => {
       updateSave({ ...saveRef.current, timeOfDay });
     },
     [updateSave],
   );
-
-  const handleCycleTimeOfDay = useCallback(() => {
-    const idx = TIME_OF_DAY_OPTIONS.findIndex((t) => t.id === saveRef.current.timeOfDay);
-    const nextOption = TIME_OF_DAY_OPTIONS[(idx + 1) % TIME_OF_DAY_OPTIONS.length];
-    updateSave({ ...saveRef.current, timeOfDay: nextOption.id });
-  }, [updateSave]);
 
   const handleSelectHandStyle = useCallback(
     (handStyle: HandStyle) => {
@@ -971,6 +957,18 @@ export default function App() {
     document.body.dataset.state = gameState;
   }, [gameState]);
 
+  // Crossfade ambient zone-specific audio loop whenever HUD zoneName changes during active gameplay
+  useEffect(() => {
+    if (gameState !== 'playing') return;
+    soundEngine.setZoneAmbience(hud.zoneName);
+  }, [gameState, hud.zoneName]);
+
+  // Dynamically update Three.js skybox whenever HUD timeOfDay or weather changes ('day', 'night', 'rain', etc.)
+  useEffect(() => {
+    if (gameState !== 'playing' && gameState !== 'title') return;
+    engineRef.current?.updateSkyboxForHUD(hud.activeTimeOfDay, hud.activeWeather, 0.45);
+  }, [gameState, hud.activeTimeOfDay, hud.activeWeather]);
+
   // Mount Three.js RunnerEngine once
   useEffect(() => {
     const mountEl = canvasMountRef.current;
@@ -1040,7 +1038,7 @@ export default function App() {
         }
       },
     });
-    engine.setArenaBillboardSubtitle('TEAM ALPHA VS BRAVO · 4V4');
+    engine.setArenaBillboardSubtitle('1V1 HEAD-TO-HEAD DUEL · LIVE');
     engineRef.current = engine;
 
     // Support ?autostart=1 for automated testing and quick launch directly into active 4v4 gameplay
@@ -1230,18 +1228,11 @@ export default function App() {
         <GameHUD
           hud={hud}
           squadMatch={squadMatch}
-          muted={save.muted}
-          weatherMode={save.weatherMode}
-          timeOfDayMode={save.timeOfDay}
           equippedTrail={save.equippedTrail}
           hitFlash={hitFlash}
           localEliminatedWhileTeamAlive={localEliminatedWhileTeamAlive}
           revivedOnce={localRevivedOnce}
           onPause={handlePause}
-          onToggleMute={handleToggleMute}
-          onCycleWeather={handleCycleWeather}
-          onCycleTimeOfDay={handleCycleTimeOfDay}
-          onActivateHoverboard={() => engineRef.current?.triggerHoverboard()}
           onReviveInMatch={handleReviveInMatch}
           onFastForwardMatch={handleFastForwardMatch}
         />

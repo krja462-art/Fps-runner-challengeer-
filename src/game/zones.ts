@@ -259,3 +259,90 @@ export function computeTimeOfDayState(
     neonBoost,
   };
 }
+
+export interface SkyboxVisualPreset {
+  modeKey: string;
+  dayWeight: number;
+  eveningWeight: number;
+  nightWeight: number;
+  rainWeight: number;
+  overcastWeight: number;
+  horizonHex: number;
+  cloudTintHex: number;
+  starOpacity: number;
+  sunOpacity: number;
+  moonOpacity: number;
+  fogDensityMultiplier: number;
+  exposure: number;
+}
+
+/**
+ * Resolves explicit Three.js skybox visual parameters from the HUD's active timeOfDay and weather
+ * so 'day', 'night', 'evening', and 'rain' (plus storm/snow/fog/clear) look unmistakably distinct.
+ */
+export function computeSkyboxVisualPreset(
+  timeOfDay: ActiveTimeOfDay,
+  weather: ActiveWeather,
+): SkyboxVisualPreset {
+  const isRain = weather === 'rain';
+  const isStorm = weather === 'storm';
+  const isFog = weather === 'fog';
+  const isSnow = weather === 'snow';
+
+  const rainWeight = isStorm ? 1.0 : isRain ? 0.85 : 0.0;
+  const overcastWeight = isStorm ? 0.95 : isRain ? 0.72 : isFog ? 0.65 : isSnow ? 0.45 : 0.0;
+
+  if (timeOfDay === 'night') {
+    return {
+      modeKey: `night_${weather}`,
+      dayWeight: 0,
+      eveningWeight: 0,
+      nightWeight: 1,
+      rainWeight,
+      overcastWeight,
+      horizonHex: isRain || isStorm ? 0x0a1326 : isFog ? 0x10222b : 0x050712,
+      cloudTintHex: isRain || isStorm ? 0x162238 : 0x1e293b,
+      starOpacity: isRain || isStorm ? 0.14 : isFog ? 0.25 : 0.95,
+      sunOpacity: 0,
+      moonOpacity: isRain || isStorm ? 0.32 : 0.96,
+      fogDensityMultiplier: isFog ? 1.55 : isRain || isStorm ? 1.28 : 1.0,
+      exposure: isRain || isStorm ? 0.84 : 0.9,
+    };
+  }
+
+  if (timeOfDay === 'evening') {
+    return {
+      modeKey: `evening_${weather}`,
+      dayWeight: 0,
+      eveningWeight: 1,
+      nightWeight: 0,
+      rainWeight,
+      overcastWeight,
+      horizonHex: isRain || isStorm ? 0x26324d : isFog ? 0x3b4d54 : 0x6b2748,
+      cloudTintHex: isRain || isStorm ? 0x475569 : 0xfdba74,
+      starOpacity: isRain || isStorm ? 0.05 : 0.28,
+      sunOpacity: isRain || isStorm ? 0.25 : 0.88,
+      moonOpacity: 0.15,
+      fogDensityMultiplier: isFog ? 1.5 : isRain || isStorm ? 1.25 : 1.0,
+      exposure: isRain || isStorm ? 0.86 : 0.94,
+    };
+  }
+
+  // 'day' mode
+  return {
+    modeKey: `day_${weather}`,
+    dayWeight: 1,
+    eveningWeight: 0,
+    nightWeight: 0,
+    rainWeight,
+    overcastWeight,
+    horizonHex: isRain || isStorm ? 0x3b5370 : isFog ? 0x6a8d96 : isSnow ? 0x9ec5e6 : 0x67b6f7,
+    cloudTintHex: isRain || isStorm ? 0x64748b : 0xf8fafc,
+    starOpacity: 0,
+    sunOpacity: isRain || isStorm ? 0.22 : isFog ? 0.45 : 1.0,
+    moonOpacity: 0,
+    fogDensityMultiplier: isFog ? 1.55 : isRain || isStorm ? 1.3 : 0.92,
+    exposure: isRain || isStorm ? 0.85 : 0.98,
+  };
+}
+

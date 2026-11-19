@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createDefaultSaveData, getDifficultyConfig } from './economy';
 import {
   computeMotionBlurStrength,
+  computeScreenShakeIntensity,
   createObstacle,
   createRunnerWorld,
   extractHUDState,
@@ -17,6 +18,7 @@ import {
   stepRunnerSimulation,
 } from './simulation';
 import {
+  computeSkyboxVisualPreset,
   computeTimeOfDayState,
   DISTRICT_DISTANCE_METERS,
   DISTRICT_ZONES,
@@ -330,6 +332,49 @@ test('asymmetric jump gravity provides apex hang-time and coyote time permits br
   assert.ok(fallDv > apexDv, `descent delta-v (${fallDv.toFixed(4)}) should exceed apex hang delta-v (${apexDv.toFixed(4)})`);
 });
 
+test('screen-shake intensity scales monotonically with speedKmh, damps on hoverboard, and feeds sprint camera motion', () => {
+  const idle = computeScreenShakeIntensity(70, true, false);
+  const cruise = computeScreenShakeIntensity(110, true, false);
+  const fast = computeScreenShakeIntensity(185, true, false);
+  const board = computeScreenShakeIntensity(185, true, true);
+  const crashed = computeScreenShakeIntensity(185, false, false);
 
+  assert.equal(idle, 0);
+  assert.ok(cruise > 0 && fast > cruise && fast <= 1);
+  assert.ok(board > 0 && board < fast, 'hoverboard suspension should damp high-speed screen shake');
+  assert.equal(crashed, 0);
 
+  const world = createRunnerWorld(createDefaultSaveData(), 42);
+  world.player.trauma = 0;
+  const calmCam = getSprintCameraMotion(world.player, 1.25, 0);
+  const fastCam = getSprintCameraMotion(world.player, 1.25, fast);
+  assert.equal(calmCam.screenShakeIntensity, 0);
+  assert.equal(calmCam.shakeX, 0);
+  assert.ok(fastCam.screenShakeIntensity > 0.5);
+  assert.ok(Math.abs(fastCam.shakeX) > 0 || Math.abs(fastCam.shakeY) > 0);
+});
 
+test('dynamic skybox preset visually differentiates day, night, and rain modes from HUD state', () => {
+  const clearDay = computeSkyboxVisualPreset('day', 'clear');
+  const clearNight = computeSkyboxVisualPreset('night', 'clear');
+  const rainDay = computeSkyboxVisualPreset('day', 'rain');
+  const rainNight = computeSkyboxVisualPreset('night', 'rain');
+
+  assert.equal(clearDay.dayWeight, 1);
+  assert.equal(clearDay.nightWeight, 0);
+  assert.equal(clearDay.rainWeight, 0);
+  assert.ok(clearDay.sunOpacity > 0.8 && clearDay.starOpacity === 0);
+
+  assert.equal(clearNight.nightWeight, 1);
+  assert.equal(clearNight.dayWeight, 0);
+  assert.ok(clearNight.starOpacity > 0.8 && clearNight.moonOpacity > 0.8);
+  assert.notEqual(clearDay.horizonHex, clearNight.horizonHex);
+
+  assert.ok(rainDay.rainWeight >= 0.8 && rainDay.overcastWeight >= 0.6);
+  assert.ok(rainDay.sunOpacity < clearDay.sunOpacity);
+  assert.ok(rainDay.fogDensityMultiplier > clearDay.fogDensityMultiplier);
+  assert.notEqual(rainDay.horizonHex, clearDay.horizonHex);
+
+  assert.ok(rainNight.rainWeight >= 0.8 && rainNight.starOpacity < clearNight.starOpacity);
+  assert.notEqual(rainNight.horizonHex, clearNight.horizonHex);
+});

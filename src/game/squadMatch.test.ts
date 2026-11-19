@@ -29,14 +29,14 @@ test('computeRunnerLevel and formatCountdownClock format lobby & matchmaking HUD
   assert.equal(formatCountdownClock(75), '01:15');
 });
 
-test('createSquadRoster populates exclusively real human runners with zero AI bots', () => {
+test('createSquadRoster enforces strict 1v1 head-to-head runners (max 1 per side)', () => {
   const remoteMembers: RemoteSquadMember[] = [
     {
       memberId: 'u2',
       uid: 'u2',
       team: 'alpha',
       slot: 1,
-      playerName: 'ACE_ALLY',
+      playerName: 'EXTRA_ALPHA',
       title: 'Cyber Striker',
       avatarId: 'robot',
       distance: 10,
@@ -58,10 +58,10 @@ test('createSquadRoster populates exclusively real human runners with zero AI bo
   ];
 
   const match = createSquadRoster({
-    matchId: 'room_1',
+    matchId: 'duel_1',
     userUid: 'u1',
     userTeam: 'alpha',
-    userSlot: 2,
+    userSlot: 1,
     userName: 'KARTIK',
     userAvatar: 'human',
     userLevel: 12,
@@ -69,8 +69,8 @@ test('createSquadRoster populates exclusively real human runners with zero AI bo
     remoteMembers,
   });
 
-  // Strictly 3 real runners total — zero fake/bot backfill in unoccupied slots
-  assert.equal(match.runners.length, 3);
+  // Strictly 1v1: local player on alpha + 1 real rival on bravo = 2 total
+  assert.equal(match.runners.length, 2);
   assert.equal(
     match.runners.every((r) => r.isHuman === true),
     true,
@@ -79,30 +79,30 @@ test('createSquadRoster populates exclusively real human runners with zero AI bo
   const alpha = computeTeamSummary(match.runners, 'alpha');
   const bravo = computeTeamSummary(match.runners, 'bravo');
 
-  assert.equal(alpha.totalCount, 2);
+  assert.equal(alpha.totalCount, 1);
   assert.equal(bravo.totalCount, 1);
   assert.deepEqual(
     alpha.members.map((m) => m.slot),
-    [1, 2],
+    [1],
   );
   assert.deepEqual(
     bravo.members.map((m) => m.slot),
     [1],
   );
 
-  const local = alpha.members.find((m) => m.slot === 2)!;
+  const local = alpha.members[0]!;
   assert.equal(local.isLocalPlayer, true);
   assert.equal(local.playerName, 'KARTIK');
   assert.equal(local.title, 'Cyber Striker');
   assert.equal(local.level, 12);
 
-  const rival = bravo.members.find((m) => m.slot === 1)!;
+  const rival = bravo.members[0]!;
   assert.equal(rival.isHuman, true);
   assert.equal(rival.playerName, 'RIVAL_99');
-  assert.equal(rival.badgeLabel, 'LEADER');
+  assert.equal(rival.badgeLabel, 'RIVAL');
 });
 
-test('pickBalancedTeamSlot balances real online players across Alpha and Bravo', () => {
+test('pickBalancedTeamSlot pairs 1v1 players on opposite sides (slot 1)', () => {
   const firstJoin = pickBalancedTeamSlot([], 'u1', 'alpha', 1);
   assert.deepEqual(firstJoin, { team: 'alpha', slot: 1 });
 
@@ -113,24 +113,13 @@ test('pickBalancedTeamSlot balances real online players across Alpha and Bravo',
     1,
   );
   assert.deepEqual(secondJoin, { team: 'bravo', slot: 1 });
-
-  const thirdJoin = pickBalancedTeamSlot(
-    [
-      { uid: 'u1', team: 'alpha', slot: 1 },
-      { uid: 'u2', team: 'bravo', slot: 1 },
-    ],
-    'u3',
-    'alpha',
-    1,
-  );
-  assert.deepEqual(thirdJoin, { team: 'alpha', slot: 2 });
 });
 
-test('real online squad match ends when first real team loses all runners, and solo run waits for local crash', () => {
-  // Real PvP outcomes
-  assert.equal(resolveEliminationWinner(0, 2, 2, 2, 1200, 1400, 'alpha'), 'bravo');
-  assert.equal(resolveEliminationWinner(1, 0, 2, 2, 1500, 1100, 'alpha'), 'alpha');
-  assert.equal(resolveEliminationWinner(1, 1, 2, 2, 500, 500, 'alpha'), null);
+test('1v1 duel ends when either runner crashes first, and solo practice waits for local crash', () => {
+  // Real 1v1 outcomes
+  assert.equal(resolveEliminationWinner(0, 1, 1, 1, 1200, 1400, 'alpha'), 'bravo');
+  assert.equal(resolveEliminationWinner(1, 0, 1, 1, 1500, 1100, 'alpha'), 'alpha');
+  assert.equal(resolveEliminationWinner(1, 1, 1, 1, 500, 500, 'alpha'), null);
 
   // Solo practice with 0 opponents must NOT instant-win at start
   assert.equal(resolveEliminationWinner(1, 0, 1, 0, 100, 0, 'alpha'), null);
@@ -150,7 +139,7 @@ test('real online squad match ends when first real team loses all runners, and s
   };
 
   let state = createSquadRoster({
-    matchId: 'live_room',
+    matchId: 'live_duel',
     userUid: 'u_hero',
     userTeam: 'alpha',
     userSlot: 1,
@@ -159,21 +148,21 @@ test('real online squad match ends when first real team loses all runners, and s
     remoteMembers: [remoteOpponent],
   });
 
-  // Both alive -> match continues
+  // Both alive -> 1v1 continues
   state = stepSquadMatch(state, 0.2, 85, true, [
     { ...remoteOpponent, distance: 78, alive: true },
   ]);
   assert.equal(state.winningTeam, null);
 
-  // Real opponent crashes first -> local player's Alpha team wins!
+  // Rival crashes first -> local player wins 1v1!
   state = stepSquadMatch(state, 0.2, 120, true, [
     { ...remoteOpponent, distance: 92, alive: false },
   ]);
   assert.equal(state.winningTeam, 'alpha');
 
-  // Conversely if local player crashes while real opponent survives -> Bravo wins
+  // Local player crashes while rival survives -> rival wins 1v1
   let loseState = createSquadRoster({
-    matchId: 'live_room_2',
+    matchId: 'live_duel_2',
     userUid: 'u_hero',
     userTeam: 'alpha',
     userSlot: 1,

@@ -112,8 +112,8 @@ export function GameOverModal({
                   {isSoloPractice
                     ? 'Solo Practice Complete'
                     : userWon
-                      ? 'Victory · Your Team Wins!'
-                      : 'Defeat · Opponent Wins'}
+                      ? '1v1 Victory · You Win!'
+                      : '1v1 Defeat · Rival Wins'}
                 </h2>
                 {userWon && (
                   <span className="px-2 py-0.5 rounded bg-amber-400 text-slate-950 text-[11px] font-black uppercase">
@@ -123,10 +123,10 @@ export function GameOverModal({
               </div>
               <p className="text-xs font-bold uppercase tracking-wider text-slate-400 mt-1 truncate">
                 {isSoloPractice
-                  ? 'Solo cyber metro practice run · Sign in with Google to match real players'
+                  ? 'Solo cyber metro practice run · Sign in with Google for 1v1 online duels'
                   : userWon
-                    ? `${oppSummary.label} eliminated first (${yourSummary.aliveCount}/${yourSummary.totalCount} surviving)`
-                    : `${yourSummary.label} eliminated first (${oppSummary.aliveCount}/${oppSummary.totalCount} surviving)`}
+                    ? 'Opponent eliminated first · You won the 1v1 duel!'
+                    : 'You were eliminated first · Opponent won the 1v1 duel'}
               </p>
             </div>
           </div>
@@ -166,13 +166,13 @@ export function GameOverModal({
           </div>
         </div>
 
-        {/* Real Squad Scoreboard: Your Team vs Opponent Team */}
+        {/* 1v1 Duel Scoreboard: You vs Opponent */}
         <div className={`grid grid-cols-1 ${isSoloPractice ? '' : 'sm:grid-cols-2'} gap-2.5`}>
           {(isSoloPractice
-            ? [{ summary: yourSummary, label: `Your Run (${yourSummary.label})`, isYourSide: true }]
+            ? [{ summary: yourSummary, label: 'Your Run', isYourSide: true }]
             : [
-                { summary: yourSummary, label: `Your Team (${yourSummary.label})`, isYourSide: true },
-                { summary: oppSummary, label: `Opponent (${oppSummary.label})`, isYourSide: false },
+                { summary: yourSummary, label: 'You (1v1)', isYourSide: true },
+                { summary: oppSummary, label: 'Opponent (1v1)', isYourSide: false },
               ]
           ).map(({ summary, label, isYourSide }) => {
             const sideWon = !isSoloPractice && squadMatch.winningTeam === summary.team;

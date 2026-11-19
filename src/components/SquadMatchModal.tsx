@@ -1,10 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { RefreshCw, UserPlus, Wifi, X } from 'lucide-react';
+import { RefreshCw, Wifi, X } from 'lucide-react';
 import {
   computeTeamSummary,
   formatCountdownClock,
-  SQUAD_SLOTS,
   type SquadMatchState,
   type SquadRunner,
   type SquadSlot,
@@ -171,42 +170,12 @@ export function SquadMatchModal({
   };
 
   const progressPct = hasRealOpponent
-    ? Math.round(((COUNTDOWN_START_SEC - countdownSec) / COUNTDOWN_START_SEC) * 65 + 35)
+    ? Math.round(((COUNTDOWN_START_SEC - countdownSec) / COUNTDOWN_START_SEC) * 60 + 40)
     : isVerifiedOnline
-      ? Math.max(18, Math.round((totalRealPlayers / 8) * 35))
-      : 10;
+      ? Math.max(25, Math.round((totalRealPlayers / 2) * 45))
+      : 15;
 
-  const renderUserSideSlot = (slot: SquadSlot, idx: number) => {
-    const member = userSummary.members.find((m) => m.slot === slot);
-
-    if (!member) {
-      return (
-        <div key={`${roster.userTeam}_${slot}`} className="relative">
-          <button
-            type="button"
-            data-testid={`slot-${roster.userTeam}-${slot}`}
-            onClick={() => onSelectTeamSlot(roster.userTeam, slot)}
-            className="relative w-full flex items-center gap-2 sm:gap-2.5 px-2 py-2 sm:px-2.5 sm:py-2.5 rounded-xl border border-dashed border-cyan-500/40 bg-[#081022]/85 hover:border-cyan-300/80 hover:bg-[#0d1933]/90 text-left transition-colors cursor-pointer"
-          >
-            <span className="absolute -top-1.5 -left-1.5 px-1.5 py-0.5 rounded bg-[#0e203d] border border-cyan-400/50 text-cyan-200 text-[9px] sm:text-[10px] font-black leading-none tabular-nums">
-              #{slot}
-            </span>
-            <div className="w-11 h-11 sm:w-14 sm:h-14 rounded-lg border border-cyan-500/30 bg-[#060c1a] flex items-center justify-center shrink-0">
-              <UserPlus className="w-4 h-4 sm:w-5 sm:h-5 text-cyan-400/60" />
-            </div>
-            <div className="flex-1 min-w-0 leading-tight">
-              <span className="block text-[10px] sm:text-xs font-black uppercase tracking-wider text-slate-300 truncate">
-                OPEN SLOT
-              </span>
-              <span className="block text-[9px] sm:text-[11px] font-bold uppercase text-cyan-300/75 truncate mt-0.5">
-                {isVerifiedOnline ? 'WAITING FOR PLAYER' : 'TAP TO MOVE HERE'}
-              </span>
-            </div>
-          </button>
-        </div>
-      );
-    }
-
+  const renderUserCard = (member: SquadRunner, idx: number) => {
     const isGoldCard = member.isLocalPlayer;
     const occupiedByOtherHuman = !member.isLocalPlayer;
 
@@ -231,12 +200,6 @@ export function SquadMatchModal({
             #{member.slot}
           </span>
 
-          {isGoldCard && (
-            <span className="absolute -top-1 right-2 px-1.5 py-0.5 rounded-b bg-amber-400 text-slate-950 text-[8px] sm:text-[9px] font-black tracking-wider shadow">
-              MVP
-            </span>
-          )}
-
           <RunnerPortrait
             member={member}
             save={save}
@@ -245,7 +208,7 @@ export function SquadMatchModal({
           />
 
           <div className="flex-1 min-w-0 flex flex-col justify-center leading-tight">
-            <span className="text-[11px] sm:text-sm font-black uppercase tracking-wide text-white truncate pr-4">
+            <span className="text-[11px] sm:text-sm font-black uppercase tracking-wide text-white truncate pr-2">
               {member.playerName}
             </span>
             <span className="text-[10px] sm:text-xs font-extrabold text-cyan-300 tabular-nums mt-0.5">
@@ -278,37 +241,7 @@ export function SquadMatchModal({
     );
   };
 
-  const renderOpponentSideSlot = (slot: SquadSlot, idx: number) => {
-    const member = oppSummary.members.find((m) => m.slot === slot);
-
-    if (!member) {
-      return (
-        <div key={`${oppTeamId}_${slot}`} className="relative">
-          <button
-            type="button"
-            data-testid={`slot-${oppTeamId}-${slot}`}
-            onClick={() => onSelectTeamSlot(oppTeamId, slot)}
-            className="relative w-full flex items-center justify-end gap-2 sm:gap-2.5 px-2 py-2 sm:px-2.5 sm:py-2.5 rounded-xl border border-dashed border-rose-500/40 bg-[#140a1d]/85 hover:border-rose-400/80 hover:bg-[#1f0e2c]/90 text-right transition-colors cursor-pointer"
-          >
-            <span className="absolute -top-1.5 -right-1.5 px-1.5 py-0.5 rounded bg-[#2a0e1d] border border-rose-400/50 text-rose-200 text-[9px] sm:text-[10px] font-black leading-none tabular-nums">
-              #{slot}
-            </span>
-            <div className="flex-1 min-w-0 leading-tight">
-              <span className="block text-[10px] sm:text-xs font-black uppercase tracking-wider text-slate-300 truncate">
-                OPEN SLOT
-              </span>
-              <span className="block text-[9px] sm:text-[11px] font-bold uppercase text-rose-300/75 truncate mt-0.5">
-                {isVerifiedOnline ? 'FINDING OPPONENT' : 'TAP TO SWITCH SIDE'}
-              </span>
-            </div>
-            <div className="w-11 h-11 sm:w-14 sm:h-14 rounded-lg border border-rose-500/30 bg-[#0d0714] flex items-center justify-center shrink-0">
-              <UserPlus className="w-4 h-4 sm:w-5 sm:h-5 text-rose-400/60" />
-            </div>
-          </button>
-        </div>
-      );
-    }
-
+  const renderOpponentCard = (member: SquadRunner, idx: number) => {
     const isLeader = member.slot === 1;
 
     return (
@@ -345,7 +278,7 @@ export function SquadMatchModal({
             </div>
 
             <span className="mt-1 text-[9px] sm:text-[11px] font-black uppercase tracking-wider truncate text-emerald-300">
-              ONLINE PLAYER
+              ONLINE RIVAL
             </span>
           </div>
 
@@ -357,11 +290,9 @@ export function SquadMatchModal({
           />
         </div>
 
-        {isLeader && (
-          <span className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded bg-rose-500 text-white text-[9px] sm:text-[10px] font-black uppercase tracking-widest shadow">
-            LEADER
-          </span>
-        )}
+        <span className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded bg-rose-500 text-white text-[9px] sm:text-[10px] font-black uppercase tracking-widest shadow">
+          RIVAL
+        </span>
       </div>
     );
   };
@@ -385,7 +316,7 @@ export function SquadMatchModal({
               id="squad-match-title"
               className="text-center font-black uppercase tracking-wider text-sm sm:text-2xl text-slate-100 drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)] leading-tight"
             >
-              RGM - REAL ONLINE VS
+              RGM - 1V1 ONLINE DUEL
             </h2>
 
             <div className="flex items-center gap-1.5 shrink-0">
@@ -409,32 +340,32 @@ export function SquadMatchModal({
 
           <div className="text-center">
             <p className="font-black uppercase tracking-wider text-base sm:text-2xl text-white drop-shadow-[0_3px_10px_rgba(0,0,0,0.9)] leading-none">
-              CYBER DOWNTOWN - BATTLE
+              CYBER DOWNTOWN - 1V1 DUEL
             </p>
             <div className="mt-1 flex items-center justify-between gap-2 px-1">
               <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-emerald-300">
                 <Wifi className="w-3 h-3" />
                 {isVerifiedOnline
                   ? roster.matchId
-                    ? `REAL ROOM · ${totalRealPlayers}/8 ONLINE`
-                    : 'CONNECTING ROOM...'
-                  : 'REAL PLAYERS ONLY (NO BOTS)'}
+                    ? `1V1 ROOM · ${totalRealPlayers}/2 PLAYERS`
+                    : 'CONNECTING 1V1 ROOM...'
+                  : '1V1 ONLINE MATCHMAKING'}
               </span>
               <span className="text-[10px] sm:text-xs font-extrabold uppercase tracking-widest text-slate-300">
-                4v4 | {difficulty.toUpperCase()}
+                1V1 | {difficulty.toUpperCase()}
               </span>
             </div>
           </div>
         </div>
 
-        {/* Column Labels + 4v4 Real-Player Slots with Center VS Bolt */}
+        {/* Column Labels + 1v1 Duel Slots with Center VS Bolt */}
         <div className="flex-1 flex flex-col justify-center">
           <div className="grid grid-cols-2 gap-6 sm:gap-10 mb-2 px-1">
             <span className="text-left text-xs sm:text-base font-black uppercase tracking-wider text-cyan-300 drop-shadow-[0_0_8px_rgba(34,211,238,0.5)]">
-              YOUR TEAM ({userSummary.totalCount}/4)
+              YOU ({userSummary.totalCount}/1)
             </span>
             <span className="text-right text-xs sm:text-base font-black uppercase tracking-wider text-rose-400 drop-shadow-[0_0_8px_rgba(244,63,94,0.5)]">
-              OPPONENTS ({oppSummary.totalCount}/4)
+              OPPONENT ({oppSummary.totalCount}/1)
             </span>
           </div>
 
@@ -457,32 +388,47 @@ export function SquadMatchModal({
               <div className="w-[3px] flex-1 bg-gradient-to-t from-rose-500/15 via-rose-400 to-white shadow-[0_0_14px_rgba(244,63,94,0.85)]" />
             </div>
 
-            <div className="flex flex-col gap-3 sm:gap-3.5">
-              {SQUAD_SLOTS.map((slot, idx) => renderUserSideSlot(slot, idx))}
+            <div className="flex flex-col gap-3 sm:gap-3.5 justify-center min-h-[112px]">
+              {userSummary.members.map((member, idx) => renderUserCard(member, idx))}
             </div>
 
-            <div className="flex flex-col gap-3 sm:gap-3.5">
-              {SQUAD_SLOTS.map((slot, idx) => renderOpponentSideSlot(slot, idx))}
+            <div className="flex flex-col gap-3 sm:gap-3.5 justify-center min-h-[112px]">
+              {oppSummary.members.length > 0 ? (
+                oppSummary.members.map((member, idx) => renderOpponentCard(member, idx))
+              ) : (
+                <div
+                  data-testid="matchmaking-searching-opponents"
+                  className="w-full px-3 py-4 rounded-xl border border-rose-400/35 bg-[#140a1d]/75 flex flex-col items-center justify-center text-center gap-1.5"
+                >
+                  <RefreshCw className="w-5 h-5 text-rose-300 animate-spin" />
+                  <span className="text-[11px] sm:text-xs font-black uppercase tracking-wider text-white">
+                    FINDING OPPONENT...
+                  </span>
+                  <span className="text-[9px] sm:text-[11px] font-semibold text-rose-200/80">
+                    Your 1v1 rival appears automatically when matched
+                  </span>
+                </div>
+              )}
             </div>
           </div>
         </div>
 
-        {/* Bottom Honest Online Status & Launch Actions */}
+        {/* Bottom Online Status & Launch Actions */}
         <div className="flex flex-col items-center gap-2 pb-1">
           <div className="text-center leading-tight">
             <p className="text-xs sm:text-base font-black uppercase tracking-wider text-amber-300 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
               {hasRealOpponent
-                ? 'REAL OPPONENT MATCHED · STARTING IN...'
+                ? '1V1 OPPONENT MATCHED · STARTING IN...'
                 : isVerifiedOnline
-                  ? 'SEARCHING FOR REAL ONLINE PLAYERS...'
-                  : 'GOOGLE LOGIN REQUIRED FOR REAL-USER 4V4'}
+                  ? 'SEARCHING FOR 1V1 OPPONENT...'
+                  : 'GOOGLE LOGIN REQUIRED FOR 1V1 ONLINE'}
             </p>
             <p className="text-[11px] sm:text-sm font-extrabold uppercase tracking-wider text-slate-200">
               {hasRealOpponent
-                ? `${userSummary.totalCount}v${oppSummary.totalCount} LIVE MATCH READY`
+                ? '1V1 HEAD-TO-HEAD DUEL READY'
                 : isVerifiedOnline
-                  ? 'NO AI BOTS · MATCH STARTS WHEN AN OPPONENT JOINS'
-                  : 'PLAY SOLO PRACTICE NOW OR SIGN IN TO MATCH ONLINE'}
+                  ? 'DUEL STARTS AUTOMATICALLY WHEN AN OPPONENT JOINS'
+                  : 'PLAY SOLO PRACTICE NOW OR SIGN IN FOR 1V1 ONLINE'}
             </p>
           </div>
 
@@ -492,10 +438,10 @@ export function SquadMatchModal({
               data-testid="launch-squad-match-btn"
               data-start="true"
               onClick={triggerLaunch}
-              className="w-full max-w-md py-2 sm:py-2.5 rounded-2xl bg-gradient-to-b from-[#0b69b8] to-[#083c7a] hover:from-[#1279ce] hover:to-[#0a4992] active:scale-[0.99] border-2 border-amber-400 shadow-[0_0_24px_rgba(251,191,36,0.42),0_0_24px_rgba(14,165,233,0.4)] flex items-center justify-center gap-3 cursor-pointer transition-transform"
+              className="w-full max-w-md py-2 sm:py-2.5 rounded-2xl bg-gradient-to-b from-[#ffe566] via-[#facc15] to-[#eab308] hover:from-[#fef08a] hover:via-[#fde047] hover:to-[#f59e0b] active:scale-[0.99] border-2 border-[#fef9c3] shadow-[0_0_24px_rgba(251,191,36,0.48)] flex items-center justify-center gap-3 cursor-pointer transition-transform"
             >
-              <span className="text-xl sm:text-2xl font-black tracking-widest text-white tabular-nums">
-                START NOW · {formattedClock}
+              <span className="text-xl sm:text-2xl font-black tracking-widest text-slate-950 tabular-nums">
+                START 1V1 · {formattedClock}
               </span>
             </button>
           ) : isVerifiedOnline ? (
@@ -508,14 +454,14 @@ export function SquadMatchModal({
                 className="py-2.5 px-3 rounded-xl bg-[#0e203d] hover:bg-[#152d54] disabled:opacity-60 border border-cyan-400/60 text-cyan-200 font-black text-xs sm:text-sm uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <RefreshCw className={`w-4 h-4 ${connectingRoom ? 'animate-spin' : ''}`} />
-                <span>{connectingRoom ? 'Scanning...' : 'Scan Rooms'}</span>
+                <span>{connectingRoom ? 'Scanning...' : 'Scan Match'}</span>
               </button>
               <button
                 type="button"
                 data-testid="launch-squad-match-btn"
                 data-start="true"
                 onClick={triggerLaunch}
-                className="py-2.5 px-3 rounded-xl bg-gradient-to-b from-[#0b69b8] to-[#083c7a] hover:from-[#1279ce] hover:to-[#0a4992] border-2 border-amber-400 text-white font-black text-xs sm:text-sm uppercase tracking-wider cursor-pointer"
+                className="py-2.5 px-3 rounded-xl bg-gradient-to-b from-[#ffe566] via-[#facc15] to-[#eab308] hover:from-[#fef08a] hover:via-[#fde047] hover:to-[#f59e0b] border-2 border-[#fef9c3] text-slate-950 font-black text-xs sm:text-sm uppercase tracking-wider cursor-pointer"
               >
                 Solo Practice
               </button>
@@ -536,7 +482,7 @@ export function SquadMatchModal({
                 data-testid="launch-squad-match-btn"
                 data-start="true"
                 onClick={triggerLaunch}
-                className="py-2.5 px-3 rounded-xl bg-gradient-to-b from-[#0b69b8] to-[#083c7a] hover:from-[#1279ce] hover:to-[#0a4992] border-2 border-amber-400 text-white font-black text-xs sm:text-sm uppercase tracking-wider cursor-pointer"
+                className="py-2.5 px-3 rounded-xl bg-gradient-to-b from-[#ffe566] via-[#facc15] to-[#eab308] hover:from-[#fef08a] hover:via-[#fde047] hover:to-[#f59e0b] border-2 border-[#fef9c3] text-slate-950 font-black text-xs sm:text-sm uppercase tracking-wider cursor-pointer"
               >
                 Solo Practice
               </button>
@@ -551,7 +497,7 @@ export function SquadMatchModal({
               />
             </div>
             <span className="text-[9px] sm:text-[10px] font-semibold tracking-wider text-slate-400">
-              REAL ONLINE MATCHMAKING · ZERO AI BOTS
+              LIVE 1V1 ONLINE MATCHMAKING
             </span>
           </div>
         </div>

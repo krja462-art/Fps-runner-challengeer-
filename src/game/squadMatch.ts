@@ -3,7 +3,8 @@ import type { AvatarStyle } from './types';
 export type SquadTeamId = 'alpha' | 'bravo';
 export type SquadSlot = 1 | 2 | 3 | 4;
 
-export const SQUAD_SLOTS: readonly SquadSlot[] = [1, 2, 3, 4];
+export const SQUAD_SLOTS: readonly SquadSlot[] = [1];
+export const MAX_MATCH_PLAYERS = 2;
 export const SQUAD_WIN_BONUS_COINS = 250;
 
 export interface RemoteSquadMember {
@@ -87,7 +88,7 @@ export function getRunnerRankTitle(distanceMeters: number, bestDistance = 0): st
 }
 
 export function getTeamLabel(team: SquadTeamId): string {
-  return team === 'alpha' ? 'TEAM ALPHA' : 'TEAM BRAVO';
+  return team === 'alpha' ? 'PLAYER 1' : 'PLAYER 2';
 }
 
 export function getOpponentTeam(team: SquadTeamId): SquadTeamId {
@@ -95,46 +96,35 @@ export function getOpponentTeam(team: SquadTeamId): SquadTeamId {
 }
 
 /**
- * Picks a balanced (team, slot) when a real player joins an open online room,
- * ensuring the first opponent automatically faces Team Alpha from Team Bravo.
+ * Picks the open 1v1 duel side ('alpha' or 'bravo', always slot 1) when a player joins an online room,
+ * ensuring the second player automatically faces Player 1 head-to-head.
  */
 export function pickBalancedTeamSlot(
   existingMembers: ReadonlyArray<Pick<RemoteSquadMember, 'uid' | 'team' | 'slot'>>,
   joiningUid: string,
   preferredTeam: SquadTeamId,
-  preferredSlot: SquadSlot,
+  _preferredSlot: SquadSlot = 1,
 ): { team: SquadTeamId; slot: SquadSlot } {
   const others = existingMembers.filter((m) => m.uid !== joiningUid);
-  const taken = new Set(others.map((m) => `${m.team}_${m.slot}`));
-  const alphaCount = others.filter((m) => m.team === 'alpha').length;
-  const bravoCount = others.filter((m) => m.team === 'bravo').length;
+  const alphaTaken = others.some((m) => m.team === 'alpha');
+  const bravoTaken = others.some((m) => m.team === 'bravo');
 
-  let targetTeam: SquadTeamId = preferredTeam;
-  if (alphaCount !== bravoCount) {
-    targetTeam = alphaCount < bravoCount ? 'alpha' : 'bravo';
+  if (!alphaTaken && !bravoTaken) {
+    return { team: preferredTeam, slot: 1 };
+  }
+  if (!alphaTaken) {
+    return { team: 'alpha', slot: 1 };
+  }
+  if (!bravoTaken) {
+    return { team: 'bravo', slot: 1 };
   }
 
-  if (!taken.has(`${targetTeam}_${preferredSlot}`)) {
-    return { team: targetTeam, slot: preferredSlot };
-  }
-
-  const openTargetSlot = SQUAD_SLOTS.find((s) => !taken.has(`${targetTeam}_${s}`));
-  if (openTargetSlot) {
-    return { team: targetTeam, slot: openTargetSlot };
-  }
-
-  const fallbackTeam = getOpponentTeam(targetTeam);
-  const openFallbackSlot = SQUAD_SLOTS.find((s) => !taken.has(`${fallbackTeam}_${s}`));
-  if (openFallbackSlot) {
-    return { team: fallbackTeam, slot: openFallbackSlot };
-  }
-
-  return { team: preferredTeam, slot: preferredSlot };
+  return { team: preferredTeam, slot: 1 };
 }
 
 /**
- * Builds the 4v4 squad roster exclusively from real joined human runners
- * (local player + verified online Firestore members). Zero AI bots.
+ * Builds the 1v1 duel roster exclusively from real joined human runners
+ * (local player + up to 1 verified online opponent).
  */
 export function createSquadRoster(params: {
   matchId?: string | null;
@@ -156,57 +146,55 @@ export function createSquadRoster(params: {
   const localLevel = Math.max(1, params.userLevel ?? 1 + Math.floor(localBest / 350));
 
   for (const team of ['alpha', 'bravo'] as const) {
-    for (const slot of SQUAD_SLOTS) {
-      if (team === params.userTeam && slot === params.userSlot) {
-        runners.push({
-          id: localUid,
-          team,
-          slot,
-          playerName: params.userName,
-          title: getRunnerRankTitle(0, localBest),
-          avatarId: params.userAvatar,
-          level: localLevel,
-          badgeLabel: slot === 1 ? 'CAPTAIN' : 'READY',
-          powerRatio: Math.min(0.96, 0.56 + localLevel * 0.018),
-          isHuman: true,
-          isLocalPlayer: true,
-          distance: 0,
-          alive: true,
-          eliminatedAtSec: null,
-        });
-        continue;
-      }
+    if (team === params.userTeam) {
+      runners.push({
+        id: localUid,
+        team,
+        slot: 1,
+        playerName: params.userName,
+        title: getRunnerRankTitle(0, localBest),
+        avatarId: params.userAvatar,
+        level: localLevel,
+        badgeLabel: 'READY',
+        powerRatio: Math.min(0.96, 0.56 + localLevel * 0.018),
+        isHuman: true,
+        isLocalPlayer: true,
+        distance: 0,
+        alive: true,
+        eliminatedAtSec: null,
+      });
+      continue;
+    }
 
-      const remoteMatch = remoteList.find(
-        (m) => m.team === team && m.slot === slot && m.uid !== localUid && !usedRemoteUids.has(m.uid),
-      );
-      if (remoteMatch) {
-        usedRemoteUids.add(remoteMatch.uid);
-        const derivedLevel = Math.max(1, 1 + Math.floor(Math.max(remoteMatch.distance, 0) / 180));
-        runners.push({
-          id: remoteMatch.uid,
-          team,
-          slot,
-          playerName: remoteMatch.playerName,
-          title: remoteMatch.title || getRunnerRankTitle(remoteMatch.distance),
-          avatarId: remoteMatch.avatarId,
-          level: derivedLevel,
-          badgeLabel: team !== params.userTeam && slot === 1 ? 'LEADER' : 'ONLINE',
-          powerRatio: Math.min(0.96, 0.54 + derivedLevel * 0.018),
-          isHuman: true,
-          isLocalPlayer: false,
-          distance: Math.max(0, Math.round(remoteMatch.distance)),
-          alive: remoteMatch.alive,
-          eliminatedAtSec: remoteMatch.alive ? null : 0,
-        });
-      }
+    const remoteMatch = remoteList.find(
+      (m) => m.team === team && m.uid !== localUid && !usedRemoteUids.has(m.uid),
+    );
+    if (remoteMatch) {
+      usedRemoteUids.add(remoteMatch.uid);
+      const derivedLevel = Math.max(1, 1 + Math.floor(Math.max(remoteMatch.distance, 0) / 180));
+      runners.push({
+        id: remoteMatch.uid,
+        team,
+        slot: 1,
+        playerName: remoteMatch.playerName,
+        title: remoteMatch.title || getRunnerRankTitle(remoteMatch.distance),
+        avatarId: remoteMatch.avatarId,
+        level: derivedLevel,
+        badgeLabel: 'RIVAL',
+        powerRatio: Math.min(0.96, 0.54 + derivedLevel * 0.018),
+        isHuman: true,
+        isLocalPlayer: false,
+        distance: Math.max(0, Math.round(remoteMatch.distance)),
+        alive: remoteMatch.alive,
+        eliminatedAtSec: remoteMatch.alive ? null : 0,
+      });
     }
   }
 
   return {
     matchId: params.matchId ?? null,
     userTeam: params.userTeam,
-    userSlot: params.userSlot,
+    userSlot: 1,
     runners,
     elapsedSec: 0,
     winningTeam: null,

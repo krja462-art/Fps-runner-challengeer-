@@ -518,11 +518,11 @@ export function SplashScreen({
             {modal === 'help' && (
               <div className="flex flex-col gap-2.5 text-xs text-slate-300 leading-relaxed">
                 <p>
-                  <strong className="text-white">Google Sign-In:</strong> Syncs your online 4v4
-                  squad matches, wins, and profile across sessions.
+                  <strong className="text-white">Google Sign-In:</strong> Syncs your online 1v1
+                  duel matches, wins, and profile across sessions.
                 </p>
                 <p>
-                  <strong className="text-white">Guest Play:</strong> Jump straight into 4v4 squad
+                  <strong className="text-white">Guest Play:</strong> Jump straight into 1v1 cyber
                   runs immediately with local progress saved on your device.
                 </p>
                 <p>

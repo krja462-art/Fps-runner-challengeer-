@@ -34,6 +34,7 @@ import {
 } from './models';
 import {
   computeMotionBlurStrength,
+  computeScreenShakeIntensity,
   createRunnerWorld,
   extractHUDState,
   getPlayerEyeHeight,
@@ -53,6 +54,7 @@ import {
   type ProceduralTextures,
 } from './textures';
 import type {
+  ActiveTimeOfDay,
   ActiveWeather,
   GameState,
   HUDState,
@@ -62,11 +64,13 @@ import type {
   RunStats,
 } from './types';
 import {
+  computeSkyboxVisualPreset,
   computeTimeOfDayState,
   DISTRICT_ZONES,
   getZoneForDistance,
   getZoneIndexForDistance,
   resolveActiveWeather,
+  type SkyboxVisualPreset,
 } from './zones';
 
 export interface EngineCallbacks {
@@ -271,6 +275,8 @@ export class RunnerEngine {
   private titleTourZ = 0;
 
   private peakSpeedKmh = 86;
+  private screenShakeIntensity = 0;
+  private screenShakeScale = 1.0;
 
   private frameId = 0;
   private lastTime = 0;
@@ -790,65 +796,11 @@ export class RunnerEngine {
       this.lightningFlash = 0;
     }
 
-    // 2. Blend sky, fog, lights, Sun/Moon/Stars, night streetlamps & clouds slowly across Day/Evening/Night
     const blendRate = this.saveData.timeOfDay === 'auto' ? 1.4 : 3.2;
     const blend = this.snapAtmosphere ? 1.0 : 1 - Math.exp(-blendRate * dt);
     this.snapAtmosphere = false;
-    const bgColor = this.scene.background as THREE.Color;
-    // Blend sky horizon smoothly: Bright Morning Blue in Day, Sunset Purple-Orange in Evening, Deep Space Black at Night
-    _targetColor.setHex(zone.horizonHex).lerp(_todColor.setHex(tod.skyHorizonHex), 0.84);
-    if (tod.dayWeight > 0.25) {
-      _targetColor.lerp(_color.setHex(0x7cc4f8), tod.dayWeight * 0.88);
-    } else if (tod.eveningWeight > 0.25) {
-      _targetColor.lerp(_color.setHex(0xd96b43), tod.eveningWeight * 0.34);
-    } else if (tod.nightWeight > 0.25) {
-      _targetColor.lerp(_color.setHex(0x050712), tod.nightWeight * 0.86);
-    }
-    if (activeWeather === 'storm' && this.lightningFlash > 0.05) {
-      _targetColor.lerp(_color.setHex(0x818cf8), this.lightningFlash * 0.55);
-    } else if (activeWeather === 'fog') {
-      _targetColor.lerp(_color.setHex(0x3b6e6c), 0.32);
-    }
-    bgColor.lerp(_targetColor, blend);
 
-    const fog = this.scene.fog as THREE.FogExp2;
-    fog.color.copy(bgColor);
-    const targetFogDensity =
-      activeWeather === 'fog'
-        ? 0.0066
-        : activeWeather === 'storm'
-          ? Math.max(zone.fogDensity, 0.005)
-          : activeWeather === 'snow'
-            ? Math.max(zone.fogDensity, 0.0044)
-            : activeWeather === 'clear'
-              ? Math.min(zone.fogDensity, 0.0029)
-              : zone.fogDensity;
-    fog.density += (targetFogDensity - fog.density) * blend;
-
-    this.groundMat.color.lerp(_targetColor.setHex(zone.groundHex), blend);
-    if (tod.nightWeight > 0.25) {
-      this.groundMat.color.lerp(_todColor.setHex(0x0b1020), tod.nightWeight * 0.45);
-    }
-
-    _targetColor.setHex(zone.hemiSkyHex).lerp(_todColor.setHex(tod.hemiSkyHex), 0.72);
-    this.hemiLight.color.lerp(_targetColor, blend);
-    this.hemiLight.groundColor.lerp(_targetColor.setHex(zone.hemiGroundHex), blend);
-    this.hemiLight.intensity +=
-      (zone.hemiIntensity * tod.hemiIntensityScale + this.lightningFlash * 1.4 - this.hemiLight.intensity) *
-      blend;
-
-    _targetColor.setHex(zone.dirColorHex).lerp(_todColor.setHex(tod.dirLightHex), 0.78);
-    this.dirLight.color.lerp(_targetColor, blend);
-    this.dirLight.intensity +=
-      (zone.dirIntensity * tod.dirIntensityScale + this.lightningFlash * 2.2 - this.dirLight.intensity) *
-      blend;
-
-    this.rimLight.color.lerp(_targetColor.setHex(zone.rimColorHex), blend);
-    this.rimLight.intensity +=
-      (zone.rimIntensity * (0.85 + tod.nightWeight * 0.45) + this.lightningFlash * 1.5 - this.rimLight.intensity) *
-      blend;
-
-    // Update Realistic Procedural GLSL Sky Dome (follows player Z cleanly)
+    // 2. Update Realistic Procedural GLSL Skybox, Sun/Moon/Stars, Clouds, Fog & Exposure from HUD timeOfDay + weather
     this.currentSunElev += (tod.sunElevationDeg - this.currentSunElev) * blend;
     this.currentSunAzimuth += (tod.sunAzimuthDeg - this.currentSunAzimuth) * blend;
     this.currentMoonElev += (tod.moonElevationDeg - this.currentMoonElev) * blend;
@@ -862,42 +814,65 @@ export class RunnerEngine {
     const moonTheta = THREE.MathUtils.degToRad(this.currentMoonAzimuth);
     _moonVec.setFromSphericalCoords(1, moonPhi, moonTheta);
 
-    this.skyDome.mesh.position.set(0, -10, refZ);
-    this.skyDome.uniforms.uTime.value = timeSec;
     this.skyDome.uniforms.uSunDir.value.copy(_sunVec);
     this.skyDome.uniforms.uMoonDir.value.copy(_moonVec);
-    this.skyDome.uniforms.uDayWeight.value += (tod.dayWeight - this.skyDome.uniforms.uDayWeight.value) * blend;
-    this.skyDome.uniforms.uEveningWeight.value +=
-      (tod.eveningWeight - this.skyDome.uniforms.uEveningWeight.value) * blend;
-    this.skyDome.uniforms.uNightWeight.value +=
-      (tod.nightWeight - this.skyDome.uniforms.uNightWeight.value) * blend;
-    this.skyDome.uniforms.uHorizonColor.value.copy(bgColor);
-    this.skyDome.uniforms.uLightning.value = this.lightningFlash;
 
-    // Tint translucent foreground clouds smoothly across Day, Sunset & Night
-    _targetColor.setHex(0xf8fafc);
-    if (tod.eveningWeight > 0.1) _targetColor.lerp(_color.setHex(0xfdba74), tod.eveningWeight * 0.72);
-    if (tod.nightWeight > 0.1) _targetColor.lerp(_color.setHex(0x1e293b), tod.nightWeight * 0.85);
-    this.assets.cloudMat.color.lerp(_targetColor, blend);
-    this.assets.cloudMat.emissive.copy(_targetColor);
-    this.assets.cloudMat.emissiveIntensity = 0.08 + tod.eveningWeight * 0.14;
+    const skyPreset = this.updateSkyboxForHUD(tod.activeTimeOfDay, activeWeather, blend, refZ, timeSec);
+
+    const fog = this.scene.fog as THREE.FogExp2;
+    const baseFogDensity =
+      activeWeather === 'fog'
+        ? 0.0066
+        : activeWeather === 'storm'
+          ? Math.max(zone.fogDensity, 0.005)
+          : activeWeather === 'rain'
+            ? Math.max(zone.fogDensity, 0.0044)
+            : activeWeather === 'snow'
+              ? Math.max(zone.fogDensity, 0.0044)
+              : activeWeather === 'clear'
+                ? Math.min(zone.fogDensity, 0.0029)
+                : zone.fogDensity;
+    const targetFogDensity = Math.min(0.0085, baseFogDensity * skyPreset.fogDensityMultiplier);
+    fog.density += (targetFogDensity - fog.density) * blend;
+
+    this.groundMat.color.lerp(_targetColor.setHex(zone.groundHex), blend);
+    if (tod.nightWeight > 0.25) {
+      this.groundMat.color.lerp(_todColor.setHex(0x0b1020), tod.nightWeight * 0.45);
+    }
+
+    _targetColor.setHex(zone.hemiSkyHex).lerp(_todColor.setHex(tod.hemiSkyHex), 0.72);
+    if (activeWeather === 'rain' || activeWeather === 'storm') {
+      _targetColor.lerp(_color.setHex(0x64748b), 0.35);
+    }
+    this.hemiLight.color.lerp(_targetColor, blend);
+    this.hemiLight.groundColor.lerp(_targetColor.setHex(zone.hemiGroundHex), blend);
+    const rainLightAtten = activeWeather === 'rain' || activeWeather === 'storm' ? 0.82 : 1.0;
+    this.hemiLight.intensity +=
+      (zone.hemiIntensity * tod.hemiIntensityScale * rainLightAtten +
+        this.lightningFlash * 1.4 -
+        this.hemiLight.intensity) *
+      blend;
+
+    _targetColor.setHex(zone.dirColorHex).lerp(_todColor.setHex(tod.dirLightHex), 0.78);
+    this.dirLight.color.lerp(_targetColor, blend);
+    this.dirLight.intensity +=
+      (zone.dirIntensity * tod.dirIntensityScale * rainLightAtten +
+        this.lightningFlash * 2.2 -
+        this.dirLight.intensity) *
+      blend;
+
+    this.rimLight.color.lerp(_targetColor.setHex(zone.rimColorHex), blend);
+    this.rimLight.intensity +=
+      (zone.rimIntensity * (0.85 + tod.nightWeight * 0.45) + this.lightningFlash * 1.5 - this.rimLight.intensity) *
+      blend;
 
     // Position 3D Sun, Cratered Moon & 260-Star Skyfield centered around runner
     if (this.celestialRig) {
       this.celestialRig.group.position.set(0, 0, refZ);
-
       this.celestialRig.sunGroup.position.setFromSphericalCoords(185, sunPhi, sunTheta);
-      this.celestialRig.sunGroup.visible = tod.sunOpacity > 0.02;
-      this.celestialRig.sunHaloMat.opacity = tod.sunOpacity * 0.52;
       this.celestialRig.sunGroup.lookAt(this.camera.position);
-
       this.celestialRig.moonGroup.position.setFromSphericalCoords(180, moonPhi, moonTheta);
-      this.celestialRig.moonGroup.visible = tod.moonOpacity > 0.02;
-      this.celestialRig.moonHaloMat.opacity = tod.moonOpacity * 0.42;
       this.celestialRig.moonGroup.lookAt(this.camera.position);
-
-      this.celestialRig.starsMesh.visible = tod.starOpacity > 0.02;
-      this.celestialRig.starsMat.opacity = tod.starOpacity;
       this.celestialRig.starsMesh.rotation.y = timeSec * 0.008;
     }
 
@@ -1777,8 +1752,15 @@ export class RunnerEngine {
           this.hoverboardMesh.visible = false;
         }
 
-        // Biomechanical Sprint Camera Motion (Footstrike impact, lateral sway, landing dip & shake)
-        const camMotion = getSprintCameraMotion(p, timeSec);
+        // Speed-scaled camera screen-shake intensity parameter hooked into the main FPS camera controller
+        const speedKmh = p.speed * 3.6;
+        const targetScreenShake =
+          computeScreenShakeIntensity(speedKmh, p.alive, p.hoverboardTimer > 0) * this.screenShakeScale;
+        this.screenShakeIntensity +=
+          (targetScreenShake - this.screenShakeIntensity) * (1 - Math.exp(-10 * dt));
+
+        // Biomechanical Sprint Camera Motion (Footstrike impact, lateral sway, landing dip & speed-scaled shake)
+        const camMotion = getSprintCameraMotion(p, timeSec, this.screenShakeIntensity);
         const eyeY = getPlayerEyeHeight(p);
 
         // First-Person Animated Running Arms & Robot Hands synced to Stride, Jump, Slide & Hoverboard
@@ -1887,7 +1869,6 @@ export class RunnerEngine {
         this.camera.updateProjectionMatrix();
 
         // Scale post-processing radial motion blur intensity smoothly with speedKmh
-        const speedKmh = p.speed * 3.6;
         const targetBlur = computeMotionBlurStrength(speedKmh, p.hoverboardTimer > 0, p.alive);
         const curBlur = this.motionBlurPass.uniforms['uStrength'].value as number;
         this.motionBlurPass.uniforms['uStrength'].value =
@@ -1906,7 +1887,8 @@ export class RunnerEngine {
           );
         }
       } else {
-        // Paused or GameOver: keep particles settling cleanly and fade out motion blur
+        // Paused or GameOver: settle particles, zero screen-shake, and fade out motion blur
+        this.screenShakeIntensity = 0;
         this.updateParticles(dt);
         const curBlur = this.motionBlurPass.uniforms['uStrength'].value as number;
         this.motionBlurPass.uniforms['uStrength'].value = curBlur * Math.exp(-12 * dt);
@@ -2042,6 +2024,81 @@ export class RunnerEngine {
     window.addEventListener('resize', this.handleResize);
     this.renderer.domElement.addEventListener('touchstart', this.handleTouchStart, { passive: true });
     this.renderer.domElement.addEventListener('touchmove', this.handleTouchMove, { passive: true });
+  }
+
+  public getScreenShakeIntensity(): number {
+    return this.screenShakeIntensity;
+  }
+
+  public setScreenShakeScale(scale: number): void {
+    this.screenShakeScale = THREE.MathUtils.clamp(scale, 0, 2);
+  }
+
+  /**
+   * Dynamically updates the Three.js procedural skybox dome, horizon fog color, cloud tint,
+   * celestial Sun/Moon/Stars visibility, and exposure based on the HUD's active timeOfDay and weather.
+   */
+  public updateSkyboxForHUD(
+    timeOfDay: ActiveTimeOfDay,
+    weather: ActiveWeather,
+    blend = 1.0,
+    refZ = this.world.player.z,
+    timeSec = this.elapsedSec,
+  ): SkyboxVisualPreset {
+    const preset = computeSkyboxVisualPreset(timeOfDay, weather);
+    if (!this.skyDome || !this.scene) return preset;
+
+    const alpha = THREE.MathUtils.clamp(blend, 0, 1);
+    const bgColor = this.scene.background as THREE.Color;
+    _targetColor.setHex(preset.horizonHex);
+    if (weather === 'storm' && this.lightningFlash > 0.05) {
+      _targetColor.lerp(_color.setHex(0x818cf8), this.lightningFlash * 0.55);
+    }
+    bgColor.lerp(_targetColor, alpha);
+
+    const fog = this.scene.fog as THREE.FogExp2 | null;
+    if (fog) {
+      fog.color.copy(bgColor);
+    }
+
+    this.skyDome.mesh.position.set(0, -10, refZ);
+    this.skyDome.uniforms.uTime.value = timeSec;
+    this.skyDome.uniforms.uDayWeight.value +=
+      (preset.dayWeight - this.skyDome.uniforms.uDayWeight.value) * alpha;
+    this.skyDome.uniforms.uEveningWeight.value +=
+      (preset.eveningWeight - this.skyDome.uniforms.uEveningWeight.value) * alpha;
+    this.skyDome.uniforms.uNightWeight.value +=
+      (preset.nightWeight - this.skyDome.uniforms.uNightWeight.value) * alpha;
+    this.skyDome.uniforms.uRainWeight.value +=
+      (preset.rainWeight - this.skyDome.uniforms.uRainWeight.value) * alpha;
+    this.skyDome.uniforms.uOvercastWeight.value +=
+      (preset.overcastWeight - this.skyDome.uniforms.uOvercastWeight.value) * alpha;
+    this.skyDome.uniforms.uHorizonColor.value.copy(bgColor);
+    this.skyDome.uniforms.uLightning.value = this.lightningFlash;
+
+    if (this.assets?.cloudMat) {
+      _targetColor.setHex(preset.cloudTintHex);
+      this.assets.cloudMat.color.lerp(_targetColor, alpha);
+      this.assets.cloudMat.emissive.copy(_targetColor);
+      this.assets.cloudMat.emissiveIntensity =
+        0.08 + preset.eveningWeight * 0.14 - preset.rainWeight * 0.04;
+    }
+
+    if (this.celestialRig) {
+      this.celestialRig.sunGroup.visible = preset.sunOpacity > 0.02;
+      this.celestialRig.sunHaloMat.opacity = preset.sunOpacity * 0.52;
+      this.celestialRig.moonGroup.visible = preset.moonOpacity > 0.02;
+      this.celestialRig.moonHaloMat.opacity = preset.moonOpacity * 0.42;
+      this.celestialRig.starsMesh.visible = preset.starOpacity > 0.02;
+      this.celestialRig.starsMat.opacity = preset.starOpacity;
+    }
+
+    if (this.renderer) {
+      this.renderer.toneMappingExposure +=
+        (preset.exposure - this.renderer.toneMappingExposure) * alpha;
+    }
+
+    return preset;
   }
 
   public dispose(): void {

@@ -41,7 +41,7 @@ function hashFloat(seed: number): number {
   return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
 }
 
-function drawSquadArenaBillboard(canvas: HTMLCanvasElement, subtitle = 'TEAM ALPHA vs TEAM BRAVO · LAST SQUAD STANDING WINS'): void {
+function drawSquadArenaBillboard(canvas: HTMLCanvasElement, subtitle = '1V1 HEAD-TO-HEAD DUEL · LAST RUNNER STANDING WINS'): void {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
@@ -68,7 +68,7 @@ function drawSquadArenaBillboard(canvas: HTMLCanvasElement, subtitle = 'TEAM ALP
   ctx.lineWidth = 2.5;
   ctx.strokeRect(20, 20, w - 40, h - 40);
 
-  // Squad 4v4 Emblem Shield on the left
+  // 1v1 Duel Emblem Shield on the left
   ctx.save();
   ctx.translate(92, 128);
   ctx.shadowColor = '#22d3ee';
@@ -91,20 +91,20 @@ function drawSquadArenaBillboard(canvas: HTMLCanvasElement, subtitle = 'TEAM ALP
   ctx.font = '900 30px sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('4v4', 0, 2);
+  ctx.fillText('1v1', 0, 2);
   ctx.restore();
 
   ctx.textAlign = 'left';
   ctx.fillStyle = '#38bdf8';
   ctx.font = 'bold 21px sans-serif';
-  ctx.fillText('ONLINE SQUAD ARENA · 1-2-3-4 ELIMINATION', 168, 72);
+  ctx.fillText('ONLINE 1V1 ARENA · HEAD-TO-HEAD DUEL', 168, 72);
 
   ctx.save();
   ctx.shadowColor = '#22d3ee';
   ctx.shadowBlur = 14;
   ctx.fillStyle = '#ffffff';
   ctx.font = '900 42px sans-serif';
-  ctx.fillText('4v4 CYBER SQUAD BATTLE', 168, 138);
+  ctx.fillText('1V1 CYBER DUEL BATTLE', 168, 138);
   ctx.restore();
 
   ctx.fillStyle = '#fde047';

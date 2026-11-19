@@ -1947,6 +1947,8 @@ export interface RealisticSkyDome {
     uDayWeight: { value: number };
     uEveningWeight: { value: number };
     uNightWeight: { value: number };
+    uRainWeight: { value: number };
+    uOvercastWeight: { value: number };
     uHorizonColor: { value: THREE.Color };
     uLightning: { value: number };
   };
@@ -1957,6 +1959,7 @@ export interface RealisticSkyDome {
  *  - Deep Space Black (Night)
  *  - Sunset Purple-Orange (Evening)
  *  - Bright Morning Blue (Day)
+ *  - Moody Overcast Slate / Rainstorm Deck (Rain / Storm)
  * with volumetric animated FBM clouds, solar/lunar corona, Milky Way, and star pinpoints.
  */
 export function buildRealisticSkyDome(): RealisticSkyDome {
@@ -1967,6 +1970,8 @@ export function buildRealisticSkyDome(): RealisticSkyDome {
     uDayWeight: { value: 1.0 },
     uEveningWeight: { value: 0.0 },
     uNightWeight: { value: 0.0 },
+    uRainWeight: { value: 0.0 },
+    uOvercastWeight: { value: 0.0 },
     uHorizonColor: { value: new THREE.Color(0x67b6f7) },
     uLightning: { value: 0.0 },
   };
@@ -2028,6 +2033,8 @@ export function buildRealisticSkyDome(): RealisticSkyDome {
       uniform float uDayWeight;
       uniform float uEveningWeight;
       uniform float uNightWeight;
+      uniform float uRainWeight;
+      uniform float uOvercastWeight;
       uniform vec3 uHorizonColor;
       uniform float uLightning;
       varying vec3 vLocalDir;
@@ -2067,23 +2074,32 @@ export function buildRealisticSkyDome(): RealisticSkyDome {
         float y = clamp(dir.y, 0.0, 1.0);
         vec3 skyCol = vVertexSkyColor;
 
-        // 1. Tight Solar Corona & Sunset Rim Scatter
+        // Rain/Overcast atmospheric slate tint so 'rain' visibly contrasts clear 'day' & 'night'
+        vec3 rainZenith = mix(vec3(0.09, 0.15, 0.24), vec3(0.015, 0.03, 0.07), uNightWeight);
+        vec3 rainHorizon = mix(vec3(0.24, 0.34, 0.46), vec3(0.05, 0.09, 0.17), uNightWeight);
+        vec3 rainSky = mix(rainHorizon, rainZenith, smoothstep(0.0, 0.65, y));
+        skyCol = mix(skyCol, rainSky, clamp(uRainWeight * 0.68 + uOvercastWeight * 0.22, 0.0, 0.85));
+
+        float clearFactor = clamp(1.0 - uRainWeight * 0.72, 0.18, 1.0);
+
+        // 1. Tight Solar Corona & Sunset Rim Scatter (softened under rain clouds)
         float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
         float sunWide = pow(sunDot, 5.0);
         float sunTight = pow(sunDot, 56.0);
         vec3 sunGlowDay = vec3(1.0, 0.97, 0.88) * sunWide * 0.22 + vec3(1.0, 0.99, 0.94) * sunTight * 0.48;
         vec3 sunGlowEve = vec3(1.0, 0.45, 0.14) * sunWide * 0.52 + vec3(1.0, 0.78, 0.40) * sunTight * 0.72;
-        skyCol += sunGlowDay * uDayWeight + sunGlowEve * uEveningWeight;
+        skyCol += (sunGlowDay * uDayWeight + sunGlowEve * uEveningWeight) * clearFactor;
 
         // 2. Lunar Halo, Deep Space Milky Way Dust & Crisp Pinpoint Stars
         float moonDot = max(dot(dir, normalize(uMoonDir)), 0.0);
         float moonGlow = pow(moonDot, 18.0) * 0.24 + pow(moonDot, 72.0) * 0.34;
-        skyCol += vec3(0.55, 0.74, 0.98) * moonGlow * (uNightWeight + uEveningWeight * 0.30);
+        skyCol += vec3(0.55, 0.74, 0.98) * moonGlow * (uNightWeight + uEveningWeight * 0.30) * clearFactor;
 
         if (uNightWeight > 0.05 && dir.y > 0.02) {
+          float starClarity = clamp(1.0 - uRainWeight * 0.85, 0.1, 1.0);
           float milkyBand = exp(-pow((dir.x * 0.65 + dir.y * 0.75 - 0.34) * 3.8, 2.0));
           float dust = fbm(dir.xz * 4.5 + vec2(2.4, 5.1));
-          skyCol += vec3(0.11, 0.16, 0.34) * milkyBand * smoothstep(0.35, 0.85, dust) * uNightWeight * 0.52;
+          skyCol += vec3(0.11, 0.16, 0.34) * milkyBand * smoothstep(0.35, 0.85, dust) * uNightWeight * 0.52 * starClarity;
 
           vec2 starGrid = (dir.xz / (dir.y + 0.38)) * 96.0;
           vec2 starId = floor(starGrid);
@@ -2094,26 +2110,31 @@ export function buildRealisticSkyDome(): RealisticSkyDome {
             float starDist = length(starF - jitter);
             float pinpoint = smoothstep(0.12, 0.015, starDist);
             float twinkle = 0.6 + 0.4 * sin(uTime * 2.5 + starSeed * 120.0);
-            skyCol += vec3(0.90, 0.95, 1.0) * pinpoint * twinkle * uNightWeight * smoothstep(0.03, 0.20, y);
+            skyCol += vec3(0.90, 0.95, 1.0) * pinpoint * twinkle * uNightWeight * starClarity * smoothstep(0.03, 0.20, y);
           }
         }
 
-        // 3. Procedural Multi-Octave Animated Volumetric Cloud Stratum
+        // 3. Procedural Multi-Octave Animated Volumetric Cloud Stratum (thicker & faster in rain)
         if (dir.y > 0.015) {
           vec2 cloudUv = dir.xz / (dir.y + 0.18) * 1.12;
-          cloudUv += vec2(uTime * 0.011, -uTime * 0.017);
+          float windSpeed = 1.0 + uRainWeight * 1.25;
+          cloudUv += vec2(uTime * 0.011 * windSpeed, -uTime * 0.017 * windSpeed);
           float c1 = fbm(cloudUv * 1.35);
-          float c2 = fbm(cloudUv * 2.75 - vec2(uTime * 0.006, 0.0));
-          float cloudDensity = smoothstep(0.50, 0.78, c1 * 0.72 + c2 * 0.34);
+          float c2 = fbm(cloudUv * 2.75 - vec2(uTime * 0.006 * windSpeed, 0.0));
+          float cloudLow = mix(0.50, 0.30, uOvercastWeight);
+          float cloudHigh = mix(0.78, 0.64, uOvercastWeight);
+          float cloudDensity = smoothstep(cloudLow, cloudHigh, c1 * 0.72 + c2 * 0.34);
           float horizonFade = smoothstep(0.02, 0.24, y);
-          float cloudMask = cloudDensity * horizonFade * (0.72 - uNightWeight * 0.32);
+          float cloudMask = cloudDensity * horizonFade * clamp((0.72 - uNightWeight * 0.32) + uOvercastWeight * 0.32, 0.2, 0.94);
 
           float lightSide = smoothstep(0.35, 0.82, c2) * 0.65 + sunWide * 0.35;
           vec3 cloudDay = mix(vec3(0.76, 0.88, 0.98), vec3(1.0, 0.99, 0.98), lightSide);
           vec3 cloudEve = mix(vec3(0.32, 0.16, 0.40), vec3(1.0, 0.58, 0.28), lightSide);
           vec3 cloudNight = mix(vec3(0.02, 0.03, 0.07), vec3(0.14, 0.20, 0.34), lightSide * 0.5 + moonGlow * 1.4);
+          vec3 cloudRain = mix(vec3(0.14, 0.20, 0.29), vec3(0.30, 0.40, 0.52), lightSide * (1.0 - uNightWeight * 0.65));
 
           vec3 cloudCol = cloudDay * uDayWeight + cloudEve * uEveningWeight + cloudNight * uNightWeight;
+          cloudCol = mix(cloudCol, cloudRain, uRainWeight * 0.82);
           skyCol = mix(skyCol, cloudCol, cloudMask);
         }
 
