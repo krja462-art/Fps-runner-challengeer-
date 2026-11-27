@@ -2,7 +2,6 @@
   "appId": "com.rgmstudio.runnerground",
   "appName": "RGM - Runner Ground Mobile",
   "webDir": "dist",
-  "bundledWebRuntime": false,
   "server": {
     "androidScheme": "https"
   },
