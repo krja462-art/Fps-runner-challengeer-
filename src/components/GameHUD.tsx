@@ -8,6 +8,7 @@ import {
   type SquadRunner,
 } from '../game/squadMatch';
 import type { HoverboardTrailId, HUDState } from '../game/types';
+import { computeCoinBurstIntensity } from '../game/vfxEffects';
 import {
   CoinSvgIcon,
   HoverboardSvgIcon,
@@ -168,38 +169,86 @@ export function GameHUD({
   const trail = getTrailConfig(equippedTrail);
   const yourSummary = computeTeamSummary(squadMatch.runners, squadMatch.userTeam);
   const oppSummary = computeTeamSummary(squadMatch.runners, getOpponentTeam(squadMatch.userTeam));
+  const coinBurst = coinEarnEvent
+    ? computeCoinBurstIntensity(coinEarnEvent.combo, hud.speedKmh, coinEarnEvent.multiplied)
+    : null;
+  const screenPulseActive = Boolean(coinEarnEvent && coinBurst?.triggerScreenPulse);
 
   return (
-    <div className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-2 sm:p-4">
-      {/* Screen Hit / Shield / Coin Gold / Dramatic Death Shatter Vignette */}
+    <div
+      data-testid="game-hud-root"
+      data-coin-pulse={screenPulseActive ? coinBurst?.burstTier : 'idle'}
+      className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-2 sm:p-4 transition-transform duration-150 ease-out"
+      style={{
+        transform: screenPulseActive
+          ? `scale(${coinBurst?.pulseScale ?? 1.015})`
+          : 'scale(1)',
+      }}
+    >
+      {/* Gold-Tinted Radial UI Burst Overlay on Coin Collection & High-Speed Combos */}
+      {coinEarnEvent && coinBurst && (
+        <div
+          key={`gold-burst-${coinEarnEvent.id}`}
+          data-testid="hud-coin-gold-burst"
+          className="fixed inset-0 pointer-events-none hud-coin-gold-burst"
+          style={
+            {
+              '--hud-gold-opacity': String(coinBurst.goldGlowOpacity),
+              background:
+                coinBurst.burstTier === 'overdrive'
+                  ? 'radial-gradient(circle at 50% 14%, rgba(254, 240, 138, 0.52) 0%, rgba(250, 204, 21, 0.24) 36%, rgba(245, 158, 11, 0.0) 74%)'
+                  : 'radial-gradient(circle at 50% 14%, rgba(253, 224, 71, 0.36) 0%, rgba(250, 204, 21, 0.14) 32%, rgba(245, 158, 11, 0.0) 68%)',
+              boxShadow:
+                coinBurst.triggerScreenPulse
+                  ? 'inset 0 0 85px rgba(250, 204, 21, 0.42), inset 0 0 26px rgba(254, 249, 195, 0.35)'
+                  : 'inset 0 0 42px rgba(250, 204, 21, 0.22)',
+            } as React.CSSProperties
+          }
+        />
+      )}
+
+      {/* Screen Hit / Shield / Coin Gold / Dramatic Chromatic Death Shatter Vignette */}
       {hitFlash && (
         <div
           data-testid={`hud-flash-${hitFlash}`}
-          className="fixed inset-0 pointer-events-none transition-opacity duration-150"
+          className={`fixed inset-0 pointer-events-none transition-opacity duration-150 ${
+            hitFlash === 'death' ? 'hud-death-chroma-shake' : ''
+          }`}
           style={{
             background:
               hitFlash === 'death'
-                ? 'radial-gradient(circle at center, rgba(244,63,94,0.08) 38%, rgba(225,29,72,0.52) 100%)'
+                ? 'radial-gradient(circle at center, rgba(244,63,94,0.12) 34%, rgba(225,29,72,0.58) 100%)'
                 : hitFlash === 'gold'
-                  ? 'radial-gradient(circle at center, rgba(250,204,21,0) 58%, rgba(250,204,21,0.22) 100%)'
+                  ? 'radial-gradient(circle at center, rgba(250,204,21,0) 54%, rgba(250,204,21,0.28) 100%)'
                   : undefined,
             boxShadow:
               hitFlash === 'death'
-                ? 'inset 0 0 135px rgba(244, 63, 94, 0.94), inset 0 0 32px rgba(251, 146, 60, 0.72)'
+                ? 'inset 10px 0 65px rgba(244, 63, 94, 0.92), inset -10px 0 65px rgba(34, 211, 238, 0.72), inset 0 0 120px rgba(251, 146, 60, 0.6)'
                 : hitFlash === 'red'
                   ? 'inset 0 0 90px rgba(244, 63, 94, 0.78)'
                   : hitFlash === 'gold'
-                    ? 'inset 0 0 65px rgba(250, 204, 21, 0.45)'
+                    ? 'inset 0 0 70px rgba(250, 204, 21, 0.5)'
                     : 'inset 0 0 90px rgba(0, 240, 255, 0.72)',
           }}
         >
           {hitFlash === 'death' && (
             <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 flex justify-center">
-              <div className="px-5 py-2 rounded-xl bg-[#180712]/94 border-2 border-rose-500 shadow-[0_0_40px_rgba(244,63,94,0.8)] text-center">
+              <div
+                className="px-5 py-2 rounded-xl bg-[#180712]/94 border-2 border-rose-500 text-center"
+                style={{
+                  boxShadow:
+                    '-4px 0 18px rgba(244, 63, 94, 0.85), 4px 0 18px rgba(34, 211, 238, 0.75), 0 0 42px rgba(244, 63, 94, 0.65)',
+                }}
+              >
                 <div className="text-[10px] font-black uppercase tracking-[0.28em] text-amber-300">
                   SIGNAL LOST · IMPACT DETECTED
                 </div>
-                <div className="text-lg sm:text-2xl font-black uppercase tracking-widest text-rose-400">
+                <div
+                  className="text-lg sm:text-2xl font-black uppercase tracking-widest text-white"
+                  style={{
+                    textShadow: '-2px 0 #f43f5e, 2px 0 #22d3ee',
+                  }}
+                >
                   ELIMINATED
                 </div>
               </div>
@@ -289,19 +338,23 @@ export function GameHUD({
               </div>
             </div>
 
-            {/* Professional Coin Earn Burst Popup */}
+            {/* Professional Gold-Tinted Coin Earn Burst Popup + Expanding Ring */}
             {coinEarnEvent && (
               <div
                 key={coinEarnEvent.id}
                 data-testid="hud-coin-earn-popup"
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-gradient-to-r from-[#291b06]/95 via-[#3b2608]/95 to-[#1f1606]/95 border border-amber-300/90 shadow-[0_0_20px_rgba(250,204,21,0.55)]"
+                className="relative flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-[#3a2505]/96 via-[#593808]/96 to-[#291a04]/96 border border-amber-300 shadow-[0_0_26px_rgba(250,204,21,0.75)] hud-coin-popup-pop"
               >
-                <CoinSvgIcon className="w-3.5 h-3.5 shrink-0" />
-                <span className="text-[11px] sm:text-xs font-black text-amber-200 tabular-nums tracking-wide">
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute left-1/2 top-1/2 w-16 h-16 rounded-full border-2 border-amber-300/90 hud-coin-gold-ring"
+                />
+                <CoinSvgIcon className="w-4 h-4 shrink-0 drop-shadow-[0_0_8px_rgba(250,204,21,0.95)]" />
+                <span className="text-[11px] sm:text-xs font-black text-amber-100 tabular-nums tracking-wide">
                   +{coinEarnEvent.amount} {coinEarnEvent.multiplied ? '2X GOLD' : 'COIN'}
                 </span>
-                {coinEarnEvent.combo >= 3 && (
-                  <span className="px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[9px] font-black uppercase tabular-nums">
+                {coinEarnEvent.combo >= 2 && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-gradient-to-r from-yellow-300 to-amber-400 text-slate-950 text-[9px] font-black uppercase tabular-nums shadow-[0_0_10px_rgba(250,204,21,0.85)]">
                     x{coinEarnEvent.combo}
                   </span>
                 )}

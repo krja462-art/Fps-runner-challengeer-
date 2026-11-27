@@ -7,6 +7,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { soundEngine, triggerHaptic } from './audio';
 import { DeathReplayRecorder } from './deathReplay';
 import { getTrailConfig } from './economy';
+import { computeDeathChromaticShake } from './vfxEffects';
 import {
   getBoardSkinConfig,
   getHandsSkinConfig,
@@ -217,6 +218,7 @@ const SEGMENT_COUNT = 8;
 const PARTICLE_POOL_SIZE = 140;
 const AFTERBURNER_POOL_SIZE = 96;
 const SCRAP_POOL_SIZE = 110;
+const DEATH_BLAST_POOL_SIZE = 72;
 const STEAM_POOL_SIZE = 44;
 const WEATHER_POOL_SIZE = 280;
 const SPEED_STREAK_COUNT = 32;
@@ -255,6 +257,8 @@ const CameraMotionBlurShader = {
     uBloomStrength: { value: 0.10 },
     uGradeWarmth: { value: 0.28 },
     uGradeCyber: { value: 0.24 },
+    uChromaticAberration: { value: 0.0 },
+    uChromaticOffset: { value: new THREE.Vector2(0, 0) },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -272,6 +276,8 @@ const CameraMotionBlurShader = {
     uniform float uBloomStrength;
     uniform float uGradeWarmth;
     uniform float uGradeCyber;
+    uniform float uChromaticAberration;
+    uniform vec2 uChromaticOffset;
     varying vec2 vUv;
 
     vec3 extractBright(vec3 c) {
@@ -302,6 +308,18 @@ const CameraMotionBlurShader = {
         accum += texture2D(tDiffuse, clamp(vUv + blurVec * 0.58, 0.001, 0.999)).rgb * 0.09;
         accum += texture2D(tDiffuse, clamp(vUv + blurVec * 0.92, 0.001, 0.999)).rgb * 0.07;
         col = accum;
+      }
+
+      // Screen-space chromatic aberration RGB split during death impact shake
+      if (uChromaticAberration > 0.0005) {
+        vec2 caDir = r > 0.0001 ? (toEdge / r) : vec2(1.0, 0.0);
+        vec2 caVec = caDir * uChromaticAberration * (0.45 + r * 0.95) + uChromaticOffset;
+        float rChan = texture2D(tDiffuse, clamp(vUv + caVec, 0.001, 0.999)).r;
+        float bChan = texture2D(tDiffuse, clamp(vUv - caVec, 0.001, 0.999)).b;
+        col = vec3(rChan, col.g, bChan);
+        // High-energy crimson impact pulse around frame perimeter
+        float impactGlow = clamp(uChromaticAberration * 18.0, 0.0, 0.48) * smoothstep(0.18, 0.95, r);
+        col = mix(col, col + vec3(0.42, 0.04, 0.14), impactGlow);
       }
 
       // Single-pass lightweight 4-tap diagonal highlight bloom for neon signs, coins, traffic lights & lane markers
@@ -359,6 +377,12 @@ export class RunnerEngine {
   private pendingDeathCrashTimer = 0;
   private pendingDeathRunStats: RunStats | null = null;
   private deathSlumpProgress = 0;
+  private deathChromaticTimer = 0;
+  private deathChromaticDuration = 0.62;
+  private deathBlastInstanced!: THREE.InstancedMesh;
+  private deathBlastParticles: ParticleSlot[] = [];
+  private deathShockwaveRing!: THREE.Mesh;
+  private deathShockwaveMat!: THREE.MeshBasicMaterial;
 
   private trackSegments: THREE.Group[] = [];
   private clouds: THREE.Group[] = [];
@@ -955,6 +979,60 @@ export class RunnerEngine {
     }
     this.scene.add(this.afterburnerInstanced);
 
+    // Pooled Additive Death Blast Particle System + Expanding Plasma Shockwave Ring
+    const blastGeo = new THREE.OctahedronGeometry(0.18, 0);
+    const blastMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.94,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    this.deathBlastInstanced = new THREE.InstancedMesh(blastGeo, blastMat, DEATH_BLAST_POOL_SIZE);
+    this.deathBlastInstanced.frustumCulled = false;
+    for (let i = 0; i < DEATH_BLAST_POOL_SIZE; i++) {
+      this.deathBlastParticles.push({
+        active: false,
+        life: 0,
+        maxLife: 0.55,
+        x: 0,
+        y: -90,
+        z: 0,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        scale: 0.001,
+        r: 1,
+        g: 0.2,
+        b: 0.4,
+      });
+      _dummy.position.set(0, -90, 0);
+      _dummy.scale.setScalar(0.001);
+      _dummy.updateMatrix();
+      this.deathBlastInstanced.setMatrixAt(i, _dummy.matrix);
+      this.deathBlastInstanced.setColorAt(i, _color.setHex(0xff2a6d));
+    }
+    this.deathBlastInstanced.instanceMatrix.needsUpdate = true;
+    if (this.deathBlastInstanced.instanceColor) {
+      this.deathBlastInstanced.instanceColor.needsUpdate = true;
+    }
+    this.scene.add(this.deathBlastInstanced);
+
+    const ringGeo = new THREE.TorusGeometry(1.0, 0.075, 10, 36);
+    this.deathShockwaveMat = new THREE.MeshBasicMaterial({
+      color: 0xff2a6d,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    this.deathShockwaveRing = new THREE.Mesh(ringGeo, this.deathShockwaveMat);
+    this.deathShockwaveRing.visible = false;
+    this.deathShockwaveRing.frustumCulled = false;
+    this.scene.add(this.deathShockwaveRing);
+
     // Pooled InstancedMesh Sparking 'Scrap Metal' Debris Particle System (angular metallic shards + incandescent sparks)
     const scrapGeo = new THREE.BoxGeometry(0.06, 0.024, 0.24);
     const scrapMat = new THREE.MeshBasicMaterial({
@@ -1233,6 +1311,127 @@ export class RunnerEngine {
       if (this.particleInstanced.instanceColor) {
         this.particleInstanced.instanceColor.needsUpdate = true;
       }
+    }
+  }
+
+  private resetDeathBlast(): void {
+    this.deathChromaticTimer = 0;
+    if (this.deathShockwaveRing) {
+      this.deathShockwaveRing.visible = false;
+      this.deathShockwaveRing.scale.setScalar(0.001);
+    }
+    if (this.deathShockwaveMat) {
+      this.deathShockwaveMat.opacity = 0;
+    }
+    if (this.deathBlastInstanced) {
+      for (let i = 0; i < DEATH_BLAST_POOL_SIZE; i++) {
+        this.deathBlastParticles[i].active = false;
+        _dummy.position.set(0, -90, 0);
+        _dummy.scale.setScalar(0.001);
+        _dummy.updateMatrix();
+        this.deathBlastInstanced.setMatrixAt(i, _dummy.matrix);
+      }
+      this.deathBlastInstanced.instanceMatrix.needsUpdate = true;
+    }
+    if (this.motionBlurPass) {
+      this.motionBlurPass.uniforms.uChromaticAberration.value = 0;
+      this.motionBlurPass.uniforms.uChromaticOffset.value.set(0, 0);
+    }
+  }
+
+  private spawnDeathAdditiveBlast(x: number, y: number, z: number): void {
+    const palette = [0xff2a6d, 0xfbbf24, 0x22d3ee, 0xffffff, 0xf97316];
+    for (let i = 0; i < DEATH_BLAST_POOL_SIZE; i++) {
+      const slot = this.deathBlastParticles[i];
+      const theta = Math.random() * Math.PI * 2;
+      const phi = Math.acos(2 * Math.random() - 1);
+      const speed = 7.5 + Math.random() * 14.5;
+      const hex = palette[i % palette.length];
+      _color.setHex(hex);
+      slot.active = true;
+      slot.life = 0;
+      slot.maxLife = 0.36 + Math.random() * 0.34;
+      slot.x = x + (Math.random() - 0.5) * 0.35;
+      slot.y = y + (Math.random() - 0.5) * 0.35;
+      slot.z = z + (Math.random() - 0.5) * 0.35;
+      slot.vx = Math.sin(phi) * Math.cos(theta) * speed;
+      slot.vy = Math.abs(Math.cos(phi)) * speed * 0.85 + 1.4;
+      slot.vz = Math.sin(phi) * Math.sin(theta) * speed * 0.75 + 2.4;
+      slot.scale = 0.75 + Math.random() * 1.35;
+      slot.r = _color.r;
+      slot.g = _color.g;
+      slot.b = _color.b;
+    }
+    this.deathChromaticDuration = 0.62;
+    this.deathChromaticTimer = 0.62;
+    if (this.deathShockwaveRing && this.deathShockwaveMat) {
+      this.deathShockwaveRing.position.set(x, y, z);
+      this.deathShockwaveRing.rotation.set(0.08, 0, 0);
+      this.deathShockwaveRing.scale.setScalar(0.35);
+      this.deathShockwaveMat.opacity = 0.92;
+      this.deathShockwaveRing.visible = true;
+    }
+  }
+
+  private updateDeathBlast(dt: number, timeSec: number): void {
+    if (this.deathBlastInstanced) {
+      let anyChanged = false;
+      for (let i = 0; i < DEATH_BLAST_POOL_SIZE; i++) {
+        const bp = this.deathBlastParticles[i];
+        if (!bp.active) continue;
+        anyChanged = true;
+        bp.life += dt;
+        if (bp.life >= bp.maxLife) {
+          bp.active = false;
+          _dummy.position.set(0, -90, 0);
+          _dummy.scale.setScalar(0.001);
+          _dummy.updateMatrix();
+          this.deathBlastInstanced.setMatrixAt(i, _dummy.matrix);
+          continue;
+        }
+        const drag = Math.exp(-3.4 * dt);
+        bp.vx *= drag;
+        bp.vz *= drag;
+        bp.vy -= 9.5 * dt;
+        bp.x += bp.vx * dt;
+        bp.y = Math.max(0.08, bp.y + bp.vy * dt);
+        bp.z += bp.vz * dt;
+        const t = 1 - bp.life / bp.maxLife;
+        _dummy.position.set(bp.x, bp.y, bp.z);
+        _dummy.rotation.set(bp.life * 9.5, bp.life * 7.2, bp.life * 5.0);
+        const s = bp.scale * (0.25 + t * 0.95);
+        _dummy.scale.set(s * 0.85, s * 0.85, s * 1.9);
+        _dummy.updateMatrix();
+        this.deathBlastInstanced.setMatrixAt(i, _dummy.matrix);
+        _color.setRGB(bp.r * t, bp.g * t, bp.b * t);
+        this.deathBlastInstanced.setColorAt(i, _color);
+      }
+      if (anyChanged) {
+        this.deathBlastInstanced.instanceMatrix.needsUpdate = true;
+        if (this.deathBlastInstanced.instanceColor) {
+          this.deathBlastInstanced.instanceColor.needsUpdate = true;
+        }
+      }
+    }
+
+    const chroma = computeDeathChromaticShake(
+      this.deathChromaticTimer,
+      this.deathChromaticDuration,
+      timeSec,
+    );
+    if (this.deathShockwaveRing && this.deathShockwaveMat) {
+      if (chroma.ringOpacity > 0.01) {
+        this.deathShockwaveRing.visible = true;
+        this.deathShockwaveRing.scale.setScalar(chroma.ringScale);
+        this.deathShockwaveMat.opacity = chroma.ringOpacity;
+      } else {
+        this.deathShockwaveRing.visible = false;
+        this.deathShockwaveMat.opacity = 0;
+      }
+    }
+    if (this.motionBlurPass) {
+      this.motionBlurPass.uniforms.uChromaticAberration.value = chroma.aberrationStrength;
+      this.motionBlurPass.uniforms.uChromaticOffset.value.set(chroma.offsetX, chroma.offsetY);
     }
   }
 
@@ -2533,6 +2732,7 @@ export class RunnerEngine {
     this.pendingDeathCrashTimer = 0;
     this.pendingDeathRunStats = null;
     this.deathSlumpProgress = 0;
+    this.resetDeathBlast();
     this.resetStuntCombo();
     this.prevTargetLane = 0;
     this.carFlashTimers.clear();
@@ -2634,6 +2834,7 @@ export class RunnerEngine {
     this.slideSparkTimer = 0;
     this.jumpedObstacleIds.clear();
     this.resetStuntCombo();
+    this.resetDeathBlast();
     if (this.dipperFlashLight) this.dipperFlashLight.intensity = 0;
     this.gameState = 'title';
     soundEngine.stopMusic();
@@ -2645,6 +2846,7 @@ export class RunnerEngine {
     this.pendingDeathCrashTimer = 0;
     this.pendingDeathRunStats = null;
     this.deathSlumpProgress = 0;
+    this.resetDeathBlast();
     this.resetStuntCombo();
     this.gameState = 'playing';
     this.lastTime = performance.now();
@@ -2884,7 +3086,8 @@ export class RunnerEngine {
           this.collisionBaseCamZ = p.z;
           this.deathSlumpProgress = 0;
 
-          // Multi-layered AAA Death Shatter Effect: crimson impact plasma + molten amber sparks + metallic scrap burst
+          // Multi-layered AAA Death Shatter Effect: additive plasma blast + shockwave ring + crimson/amber/scrap burst
+          this.spawnDeathAdditiveBlast(p.x, p.y + 1.05, p.z - 1.35);
           this.spawnParticleBurst(p.x, p.y + 1.12, p.z - 1.45, 28, 0xf43f5e, 14.5);
           this.spawnParticleBurst(p.x, p.y + 1.02, p.z - 1.55, 20, 0xf97316, 12.2);
           this.spawnParticleBurst(p.x, p.y + 1.18, p.z - 1.35, 16, 0xe2e8f0, 15.8);
@@ -3166,6 +3369,8 @@ export class RunnerEngine {
                 : 0.06;
           this.motionBlurPass.uniforms.uGradeWarmth.value = isEvening ? 0.52 : isNight ? 0.10 : 0.25;
           this.motionBlurPass.uniforms.uGradeCyber.value = isNight ? 0.62 : isEvening ? 0.28 : 0.16;
+          this.motionBlurPass.uniforms.uChromaticAberration.value = 0;
+          this.motionBlurPass.uniforms.uChromaticOffset.value.set(0, 0);
         }
 
         // Decay active stunt combo multiplier window smoothly when no near-miss / obstacle jump occurs
@@ -3220,10 +3425,16 @@ export class RunnerEngine {
           this.callbacks.onHUDUpdate(this.buildCurrentHUDState());
         }
       } else {
-        // Paused or GameOver: dramatic slow-motion death shatter & camera slump decay before opening Death Replay
-        if (this.gameState === 'gameover' && (this.collisionShakeTimer > 0 || this.pendingDeathCrashTimer > 0)) {
+        // Paused or GameOver: dramatic slow-motion death shatter, chromatic aberration shake & additive plasma blast before opening Death Replay
+        if (
+          this.gameState === 'gameover' &&
+          (this.collisionShakeTimer > 0 || this.pendingDeathCrashTimer > 0 || this.deathChromaticTimer > 0)
+        ) {
           if (this.collisionShakeTimer > 0) {
             this.collisionShakeTimer = Math.max(0, this.collisionShakeTimer - dt);
+          }
+          if (this.deathChromaticTimer > 0) {
+            this.deathChromaticTimer = Math.max(0, this.deathChromaticTimer - dt);
           }
           this.deathSlumpProgress = Math.min(1, this.deathSlumpProgress + dt * 2.1);
           const norm = this.collisionShakeTimer / Math.max(0.01, this.collisionShakeDuration);
@@ -3247,7 +3458,8 @@ export class RunnerEngine {
           );
           this.camera.rotation.z += sRoll + slumpDutchRoll;
 
-          // Keep crash debris & scrap sparks flying smoothly in cinematic slow-motion
+          // Keep additive blast, shockwave ring, crash debris & scrap sparks expanding in slow-motion
+          this.updateDeathBlast(dt * 0.65, timeSec);
           this.updateParticles(dt * 0.45);
           this.updateScrapMetalParticles(dt * 0.45);
 
@@ -3261,6 +3473,13 @@ export class RunnerEngine {
           }
         } else {
           this.screenShakeIntensity = 0;
+          if (this.motionBlurPass) {
+            this.motionBlurPass.uniforms.uChromaticAberration.value = 0;
+            this.motionBlurPass.uniforms.uChromaticOffset.value.set(0, 0);
+          }
+          if (this.deathShockwaveRing) {
+            this.deathShockwaveRing.visible = false;
+          }
         }
         this.afterburnerIntensity = 0;
         this.motionBlurStrength = 0;
@@ -3294,15 +3513,21 @@ export class RunnerEngine {
           this.renderer.shadowMap.needsUpdate = true;
         }
 
-        // Only engage offscreen EffectComposer on High quality when motion blur is active and FPS is smooth
-        const useCinematicComposer = shouldRunComposerPass({
-          hasComposer: this.composer !== null,
-          isPlaying: this.gameState === 'playing',
-          isSoftwareGl: false,
-          quality: this.graphicsQuality,
-          motionBlurStrength: this.motionBlurStrength,
-          degraded: govSnap.degraded,
-        });
+        // Engage offscreen EffectComposer on High quality when motion blur is active OR during the 0.62s death chromatic aberration impact
+        const forceDeathChromaticComposer =
+          this.composer !== null &&
+          this.gameState === 'gameover' &&
+          this.deathChromaticTimer > 0;
+        const useCinematicComposer =
+          forceDeathChromaticComposer ||
+          shouldRunComposerPass({
+            hasComposer: this.composer !== null,
+            isPlaying: this.gameState === 'playing',
+            isSoftwareGl: false,
+            quality: this.graphicsQuality,
+            motionBlurStrength: this.motionBlurStrength,
+            degraded: govSnap.degraded,
+          });
         if (useCinematicComposer && this.composer) {
           this.composer.render();
         } else {

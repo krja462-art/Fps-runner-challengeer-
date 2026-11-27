@@ -5,13 +5,15 @@ const rootDir = process.cwd();
 const androidDir = path.join(rootDir, 'android');
 const resDir = path.join(androidDir, 'app', 'src', 'main', 'res');
 const manifestPath = path.join(androidDir, 'app', 'src', 'main', 'AndroidManifest.xml');
-const sourceIconPath = path.join(
+const primaryIconPath = path.join(rootDir, 'resources', 'icon.png');
+const fallbackIconPath = path.join(
   rootDir,
   'public',
   'assets',
   'aistudio',
   'Gemini_Generated_Image_zbsfoyzbsfoyzbsf_50263013.png',
 );
+const sourceIconPath = fs.existsSync(primaryIconPath) ? primaryIconPath : fallbackIconPath;
 
 if (!fs.existsSync(androidDir)) {
   console.error('Android directory not found. Run "npx cap add android" first.');

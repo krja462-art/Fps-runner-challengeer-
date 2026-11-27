@@ -204,6 +204,107 @@
   will-change: transform;
 }
 
+@keyframes hud-coin-screen-pulse {
+  0% {
+    transform: scale(1);
+  }
+  28% {
+    transform: scale(var(--hud-pulse-scale, 1.016));
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes hud-coin-gold-ring {
+  0% {
+    opacity: 0.95;
+    transform: translate(-50%, -50%) scale(0.55);
+  }
+  65% {
+    opacity: 0.45;
+    transform: translate(-50%, -50%) scale(1.75);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(2.2);
+  }
+}
+
+@keyframes hud-coin-gold-burst {
+  0% {
+    opacity: 0;
+  }
+  18% {
+    opacity: var(--hud-gold-opacity, 0.32);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes hud-coin-popup-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.84);
+  }
+  22% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.08);
+  }
+  78% {
+    opacity: 1;
+    transform: translateY(-6px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.95);
+  }
+}
+
+@keyframes hud-death-chroma-shake {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1.02);
+  }
+  20% {
+    transform: translate3d(-4px, 2px, 0) scale(1.015);
+  }
+  45% {
+    transform: translate3d(4px, -2px, 0) scale(1.01);
+  }
+  70% {
+    transform: translate3d(-2px, 1px, 0) scale(1.005);
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.hud-coin-screen-pulse {
+  animation: hud-coin-screen-pulse 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform;
+}
+
+.hud-coin-gold-ring {
+  animation: hud-coin-gold-ring 440ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.hud-coin-gold-burst {
+  animation: hud-coin-gold-burst 420ms ease-out forwards;
+  will-change: opacity;
+}
+
+.hud-coin-popup-pop {
+  animation: hud-coin-popup-pop 650ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.hud-death-chroma-shake {
+  animation: hud-death-chroma-shake 360ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .lb-top-player-pulse,
   .lb-crown-float,
@@ -213,7 +314,12 @@
   .levelup-crest-ring,
   .levelup-spark-float,
   .levelup-spark-float-delayed,
-  .levelup-progress-beam {
+  .levelup-progress-beam,
+  .hud-coin-screen-pulse,
+  .hud-coin-gold-ring,
+  .hud-coin-gold-burst,
+  .hud-coin-popup-pop,
+  .hud-death-chroma-shake {
     animation: none;
   }
 }
