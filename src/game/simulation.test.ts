@@ -1,11 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDefaultSaveData, getDifficultyConfig } from './economy';
+import * as THREE from 'three';
 import {
+  createDefaultSaveData,
+  getDifficultyConfig,
+  resolveDifficultyForLevel,
+} from './economy';
+import {
+  COLLISION_PLAYER_SLIDE_HEIGHT,
+  COLLISION_PLAYER_STAND_HEIGHT,
+  computeObstacleBoundingBox,
+  computePlayerBoundingBox,
+  detectCoinPickupsBox3,
+  detectObstacleCollisionBox3,
+  detectPowerUpPickupsBox3,
+} from './collision';
+import {
+  computeAfterburnerIntensity,
+  computeCameraMotionBlurParams,
   computeMotionBlurStrength,
   computeScreenShakeIntensity,
+  computeTargetSpeedForDistance,
   createObstacle,
   createRunnerWorld,
+  detectTrackSurfaceBrush,
   extractHUDState,
   getPlayerEyeHeight,
   getSprintCameraMotion,
@@ -18,13 +36,25 @@ import {
   stepRunnerSimulation,
 } from './simulation';
 import {
+  computeHazardWarningActive,
+  computeNeonGateZonePalette,
+  computeSceneLightingPreset,
   computeSkyboxVisualPreset,
   computeTimeOfDayState,
+  computeTrafficSignalState,
+  computeTunnelVolumetricFogParams,
   DISTRICT_DISTANCE_METERS,
   DISTRICT_ZONES,
+  getTrafficSignalSide,
   getZoneForDistance,
   getZoneIndexForDistance,
   resolveActiveWeather,
+  resolveRealTimeTimeOfDay,
+  shouldPlaceNeonGate,
+  shouldPlaceTrafficSignal,
+  TUNNEL_RUSH_SPEED_KMH,
+  WEATHER_CHANGE_DISTANCE_METERS,
+  WEATHER_CHANGE_INTERVAL_SEC,
 } from './zones';
 
 test('runner survives first 1.5 seconds with zero input', () => {
@@ -143,8 +173,18 @@ test('oncoming traffic car and flying hover_car advance toward player and can be
 });
 
 test('no moving vehicle ever overlaps or clips through banners in the same lane', () => {
-  for (const difficulty of ['classic', 'extreme'] as const) {
-    const save = { ...createDefaultSaveData(), difficulty };
+  const profiles = [
+    { label: 'level-1', save: createDefaultSaveData() },
+    {
+      label: 'level-15-extreme',
+      save: {
+        ...createDefaultSaveData(),
+        totalDistance: 140_000,
+        bestDistance: 1050,
+      },
+    },
+  ];
+  for (const { label, save } of profiles) {
     const world = createRunnerWorld(save, 1337);
     // Keep player invincible so simulation runs long-distance continuously across districts
     for (let step = 0; step < 2000; step++) {
@@ -161,7 +201,7 @@ test('no moving vehicle ever overlaps or clips through banners in the same lane'
           const dist = Math.abs(a.z - b.z);
           assert.ok(
             dist >= minCenterSeparation,
-            `Same-lane obstacle overlap (${difficulty} step ${step}): ${a.type}@${a.z.toFixed(2)} vs ${b.type}@${b.z.toFixed(2)} (dist=${dist.toFixed(2)}, need>=${minCenterSeparation.toFixed(2)})`,
+            `Same-lane obstacle overlap (${label} step ${step}): ${a.type}@${a.z.toFixed(2)} vs ${b.type}@${b.z.toFixed(2)} (dist=${dist.toFixed(2)}, need>=${minCenterSeparation.toFixed(2)})`,
           );
         }
       }
@@ -169,7 +209,7 @@ test('no moving vehicle ever overlaps or clips through banners in the same lane'
   }
 });
 
-test('districts progress cleanly by distance and resolve auto/manual weather', () => {
+test('districts progress cleanly, weather shifts dynamically in-game, and difficulty scales automatically with level', () => {
   assert.equal(getZoneIndexForDistance(0), 0);
   assert.equal(getZoneIndexForDistance(DISTRICT_DISTANCE_METERS), 1);
   assert.equal(getZoneIndexForDistance(DISTRICT_DISTANCE_METERS * 4), 4);
@@ -177,14 +217,40 @@ test('districts progress cleanly by distance and resolve auto/manual weather', (
 
   const z2 = getZoneForDistance(DISTRICT_DISTANCE_METERS * 2 + 10);
   assert.equal(z2.id, DISTRICT_ZONES[2].id);
-  assert.equal(resolveActiveWeather('auto', 2), DISTRICT_ZONES[2].defaultWeather);
-  assert.equal(resolveActiveWeather('snow', 2), 'snow');
+  assert.equal(resolveActiveWeather('auto', 2, 0, 0), DISTRICT_ZONES[2].defaultWeather);
+  assert.equal(resolveActiveWeather('snow', 2, 0, 0), 'snow');
 
-  const world = createRunnerWorld({ ...createDefaultSaveData(), difficulty: 'extreme', weatherMode: 'storm' }, 5);
+  // Auto weather changes dynamically over elapsed time and run distance inside the same zone
+  const wStart = resolveActiveWeather('auto', 0, 0, 0);
+  const wAfterTime = resolveActiveWeather('auto', 0, WEATHER_CHANGE_INTERVAL_SEC + 1, 0);
+  const wAfterDist = resolveActiveWeather('auto', 0, 0, WEATHER_CHANGE_DISTANCE_METERS * 2 + 5);
+  assert.notEqual(wStart, wAfterTime, 'weather should automatically change over time during a run');
+  assert.notEqual(wStart, wAfterDist, 'weather should automatically change with distance during a run');
+
+  // Difficulty scales automatically based on Runner Level
+  const lvl1 = resolveDifficultyForLevel(1);
+  const lvl4 = resolveDifficultyForLevel(4);
+  const lvl7 = resolveDifficultyForLevel(7);
+  const lvl12 = resolveDifficultyForLevel(12);
+  assert.equal(lvl1.id, 'chill');
+  assert.equal(lvl4.id, 'classic');
+  assert.equal(lvl7.id, 'turbo');
+  assert.equal(lvl12.id, 'extreme');
+  assert.ok(lvl1.baseSpeed < lvl4.baseSpeed && lvl4.baseSpeed < lvl7.baseSpeed && lvl7.baseSpeed < lvl12.baseSpeed);
+  assert.ok(lvl1.scoreMultiplier < lvl12.scoreMultiplier);
+  assert.ok(lvl1.gapMin > lvl12.gapMin);
+
   const chillCfg = getDifficultyConfig('chill');
   const extremeCfg = getDifficultyConfig('extreme');
   assert.ok(extremeCfg.baseSpeed > chillCfg.baseSpeed);
-  assert.ok(extremeCfg.scoreMultiplier > chillCfg.scoreMultiplier);
+
+  const highLevelSave = {
+    ...createDefaultSaveData(),
+    totalDistance: 110_000,
+    bestDistance: 700,
+  };
+  const world = createRunnerWorld(highLevelSave, 5);
+  assert.equal(world.player.difficulty, 'extreme');
 
   const hud = extractHUDState(world.player, 'storm', 'night', 0);
   assert.equal(hud.difficulty, 'extreme');
@@ -207,34 +273,34 @@ test('oncoming cyber_bike advances toward player and can be dodged cleanly', () 
   assert.equal(world.player.alive, true);
 });
 
-test('dynamic sun/moon day-evening-night cycle resolves elevations, stars, and neon boost', () => {
-  const day = computeTimeOfDayState('day', 0, 0);
-  assert.equal(day.activeTimeOfDay, 'day');
-  assert.ok(day.sunOpacity > 0.8);
-  assert.equal(day.starOpacity, 0);
+test('real-time local clock sky cycle resolves Day, Evening, and Night accurately', () => {
+  const morningDate = new Date(2026, 5, 15, 9, 30, 0);
+  const noonDate = new Date(2026, 5, 15, 13, 0, 0);
+  const eveningDate = new Date(2026, 5, 15, 18, 15, 0);
+  const lateNightDate = new Date(2026, 5, 15, 22, 45, 0);
+  const earlyNightDate = new Date(2026, 5, 15, 2, 15, 0);
 
-  const evening = computeTimeOfDayState('evening', 0, 0);
-  assert.equal(evening.activeTimeOfDay, 'evening');
-  assert.ok(evening.sunOpacity > 0.3);
-  assert.ok(evening.eveningWeight > 0.4);
+  assert.equal(resolveRealTimeTimeOfDay(morningDate), 'day');
+  assert.equal(resolveRealTimeTimeOfDay(noonDate), 'day');
+  assert.equal(resolveRealTimeTimeOfDay(eveningDate), 'evening');
+  assert.equal(resolveRealTimeTimeOfDay(lateNightDate), 'night');
+  assert.equal(resolveRealTimeTimeOfDay(earlyNightDate), 'night');
 
-  const night = computeTimeOfDayState('night', 0, 0);
-  assert.equal(night.activeTimeOfDay, 'night');
-  assert.ok(night.moonOpacity > 0.8);
-  assert.ok(night.starOpacity > 0.7);
-  assert.ok(night.neonBoost > day.neonBoost);
-
-  // Auto mode cycles gently over long travel / time (not jarring over a few seconds)
-  const autoStart = computeTimeOfDayState('auto', 0, 0);
-  const autoShort = computeTimeOfDayState('auto', 260, 12);
-  const autoDay = computeTimeOfDayState('auto', 600, 18);
-  const autoNight = computeTimeOfDayState('auto', 1680, 68);
-  assert.ok(
-    Math.abs(autoStart.sunElevationDeg - autoShort.sunElevationDeg) < 18,
-    'auto cycle should transition gently rather than snapping every few seconds',
-  );
+  const autoDay = computeTimeOfDayState('auto', 0, 0, noonDate);
   assert.equal(autoDay.activeTimeOfDay, 'day');
+  assert.ok(autoDay.sunOpacity > 0.8);
+  assert.equal(autoDay.starOpacity, 0);
+
+  const autoEvening = computeTimeOfDayState('auto', 0, 0, eveningDate);
+  assert.equal(autoEvening.activeTimeOfDay, 'evening');
+  assert.ok(autoEvening.sunOpacity > 0.3);
+  assert.ok(autoEvening.eveningWeight > 0.4);
+
+  const autoNight = computeTimeOfDayState('auto', 0, 0, lateNightDate);
   assert.equal(autoNight.activeTimeOfDay, 'night');
+  assert.ok(autoNight.moonOpacity > 0.8);
+  assert.ok(autoNight.starOpacity > 0.7);
+  assert.ok(autoNight.neonBoost > autoDay.neonBoost);
 });
 
 test('sprint camera motion stays smooth and bounded without jittery vibration', () => {
@@ -378,3 +444,383 @@ test('dynamic skybox preset visually differentiates day, night, and rain modes f
   assert.ok(rainNight.rainWeight >= 0.8 && rainNight.starOpacity < clearNight.starOpacity);
   assert.notEqual(rainNight.horizonHex, clearNight.horizonHex);
 });
+
+test('oncoming patrol drone advances toward player, hits standing runner, and can be cleared by sliding or lane switching', () => {
+  const save = createDefaultSaveData();
+
+  // Sliding underneath drone clears it safely
+  const slideWorld = createRunnerWorld(save, 123);
+  const drone = createObstacle(9101, 'drone', 0, -14, 1);
+  const initialZ = drone.z;
+  slideWorld.obstacles = [drone];
+  queueSlide(slideWorld);
+  for (let i = 0; i < 35; i++) {
+    stepRunnerSimulation(slideWorld, 1 / 60);
+  }
+  assert.ok(drone.z > initialZ, 'oncoming drone should advance toward player');
+  assert.equal(slideWorld.player.alive, true, 'sliding underneath aerial patrol drone should survive');
+
+  // Lane-switching dodges drone cleanly
+  const dodgeWorld = createRunnerWorld(save, 123);
+  dodgeWorld.obstacles = [createObstacle(9102, 'drone', 0, -16, 1)];
+  queueLaneSwitch(dodgeWorld, 1);
+  for (let i = 0; i < 35; i++) {
+    stepRunnerSimulation(dodgeWorld, 1 / 60);
+  }
+  assert.equal(dodgeWorld.player.alive, true);
+
+  // Standing upright collides with drone
+  const hitWorld = createRunnerWorld(save, 123);
+  hitWorld.obstacles = [createObstacle(9103, 'drone', 0, -6, 1)];
+  for (let i = 0; i < 25; i++) {
+    stepRunnerSimulation(hitWorld, 1 / 60);
+  }
+  assert.equal(hitWorld.player.alive, false, 'standing upright in drone lane should collide');
+});
+
+test('computeAfterburnerIntensity stays inactive at low speeds, ramps cleanly to max speed, and zeroes when crashed', () => {
+  const base = 24;
+  const max = 46;
+  const atBase = computeAfterburnerIntensity(base, base, max, true, false);
+  const mid = computeAfterburnerIntensity(34, base, max, true, false);
+  const nearMax = computeAfterburnerIntensity(42, base, max, true, false);
+  const atMax = computeAfterburnerIntensity(max, base, max, true, false);
+  const withBoard = computeAfterburnerIntensity(41, base, max, true, true);
+  const dead = computeAfterburnerIntensity(max, base, max, false, true);
+
+  assert.equal(atBase, 0);
+  assert.equal(mid, 0, 'afterburner should only trigger near high/max speed levels');
+  assert.ok(nearMax > 0.25 && nearMax < atMax);
+  assert.ok(atMax >= 0.95 && atMax <= 1.0);
+  assert.ok(withBoard >= nearMax * 0.7 && withBoard <= 1.0);
+  assert.equal(dead, 0);
+});
+
+test('player speed increases noticeably with distance covered and respects maxSpeed cap', () => {
+  const s0 = computeTargetSpeedForDistance(0, 20, 46, 1.0);
+  const s150 = computeTargetSpeedForDistance(150, 20, 46, 1.0);
+  const s500 = computeTargetSpeedForDistance(500, 20, 46, 1.0);
+  const s1500 = computeTargetSpeedForDistance(1500, 20, 46, 1.0);
+  const s9000 = computeTargetSpeedForDistance(9000, 20, 46, 1.0);
+
+  assert.equal(s0, 20);
+  assert.ok(s150 > s0 + 3.5, `speed at 150m (${s150.toFixed(2)}) should visibly exceed base speed`);
+  assert.ok(s500 > s150 + 5.0);
+  assert.ok(s1500 > s500 + 5.0);
+  assert.ok(s9000 <= 46 && s9000 >= 45.8);
+
+  // Verify live simulation integrates distance-driven speed ramp smoothly
+  const world = createRunnerWorld(createDefaultSaveData(), 2026);
+  const startSpeed = world.player.speed;
+  for (let i = 0; i < 600; i++) {
+    world.player.invulnTimer = 5;
+    stepRunnerSimulation(world, 1 / 60);
+  }
+  assert.ok(world.player.distance > 220);
+  assert.ok(
+    world.player.speed > startSpeed + 5.5,
+    `simulation speed (${world.player.speed.toFixed(2)}) should climb noticeably over distance`,
+  );
+});
+
+test('camera-based motion blur scales with speed and camera velocity while protecting sharp central focal zone', () => {
+  const cruise = computeCameraMotionBlurParams(80, 0, 0, false, true);
+  const fast = computeCameraMotionBlurParams(175, 14, -8, false, true);
+  const board = computeCameraMotionBlurParams(175, 14, -8, true, true);
+  const dead = computeCameraMotionBlurParams(175, 14, -8, true, false);
+
+  assert.ok(fast.strength > cruise.strength && fast.strength <= 0.024);
+  assert.ok(board.strength >= fast.strength && board.strength <= 0.024);
+  assert.ok(fast.velX > 0 && fast.velX <= 0.014);
+  assert.ok(fast.velY < 0 && fast.velY >= -0.012);
+  assert.ok(cruise.focalRadius >= 0.30 && fast.focalRadius >= 0.30, 'central focal zone must stay protected for asset clarity');
+  assert.equal(dead.strength, 0);
+  assert.equal(dead.velX, 0);
+  assert.equal(dead.velY, 0);
+});
+
+test('computeSceneLightingPreset dynamically shifts scene lighting intensity and color across zones, activeTimeOfDay, and activeWeather', () => {
+  const downtown = DISTRICT_ZONES[0];
+  const sakura = DISTRICT_ZONES[1];
+  const solar = DISTRICT_ZONES[2];
+
+  const dayClear = computeSceneLightingPreset(downtown, 'day', 'clear');
+  const eveningClear = computeSceneLightingPreset(downtown, 'evening', 'clear');
+  const nightClear = computeSceneLightingPreset(downtown, 'night', 'clear');
+
+  const dayRain = computeSceneLightingPreset(downtown, 'day', 'rain');
+  const dayStorm = computeSceneLightingPreset(downtown, 'day', 'storm');
+  const daySnow = computeSceneLightingPreset(downtown, 'day', 'snow');
+  const dayFog = computeSceneLightingPreset(downtown, 'day', 'fog');
+
+  const sakuraDay = computeSceneLightingPreset(sakura, 'day', 'clear');
+  const solarDay = computeSceneLightingPreset(solar, 'day', 'clear');
+
+  // Time-of-Day lighting hierarchy: Day brightest key/hemi -> Evening warm mid -> Night dramatic low key + high neon/road lamps
+  assert.ok(dayClear.dirIntensity > eveningClear.dirIntensity);
+  assert.ok(eveningClear.dirIntensity > nightClear.dirIntensity);
+  assert.ok(dayClear.hemiIntensity > nightClear.hemiIntensity);
+  assert.ok(dayClear.environmentIntensity > nightClear.environmentIntensity);
+  assert.ok(nightClear.neonEmissiveScale > eveningClear.neonEmissiveScale);
+  assert.ok(eveningClear.neonEmissiveScale > dayClear.neonEmissiveScale);
+  assert.ok(nightClear.roadLightIntensity > dayClear.roadLightIntensity);
+
+  // Weather shifts: Storm & Rain attenuate key light and boost rim/streetlamps; Snow lifts diffuse fill; Fog dims direct key
+  assert.ok(dayStorm.dirIntensity < dayRain.dirIntensity);
+  assert.ok(dayRain.dirIntensity < dayClear.dirIntensity);
+  assert.ok(dayStorm.rimIntensity > dayClear.rimIntensity);
+  assert.ok(daySnow.hemiIntensity > dayClear.hemiIntensity);
+  assert.ok(dayFog.dirIntensity < dayClear.dirIntensity);
+  assert.ok(dayFog.roadLightIntensity > dayClear.roadLightIntensity);
+  assert.notEqual(dayClear.hemiSkyHex, dayStorm.hemiSkyHex);
+  assert.notEqual(dayClear.dirColorHex, dayFog.dirColorHex);
+
+  // Zone reactivity: Different districts produce unique lighting color signatures under identical HUD states
+  assert.notEqual(dayClear.rimColorHex, sakuraDay.rimColorHex);
+  assert.notEqual(dayClear.hemiSkyHex, sakuraDay.hemiSkyHex);
+  assert.notEqual(dayClear.dirColorHex, solarDay.dirColorHex);
+});
+
+test('procedural metro Neon Gates and Red Traffic Signals follow staggered periodic cadence and active-zone colors', () => {
+  // Neon Gates spawn periodically on positive even track segments (every 64m), never overlapping segment 0 start
+  assert.equal(shouldPlaceNeonGate(0), false);
+  assert.equal(shouldPlaceNeonGate(1), false);
+  assert.equal(shouldPlaceNeonGate(2), true);
+  assert.equal(shouldPlaceNeonGate(3), false);
+  assert.equal(shouldPlaceNeonGate(4), true);
+  assert.equal(shouldPlaceNeonGate(6), true);
+
+  // Roadside Red Traffic Signals spawn staggered on odd segments and alternate right (+1) and left (-1) curbs
+  assert.equal(shouldPlaceTrafficSignal(0), false);
+  assert.equal(shouldPlaceTrafficSignal(1), true);
+  assert.equal(shouldPlaceTrafficSignal(2), false);
+  assert.equal(shouldPlaceTrafficSignal(3), true);
+  assert.equal(shouldPlaceTrafficSignal(5), true);
+  assert.equal(getTrafficSignalSide(1), 1);
+  assert.equal(getTrafficSignalSide(3), -1);
+  assert.equal(getTrafficSignalSide(5), 1);
+  assert.equal(getTrafficSignalSide(7), -1);
+
+  // Active-zone Neon Gate color palette reflects each district zone's accent colors and scales with time/weather
+  const palettes = DISTRICT_ZONES.map((z) => computeNeonGateZonePalette(z, 'night', 'clear'));
+  const distinctPrimaries = new Set(palettes.map((p) => p.primaryHex));
+  assert.equal(distinctPrimaries.size, DISTRICT_ZONES.length);
+  for (let i = 0; i < DISTRICT_ZONES.length; i++) {
+    assert.equal(palettes[i].primaryHex, DISTRICT_ZONES[i].accentHex);
+    assert.equal(palettes[i].secondaryHex, DISTRICT_ZONES[i].secondaryAccentHex);
+  }
+
+  const cyberDay = computeNeonGateZonePalette(DISTRICT_ZONES[0], 'day', 'clear');
+  const cyberEvening = computeNeonGateZonePalette(DISTRICT_ZONES[0], 'evening', 'clear');
+  const cyberNight = computeNeonGateZonePalette(DISTRICT_ZONES[0], 'night', 'clear');
+  const cyberNightStorm = computeNeonGateZonePalette(DISTRICT_ZONES[0], 'night', 'storm');
+  assert.ok(cyberNight.emissiveIntensity > cyberEvening.emissiveIntensity);
+  assert.ok(cyberEvening.emissiveIntensity > cyberDay.emissiveIntensity);
+  assert.ok(cyberNightStorm.emissiveIntensity > cyberNight.emissiveIntensity);
+});
+
+test('traffic signals switch from rhythmic red_blink to urgent amber_caution in high-speed tunnel rush', () => {
+  const cruiseLit = computeTrafficSignalState(72, 0.1);
+  const cruiseOff = computeTrafficSignalState(72, 0.45);
+  const cruiseNextPulse = computeTrafficSignalState(72, 0.7);
+  assert.equal(cruiseLit.mode, 'red_blink');
+  assert.equal(cruiseLit.isLit, true);
+  assert.equal(cruiseLit.amberFactor, 0);
+  assert.equal(cruiseLit.redFactor, 1.0);
+  assert.equal(cruiseOff.isLit, false);
+  assert.ok(cruiseOff.redFactor > 0.3 && cruiseOff.redFactor < 1.0);
+  assert.ok(cruiseNextPulse.pulseIndex > cruiseLit.pulseIndex);
+
+  const rushLit = computeTrafficSignalState(TUNNEL_RUSH_SPEED_KMH + 8, 0.05);
+  const rushOff = computeTrafficSignalState(TUNNEL_RUSH_SPEED_KMH + 8, 0.28);
+  assert.equal(rushLit.mode, 'amber_caution');
+  assert.ok(rushLit.blinkHz > cruiseLit.blinkHz);
+  assert.equal(rushLit.redFactor, 0);
+  assert.equal(rushLit.amberFactor, 1.0);
+  assert.equal(rushOff.isLit, false);
+  assert.ok(rushOff.amberFactor < 0.25);
+});
+
+test('tunnel volumetric fog densifies smoothly during high-speed tunnel rush and hazard warning lights detect danger', () => {
+  const calmOpen = computeTunnelVolumetricFogParams(0.0022, 70, 0);
+  const calmInTunnel = computeTunnelVolumetricFogParams(0.0022, 70, 1);
+  const rushInTunnel = computeTunnelVolumetricFogParams(0.0022, 118, 1);
+
+  assert.equal(calmOpen.tunnelRushFactor, 0);
+  assert.ok(calmInTunnel.sceneFogDensity > calmOpen.sceneFogDensity);
+  assert.ok(rushInTunnel.sceneFogDensity > calmInTunnel.sceneFogDensity);
+  assert.ok(rushInTunnel.mistOpacity > calmInTunnel.mistOpacity);
+  assert.ok(rushInTunnel.mistDensityUniform > calmInTunnel.mistDensityUniform);
+  assert.ok(rushInTunnel.sceneFogDensity <= 0.0062);
+
+  // Hazard warning lights activate on narrowing tunnel segments or overlapping obstacle sets
+  assert.equal(computeHazardWarningActive(-100, 36, false, [-20, -240]), false);
+  assert.equal(computeHazardWarningActive(-100, 36, true, []), true);
+  assert.equal(computeHazardWarningActive(-100, 36, false, [-112]), true);
+});
+
+test('track surface brush detects rail scraping, power-sliding, and close vehicle grazes for scrap metal sparks', () => {
+  const basePlayer = {
+    x: 0,
+    y: 0,
+    z: -100,
+    speed: 28,
+    alive: true,
+    isGrounded: true,
+    isSliding: false,
+    hoverboardTimer: 0,
+  };
+
+  // Clear center lane: no brushing
+  const none = detectTrackSurfaceBrush(basePlayer, []);
+  assert.equal(none.brushing, false);
+  assert.equal(none.source, 'none');
+
+  // Outer track curb/rail brush at speed
+  const rail = detectTrackSurfaceBrush({ ...basePlayer, x: laneToX(1) }, []);
+  assert.equal(rail.brushing, true);
+  assert.equal(rail.source, 'rail');
+  assert.equal(rail.side, 1);
+  assert.ok(rail.intensity > 0.4);
+
+  // Power-slide scraping asphalt
+  const slide = detectTrackSurfaceBrush({ ...basePlayer, isSliding: true }, []);
+  assert.equal(slide.brushing, true);
+  assert.equal(slide.source, 'slide');
+  assert.ok(slide.intensity > 0.5);
+
+  // Close graze beside adjacent vehicle/obstacle
+  const graze = detectTrackSurfaceBrush(basePlayer, [
+    { lane: 1, z: -100, length: 6, destroyed: false },
+  ]);
+  assert.equal(graze.brushing, true);
+  assert.equal(graze.source, 'graze');
+  assert.equal(graze.side, 1);
+
+  // Dead player never emits brush sparks
+  const dead = detectTrackSurfaceBrush({ ...basePlayer, x: laneToX(1), alive: false }, []);
+  assert.equal(dead.brushing, false);
+});
+
+test('Three.js Box3 player bounding box updates accurately for lane X, jump elevation, and slide posture', () => {
+  const standBox = computePlayerBoundingBox({ x: 0, y: 0, z: -10, isSliding: false }, new THREE.Box3());
+  assert.ok(Math.abs(standBox.min.y - 0) < 1e-6);
+  assert.ok(Math.abs(standBox.max.y - COLLISION_PLAYER_STAND_HEIGHT) < 1e-6);
+
+  const slideBox = computePlayerBoundingBox({ x: laneToX(-1), y: 0, z: -10, isSliding: true }, new THREE.Box3());
+  assert.ok(Math.abs(slideBox.min.y - 0) < 1e-6);
+  assert.ok(Math.abs(slideBox.max.y - COLLISION_PLAYER_SLIDE_HEIGHT) < 1e-6);
+  assert.ok(slideBox.max.y < standBox.max.y);
+
+  const jumpBox = computePlayerBoundingBox({ x: laneToX(1), y: 2.1, z: -10, isSliding: false }, new THREE.Box3());
+  assert.ok(Math.abs(jumpBox.min.y - 2.1) < 1e-6);
+  assert.ok(Math.abs(jumpBox.max.y - (2.1 + COLLISION_PLAYER_STAND_HEIGHT)) < 1e-6);
+});
+
+test('Three.js Box3 obstacle collision respects lane, jump height over low barriers, and slide under high barriers', () => {
+  const lowBarrier = createObstacle(9501, 'low_barrier', 0, -20, 1);
+  const highBarrier = createObstacle(9502, 'high_barrier', 0, -35, 1);
+  const lowBox = computeObstacleBoundingBox(lowBarrier);
+  assert.ok(lowBox.max.y > 0.8 && lowBox.min.y === 0);
+
+  // Adjacent lane avoids collision
+  const adj = detectObstacleCollisionBox3(
+    { x: laneToX(1), y: 0, z: -20, isSliding: false },
+    [lowBarrier],
+  );
+  assert.equal(adj.hit, false);
+  assert.equal(adj.obstacle, null);
+
+  // Standing in same lane hits low barrier
+  const hitLow = detectObstacleCollisionBox3(
+    { x: 0, y: 0, z: -20, isSliding: false },
+    [lowBarrier],
+  );
+  assert.equal(hitLow.hit, true);
+  assert.equal(hitLow.obstacle?.id, 9501);
+
+  // Jumping above low barrier clears it
+  const clearedLow = detectObstacleCollisionBox3(
+    { x: 0, y: lowBarrier.maxY + 0.15, z: -20, isSliding: false },
+    [lowBarrier],
+  );
+  assert.equal(clearedLow.hit, false);
+
+  // Standing hits high barrier, sliding clears high barrier
+  const hitHigh = detectObstacleCollisionBox3(
+    { x: 0, y: 0, z: -35, isSliding: false },
+    [highBarrier],
+  );
+  assert.equal(hitHigh.hit, true);
+  assert.equal(hitHigh.obstacle?.id, 9502);
+
+  const clearedHigh = detectObstacleCollisionBox3(
+    { x: 0, y: 0, z: -35, isSliding: true },
+    [highBarrier],
+  );
+  assert.equal(clearedHigh.hit, false);
+});
+
+test('Three.js Box3 coin & power-up detectors trigger pickups, increment score/coins, and crash sets impact trauma', () => {
+  const coins = [
+    { id: 1, lane: 0 as const, x: 0, y: 1.0, z: -12, collected: false, magnetized: false },
+    { id: 2, lane: 1 as const, x: laneToX(1), y: 1.0, z: -12, collected: false, magnetized: false },
+    { id: 3, lane: 0 as const, x: 0, y: 1.0, z: -12, collected: true, magnetized: false },
+  ];
+  const scratch: number[] = [];
+  const count = detectCoinPickupsBox3(
+    { x: 0, y: 0, z: -12, isSliding: false },
+    coins,
+    scratch,
+  );
+  assert.equal(count, 1);
+  assert.deepEqual(scratch, [0]);
+
+  const powerUps = [
+    { id: 10, type: 'magnet' as const, lane: -1 as const, y: 1.1, z: -15, collected: false },
+    { id: 11, type: 'multiplier' as const, lane: 1 as const, y: 1.1, z: -40, collected: false },
+  ];
+  const puScratch: number[] = [];
+  const puCount = detectPowerUpPickupsBox3(
+    { x: laneToX(-1), y: 0, z: -15, isSliding: false },
+    powerUps,
+    puScratch,
+  );
+  assert.equal(puCount, 1);
+  assert.deepEqual(puScratch, [0]);
+
+  // Verify live simulation integrates Box3 coin pickup -> score + coin increment and Box3 crash -> trauma spike
+  const world = createRunnerWorld(createDefaultSaveData(), 303);
+  world.obstacles = [];
+  world.coins = [
+    { id: 99, lane: 0, x: 0, y: 1.0, z: -1.2, collected: false, magnetized: false },
+  ];
+  const scoreBefore = world.player.score;
+  let pickedUp = 0;
+  for (let i = 0; i < 10; i++) {
+    const ev = stepRunnerSimulation(world, 1 / 60);
+    pickedUp += ev.coinsCollected;
+  }
+  assert.equal(pickedUp, 1);
+  assert.equal(world.player.runCoins, 1);
+  assert.ok(world.player.score >= scoreBefore + 15, 'coin pickup should increment score');
+
+  world.obstacles = [createObstacle(9600, 'low_barrier', 0, world.player.z - 1.5, 1)];
+  let crashed = false;
+  for (let i = 0; i < 15; i++) {
+    const ev = stepRunnerSimulation(world, 1 / 60);
+    if (ev.crashed) {
+      crashed = true;
+      break;
+    }
+  }
+  assert.equal(crashed, true);
+  assert.equal(world.player.alive, false);
+  assert.ok(world.player.trauma >= 0.9, 'obstacle collision should trigger full impact trauma for screen shake');
+});
+
+
+
+
+
+

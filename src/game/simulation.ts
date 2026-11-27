@@ -1,9 +1,15 @@
 import {
-  getDifficultyConfig,
+  detectCoinPickupsBox3,
+  detectObstacleCollisionBox3,
+  detectPowerUpPickupsBox3,
+} from './collision';
+import {
   getHoverboardDuration,
   getMagnetDuration,
   getMultiplierDuration,
+  getRunnerLevelFromSave,
   getStartingHoverboardCharges,
+  resolveDifficultyForLevel,
 } from './economy';
 import type {
   CoinEntity,
@@ -35,6 +41,10 @@ export const PLAYER_SLIDE_HEIGHT = 0.82;
 export const PLAYER_HALF_WIDTH = 0.42;
 export const PLAYER_HALF_DEPTH = 0.45;
 
+// Zero-GC scratch index buffers for per-frame Three.js Box3 pickup detection
+const _coinPickupScratch: number[] = [];
+const _powerUpPickupScratch: number[] = [];
+
 export const BASE_SPEED = 24;
 export const MAX_SPEED = 58;
 export const SPEED_ACCEL_PER_SEC = 0.36;
@@ -50,7 +60,8 @@ export function laneToX(lane: Lane): number {
 }
 
 export function createInitialPlayerState(save: PersistentSaveData): PlayerSimState {
-  const diff = getDifficultyConfig(save.difficulty);
+  const runnerLevel = getRunnerLevelFromSave(save);
+  const diff = resolveDifficultyForLevel(runnerLevel);
   return {
     lane: 0,
     targetLane: 0,
@@ -70,6 +81,7 @@ export function createInitialPlayerState(save: PersistentSaveData): PlayerSimSta
     baseSpeed: diff.baseSpeed,
     maxSpeed: diff.maxSpeed,
     accelPerSec: diff.accelPerSec,
+    runnerLevel,
     difficulty: diff.id,
     difficultyScoreScale: diff.scoreMultiplier,
     distance: 0,
@@ -113,8 +125,8 @@ export interface RunnerWorld {
 export function createRunnerWorld(save: PersistentSaveData, seed = 1337): RunnerWorld {
   const world: RunnerWorld = {
     player: createInitialPlayerState(save),
-    weatherMode: save.weatherMode ?? 'auto',
-    timeOfDay: save.timeOfDay ?? 'auto',
+    weatherMode: 'auto',
+    timeOfDay: 'auto',
     obstacles: [],
     coins: [],
     powerUps: [],
@@ -231,6 +243,20 @@ export function createObstacle(
       destroyed: false,
     };
   }
+  if (type === 'drone') {
+    return {
+      id,
+      type,
+      lane,
+      z,
+      length: 2.2,
+      width: 1.95,
+      minY: 1.15, // Standing collides; sliding (0.82) ducks cleanly underneath or dodge by lane!
+      maxY: 2.38,
+      speedZ: 12.4 * speedScale, // classic patrol/traffic quadcopter drone flying alongside cars
+      destroyed: false,
+    };
+  }
   if (type === 'train') {
     return {
       id,
@@ -279,6 +305,7 @@ function getObstacleLength(type: ObstacleType): number {
   if (type === 'car') return 4.6;
   if (type === 'hover_car') return 4.5;
   if (type === 'cyber_bike') return 3.1;
+  if (type === 'drone') return 2.2;
   if (type === 'high_barrier') return 1.2;
   return 1.1;
 }
@@ -287,6 +314,7 @@ function getObstacleBaseSpeed(type: ObstacleType, speedScale: number): number {
   if (type === 'car') return 9.2 * speedScale;
   if (type === 'hover_car') return 11.6 * speedScale;
   if (type === 'cyber_bike') return 14.2 * speedScale;
+  if (type === 'drone') return 12.4 * speedScale;
   if (type === 'train') return 10.5 * speedScale;
   return 0;
 }
@@ -364,7 +392,7 @@ function spawnCoinLine(
 }
 
 export function ensureSpawnedAhead(world: RunnerWorld): void {
-  const diffCfg = getDifficultyConfig(world.player.difficulty);
+  const diffCfg = resolveDifficultyForLevel(world.player.runnerLevel);
   const horizonZ = world.player.z - 165;
   while (world.nextSpawnZ > horizonZ) {
     spawnTrackPattern(world, world.nextSpawnZ);
@@ -392,19 +420,21 @@ function pickSafeObstacleForLane(
   preferredRoll: number,
 ): { type: ObstacleType; spawnZ: number } | null {
   const preferred: ObstacleType =
-    preferredRoll < 0.2
+    preferredRoll < 0.22
       ? 'car'
-      : preferredRoll < 0.39
-        ? 'hover_car'
-        : preferredRoll < 0.57
-          ? 'cyber_bike'
-          : preferredRoll < 0.71
-            ? 'train'
-            : preferredRoll < 0.85
-              ? 'low_barrier'
-              : 'high_barrier';
+      : preferredRoll < 0.37
+        ? 'drone'
+        : preferredRoll < 0.51
+          ? 'hover_car'
+          : preferredRoll < 0.64
+            ? 'cyber_bike'
+            : preferredRoll < 0.76
+              ? 'train'
+              : preferredRoll < 0.88
+                ? 'low_barrier'
+                : 'high_barrier';
 
-  const candidates: ObstacleType[] = [preferred, 'low_barrier', 'high_barrier', 'car', 'hover_car', 'cyber_bike'];
+  const candidates: ObstacleType[] = [preferred, 'drone', 'low_barrier', 'high_barrier', 'car', 'hover_car', 'cyber_bike'];
   for (const cand of candidates) {
     const spawnZ = z - (cand === 'train' ? 4 : 0);
     if (canSpawnInLaneWithoutClipping(world, cand, lane, spawnZ, speedScale)) {
@@ -415,7 +445,7 @@ function pickSafeObstacleForLane(
 }
 
 function spawnTrackPattern(world: RunnerWorld, z: number): void {
-  const diffCfg = getDifficultyConfig(world.player.difficulty);
+  const diffCfg = resolveDifficultyForLevel(world.player.runnerLevel);
   const progress = Math.min(1, world.player.distance / 1400);
   const speedScale = (1 + progress * 0.35) * diffCfg.trafficSpeedScale;
   const roll = nextRandom(world);
@@ -627,8 +657,16 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     }
   }
 
-  // Forward speed ramp & travel
-  p.speed = Math.min(p.maxSpeed, p.speed + p.accelPerSec * dt);
+  // Distance-driven progressive speed ramp: speed visibly increases as the player covers more distance
+  const accelScale = p.accelPerSec / 0.36;
+  const distTargetSpeed = computeTargetSpeedForDistance(
+    p.distance,
+    p.baseSpeed,
+    p.maxSpeed,
+    accelScale,
+  );
+  const timeFloorSpeed = Math.min(p.maxSpeed, p.speed + p.accelPerSec * dt * 0.45);
+  p.speed = Math.min(p.maxSpeed, Math.max(timeFloorSpeed, distTargetSpeed));
   const dz = p.speed * dt;
   p.z -= dz;
   p.distance += dz;
@@ -666,7 +704,7 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     obs.z = nextZ;
   }
 
-  // Magnet attraction & Coin collection
+  // Magnet attraction & Three.js Box3 Coin collection
   const playerCenterY = p.y + (p.isSliding ? 0.55 : 0.95);
   for (const coin of world.coins) {
     if (coin.collected) continue;
@@ -691,96 +729,80 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
       coin.y += (dy / dist) * step;
       coin.z += (dzCoin / dist) * step;
     }
-
-    const hitX = Math.abs(coin.x - p.x) < 1.15;
-    const hitZ = Math.abs(coin.z - p.z) < 1.35;
-    const hitY = Math.abs(coin.y - playerCenterY) < 1.35;
-    if (hitX && hitZ && hitY) {
-      coin.collected = true;
-      const coinValue = p.multiplierTimer > 0 ? 2 : 1;
-      p.runCoins += coinValue;
-      p.score += 15 * coinValue * p.difficultyScoreScale;
-      p.comboCount += 1;
-      events.coinsCollected += coinValue;
-    }
   }
 
-  // Power-Up pickups
-  for (const pu of world.powerUps) {
-    if (pu.collected) continue;
-    const puX = laneToX(pu.lane);
-    if (
-      Math.abs(puX - p.x) < 1.25 &&
-      Math.abs(pu.z - p.z) < 1.4 &&
-      Math.abs(pu.y - playerCenterY) < 1.45
-    ) {
-      pu.collected = true;
-      events.powerUpsCollected.push(pu.type);
-      if (pu.type === 'magnet') {
-        p.magnetTimer = p.magnetMaxDuration;
-      } else if (pu.type === 'multiplier') {
-        p.multiplierTimer = p.multiplierMaxDuration;
-      } else if (pu.type === 'hoverboard') {
-        p.hoverboardCharges = Math.min(3, p.hoverboardCharges + 1);
-        if (p.hoverboardTimer <= 0) {
-          p.hoverboardCharges -= 1;
-          p.hoverboardTimer = p.hoverboardMaxDuration;
-          events.hoverboardActivated = true;
-        }
+  const pickedCoinCount = detectCoinPickupsBox3(p, world.coins, _coinPickupScratch);
+  for (let i = 0; i < pickedCoinCount; i++) {
+    const coin = world.coins[_coinPickupScratch[i]];
+    coin.collected = true;
+    const coinValue = p.multiplierTimer > 0 ? 2 : 1;
+    p.runCoins += coinValue;
+    p.score += 15 * coinValue * p.difficultyScoreScale;
+    p.comboCount += 1;
+    events.coinsCollected += coinValue;
+  }
+
+  // Three.js Box3 Power-Up pickups
+  const pickedPuCount = detectPowerUpPickupsBox3(p, world.powerUps, _powerUpPickupScratch);
+  for (let i = 0; i < pickedPuCount; i++) {
+    const pu = world.powerUps[_powerUpPickupScratch[i]];
+    pu.collected = true;
+    events.powerUpsCollected.push(pu.type);
+    if (pu.type === 'magnet') {
+      p.magnetTimer = p.magnetMaxDuration;
+    } else if (pu.type === 'multiplier') {
+      p.multiplierTimer = p.multiplierMaxDuration;
+    } else if (pu.type === 'hoverboard') {
+      p.hoverboardCharges = Math.min(3, p.hoverboardCharges + 1);
+      if (p.hoverboardTimer <= 0) {
+        p.hoverboardCharges -= 1;
+        p.hoverboardTimer = p.hoverboardMaxDuration;
+        events.hoverboardActivated = true;
       }
     }
   }
 
-  // Obstacle AABB collision check
-  const pMinY = p.y;
-  const pMaxY = p.y + (p.isSliding ? PLAYER_SLIDE_HEIGHT : PLAYER_STAND_HEIGHT);
-  const pMinX = p.x - PLAYER_HALF_WIDTH;
-  const pMaxX = p.x + PLAYER_HALF_WIDTH;
-  const pMinZ = p.z - PLAYER_HALF_DEPTH;
-  const pMaxZ = p.z + PLAYER_HALF_DEPTH;
+  // High-performance Three.js Box3 Obstacle collision check (lane + jump/slide vertical posture)
+  for (let guard = 0; guard < 4; guard++) {
+    const collision = detectObstacleCollisionBox3(p, world.obstacles);
+    if (!collision.hit || !collision.obstacle) break;
+    const obs = collision.obstacle;
 
-  for (const obs of world.obstacles) {
-    if (obs.destroyed) continue;
-    const oCenterX = laneToX(obs.lane);
-    const oMinX = oCenterX - obs.width * 0.5;
-    const oMaxX = oCenterX + obs.width * 0.5;
-    const oMinZ = obs.z - obs.length * 0.5;
-    const oMaxZ = obs.z + obs.length * 0.5;
+    if (p.invulnTimer > 0) {
+      obs.destroyed = true;
+      continue;
+    }
 
-    const overlapX = pMaxX > oMinX && pMinX < oMaxX;
-    const overlapY = pMaxY > obs.minY && pMinY < obs.maxY;
-    const overlapZ = pMaxZ > oMinZ && pMinZ < oMaxZ;
-
-    if (overlapX && overlapY && overlapZ) {
-      if (p.invulnTimer > 0) {
-        obs.destroyed = true;
-        continue;
-      }
-
-      if (p.hoverboardTimer > 0) {
-        // Hoverboard shield protects from 1 crash!
-        p.hoverboardTimer = 0;
-        p.invulnTimer = 1.6;
-        p.hitstopTimer = 0.055;
-        p.trauma = 0.75;
-        obs.destroyed = true;
-        // Blast nearby obstacles in shockwave
-        for (const other of world.obstacles) {
-          if (Math.abs(other.z - p.z) < 18) {
-            other.destroyed = true;
-          }
+    if (p.hoverboardTimer > 0) {
+      // Hoverboard shield protects from 1 crash!
+      p.hoverboardTimer = 0;
+      p.invulnTimer = 1.6;
+      p.hitstopTimer = 0.055;
+      p.trauma = 0.75;
+      obs.destroyed = true;
+      // Blast nearby obstacles in shockwave
+      for (const other of world.obstacles) {
+        if (Math.abs(other.z - p.z) < 18) {
+          other.destroyed = true;
         }
-        events.shieldSavedCrash = true;
-        break;
       }
-
-      // Fatal crash
-      p.alive = false;
-      p.hitstopTimer = 0.06;
-      p.trauma = 1.0;
-      events.crashed = true;
+      events.shieldSavedCrash = true;
       break;
     }
+
+    // Fatal crash
+    p.alive = false;
+    p.hitstopTimer = 0.095;
+    p.trauma = 1.0;
+    events.crashed = true;
+    events.fatalObstacle = {
+      id: obs.id,
+      type: obs.type,
+      lane: obs.lane,
+      z: obs.z,
+      length: obs.length,
+    };
+    break;
   }
 
   ensureSpawnedAhead(world);
@@ -799,7 +821,33 @@ export interface SprintCameraMotion {
 }
 
 /**
- * Pure speed-scaled motion blur strength curve used by the post-processing radial blur shader.
+ * Pure distance-driven speed curve so the runner accelerates noticeably as distance climbs
+ * (every 100m feels progressively faster while smoothly approaching maxSpeed).
+ */
+export function computeTargetSpeedForDistance(
+  distance: number,
+  baseSpeed: number,
+  maxSpeed: number,
+  accelScale = 1.0,
+): number {
+  const d = Math.max(0, distance);
+  const span = Math.max(1, maxSpeed - baseSpeed);
+  const rate = Math.max(0.95, Math.min(1.85, accelScale));
+  // Smooth exponential + gentle linear ramp tied directly to meters run
+  const expGain = span * (1 - Math.exp(-(d * 0.00135 * rate)));
+  const linearGain = Math.min(span, d * 0.014 * rate);
+  return Math.min(maxSpeed, baseSpeed + Math.max(expGain, linearGain * 0.78));
+}
+
+export interface CameraMotionBlurParams {
+  strength: number;
+  velX: number;
+  velY: number;
+  focalRadius: number;
+}
+
+/**
+ * Pure speed-scaled motion blur strength curve used by the camera-based peripheral motion blur shader.
  */
 export function computeMotionBlurStrength(
   speedKmh: number,
@@ -810,6 +858,32 @@ export function computeMotionBlurStrength(
   const speedFactor = Math.max(0, Math.min(1, (speedKmh - 55) / 145));
   const curved = Math.pow(speedFactor, 1.25);
   return 0.0015 + curved * 0.028 + (hoverboardActive ? 0.007 : 0);
+}
+
+/**
+ * Pure camera-velocity motion blur parameters that simulate high-speed movement along outer
+ * peripheral edges while keeping the central focal zone (focalRadius) crystal clear for all assets.
+ */
+export function computeCameraMotionBlurParams(
+  speedKmh: number,
+  lateralCamVel: number,
+  verticalCamVel: number,
+  hoverboardActive: boolean,
+  alive: boolean,
+): CameraMotionBlurParams {
+  if (!alive) {
+    return { strength: 0, velX: 0, velY: 0, focalRadius: 0.42 };
+  }
+  const baseStrength = computeMotionBlurStrength(speedKmh, hoverboardActive, alive);
+  // Keep peripheral blur refined & clean (never muddy), scaling up cleanly at high speeds
+  const highSpeedFactor = Math.max(0, Math.min(1, (speedKmh - 72) / 125));
+  const strength = Math.min(0.024, baseStrength * (0.35 + highSpeedFactor * 0.55));
+  // Subtle screen-space camera motion vector for lateral lane switches and jump/slide dives
+  const velX = Math.max(-0.014, Math.min(0.014, lateralCamVel * 0.00055));
+  const velY = Math.max(-0.012, Math.min(0.012, verticalCamVel * 0.00045));
+  // Protected central focal zone keeps cars, drones, buildings, LCD TVs, and coins 100% razor sharp
+  const focalRadius = Math.max(0.30, 0.42 - highSpeedFactor * 0.09);
+  return { strength, velX, velY, focalRadius };
 }
 
 /**
@@ -826,6 +900,27 @@ export function computeScreenShakeIntensity(
   const curved = Math.pow(normalized, 1.35);
   const hoverDamp = hoverboardActive ? 0.72 : 1.0;
   return Math.max(0, Math.min(1, curved * hoverDamp));
+}
+
+/**
+ * Pure Afterburner visual intensity [0..1] that ignites when the runner approaches and hits maximum speed.
+ * Emits neon plasma trails behind the player character during top-speed overdrive.
+ */
+export function computeAfterburnerIntensity(
+  speed: number,
+  baseSpeed: number,
+  maxSpeed: number,
+  alive: boolean,
+  hoverboardActive = false,
+): number {
+  if (!alive) return 0;
+  const range = Math.max(1, maxSpeed - baseSpeed);
+  const ratio = Math.max(0, Math.min(1, (speed - baseSpeed) / range));
+  // Activates smoothly as the runner reaches high/maximum velocity (72%..100% of speed envelope),
+  // with an immediate subtle overdrive ignition when hoverboard boost is active near high speed.
+  const speedTrigger = Math.max(0, Math.min(1, (ratio - 0.72) / 0.28));
+  const boostFloor = hoverboardActive && ratio >= 0.45 ? 0.45 : 0;
+  return Math.max(boostFloor, Math.pow(speedTrigger, 1.15));
 }
 
 /**
@@ -896,21 +991,69 @@ export function getPlayerEyeHeight(p: PlayerSimState): number {
   return p.y + baseHeight + hoverLift;
 }
 
+export const STUNT_COMBO_DECAY_SEC = 5.5;
+
+export type StuntComboReason = '' | 'NEAR MISS' | 'OBSTACLE JUMP';
+
+export interface StuntComboSnapshot {
+  count: number;
+  timer: number;
+  reason: StuntComboReason;
+}
+
+/**
+ * Computes the stepped visual combo multiplier for consecutive near-misses or obstacle jumps.
+ */
+export function computeStuntComboMultiplier(comboCount: number): number {
+  const n = Math.max(0, Math.floor(comboCount));
+  if (n <= 0) return 1.0;
+  if (n === 1) return 1.2;
+  if (n === 2) return 1.5;
+  if (n === 3) return 2.0;
+  if (n === 4) return 2.5;
+  if (n <= 6) return 3.0;
+  if (n <= 9) return 4.0;
+  return 5.0;
+}
+
+/**
+ * Calculates immediate bonus score awarded for a Near-Miss or Obstacle Jump stunt at the active streak.
+ */
+export function computeStuntComboBonusPoints(
+  reason: Exclude<StuntComboReason, ''>,
+  comboCount: number,
+  has2xPowerUp: boolean,
+): number {
+  const base = reason === 'OBSTACLE JUMP' ? 60 : 45;
+  const stuntMult = computeStuntComboMultiplier(comboCount);
+  const powerUpMult = has2xPowerUp ? 2 : 1;
+  return Math.round(base * stuntMult * powerUpMult);
+}
+
 export function extractHUDState(
   p: PlayerSimState,
   weatherMode: WeatherMode = 'auto',
   timeOfDayMode: TimeOfDayMode = 'auto',
   elapsedSec = 0,
+  now: Date = new Date(),
+  stuntCombo?: StuntComboSnapshot,
 ): HUDState {
   const zoneIndex = getZoneIndexForDistance(p.distance);
   const zone = getZoneForDistance(p.distance);
-  const tod = computeTimeOfDayState(timeOfDayMode, p.distance, elapsedSec);
+  const tod = computeTimeOfDayState(timeOfDayMode, p.distance, elapsedSec, now);
+  const comboCount = Math.max(0, Math.floor(stuntCombo?.count ?? 0));
+  const comboTimer = comboCount > 0 ? Math.max(0, Math.min(STUNT_COMBO_DECAY_SEC, stuntCombo?.timer ?? 0)) : 0;
   return {
     score: Math.round(p.score),
     distance: Math.round(p.distance),
     runCoins: p.runCoins,
     speedKmh: Math.round(p.speed * 3.6),
     multiplierValue: p.multiplierTimer > 0 ? 2 : 1,
+    stuntComboCount: comboCount,
+    stuntComboMultiplier: computeStuntComboMultiplier(comboCount),
+    stuntComboTimer: comboTimer,
+    stuntComboMaxDuration: STUNT_COMBO_DECAY_SEC,
+    stuntComboReason: comboCount > 0 ? (stuntCombo?.reason ?? '') : '',
     magnetRemaining: p.magnetTimer,
     magnetMax: p.magnetMaxDuration,
     multiplierRemaining: p.multiplierTimer,
@@ -923,8 +1066,110 @@ export function extractHUDState(
     zoneName: zone.name,
     zoneSubtitle: zone.subtitle,
     zoneIndex,
-    activeWeather: resolveActiveWeather(weatherMode, zoneIndex),
+    activeWeather: resolveActiveWeather(weatherMode, zoneIndex, elapsedSec, p.distance),
     activeTimeOfDay: tod.activeTimeOfDay,
     difficulty: p.difficulty,
   };
 }
+
+export interface TrackSurfaceBrushResult {
+  brushing: boolean;
+  source: 'none' | 'rail' | 'slide' | 'graze';
+  side: -1 | 0 | 1;
+  intensity: number;
+  worldX: number;
+  worldY: number;
+  worldZ: number;
+}
+
+/**
+ * Detects when the runner is brushing against track surfaces (outer curb/rail wall,
+ * power-sliding along the asphalt, or grazing closely beside an oncoming vehicle/barrier)
+ * so RunnerEngine can emit directional sparking scrap-metal debris.
+ */
+export function detectTrackSurfaceBrush(
+  player: Pick<
+    PlayerSimState,
+    'x' | 'y' | 'z' | 'speed' | 'alive' | 'isGrounded' | 'isSliding' | 'hoverboardTimer'
+  >,
+  obstacles: ReadonlyArray<Pick<ObstacleEntity, 'lane' | 'z' | 'length' | 'destroyed'>>,
+): TrackSurfaceBrushResult {
+  if (!player.alive) {
+    return {
+      brushing: false,
+      source: 'none',
+      side: 0,
+      intensity: 0,
+      worldX: player.x,
+      worldY: player.y,
+      worldZ: player.z,
+    };
+  }
+
+  const speedNorm = Math.max(0.25, Math.min(1, (player.speed - 14) / 28));
+
+  // 1. Close high-speed graze alongside an oncoming vehicle, train, or barrier surface
+  for (let i = 0; i < obstacles.length; i++) {
+    const obs = obstacles[i];
+    if (obs.destroyed) continue;
+    const dz = Math.abs(obs.z - player.z);
+    const halfLen = obs.length * 0.55 + 1.35;
+    if (dz > halfLen) continue;
+    const obsX = laneToX(obs.lane);
+    const dx = obsX - player.x;
+    const absDx = Math.abs(dx);
+    if (absDx >= 1.25 && absDx <= 3.75) {
+      const side: -1 | 1 = dx >= 0 ? 1 : -1;
+      const closeness = Math.max(0.35, Math.min(1, 1 - (absDx - 1.25) / 2.6));
+      return {
+        brushing: true,
+        source: 'graze',
+        side,
+        intensity: Number(Math.min(1, closeness * (0.65 + speedNorm * 0.4)).toFixed(3)),
+        worldX: player.x + side * 0.95,
+        worldY: Math.max(0.25, player.y + 0.58),
+        worldZ: player.z - 0.55,
+      };
+    }
+  }
+
+  // 2. Ground power-slide friction scraping boots/chassis along the track surface
+  if (player.isSliding && player.isGrounded) {
+    const side: -1 | 0 | 1 = player.x > 0.4 ? 1 : player.x < -0.4 ? -1 : 0;
+    return {
+      brushing: true,
+      source: 'slide',
+      side,
+      intensity: Number(Math.min(1, 0.58 + speedNorm * 0.42).toFixed(3)),
+      worldX: player.x,
+      worldY: 0.08,
+      worldZ: player.z - 0.72,
+    };
+  }
+
+  // 3. Outer-lane track edge / metro rail curb brush at speed
+  if (Math.abs(player.x) >= 3.05 && player.speed >= 18) {
+    const side: -1 | 1 = player.x > 0 ? 1 : -1;
+    const railIntensity = Math.min(1, 0.42 + speedNorm * 0.52);
+    return {
+      brushing: true,
+      source: 'rail',
+      side,
+      intensity: Number(railIntensity.toFixed(3)),
+      worldX: side * 5.38,
+      worldY: player.hoverboardTimer > 0 ? 0.32 : 0.22,
+      worldZ: player.z - 1.15,
+    };
+  }
+
+  return {
+    brushing: false,
+    source: 'none',
+    side: 0,
+    intensity: 0,
+    worldX: player.x,
+    worldY: player.y,
+    worldZ: player.z,
+  };
+}
+

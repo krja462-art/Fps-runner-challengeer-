@@ -10,6 +10,9 @@ export interface LobbyChatMessage {
   senderPhotoUrl: string;
   text: string;
   createdAtMs: number;
+  messageType?: 'text' | 'invite';
+  roomCode?: string;
+  hostLevel?: number;
 }
 
 export interface DailyLeaderboardRow {

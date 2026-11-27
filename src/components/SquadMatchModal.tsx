@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { RefreshCw, Wifi, X } from 'lucide-react';
+import { soundEngine } from '../game/audio';
 import {
+  computeRunnerLevel,
   computeTeamSummary,
   formatCountdownClock,
   type SquadMatchState,
@@ -135,8 +137,31 @@ export function SquadMatchModal({
 
   const [countdownSec, setCountdownSec] = useState(COUNTDOWN_START_SEC);
   const launchedRef = useRef(false);
+  const prevHasOpponentRef = useRef(hasRealOpponent);
   const launchFnRef = useRef(onLaunchMatch);
   launchFnRef.current = onLaunchMatch;
+
+  // Play matchmaking arena entry SFX when modal opens
+  useEffect(() => {
+    soundEngine.playMatchmakingOpen();
+  }, []);
+
+  // Periodic subtle radar ping while actively searching for a real online 1v1 opponent
+  useEffect(() => {
+    if (!isVerifiedOnline || hasRealOpponent || connectingRoom) return undefined;
+    const radarTimer = window.setInterval(() => {
+      soundEngine.playMatchmakingRadarPing();
+    }, 2600);
+    return () => window.clearInterval(radarTimer);
+  }, [isVerifiedOnline, hasRealOpponent, connectingRoom]);
+
+  // Play opponent-found chime when a real rival joins the match
+  useEffect(() => {
+    if (hasRealOpponent && !prevHasOpponentRef.current) {
+      soundEngine.playOpponentFound();
+    }
+    prevHasOpponentRef.current = hasRealOpponent;
+  }, [hasRealOpponent]);
 
   useEffect(() => {
     launchedRef.current = false;
@@ -152,10 +177,14 @@ export function SquadMatchModal({
     if (countdownSec <= 0) {
       if (!launchedRef.current) {
         launchedRef.current = true;
+        soundEngine.playMatchCountdownTick(true);
         const go = window.setTimeout(() => launchFnRef.current(), 220);
         return () => window.clearTimeout(go);
       }
       return undefined;
+    }
+    if (countdownSec <= 3) {
+      soundEngine.playMatchCountdownTick(false);
     }
     const tick = window.setTimeout(() => {
       setCountdownSec((s) => Math.max(0, s - 1));
@@ -166,7 +195,23 @@ export function SquadMatchModal({
   const triggerLaunch = () => {
     if (launchedRef.current) return;
     launchedRef.current = true;
+    soundEngine.playMatchCountdownTick(true);
     launchFnRef.current();
+  };
+
+  const handleCancelClick = () => {
+    soundEngine.playUiBack();
+    onCancel();
+  };
+
+  const handleRefreshClick = () => {
+    soundEngine.playUiClick();
+    onRefreshSearch();
+  };
+
+  const handleSignInClick = () => {
+    soundEngine.playUiClick();
+    onSignIn();
   };
 
   const progressPct = hasRealOpponent
@@ -185,7 +230,10 @@ export function SquadMatchModal({
           type="button"
           disabled={occupiedByOtherHuman}
           data-testid={`slot-${member.team}-${member.slot}`}
-          onClick={() => onSelectTeamSlot(member.team, member.slot)}
+          onClick={() => {
+            soundEngine.playUiClick();
+            onSelectTeamSlot(member.team, member.slot);
+          }}
           className={`relative w-full flex items-center gap-2 sm:gap-2.5 px-2 pt-1.5 sm:px-2.5 sm:pt-2 rounded-xl border text-left transition-colors ${
             isGoldCard
               ? 'pb-3 sm:pb-3.5 bg-[#121933]/96 border-amber-400 shadow-[0_0_18px_rgba(251,191,36,0.42)]'
@@ -329,7 +377,7 @@ export function SquadMatchModal({
               <button
                 type="button"
                 data-testid="cancel-matchmaking-btn"
-                onClick={onCancel}
+                onClick={handleCancelClick}
                 aria-label="Cancel Matchmaking"
                 className="w-8 h-8 rounded-lg bg-slate-800/95 hover:bg-slate-700 border border-slate-600/70 text-slate-200 flex items-center justify-center cursor-pointer shrink-0"
               >
@@ -352,7 +400,7 @@ export function SquadMatchModal({
                   : '1V1 ONLINE MATCHMAKING'}
               </span>
               <span className="text-[10px] sm:text-xs font-extrabold uppercase tracking-widest text-slate-300">
-                1V1 | {difficulty.toUpperCase()}
+                1V1 | LVL {computeRunnerLevel(save.totalDistance)} · {difficulty.toUpperCase()}
               </span>
             </div>
           </div>
@@ -450,7 +498,7 @@ export function SquadMatchModal({
                 type="button"
                 data-testid="refresh-matchmaking-btn"
                 disabled={connectingRoom}
-                onClick={onRefreshSearch}
+                onClick={handleRefreshClick}
                 className="py-2.5 px-3 rounded-xl bg-[#0e203d] hover:bg-[#152d54] disabled:opacity-60 border border-cyan-400/60 text-cyan-200 font-black text-xs sm:text-sm uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <RefreshCw className={`w-4 h-4 ${connectingRoom ? 'animate-spin' : ''}`} />
@@ -471,7 +519,7 @@ export function SquadMatchModal({
               <button
                 type="button"
                 data-testid="matchmaking-google-btn"
-                onClick={onSignIn}
+                onClick={handleSignInClick}
                 className="py-2.5 px-3 rounded-xl bg-white hover:bg-cyan-50 text-slate-950 font-black text-xs sm:text-sm uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <GoogleMarkSvg className="w-4 h-4 shrink-0" />

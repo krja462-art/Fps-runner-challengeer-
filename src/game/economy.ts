@@ -1,15 +1,38 @@
+import { computeRunnerLevel } from './squadMatch';
+import {
+  BOARD_SKINS,
+  DEFAULT_BOARD_SKIN_ID,
+  DEFAULT_HANDS_SKIN_ID,
+  DEFAULT_LEGS_SKIN_ID,
+  HANDS_SKINS,
+  LEGS_SKINS,
+  type ShopSkinCategory,
+} from './shopCatalog';
 import type {
   AvatarSource,
   AvatarStyle,
   DifficultyConfig,
   DifficultyId,
+  GameSettingsPatch,
+  GraphicsQuality,
   HandStyle,
   HoverboardTrailConfig,
   HoverboardTrailId,
+  MatchHistoryItem,
   PersistentSaveData,
+  TargetFps,
   TimeOfDayMode,
   WeatherMode,
 } from './types';
+
+export const DEFAULT_GAME_SETTINGS: Required<GameSettingsPatch> = {
+  controlSensitivity: 50,
+  graphicsQuality: 'high',
+  targetFps: 60,
+  musicEnabled: true,
+  sfxEnabled: true,
+  handStyle: 'robot',
+};
 
 export const MAX_PLAYER_NAME_LENGTH = 16;
 
@@ -115,6 +138,48 @@ export function getDifficultyConfig(id: DifficultyId): DifficultyConfig {
   return DIFFICULTY_CONFIGS.find((d) => d.id === id) ?? DIFFICULTY_CONFIGS[1];
 }
 
+export function getRunnerLevelFromSave(
+  save: Pick<PersistentSaveData, 'totalDistance'>,
+): number {
+  return computeRunnerLevel(save.totalDistance);
+}
+
+/**
+ * Automatically resolves difficulty tier and smoothly scales speed, acceleration,
+ * traffic intensity, obstacle gaps, and score multiplier across Runner Levels 1..100.
+ */
+export function resolveDifficultyForLevel(level: number): DifficultyConfig {
+  const safeLevel = Math.max(1, Math.min(100, Math.floor(level)));
+  const tierId: DifficultyId =
+    safeLevel <= 2
+      ? 'chill'
+      : safeLevel <= 5
+        ? 'classic'
+        : safeLevel <= 9
+          ? 'turbo'
+          : 'extreme';
+  const base = getDifficultyConfig(tierId);
+  const normProgress = (safeLevel - 1) / 99; // 0.0 at Level 1 -> 1.0 at Level 100
+  const baseSpeed = Math.min(40, +(base.baseSpeed + normProgress * 6.0).toFixed(2));
+  const maxSpeed = Math.min(92, +(base.maxSpeed + normProgress * 14.0).toFixed(2));
+  const accelPerSec = Math.min(0.85, +(base.accelPerSec + normProgress * 0.22).toFixed(3));
+  const trafficSpeedScale = Math.min(1.75, +(base.trafficSpeedScale + normProgress * 0.35).toFixed(3));
+  const twoLaneBaseChance = Math.min(0.76, +(base.twoLaneBaseChance + normProgress * 0.12).toFixed(3));
+  const gapMin = Math.max(20, +(base.gapMin - normProgress * 3.0).toFixed(2));
+  const scoreMultiplier = +(base.scoreMultiplier + (safeLevel - 1) * 0.05).toFixed(2);
+  return {
+    ...base,
+    tagline: `LVL ${safeLevel} · ${Math.round(baseSpeed * 3.6)} km/h · ${scoreMultiplier.toFixed(2)}x Score`,
+    baseSpeed,
+    maxSpeed,
+    accelPerSec,
+    trafficSpeedScale,
+    twoLaneBaseChance,
+    gapMin,
+    scoreMultiplier,
+  };
+}
+
 export const HOVERBOARD_TRAILS: HoverboardTrailConfig[] = [
   {
     id: 'cyan_pulse',
@@ -169,17 +234,31 @@ export function createDefaultSaveData(): PersistentSaveData {
     coins: 120,
     highScore: 0,
     bestDistance: 0,
+    bestTopSpeedKmh: 0,
+    totalDistance: 0,
     matchesPlayed: 0,
     matchesWon: 0,
+    recentMatches: [],
     magnetLevel: 1,
     multiplierLevel: 1,
     hoverboardLevel: 1,
     unlockedTrails: ['cyan_pulse'],
     equippedTrail: 'cyan_pulse',
-    difficulty: 'classic',
+    unlockedHandsSkins: [DEFAULT_HANDS_SKIN_ID],
+    equippedHandsSkin: DEFAULT_HANDS_SKIN_ID,
+    unlockedLegsSkins: [DEFAULT_LEGS_SKIN_ID],
+    equippedLegsSkin: DEFAULT_LEGS_SKIN_ID,
+    unlockedBoardSkins: [DEFAULT_BOARD_SKIN_ID],
+    equippedBoardSkin: DEFAULT_BOARD_SKIN_ID,
+    difficulty: 'chill',
     weatherMode: 'auto',
     timeOfDay: 'auto',
-    handStyle: 'robot',
+    handStyle: DEFAULT_GAME_SETTINGS.handStyle,
+    controlSensitivity: DEFAULT_GAME_SETTINGS.controlSensitivity,
+    graphicsQuality: DEFAULT_GAME_SETTINGS.graphicsQuality,
+    targetFps: DEFAULT_GAME_SETTINGS.targetFps,
+    musicEnabled: DEFAULT_GAME_SETTINGS.musicEnabled,
+    sfxEnabled: DEFAULT_GAME_SETTINGS.sfxEnabled,
     muted: false,
     hasEnteredLobby: false,
   };
@@ -207,20 +286,44 @@ export function loadSaveData(): PersistentSaveData {
         ? parsed.equippedTrail
         : 'cyan_pulse';
 
-    const difficulty =
-      parsed.difficulty && DIFFICULTY_CONFIGS.some((d) => d.id === parsed.difficulty)
-        ? parsed.difficulty
-        : defaults.difficulty;
+    const validHandsSkins = Array.isArray(parsed.unlockedHandsSkins)
+      ? parsed.unlockedHandsSkins.filter(
+          (id): id is string => typeof id === 'string' && HANDS_SKINS.some((s) => s.id === id),
+        )
+      : [...defaults.unlockedHandsSkins];
+    if (!validHandsSkins.includes(DEFAULT_HANDS_SKIN_ID)) {
+      validHandsSkins.unshift(DEFAULT_HANDS_SKIN_ID);
+    }
+    const equippedHandsSkin =
+      typeof parsed.equippedHandsSkin === 'string' && validHandsSkins.includes(parsed.equippedHandsSkin)
+        ? parsed.equippedHandsSkin
+        : DEFAULT_HANDS_SKIN_ID;
 
-    const weatherMode =
-      parsed.weatherMode && WEATHER_OPTIONS.some((w) => w.id === parsed.weatherMode)
-        ? parsed.weatherMode
-        : defaults.weatherMode;
+    const validLegsSkins = Array.isArray(parsed.unlockedLegsSkins)
+      ? parsed.unlockedLegsSkins.filter(
+          (id): id is string => typeof id === 'string' && LEGS_SKINS.some((s) => s.id === id),
+        )
+      : [...defaults.unlockedLegsSkins];
+    if (!validLegsSkins.includes(DEFAULT_LEGS_SKIN_ID)) {
+      validLegsSkins.unshift(DEFAULT_LEGS_SKIN_ID);
+    }
+    const equippedLegsSkin =
+      typeof parsed.equippedLegsSkin === 'string' && validLegsSkins.includes(parsed.equippedLegsSkin)
+        ? parsed.equippedLegsSkin
+        : DEFAULT_LEGS_SKIN_ID;
 
-    const timeOfDay =
-      parsed.timeOfDay && TIME_OF_DAY_OPTIONS.some((t) => t.id === parsed.timeOfDay)
-        ? parsed.timeOfDay
-        : defaults.timeOfDay;
+    const validBoardSkins = Array.isArray(parsed.unlockedBoardSkins)
+      ? parsed.unlockedBoardSkins.filter(
+          (id): id is string => typeof id === 'string' && BOARD_SKINS.some((s) => s.id === id),
+        )
+      : [...defaults.unlockedBoardSkins];
+    if (!validBoardSkins.includes(DEFAULT_BOARD_SKIN_ID)) {
+      validBoardSkins.unshift(DEFAULT_BOARD_SKIN_ID);
+    }
+    const equippedBoardSkin =
+      typeof parsed.equippedBoardSkin === 'string' && validBoardSkins.includes(parsed.equippedBoardSkin)
+        ? parsed.equippedBoardSkin
+        : DEFAULT_BOARD_SKIN_ID;
 
     const handStyle: HandStyle =
       parsed.handStyle === 'human' || parsed.handStyle === 'robot'
@@ -243,6 +346,56 @@ export function loadSaveData(): PersistentSaveData {
         ? Math.max(0, Math.round(parsed.todayDistance))
         : 0;
 
+    const bestDistance =
+      typeof parsed.bestDistance === 'number' && Number.isFinite(parsed.bestDistance)
+        ? Math.max(0, Math.floor(parsed.bestDistance))
+        : defaults.bestDistance;
+    const totalDistance =
+      typeof parsed.totalDistance === 'number' && Number.isFinite(parsed.totalDistance)
+        ? Math.max(bestDistance, Math.floor(parsed.totalDistance))
+        : Math.max(bestDistance, todayDistance);
+    const magnetLevel = clampLevel(parsed.magnetLevel, defaults.magnetLevel);
+    const multiplierLevel = clampLevel(parsed.multiplierLevel, defaults.multiplierLevel);
+    const hoverboardLevel = clampLevel(parsed.hoverboardLevel, defaults.hoverboardLevel);
+    const autoLevel = computeRunnerLevel(totalDistance);
+    const difficulty = resolveDifficultyForLevel(autoLevel).id;
+
+    const controlSensitivity =
+      typeof parsed.controlSensitivity === 'number' && Number.isFinite(parsed.controlSensitivity)
+        ? Math.max(10, Math.min(100, Math.round(parsed.controlSensitivity)))
+        : defaults.controlSensitivity;
+    const graphicsQuality: GraphicsQuality =
+      parsed.graphicsQuality === 'low' ||
+      parsed.graphicsQuality === 'medium' ||
+      parsed.graphicsQuality === 'high'
+        ? parsed.graphicsQuality
+        : defaults.graphicsQuality;
+    const targetFps: TargetFps =
+      parsed.targetFps === 30 || parsed.targetFps === 60 || parsed.targetFps === 90
+        ? parsed.targetFps
+        : defaults.targetFps;
+    const legacyMuted = Boolean(parsed.muted);
+    const musicEnabled =
+      typeof parsed.musicEnabled === 'boolean' ? parsed.musicEnabled : !legacyMuted;
+    const sfxEnabled =
+      typeof parsed.sfxEnabled === 'boolean' ? parsed.sfxEnabled : !legacyMuted;
+    const muted = !musicEnabled && !sfxEnabled;
+    const bestTopSpeedKmh =
+      typeof parsed.bestTopSpeedKmh === 'number' && Number.isFinite(parsed.bestTopSpeedKmh)
+        ? Math.max(0, Math.min(400, Math.round(parsed.bestTopSpeedKmh)))
+        : defaults.bestTopSpeedKmh;
+    const recentMatches: MatchHistoryItem[] = Array.isArray(parsed.recentMatches)
+      ? parsed.recentMatches
+          .filter(
+            (m): m is MatchHistoryItem =>
+              Boolean(m) &&
+              typeof m.id === 'string' &&
+              (m.result === 'WIN' || m.result === 'DEFEAT' || m.result === 'SOLO') &&
+              typeof m.distance === 'number',
+          )
+          .slice(0, 12)
+      : [];
+
     return {
       playerName: sanitizePlayerName(parsed.playerName),
       avatarStyle,
@@ -252,7 +405,9 @@ export function loadSaveData(): PersistentSaveData {
       todayDistance,
       coins: typeof parsed.coins === 'number' && Number.isFinite(parsed.coins) ? Math.max(0, Math.floor(parsed.coins)) : defaults.coins,
       highScore: typeof parsed.highScore === 'number' && Number.isFinite(parsed.highScore) ? Math.max(0, Math.floor(parsed.highScore)) : defaults.highScore,
-      bestDistance: typeof parsed.bestDistance === 'number' && Number.isFinite(parsed.bestDistance) ? Math.max(0, Math.floor(parsed.bestDistance)) : defaults.bestDistance,
+      bestDistance,
+      bestTopSpeedKmh,
+      totalDistance,
       matchesPlayed:
         typeof parsed.matchesPlayed === 'number' && Number.isFinite(parsed.matchesPlayed)
           ? Math.max(0, Math.floor(parsed.matchesPlayed))
@@ -261,16 +416,28 @@ export function loadSaveData(): PersistentSaveData {
         typeof parsed.matchesWon === 'number' && Number.isFinite(parsed.matchesWon)
           ? Math.max(0, Math.floor(parsed.matchesWon))
           : defaults.matchesWon,
-      magnetLevel: clampLevel(parsed.magnetLevel, defaults.magnetLevel),
-      multiplierLevel: clampLevel(parsed.multiplierLevel, defaults.multiplierLevel),
-      hoverboardLevel: clampLevel(parsed.hoverboardLevel, defaults.hoverboardLevel),
+      recentMatches,
+      magnetLevel,
+      multiplierLevel,
+      hoverboardLevel,
       unlockedTrails: validTrails,
       equippedTrail,
+      unlockedHandsSkins: validHandsSkins,
+      equippedHandsSkin,
+      unlockedLegsSkins: validLegsSkins,
+      equippedLegsSkin,
+      unlockedBoardSkins: validBoardSkins,
+      equippedBoardSkin,
       difficulty,
-      weatherMode,
-      timeOfDay,
+      weatherMode: 'auto',
+      timeOfDay: 'auto',
       handStyle,
-      muted: Boolean(parsed.muted),
+      controlSensitivity,
+      graphicsQuality,
+      targetFps,
+      musicEnabled,
+      sfxEnabled,
+      muted,
       hasEnteredLobby: Boolean(parsed.hasEnteredLobby),
     };
   } catch {
@@ -332,12 +499,19 @@ export function purchaseUpgrade(
   if (save.coins < cost) {
     return { save, success: false };
   }
+  const nextMagnet = kind === 'magnet' ? currentLevel + 1 : save.magnetLevel;
+  const nextMult = kind === 'multiplier' ? currentLevel + 1 : save.multiplierLevel;
+  const nextBoard = kind === 'hoverboard' ? currentLevel + 1 : save.hoverboardLevel;
+  const nextLevel = computeRunnerLevel(save.totalDistance);
   const next: PersistentSaveData = {
     ...save,
     coins: save.coins - cost,
-    magnetLevel: kind === 'magnet' ? currentLevel + 1 : save.magnetLevel,
-    multiplierLevel: kind === 'multiplier' ? currentLevel + 1 : save.multiplierLevel,
-    hoverboardLevel: kind === 'hoverboard' ? currentLevel + 1 : save.hoverboardLevel,
+    magnetLevel: nextMagnet,
+    multiplierLevel: nextMult,
+    hoverboardLevel: nextBoard,
+    difficulty: resolveDifficultyForLevel(nextLevel).id,
+    weatherMode: 'auto',
+    timeOfDay: 'auto',
   };
   return { save: next, success: true };
 }
@@ -368,6 +542,90 @@ export function purchaseOrEquipTrail(
       equippedTrail: trailId,
     },
     success: true,
+  };
+}
+
+export function purchaseOrEquipShopSkin(
+  save: PersistentSaveData,
+  category: ShopSkinCategory,
+  skinId: string,
+): { save: PersistentSaveData; success: boolean; purchased: boolean } {
+  const catalog =
+    category === 'hands' ? HANDS_SKINS : category === 'legs' ? LEGS_SKINS : BOARD_SKINS;
+  const skin = catalog.find((item) => item.id === skinId);
+  if (!skin) {
+    return { save, success: false, purchased: false };
+  }
+
+  const unlockedList =
+    category === 'hands'
+      ? save.unlockedHandsSkins
+      : category === 'legs'
+        ? save.unlockedLegsSkins
+        : save.unlockedBoardSkins;
+
+  const isOwned = unlockedList.includes(skinId) || skin.cost === 0;
+  if (isOwned) {
+    const nextUnlocked = unlockedList.includes(skinId) ? unlockedList : [...unlockedList, skinId];
+    if (category === 'hands') {
+      return {
+        save: { ...save, unlockedHandsSkins: nextUnlocked, equippedHandsSkin: skinId },
+        success: true,
+        purchased: false,
+      };
+    }
+    if (category === 'legs') {
+      return {
+        save: { ...save, unlockedLegsSkins: nextUnlocked, equippedLegsSkin: skinId },
+        success: true,
+        purchased: false,
+      };
+    }
+    return {
+      save: { ...save, unlockedBoardSkins: nextUnlocked, equippedBoardSkin: skinId },
+      success: true,
+      purchased: false,
+    };
+  }
+
+  if (save.coins < skin.cost) {
+    return { save, success: false, purchased: false };
+  }
+
+  const nextCoins = save.coins - skin.cost;
+  if (category === 'hands') {
+    return {
+      save: {
+        ...save,
+        coins: nextCoins,
+        unlockedHandsSkins: [...save.unlockedHandsSkins, skinId],
+        equippedHandsSkin: skinId,
+      },
+      success: true,
+      purchased: true,
+    };
+  }
+  if (category === 'legs') {
+    return {
+      save: {
+        ...save,
+        coins: nextCoins,
+        unlockedLegsSkins: [...save.unlockedLegsSkins, skinId],
+        equippedLegsSkin: skinId,
+      },
+      success: true,
+      purchased: true,
+    };
+  }
+  return {
+    save: {
+      ...save,
+      coins: nextCoins,
+      unlockedBoardSkins: [...save.unlockedBoardSkins, skinId],
+      equippedBoardSkin: skinId,
+    },
+    success: true,
+    purchased: true,
   };
 }
 
@@ -462,18 +720,273 @@ export function markLobbySessionEntered(save: PersistentSaveData): PersistentSav
   };
 }
 
+export function applyGameSettings(
+  save: PersistentSaveData,
+  patch: GameSettingsPatch,
+): PersistentSaveData {
+  const controlSensitivity =
+    typeof patch.controlSensitivity === 'number' && Number.isFinite(patch.controlSensitivity)
+      ? Math.max(10, Math.min(100, Math.round(patch.controlSensitivity)))
+      : save.controlSensitivity;
+  const graphicsQuality: GraphicsQuality =
+    patch.graphicsQuality === 'low' ||
+    patch.graphicsQuality === 'medium' ||
+    patch.graphicsQuality === 'high'
+      ? patch.graphicsQuality
+      : save.graphicsQuality;
+  const targetFps: TargetFps =
+    patch.targetFps === 30 || patch.targetFps === 60 || patch.targetFps === 90
+      ? patch.targetFps
+      : save.targetFps;
+  const musicEnabled =
+    typeof patch.musicEnabled === 'boolean' ? patch.musicEnabled : save.musicEnabled;
+  const sfxEnabled =
+    typeof patch.sfxEnabled === 'boolean' ? patch.sfxEnabled : save.sfxEnabled;
+  const handStyle: HandStyle =
+    patch.handStyle === 'human' || patch.handStyle === 'robot'
+      ? patch.handStyle
+      : save.handStyle;
+  return {
+    ...save,
+    controlSensitivity,
+    graphicsQuality,
+    targetFps,
+    musicEnabled,
+    sfxEnabled,
+    muted: !musicEnabled && !sfxEnabled,
+    handStyle,
+  };
+}
+
+export function resetGameSettings(save: PersistentSaveData): PersistentSaveData {
+  return applyGameSettings(save, DEFAULT_GAME_SETTINGS);
+}
+
+export function appendMatchHistory(
+  save: PersistentSaveData,
+  entry: Omit<MatchHistoryItem, 'id' | 'timestamp'> & { id?: string; timestamp?: number },
+): PersistentSaveData {
+  const item: MatchHistoryItem = {
+    id: entry.id ?? `m-${Date.now()}-${Math.floor(Math.random() * 9999)}`,
+    result: entry.result,
+    score: Math.max(0, Math.round(entry.score)),
+    distance: Math.max(0, Math.round(entry.distance)),
+    topSpeedKmh: Math.max(0, Math.round(entry.topSpeedKmh)),
+    coinsEarned: Math.max(0, Math.floor(entry.coinsEarned)),
+    opponentName: entry.opponentName.trim().slice(0, 20) || 'SOLO ARENA',
+    timestamp: entry.timestamp ?? Date.now(),
+  };
+  return {
+    ...save,
+    bestTopSpeedKmh: Math.max(save.bestTopSpeedKmh || 0, item.topSpeedKmh),
+    recentMatches: [item, ...(save.recentMatches ?? [])].slice(0, 12),
+  };
+}
+
+export function computeWinRatePct(matchesPlayed: number, matchesWon: number): number {
+  const played = Math.max(0, Math.floor(matchesPlayed));
+  if (played <= 0) return 0;
+  const won = Math.max(0, Math.min(played, Math.floor(matchesWon)));
+  return +((won / played) * 100).toFixed(1);
+}
+
+export type AchievementRarity = 'bronze' | 'silver' | 'gold' | 'platinum' | 'mythic';
+
+export type AchievementIconId =
+  | 'bolt'
+  | 'trophy'
+  | 'coins'
+  | 'crown'
+  | 'speed'
+  | 'shield'
+  | 'flame'
+  | 'compass';
+
+export interface RunnerAchievement {
+  id: string;
+  title: string;
+  subtitle: string;
+  category: 'SPRINT' | 'COMBAT' | 'WEALTH' | 'MASTERY';
+  rarity: AchievementRarity;
+  icon: AchievementIconId;
+  code: string;
+  current: number;
+  target: number;
+  unit?: string;
+  unlocked: boolean;
+  tier: 'gold' | 'cyan' | 'emerald';
+}
+
+const RARITY_WEIGHT: Record<AchievementRarity, number> = {
+  mythic: 5,
+  platinum: 4,
+  gold: 3,
+  silver: 2,
+  bronze: 1,
+};
+
+export function computeRunnerAchievements(save: PersistentSaveData): RunnerAchievement[] {
+  const level = computeRunnerLevel(save.totalDistance);
+  const totalKm = Math.round((Math.max(0, save.totalDistance) / 1000) * 10) / 10;
+  const upgradeSum =
+    (save.magnetLevel ?? 0) +
+    (save.multiplierLevel ?? 0) +
+    (save.hoverboardLevel ?? 0);
+  const topSpeed = Math.round(save.bestTopSpeedKmh || 0);
+
+  return [
+    {
+      id: 'first_sprint',
+      title: 'SECTOR INITIATE',
+      subtitle: 'Complete a 250 m dash through Cyber Downtown',
+      category: 'SPRINT',
+      rarity: 'bronze',
+      icon: 'compass',
+      code: 'BDG-01',
+      current: Math.min(250, Math.round(save.bestDistance)),
+      target: 250,
+      unit: 'm',
+      unlocked: save.bestDistance >= 250,
+      tier: 'cyan',
+    },
+    {
+      id: 'neon_sprinter',
+      title: 'NEON SPRINTER',
+      subtitle: 'Reach 1,000 m in a single run or hit 110+ km/h',
+      category: 'SPRINT',
+      rarity: 'silver',
+      icon: 'bolt',
+      code: 'BDG-02',
+      current: Math.min(1000, Math.max(Math.round(save.bestDistance), topSpeed * 10)),
+      target: 1000,
+      unit: 'm',
+      unlocked: save.bestDistance >= 1000 || topSpeed >= 110,
+      tier: 'cyan',
+    },
+    {
+      id: 'velocity_breaker',
+      title: 'OVERDRIVE VELOCITY',
+      subtitle: 'Hit 145 km/h top velocity on the metro expressway',
+      category: 'SPRINT',
+      rarity: 'gold',
+      icon: 'speed',
+      code: 'BDG-03',
+      current: Math.min(145, topSpeed),
+      target: 145,
+      unit: 'km/h',
+      unlocked: topSpeed >= 145,
+      tier: 'gold',
+    },
+    {
+      id: 'coin_collector_3',
+      title: 'COIN COLLECTOR III',
+      subtitle: 'Amass 1,500+ total coins in your runner vault',
+      category: 'WEALTH',
+      rarity: 'gold',
+      icon: 'coins',
+      code: 'BDG-04',
+      current: Math.min(1500, Math.floor(save.coins)),
+      target: 1500,
+      unit: 'c',
+      unlocked: save.coins >= 1500,
+      tier: 'gold',
+    },
+    {
+      id: 'gear_architect',
+      title: 'CYBER ARCHITECT',
+      subtitle: 'Install 6+ total hoverboard & rig upgrades',
+      category: 'MASTERY',
+      rarity: 'silver',
+      icon: 'shield',
+      code: 'BDG-05',
+      current: Math.min(6, upgradeSum),
+      target: 6,
+      unit: 'lv',
+      unlocked: upgradeSum >= 6,
+      tier: 'cyan',
+    },
+    {
+      id: 'high_score_ace',
+      title: 'APEX SCORE TITAN',
+      subtitle: 'Post a single-run score of 15,000+ points',
+      category: 'MASTERY',
+      rarity: 'platinum',
+      icon: 'flame',
+      code: 'BDG-06',
+      current: Math.min(15000, Math.round(save.highScore)),
+      target: 15000,
+      unit: 'pts',
+      unlocked: save.highScore >= 15000,
+      tier: 'gold',
+    },
+    {
+      id: 'king_sector',
+      title: 'KING OF THE SECTOR',
+      subtitle: 'Win 5 Head-to-Head 1v1 Sector Duel Matches',
+      category: 'COMBAT',
+      rarity: 'platinum',
+      icon: 'crown',
+      code: 'BDG-07',
+      current: Math.min(5, save.matchesWon),
+      target: 5,
+      unit: 'wins',
+      unlocked: save.matchesWon >= 5,
+      tier: 'gold',
+    },
+    {
+      id: 'marathon_runner',
+      title: 'SECTOR MARATHONER',
+      subtitle: 'Log 10,000 KM career distance to advance Runner Level',
+      category: 'MASTERY',
+      rarity: 'mythic',
+      icon: 'trophy',
+      code: 'BDG-08',
+      current: Math.min(10000, totalKm),
+      target: 10000,
+      unit: 'km',
+      unlocked: level >= 2,
+      tier: 'emerald',
+    },
+  ];
+}
+
+/**
+ * Selects top unlocked badges (sorted by highest rarity first) for Profile showcase;
+ * fills remaining slots with closest-to-unlock badges so the shelf always feels alive.
+ */
+export function getFeaturedAchievements(
+  achievements: readonly RunnerAchievement[],
+  limit = 3,
+): RunnerAchievement[] {
+  const unlocked = achievements
+    .filter((a) => a.unlocked)
+    .sort((a, b) => RARITY_WEIGHT[b.rarity] - RARITY_WEIGHT[a.rarity]);
+  if (unlocked.length >= limit) {
+    return unlocked.slice(0, limit);
+  }
+  const locked = achievements
+    .filter((a) => !a.unlocked)
+    .sort((a, b) => b.current / Math.max(1, b.target) - a.current / Math.max(1, a.target));
+  return [...unlocked, ...locked].slice(0, limit);
+}
+
 export function recordRunOutcome(
   save: PersistentSaveData,
   score: number,
   distance: number,
   coinsEarned: number,
   todayKey = getTodayDateKey(),
+  topSpeedKmh = 0,
 ): { save: PersistentSaveData; isNewHighScore: boolean } {
   const cleanScore = Math.max(0, Math.round(score));
   const cleanDist = Math.max(0, Math.round(distance));
   const cleanCoins = Math.max(0, Math.floor(coinsEarned));
+  const cleanTopSpeed = Math.max(0, Math.round(topSpeedKmh));
   const isNewHighScore = cleanScore > save.highScore && cleanScore > 0;
   const baseTodayDist = save.todayDateKey === todayKey ? save.todayDistance : 0;
+  const nextBestDistance = Math.max(save.bestDistance, cleanDist);
+  const nextTotalDistance = Math.max(0, Math.floor(save.totalDistance || 0)) + cleanDist;
+  const nextLevel = computeRunnerLevel(nextTotalDistance);
   return {
     save: {
       ...save,
@@ -481,7 +994,12 @@ export function recordRunOutcome(
       todayDistance: baseTodayDist + cleanDist,
       coins: save.coins + cleanCoins,
       highScore: Math.max(save.highScore, cleanScore),
-      bestDistance: Math.max(save.bestDistance, cleanDist),
+      bestDistance: nextBestDistance,
+      bestTopSpeedKmh: Math.max(save.bestTopSpeedKmh || 0, cleanTopSpeed),
+      totalDistance: nextTotalDistance,
+      difficulty: resolveDifficultyForLevel(nextLevel).id,
+      weatherMode: 'auto',
+      timeOfDay: 'auto',
     },
     isNewHighScore,
   };

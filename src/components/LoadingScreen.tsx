@@ -47,12 +47,7 @@ export function LoadingScreen({ save, authUser, onComplete }: LoadingScreenProps
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
 
-  const runnerLevel = computeRunnerLevel(
-    save.magnetLevel,
-    save.multiplierLevel,
-    save.hoverboardLevel,
-    save.bestDistance,
-  );
+  const runnerLevel = computeRunnerLevel(save.totalDistance);
   const googlePhotoUrl = sanitizePhotoUrl(save.photoUrl || authUser?.photoURL);
   const displayAvatarPhoto = save.avatarSource === 'google' ? googlePhotoUrl : '';
 

@@ -8,13 +8,29 @@ import {
   type SquadRunner,
 } from '../game/squadMatch';
 import type { HoverboardTrailId, HUDState } from '../game/types';
-import { CoinSvgIcon, HoverboardSvgIcon, MagnetSvgIcon, MultiplierSvgIcon } from './GameIcons';
+import {
+  CoinSvgIcon,
+  HoverboardSvgIcon,
+  MagnetSvgIcon,
+  MultiplierSvgIcon,
+  PlayerAvatarSvg,
+} from './GameIcons';
+
+export interface CoinEarnPopupEvent {
+  id: number;
+  amount: number;
+  combo: number;
+  multiplied: boolean;
+}
 
 interface GameHUDProps {
   hud: HUDState;
   squadMatch: SquadMatchState;
   equippedTrail: HoverboardTrailId;
-  hitFlash: 'red' | 'cyan' | null;
+  localPhotoUrl?: string;
+  hitFlash: 'red' | 'cyan' | 'gold' | 'death' | null;
+  coinEarnEvent?: CoinEarnPopupEvent | null;
+  nearMissAlert?: boolean;
   localEliminatedWhileTeamAlive: boolean;
   revivedOnce: boolean;
   onPause: () => void;
@@ -25,64 +41,111 @@ interface GameHUDProps {
 function SquadMemberCard({
   runner,
   side,
+  localPhotoUrl,
 }: {
   runner: SquadRunner;
   side: 'ally' | 'enemy';
+  localPhotoUrl?: string;
 }) {
   const isAlly = side === 'ally';
-  const badgeClasses = !runner.alive
-    ? 'bg-white/10 text-white/50 border border-white/20'
+  const accentBar = !runner.alive
+    ? 'bg-slate-600'
     : runner.isLocalPlayer
-      ? 'bg-white text-slate-950 shadow-[0_1px_4px_rgba(0,0,0,0.35)]'
+      ? 'bg-gradient-to-b from-amber-300 via-yellow-400 to-cyan-400'
       : isAlly
-        ? 'bg-white/85 text-slate-950'
-        : 'bg-rose-400/90 text-white';
+        ? 'bg-cyan-400'
+        : 'bg-rose-500';
 
-  const cardBorder = !runner.alive
-    ? 'bg-white/8 border-white/20 opacity-60'
+  const cardSurface = !runner.alive
+    ? 'bg-[#070d1a]/92 border-slate-600/80 opacity-80'
     : runner.isLocalPlayer
-      ? 'bg-white/22 border-white/65 shadow-[inset_0_1px_0_rgba(255,255,255,0.55),0_6px_18px_rgba(0,0,0,0.32)]'
+      ? 'bg-gradient-to-r from-[#07152e]/94 via-[#0b1f40]/92 to-[#061126]/95 border-cyan-300/90 ring-1 ring-cyan-400/35 shadow-[0_8px_24px_rgba(0,0,0,0.72),0_0_18px_rgba(34,211,238,0.22),inset_0_1px_0_rgba(186,230,253,0.34)]'
       : isAlly
-        ? 'bg-white/15 border-white/38 shadow-[inset_0_1px_0_rgba(255,255,255,0.38),0_4px_14px_rgba(0,0,0,0.28)]'
-        : 'bg-white/15 border-white/35 shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_4px_14px_rgba(0,0,0,0.28)]';
+        ? 'bg-[#07142b]/92 border-cyan-400/80 ring-1 ring-cyan-400/25 shadow-[0_6px_20px_rgba(0,0,0,0.72)]'
+        : 'bg-gradient-to-r from-[#190b22]/94 via-[#210f2a]/92 to-[#11081b]/95 border-rose-400/90 ring-1 ring-rose-500/30 shadow-[0_8px_24px_rgba(0,0,0,0.72),0_0_16px_rgba(244,63,94,0.2),inset_0_1px_0_rgba(253,164,175,0.28)]';
+
+  const avatarBorder = !runner.alive
+    ? 'border-slate-600 grayscale'
+    : runner.isLocalPlayer
+      ? 'border-amber-300'
+      : isAlly
+        ? 'border-cyan-400'
+        : 'border-rose-400';
 
   return (
     <div
       data-testid={`hud-card-${side}-${runner.slot}`}
-      className={`flex items-center gap-1.5 sm:gap-2 px-1.5 py-1 sm:px-2 sm:py-1.5 rounded-xl border ${cardBorder}`}
+      className={`relative flex items-center gap-2 px-2 py-1.5 sm:px-2.5 sm:py-2 rounded-xl border-2 overflow-hidden ${cardSurface}`}
     >
+      {/* Crisp Left/Right Pro Accent Stripe */}
       <span
-        className={`w-4 h-4 sm:w-5 sm:h-5 rounded-md flex items-center justify-center text-[10px] sm:text-xs font-black tabular-nums shrink-0 ${badgeClasses}`}
-      >
-        {runner.slot}
-      </span>
+        aria-hidden="true"
+        className={`w-1 self-stretch rounded-full shrink-0 ${accentBar}`}
+      />
 
+      {/* Sharp Framed Runner Avatar */}
+      <div className="relative shrink-0">
+        <PlayerAvatarSvg
+          className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg border-2 ${avatarBorder} shadow-[0_2px_8px_rgba(0,0,0,0.65)]`}
+          avatarStyle={runner.avatarId}
+          photoUrl={runner.isLocalPlayer ? localPhotoUrl : ''}
+        />
+        <span
+          className={`absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded text-[8px] font-black flex items-center justify-center tabular-nums shadow ${
+            !runner.alive
+              ? 'bg-slate-700 text-slate-300'
+              : runner.isLocalPlayer
+                ? 'bg-amber-400 text-slate-950'
+                : isAlly
+                  ? 'bg-cyan-400 text-slate-950'
+                  : 'bg-rose-500 text-white'
+          }`}
+        >
+          {runner.slot}
+        </span>
+      </div>
+
+      {/* High-Contrast Player Name, Status Badge & Live Distance */}
       <div className="flex flex-col min-w-0 flex-1 leading-tight">
         <div className="flex items-center justify-between gap-1 min-w-0">
           <span
-            className={`text-[10px] sm:text-xs font-black uppercase truncate [text-shadow:0_1px_3px_rgba(0,0,0,0.85)] ${
-              !runner.alive ? 'text-white/55 line-through' : 'text-white'
+            className={`text-[11px] sm:text-xs font-black uppercase tracking-wide truncate drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)] ${
+              !runner.alive ? 'text-slate-400 line-through' : 'text-white'
             }`}
           >
             {runner.playerName}
           </span>
           {runner.isLocalPlayer && runner.alive && (
-            <span className="hidden sm:inline-block px-1.5 py-0.2 rounded bg-white/25 border border-white/45 text-white text-[9px] font-black uppercase shrink-0 [text-shadow:0_1px_2px_rgba(0,0,0,0.75)]">
+            <span className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[8px] font-black uppercase tracking-wider shrink-0">
               YOU
             </span>
           )}
         </div>
 
-        {/* Title & live Distance directly underneath player name */}
-        <span
-          className={`text-[9px] sm:text-[10px] font-bold truncate tabular-nums [text-shadow:0_1px_3px_rgba(0,0,0,0.85)] ${
-            !runner.alive ? 'text-rose-200' : 'text-white/90'
-          }`}
-        >
-          {runner.alive
-            ? `${runner.title} · ${Math.round(runner.distance)}m`
-            : `OUT · ${Math.round(runner.distance)}m`}
-        </span>
+        <div className="flex items-center justify-between gap-1 mt-0.5 min-w-0">
+          <span
+            className={`text-[9px] sm:text-[10px] font-bold uppercase tracking-wide truncate ${
+              !runner.alive
+                ? 'text-rose-400'
+                : isAlly
+                  ? 'text-cyan-300'
+                  : 'text-rose-300'
+            }`}
+          >
+            {runner.alive ? runner.title : 'ELIMINATED'}
+          </span>
+          <span
+            className={`text-[10px] sm:text-xs font-black tabular-nums shrink-0 ${
+              !runner.alive
+                ? 'text-slate-400'
+                : runner.isLocalPlayer
+                  ? 'text-amber-300'
+                  : 'text-white'
+            }`}
+          >
+            {Math.round(runner.distance)}m
+          </span>
+        </div>
       </div>
     </div>
   );
@@ -92,7 +155,10 @@ export function GameHUD({
   hud,
   squadMatch,
   equippedTrail,
+  localPhotoUrl,
   hitFlash,
+  coinEarnEvent = null,
+  nearMissAlert = false,
   localEliminatedWhileTeamAlive,
   revivedOnce,
   onPause,
@@ -105,27 +171,54 @@ export function GameHUD({
 
   return (
     <div className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-2 sm:p-4">
-      {/* Screen Hit / Shield Flash Vignette */}
+      {/* Screen Hit / Shield / Coin Gold / Dramatic Death Shatter Vignette */}
       {hitFlash && (
         <div
+          data-testid={`hud-flash-${hitFlash}`}
           className="fixed inset-0 pointer-events-none transition-opacity duration-150"
           style={{
+            background:
+              hitFlash === 'death'
+                ? 'radial-gradient(circle at center, rgba(244,63,94,0.08) 38%, rgba(225,29,72,0.52) 100%)'
+                : hitFlash === 'gold'
+                  ? 'radial-gradient(circle at center, rgba(250,204,21,0) 58%, rgba(250,204,21,0.22) 100%)'
+                  : undefined,
             boxShadow:
-              hitFlash === 'red'
-                ? 'inset 0 0 90px rgba(244, 63, 94, 0.78)'
-                : 'inset 0 0 90px rgba(0, 240, 255, 0.72)',
+              hitFlash === 'death'
+                ? 'inset 0 0 135px rgba(244, 63, 94, 0.94), inset 0 0 32px rgba(251, 146, 60, 0.72)'
+                : hitFlash === 'red'
+                  ? 'inset 0 0 90px rgba(244, 63, 94, 0.78)'
+                  : hitFlash === 'gold'
+                    ? 'inset 0 0 65px rgba(250, 204, 21, 0.45)'
+                    : 'inset 0 0 90px rgba(0, 240, 255, 0.72)',
           }}
-        />
+        >
+          {hitFlash === 'death' && (
+            <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 flex justify-center">
+              <div className="px-5 py-2 rounded-xl bg-[#180712]/94 border-2 border-rose-500 shadow-[0_0_40px_rgba(244,63,94,0.8)] text-center">
+                <div className="text-[10px] font-black uppercase tracking-[0.28em] text-amber-300">
+                  SIGNAL LOST · IMPACT DETECTED
+                </div>
+                <div className="text-lg sm:text-2xl font-black uppercase tracking-widest text-rose-400">
+                  ELIMINATED
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
       )}
 
       {/* Top 1v1 Duel Cards + Central Live Scoreboard */}
       <div className="flex flex-col gap-2">
-        <div className="w-full grid grid-cols-[minmax(122px,136px)_1fr_minmax(122px,136px)] sm:grid-cols-[204px_1fr_204px] items-start gap-1.5 sm:gap-3">
-          {/* Top-Left: Local Player (1v1 White-Transparent Player Card) */}
+        <div className="w-full grid grid-cols-[minmax(130px,146px)_1fr_minmax(130px,146px)] sm:grid-cols-[232px_1fr_232px] items-start gap-1.5 sm:gap-3">
+          {/* Top-Left: Local Player (Glassmorphic High-Contrast Pro Esports Card) */}
           <div data-testid="hud-your-team" className="flex flex-col gap-1 min-w-0">
-            <div className="flex items-center justify-between px-2 py-0.5 sm:py-1 rounded-lg bg-white/18 border border-white/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_4px_14px_rgba(0,0,0,0.28)] text-[9px] sm:text-[11px] font-black uppercase tracking-wider [text-shadow:0_1px_3px_rgba(0,0,0,0.85)]">
-              <span className="text-white truncate">YOU</span>
-              <span className="text-white tabular-nums shrink-0" data-testid="hud-your-alive">
+            <div className="flex items-center justify-between px-2.5 py-1 rounded-lg bg-[#061126]/92 border border-cyan-300/85 ring-1 ring-cyan-400/25 shadow-[0_4px_16px_rgba(0,0,0,0.72)] text-[9px] sm:text-[11px] font-black uppercase tracking-wider">
+              <span className="text-cyan-200 truncate drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">YOU</span>
+              <span
+                className="px-1.5 py-0.2 rounded bg-cyan-400/20 text-cyan-100 tabular-nums shrink-0"
+                data-testid="hud-your-alive"
+              >
                 {yourSummary.aliveCount}/1
               </span>
             </div>
@@ -135,52 +228,87 @@ export function GameHUD({
                   key={`ally_${member.slot}`}
                   runner={member}
                   side="ally"
+                  localPhotoUrl={localPhotoUrl}
                 />
               ))}
             </div>
           </div>
 
-          {/* Top-Center: White-Transparent Live Scoreboard & Pause Button Only */}
+          {/* Top-Center: Glassmorphic High-Contrast Live Scoreboard & Pause Button */}
           <div className="flex flex-col items-center gap-1.5 min-w-0 w-full justify-self-center">
-            <div className="w-full max-w-[104px] sm:w-auto sm:max-w-none flex flex-col items-center px-1.5 py-1.5 sm:px-4 sm:py-2 rounded-xl bg-white/18 border border-white/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.5),0_8px_22px_rgba(0,0,0,0.35)]">
-              <div className="flex items-center gap-1.5 sm:gap-3 [text-shadow:0_1px_4px_rgba(0,0,0,0.85)]">
-                <span className="text-xs sm:text-lg font-black text-white tabular-nums">
+            <div className="w-full max-w-[114px] sm:w-auto sm:max-w-none flex flex-col items-center px-2 py-1.5 sm:px-5 sm:py-2 rounded-xl bg-[#061024]/92 border-2 border-cyan-400/60 ring-1 ring-white/10 shadow-[0_8px_28px_rgba(0,0,0,0.8),0_0_20px_rgba(14,165,233,0.18),inset_0_1px_0_rgba(255,255,255,0.2)]">
+              <div className="flex items-center gap-1.5 sm:gap-3">
+                <span className="text-xs sm:text-lg font-black text-cyan-300 tabular-nums drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
                   {yourSummary.aliveCount}
                 </span>
-                <span className="text-[9px] sm:text-[11px] font-black uppercase tracking-widest text-white/80">
+                <span className="text-[9px] sm:text-[11px] font-black uppercase tracking-widest text-slate-300">
                   VS
                 </span>
-                <span className="text-xs sm:text-lg font-black text-rose-200 tabular-nums">
+                <span className="text-xs sm:text-lg font-black text-rose-400 tabular-nums drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
                   {oppSummary.aliveCount}
                 </span>
               </div>
 
               <div className="flex items-baseline gap-1 mt-0.5">
                 <span
-                  className="text-base sm:text-3xl font-black text-white [text-shadow:0_2px_6px_rgba(0,0,0,0.85)] tabular-nums tracking-tight leading-none"
+                  className="text-base sm:text-3xl font-black text-white tabular-nums tracking-tight leading-none drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)]"
                   data-testid="hud-score"
                 >
                   {hud.score.toLocaleString()}
                 </span>
                 {hud.multiplierValue > 1 && (
-                  <span className="px-1 py-0.2 rounded bg-white text-slate-950 font-black text-[9px] sm:text-[10px] uppercase">
+                  <span className="px-1 py-0.2 rounded bg-amber-400 text-slate-950 font-black text-[9px] sm:text-[10px] uppercase">
                     2X
+                  </span>
+                )}
+                {hud.stuntComboMultiplier > 1 && (
+                  <span
+                    data-testid="hud-score-combo-mult"
+                    className="px-1 py-0.2 rounded bg-cyan-400 text-slate-950 font-black text-[9px] sm:text-[10px] uppercase tabular-nums"
+                  >
+                    x{hud.stuntComboMultiplier % 1 === 0 ? hud.stuntComboMultiplier.toFixed(0) : hud.stuntComboMultiplier.toFixed(1)}
                   </span>
                 )}
               </div>
 
-              <div className="flex flex-col sm:flex-row items-center sm:gap-2 text-[9px] sm:text-[11px] font-bold uppercase text-white/95 [text-shadow:0_1px_3px_rgba(0,0,0,0.85)] tabular-nums whitespace-nowrap mt-0.5 leading-tight">
-                <span data-testid="hud-distance">{hud.distance}m</span>
-                <span className="hidden sm:inline text-white/60">·</span>
+              <div className="flex flex-col sm:flex-row items-center sm:gap-2 text-[9px] sm:text-[11px] font-bold uppercase text-slate-100 tabular-nums whitespace-nowrap mt-0.5 leading-tight drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">
+                <span className="text-cyan-300 font-extrabold" data-testid="hud-distance">
+                  {hud.distance}m
+                </span>
+                <span className="hidden sm:inline text-slate-400">·</span>
                 <span className="text-white">{hud.speedKmh} km/h</span>
-                <span className="hidden sm:inline text-white/60">·</span>
-                <span className="hidden sm:inline text-amber-200" data-testid="hud-coins">
+                <span className="hidden sm:inline text-slate-400">·</span>
+                <span
+                  className={`hidden sm:inline font-extrabold transition-transform duration-150 ${
+                    coinEarnEvent ? 'text-yellow-200 scale-110' : 'text-amber-300'
+                  }`}
+                  data-testid="hud-coins"
+                >
                   +{hud.runCoins}c
                 </span>
               </div>
             </div>
 
-            {/* Only Pause Button on Gameplay HUD (White-Transparent Glass) */}
+            {/* Professional Coin Earn Burst Popup */}
+            {coinEarnEvent && (
+              <div
+                key={coinEarnEvent.id}
+                data-testid="hud-coin-earn-popup"
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-gradient-to-r from-[#291b06]/95 via-[#3b2608]/95 to-[#1f1606]/95 border border-amber-300/90 shadow-[0_0_20px_rgba(250,204,21,0.55)]"
+              >
+                <CoinSvgIcon className="w-3.5 h-3.5 shrink-0" />
+                <span className="text-[11px] sm:text-xs font-black text-amber-200 tabular-nums tracking-wide">
+                  +{coinEarnEvent.amount} {coinEarnEvent.multiplied ? '2X GOLD' : 'COIN'}
+                </span>
+                {coinEarnEvent.combo >= 3 && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[9px] font-black uppercase tabular-nums">
+                    x{coinEarnEvent.combo}
+                  </span>
+                )}
+              </div>
+            )}
+
+            {/* Only Pause Button on Gameplay HUD */}
             <div className="flex items-center justify-center pointer-events-auto">
               <button
                 type="button"
@@ -191,24 +319,79 @@ export function GameHUD({
                 }}
                 aria-label="Pause Game"
                 data-testid="hud-pause-btn"
-                className="flex items-center justify-center gap-1.5 px-3 h-8 sm:h-9 rounded-xl bg-white/18 hover:bg-white/30 border border-white/50 hover:border-white text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.85)] cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.55),0_6px_18px_rgba(0,0,0,0.35)] transition-colors"
+                className="flex items-center justify-center gap-1.5 px-3.5 h-8 sm:h-9 rounded-xl bg-[#07132b]/94 hover:bg-[#13254c]/95 border border-cyan-300/80 hover:border-amber-300 text-white cursor-pointer shadow-[0_6px_18px_rgba(0,0,0,0.75)] transition-colors"
               >
-                <Pause className="w-3.5 h-3.5 sm:w-4 sm:h-4 drop-shadow-[0_1px_2px_rgba(0,0,0,0.75)]" />
+                <Pause className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-cyan-300" />
                 <span className="hidden sm:inline text-[11px] font-black uppercase tracking-wider">
                   Pause
                 </span>
               </button>
             </div>
+
+            {/* Visual Stunt Combo Multiplier Badge (Consecutive Near-Misses & Obstacle Jumps) */}
+            {hud.stuntComboCount > 0 && (
+              <div
+                data-testid="hud-stunt-combo"
+                className="flex flex-col items-center gap-1 px-3 py-1.5 rounded-xl bg-[#06132b]/94 border-2 border-cyan-300/90 ring-1 ring-amber-300/40 shadow-[0_6px_22px_rgba(0,0,0,0.78),0_0_18px_rgba(34,211,238,0.38)] min-w-[132px] sm:min-w-[168px]"
+              >
+                <div className="w-full flex items-center justify-between gap-2 leading-none">
+                  <div className="flex flex-col text-left">
+                    <span className="text-[8px] sm:text-[9px] font-black uppercase tracking-[0.16em] text-cyan-300">
+                      {hud.stuntComboReason || 'STUNT STREAK'}
+                    </span>
+                    <span
+                      data-testid="hud-stunt-combo-count"
+                      className="text-xs sm:text-sm font-black uppercase tracking-wider text-white tabular-nums"
+                    >
+                      {hud.stuntComboCount} COMBO
+                    </span>
+                  </div>
+                  <span
+                    data-testid="hud-stunt-combo-multiplier"
+                    className="px-2 py-0.5 rounded-lg bg-gradient-to-r from-amber-300 via-yellow-300 to-cyan-300 text-slate-950 font-black text-xs sm:text-base uppercase tracking-tight tabular-nums shadow-[0_0_14px_rgba(250,204,21,0.55)]"
+                  >
+                    x{hud.stuntComboMultiplier % 1 === 0 ? hud.stuntComboMultiplier.toFixed(0) : hud.stuntComboMultiplier.toFixed(1)}
+                  </span>
+                </div>
+                <div className="w-full h-1.5 rounded-full bg-slate-900/95 border border-cyan-400/35 overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-cyan-400 via-sky-300 to-amber-300 transition-[width] duration-100"
+                    style={{
+                      width: `${Math.max(
+                        0,
+                        Math.min(
+                          100,
+                          (hud.stuntComboTimer / Math.max(0.1, hud.stuntComboMaxDuration)) * 100,
+                        ),
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Transient NEAR MISS! Sparks Callout */}
+            {nearMissAlert && hud.stuntComboCount === 0 && (
+              <div
+                data-testid="hud-near-miss"
+                className="px-3 py-1 rounded-lg bg-gradient-to-r from-cyan-500/95 via-sky-400/95 to-amber-400/95 border border-white/80 text-slate-950 font-black text-[11px] sm:text-xs uppercase tracking-widest shadow-[0_0_22px_rgba(56,189,248,0.8)] animate-pulse"
+              >
+                NEAR MISS!
+              </div>
+            )}
           </div>
 
-          {/* Top-Right: Real Online Opponents (White-Transparent Player Cards) */}
+          {/* Top-Right: Opponent / Solo Run Status (High-Contrast Pro Card) */}
           <div data-testid="hud-opp-team" className="flex flex-col gap-1 min-w-0">
-            <div className="flex items-center justify-between px-2 py-0.5 sm:py-1 rounded-lg bg-white/18 border border-white/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_4px_14px_rgba(0,0,0,0.28)] text-[9px] sm:text-[11px] font-black uppercase tracking-wider [text-shadow:0_1px_3px_rgba(0,0,0,0.85)]">
-              <span className="text-white truncate">
+            <div className="flex items-center justify-between px-2.5 py-1 rounded-lg bg-[#190922]/92 border border-rose-400/85 ring-1 ring-rose-500/25 shadow-[0_4px_16px_rgba(0,0,0,0.72)] text-[9px] sm:text-[11px] font-black uppercase tracking-wider">
+              <span className="text-rose-200 truncate drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
                 {oppSummary.totalCount > 0 ? 'OPPONENT' : 'SOLO RUN'}
               </span>
-              <span className="text-white tabular-nums shrink-0" data-testid="hud-opp-alive">
-                {oppSummary.totalCount > 0 ? `${oppSummary.aliveCount}/${oppSummary.totalCount}` : '0v1'}
+              <span
+                className="px-1.5 py-0.2 rounded bg-rose-500/25 text-rose-100 tabular-nums shrink-0"
+                data-testid="hud-opp-alive"
+              >
+                {oppSummary.totalCount > 0 ? `${oppSummary.aliveCount}/${oppSummary.totalCount}` : '1P'}
               </span>
             </div>
             <div className="flex flex-col gap-1">
@@ -221,8 +404,13 @@ export function GameHUD({
                   />
                 ))
               ) : (
-                <div className="px-2 py-1.5 rounded-xl border border-white/35 bg-white/14 shadow-[inset_0_1px_0_rgba(255,255,255,0.32)] text-[9px] sm:text-[10px] font-bold uppercase tracking-wide text-white/90 [text-shadow:0_1px_3px_rgba(0,0,0,0.85)] text-center">
-                  Solo Run Active
+                <div className="px-2.5 py-2 rounded-xl border-2 border-slate-700/90 bg-[#091224]/96 shadow-[0_6px_18px_rgba(0,0,0,0.72)] flex flex-col items-center text-center leading-tight">
+                  <span className="text-[10px] sm:text-xs font-black uppercase tracking-wider text-white">
+                    Solo Practice
+                  </span>
+                  <span className="text-[9px] sm:text-[10px] font-bold text-cyan-300 mt-0.5">
+                    Distance Run Active
+                  </span>
                 </div>
               )}
             </div>
@@ -267,35 +455,35 @@ export function GameHUD({
         )}
       </div>
 
-      {/* Bottom Perimeter Clusters (Passive White-Transparent Readouts Only — No Buttons) */}
+      {/* Bottom Perimeter Clusters (Solid High-Contrast Passive Readouts Only — No Buttons) */}
       <div className="flex items-end justify-between gap-3">
         {/* Bottom-Left: Mobile Coins + Active Power-Up Timers & District Info */}
         <div className="flex flex-col gap-1.5 min-w-[140px]">
-          <div className="inline-flex sm:hidden items-center gap-1.5 w-fit px-2 py-1 rounded-xl bg-white/18 border border-white/40 shadow-[inset_0_1px_0_rgba(255,255,255,0.4)]">
+          <div className="inline-flex sm:hidden items-center gap-1.5 w-fit px-2.5 py-1 rounded-xl bg-[#061024]/92 border border-amber-300/80 shadow-[0_4px_14px_rgba(0,0,0,0.72)]">
             <CoinSvgIcon className="w-3.5 h-3.5" />
-            <span className="text-xs font-black text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.85)] tabular-nums">
+            <span className="text-xs font-black text-amber-300 tabular-nums drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
               +{hud.runCoins}
             </span>
           </div>
-          <div className="text-[10px] sm:text-xs font-bold uppercase tracking-wide text-white/95 [text-shadow:0_1px_4px_rgba(0,0,0,0.9)] whitespace-nowrap">
-            <span className="text-white" data-testid="hud-zone">{hud.zoneName}</span>
-            <span className="mx-1.5 text-white/60">·</span>
-            <span className="text-white/90" data-testid="hud-weather">{hud.activeWeather}</span>
-            <span className="mx-1.5 text-white/60">·</span>
-            <span className="text-white/90" data-testid="hud-tod">{hud.activeTimeOfDay}</span>
+          <div className="w-fit px-2.5 py-1 rounded-lg bg-[#061024]/92 border border-cyan-400/45 shadow-[0_4px_14px_rgba(0,0,0,0.68)] text-[10px] sm:text-xs font-extrabold uppercase tracking-wide text-slate-100 whitespace-nowrap drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
+            <span className="text-cyan-300" data-testid="hud-zone">{hud.zoneName}</span>
+            <span className="mx-1.5 text-slate-400">·</span>
+            <span className="text-white" data-testid="hud-weather">{hud.activeWeather}</span>
+            <span className="mx-1.5 text-slate-400">·</span>
+            <span className="text-amber-300" data-testid="hud-tod">{hud.activeTimeOfDay}</span>
           </div>
 
           {hud.magnetRemaining > 0 && (
-            <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-white/18 border border-white/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.4)]">
+            <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#071126]/96 border border-cyan-400/75 shadow-[0_6px_16px_rgba(0,0,0,0.72)]">
               <MagnetSvgIcon className="w-4 h-4 shrink-0" />
               <div className="flex-1">
-                <div className="flex justify-between text-[10px] font-bold uppercase text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.85)] tabular-nums">
+                <div className="flex justify-between text-[10px] font-bold uppercase text-white tabular-nums">
                   <span>Magnet</span>
-                  <span>{hud.magnetRemaining.toFixed(1)}s</span>
+                  <span className="text-cyan-300">{hud.magnetRemaining.toFixed(1)}s</span>
                 </div>
-                <div className="h-1.5 w-full bg-black/35 rounded-sm overflow-hidden mt-0.5">
+                <div className="h-1.5 w-full bg-slate-800 rounded-sm overflow-hidden mt-0.5">
                   <div
-                    className="h-full bg-white"
+                    className="h-full bg-cyan-400"
                     style={{ width: `${Math.min(100, (hud.magnetRemaining / hud.magnetMax) * 100)}%` }}
                   />
                 </div>
@@ -304,16 +492,16 @@ export function GameHUD({
           )}
 
           {hud.multiplierRemaining > 0 && (
-            <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-white/18 border border-white/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.4)]">
+            <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#071126]/96 border border-amber-400/75 shadow-[0_6px_16px_rgba(0,0,0,0.72)]">
               <MultiplierSvgIcon className="w-4 h-4 shrink-0" />
               <div className="flex-1">
-                <div className="flex justify-between text-[10px] font-bold uppercase text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.85)] tabular-nums">
+                <div className="flex justify-between text-[10px] font-bold uppercase text-white tabular-nums">
                   <span>2x Score & Coins</span>
-                  <span>{hud.multiplierRemaining.toFixed(1)}s</span>
+                  <span className="text-amber-300">{hud.multiplierRemaining.toFixed(1)}s</span>
                 </div>
-                <div className="h-1.5 w-full bg-black/35 rounded-sm overflow-hidden mt-0.5">
+                <div className="h-1.5 w-full bg-slate-800 rounded-sm overflow-hidden mt-0.5">
                   <div
-                    className="h-full bg-white"
+                    className="h-full bg-amber-400"
                     style={{ width: `${Math.min(100, (hud.multiplierRemaining / hud.multiplierMax) * 100)}%` }}
                   />
                 </div>
@@ -322,19 +510,19 @@ export function GameHUD({
           )}
         </div>
 
-        {/* Bottom-Right: Passive Hoverboard Shield Status (White-Transparent Glass) */}
+        {/* Bottom-Right: Passive Hoverboard Shield Status */}
         <div className="pointer-events-none">
           {hud.hoverboardActive ? (
-            <div className="flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-white/22 border-2 border-white/75 shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_6px_18px_rgba(0,0,0,0.32)]">
+            <div className="flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-[#07142a]/96 border-2 border-cyan-400 shadow-[0_6px_20px_rgba(0,0,0,0.78)]">
               <HoverboardSvgIcon className="w-5 h-5" accent={trail.cssColor} />
               <div className="w-24">
-                <div className="flex justify-between text-[10px] font-black uppercase text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.85)] tabular-nums">
-                  <span>Shield On</span>
+                <div className="flex justify-between text-[10px] font-black uppercase text-white tabular-nums">
+                  <span className="text-cyan-300">Shield On</span>
                   <span>{hud.hoverboardRemaining.toFixed(1)}s</span>
                 </div>
-                <div className="h-1.5 w-full bg-black/35 rounded-sm overflow-hidden mt-0.5">
+                <div className="h-1.5 w-full bg-slate-800 rounded-sm overflow-hidden mt-0.5">
                   <div
-                    className="h-full bg-white"
+                    className="h-full bg-cyan-400"
                     style={{
                       width: `${Math.min(100, (hud.hoverboardRemaining / hud.hoverboardMax) * 100)}%`,
                     }}
@@ -345,19 +533,19 @@ export function GameHUD({
           ) : (
             <div
               data-testid="hud-board-status"
-              className={`flex items-center gap-2 px-3 py-2 rounded-xl border font-bold text-xs uppercase tracking-wider [text-shadow:0_1px_3px_rgba(0,0,0,0.85)] shadow-[inset_0_1px_0_rgba(255,255,255,0.42),0_6px_18px_rgba(0,0,0,0.3)] ${
+              className={`flex items-center gap-2 px-3 py-2 rounded-xl border-2 font-bold text-xs uppercase tracking-wider shadow-[0_6px_20px_rgba(0,0,0,0.75)] ${
                 hud.hoverboardCharges > 0
-                  ? 'bg-white/18 border-white/45 text-white'
-                  : 'bg-white/10 border-white/25 text-white/60'
+                  ? 'bg-[#061126]/92 border-cyan-300/85 ring-1 ring-cyan-400/25 text-white'
+                  : 'bg-[#070d1c]/90 border-slate-600/80 text-slate-400'
               }`}
             >
               <HoverboardSvgIcon
                 className="w-5 h-5"
-                accent={hud.hoverboardCharges > 0 ? '#ffffff' : '#94a3b8'}
+                accent={hud.hoverboardCharges > 0 ? '#38bdf8' : '#64748b'}
               />
               <div className="text-left leading-tight">
                 <div>Board [{hud.hoverboardCharges}]</div>
-                <div className="text-[10px] text-white/80 font-semibold">2x Tap / Space</div>
+                <div className="text-[10px] text-cyan-300/90 font-semibold">2x Tap / Space</div>
               </div>
             </div>
           )}
@@ -366,3 +554,4 @@ export function GameHUD({
     </div>
   );
 }
+

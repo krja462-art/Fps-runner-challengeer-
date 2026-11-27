@@ -91,6 +91,18 @@
           "type": "string",
           "maxLength": 240
         },
+        "messageType": {
+          "type": "string",
+          "enum": ["text", "invite"]
+        },
+        "roomCode": {
+          "type": "string",
+          "maxLength": 6,
+          "pattern": "^[A-Z0-9]{6}$"
+        },
+        "hostLevel": {
+          "type": "number"
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -104,6 +116,84 @@
         "senderPhotoUrl",
         "text",
         "createdAt"
+      ]
+    },
+    "DuelInviteRoom": {
+      "title": "DuelInviteRoom",
+      "description": "Real-time 1v1 Friend Invite room keyed by 6-character uppercase room code under /rooms/{roomCode} with 3-minute auto-expiry.",
+      "type": "object",
+      "properties": {
+        "roomCode": {
+          "type": "string",
+          "maxLength": 6,
+          "pattern": "^[A-Z0-9]{6}$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["waiting", "ready", "started", "expired"]
+        },
+        "hostUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "hostName": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "hostLevel": {
+          "type": "number"
+        },
+        "hostAvatarId": {
+          "type": "string",
+          "enum": ["human", "robot"]
+        },
+        "hostPhotoUrl": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "guestUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "guestName": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "guestLevel": {
+          "type": "number"
+        },
+        "guestAvatarId": {
+          "type": "string",
+          "enum": ["human", "robot"]
+        },
+        "guestPhotoUrl": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "roomCode",
+        "status",
+        "hostUid",
+        "hostName",
+        "hostLevel",
+        "hostAvatarId",
+        "hostPhotoUrl",
+        "guestUid",
+        "guestName",
+        "guestLevel",
+        "guestAvatarId",
+        "guestPhotoUrl",
+        "createdAt",
+        "updatedAt"
       ]
     },
     "DailyLeaderboardEntry": {
@@ -309,6 +399,10 @@
     "/squadMatches/{matchId}/members/{memberId}": {
       "schema": { "$ref": "#/entities/SquadMatchMember" },
       "description": "Squad member slot state (team, slot 1-4, name, title, live distance, alive)."
+    },
+    "/rooms/{roomCode}": {
+      "schema": { "$ref": "#/entities/DuelInviteRoom" },
+      "description": "Real-time 1v1 Friend Invite rooms keyed by 6-character code (e.g. RGM492) for chat challenge cards and manual code join."
     }
   }
 }

@@ -56,19 +56,61 @@ export interface TeamSummary {
   members: SquadRunner[];
 }
 
-export function computeRunnerLevel(
-  magnetLevel: number,
-  multiplierLevel: number,
-  hoverboardLevel: number,
-  bestDistance: number,
-): number {
-  return (
-    1 +
-    Math.max(0, magnetLevel - 1) +
-    Math.max(0, multiplierLevel - 1) +
-    Math.max(0, hoverboardLevel - 1) +
-    Math.floor(Math.max(0, bestDistance) / 350)
-  );
+export const LEVEL_DISTANCE_STEP_KM = 10_000;
+export const MAX_RUNNER_LEVEL = 100;
+
+export interface RunnerLevelProgress {
+  level: number;
+  maxLevel: number;
+  isMaxLevel: boolean;
+  totalDistanceKm: number;
+  currentLevelFloorKm: number;
+  nextLevelTargetKm: number;
+  distanceIntoLevelKm: number;
+  distanceNeededForNextKm: number;
+  progressRatio: number;
+}
+
+/**
+ * Computes distance-based Runner Level (1..100):
+ * - Level 1: 0 .. 9,999 km
+ * - Level 2: 10,000 .. 19,999 km
+ * - Level 3: 20,000 .. 29,999 km
+ * ...
+ * - Level 100 (MAX): 990,000+ km
+ */
+export function computeRunnerLevel(totalDistanceKm: number): number {
+  const safeDist = Number.isFinite(totalDistanceKm) ? Math.max(0, Math.floor(totalDistanceKm)) : 0;
+  return Math.min(MAX_RUNNER_LEVEL, 1 + Math.floor(safeDist / LEVEL_DISTANCE_STEP_KM));
+}
+
+export function computeLevelProgress(totalDistanceKm: number): RunnerLevelProgress {
+  const safeDist = Number.isFinite(totalDistanceKm) ? Math.max(0, Math.floor(totalDistanceKm)) : 0;
+  const level = computeRunnerLevel(safeDist);
+  const isMaxLevel = level >= MAX_RUNNER_LEVEL;
+  const currentLevelFloorKm = (level - 1) * LEVEL_DISTANCE_STEP_KM;
+  const nextLevelTargetKm = isMaxLevel
+    ? (MAX_RUNNER_LEVEL - 1) * LEVEL_DISTANCE_STEP_KM
+    : level * LEVEL_DISTANCE_STEP_KM;
+  const distanceIntoLevelKm = isMaxLevel
+    ? LEVEL_DISTANCE_STEP_KM
+    : Math.max(0, safeDist - currentLevelFloorKm);
+  const distanceNeededForNextKm = isMaxLevel ? 0 : Math.max(0, nextLevelTargetKm - safeDist);
+  const progressRatio = isMaxLevel
+    ? 1
+    : Math.max(0, Math.min(1, distanceIntoLevelKm / LEVEL_DISTANCE_STEP_KM));
+
+  return {
+    level,
+    maxLevel: MAX_RUNNER_LEVEL,
+    isMaxLevel,
+    totalDistanceKm: safeDist,
+    currentLevelFloorKm,
+    nextLevelTargetKm,
+    distanceIntoLevelKm,
+    distanceNeededForNextKm,
+    progressRatio,
+  };
 }
 
 export function formatCountdownClock(seconds: number): string {
@@ -345,3 +387,83 @@ export function computeTeamSummary(runners: SquadRunner[], team: SquadTeamId): T
     members,
   };
 }
+
+export interface MatchEndPlayerCard {
+  playerName: string;
+  avatarStyle: AvatarStyle;
+  photoUrl: string;
+  distance: number;
+  isLocal: boolean;
+}
+
+export interface MatchEndSummary {
+  outcome: 'victory' | 'defeat';
+  isSoloPractice: boolean;
+  coinsReward: number;
+  leaderboardPoints: number;
+  winner: MatchEndPlayerCard | null;
+  defeated: MatchEndPlayerCard | null;
+}
+
+export function computeMatchEndSummary(params: {
+  squadMatch: SquadMatchState;
+  distance: number;
+  coinsEarned: number;
+  localPlayerName: string;
+  localAvatarStyle: AvatarStyle;
+  localPhotoUrl: string;
+}): MatchEndSummary {
+  const yourSummary = computeTeamSummary(params.squadMatch.runners, params.squadMatch.userTeam);
+  const oppSummary = computeTeamSummary(
+    params.squadMatch.runners,
+    getOpponentTeam(params.squadMatch.userTeam),
+  );
+  const isSoloPractice = oppSummary.totalCount === 0;
+  const userWon = !isSoloPractice && params.squadMatch.winningTeam === params.squadMatch.userTeam;
+  const outcome: 'victory' | 'defeat' = userWon ? 'victory' : 'defeat';
+
+  const safeDistance = Math.max(0, Math.round(params.distance));
+  const safeCoinsEarned = Math.max(0, Math.round(params.coinsEarned));
+  const coinsReward = safeCoinsEarned + (userWon ? SQUAD_WIN_BONUS_COINS : 0);
+  const leaderboardPoints = Math.max(15, Math.round(safeDistance / 8) + (userWon ? 150 : 25));
+
+  const localCard: MatchEndPlayerCard = {
+    playerName: params.localPlayerName,
+    avatarStyle: params.localAvatarStyle,
+    photoUrl: params.localPhotoUrl,
+    distance: safeDistance,
+    isLocal: true,
+  };
+
+  const oppMember = oppSummary.members[0] ?? null;
+  const oppCard: MatchEndPlayerCard | null = oppMember
+    ? {
+        playerName: oppMember.playerName,
+        avatarStyle: oppMember.avatarId,
+        photoUrl: '',
+        distance: Math.max(0, Math.round(oppMember.distance)),
+        isLocal: false,
+      }
+    : null;
+
+  if (isSoloPractice) {
+    return {
+      outcome: 'defeat',
+      isSoloPractice: true,
+      coinsReward,
+      leaderboardPoints,
+      winner: null,
+      defeated: localCard,
+    };
+  }
+
+  return {
+    outcome,
+    isSoloPractice: false,
+    coinsReward,
+    leaderboardPoints,
+    winner: userWon ? localCard : oppCard,
+    defeated: userWon ? oppCard : localCard,
+  };
+}
+

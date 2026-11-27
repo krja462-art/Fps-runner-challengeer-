@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  GAMEPLAY_MUSIC_URL,
+  LOBBY_MUSIC_URL,
   resolveZoneAudioProfile,
+  SoundEngine,
   soundEngine,
   ZONE_AMBIENCE_CROSSFADE_SEC,
   ZONE_AUDIO_PROFILES,
 } from './audio';
+import { SoundManager, soundManager } from './SoundManager';
 import { DISTRICT_ZONES } from './zones';
 
 interface MockAutomationCall {
@@ -251,3 +255,390 @@ test('soundEngine crossfades active ambient channels when zoneName changes durin
     mock.restore();
   }
 });
+
+test('lobby MP3 music points to uploaded track, loops cleanly, respects mute, and stops on gameplay start', async () => {
+  assert.equal(LOBBY_MUSIC_URL, '/assets/aistudio/Sector_Cleared_e8c1280c.mp3');
+
+  const createdAudios: Array<{
+    src: string;
+    loop: boolean;
+    volume: number;
+    muted: boolean;
+    paused: boolean;
+    playCount: number;
+    pauseCount: number;
+  }> = [];
+
+  class MockAudio {
+    public src: string;
+    public loop = false;
+    public preload = '';
+    public volume = 1;
+    public muted = false;
+    public paused = true;
+    public playCount = 0;
+    public pauseCount = 0;
+    constructor(src: string) {
+      this.src = src;
+      createdAudios.push(this);
+    }
+    play() {
+      this.paused = false;
+      this.playCount += 1;
+      return Promise.resolve();
+    }
+    pause() {
+      this.paused = true;
+      this.pauseCount += 1;
+    }
+  }
+
+  const prevAudio = (globalThis as { Audio?: unknown }).Audio;
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  (globalThis as { Audio?: unknown }).Audio = MockAudio;
+  (globalThis as { window?: unknown }).window = {
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    setTimeout: globalThis.setTimeout.bind(globalThis),
+    clearTimeout: globalThis.clearTimeout.bind(globalThis),
+  };
+
+  try {
+    soundEngine.setMuted(false);
+    soundEngine.stopLobbyMusic();
+    soundEngine.startLobbyMusic();
+    await Promise.resolve();
+
+    let state = soundEngine.getLobbyMusicState();
+    assert.equal(state.isRequested, true);
+    assert.equal(state.url, LOBBY_MUSIC_URL);
+    assert.equal(state.isPlaying, true);
+    assert.equal(createdAudios.length, 1);
+    assert.equal(createdAudios[0].loop, true);
+    assert.equal(createdAudios[0].paused, false);
+    assert.equal(createdAudios[0].muted, false);
+
+    // Muting pauses/mutes lobby music cleanly
+    soundEngine.setMuted(true);
+    assert.equal(createdAudios[0].muted, true);
+    assert.equal(createdAudios[0].paused, true);
+
+    // Unmuting resumes lobby music automatically while still in lobby
+    soundEngine.setMuted(false);
+    await Promise.resolve();
+    assert.equal(createdAudios[0].muted, false);
+    assert.equal(createdAudios[0].paused, false);
+    assert.equal(soundEngine.getLobbyMusicState().isPlaying, true);
+
+    // Entering active gameplay (startMusic) stops lobby music automatically
+    soundEngine.startMusic();
+    state = soundEngine.getLobbyMusicState();
+    assert.equal(state.isRequested, false);
+    assert.equal(state.isPlaying, false);
+    assert.equal(createdAudios[0].paused, true);
+  } finally {
+    soundEngine.stopLobbyMusic();
+    soundEngine.stopMusic();
+    (globalThis as { Audio?: unknown }).Audio = prevAudio;
+    (globalThis as { window?: unknown }).window = prevWindow;
+  }
+});
+
+test('matchmaking action sound effects synthesize cleanly and respect mute state', () => {
+  const mock = installMockWebAudio();
+  const sfx = new SoundEngine();
+  try {
+    sfx.setMuted(false);
+    const startOscCount = mock.createdOscs.length;
+
+    sfx.playMatchmakingOpen();
+    assert.ok(mock.createdOscs.length > startOscCount, 'playMatchmakingOpen should schedule oscillators');
+
+    const afterOpen = mock.createdOscs.length;
+    sfx.playMatchmakingRadarPing();
+    assert.equal(mock.createdOscs.length, afterOpen + 1, 'playMatchmakingRadarPing should emit radar sonar ping');
+
+    const afterPing = mock.createdOscs.length;
+    sfx.playOpponentFound();
+    assert.ok(mock.createdOscs.length >= afterPing + 6, 'playOpponentFound should schedule 3-note dual-osc stinger');
+
+    const afterFound = mock.createdOscs.length;
+    sfx.playMatchCountdownTick(false);
+    assert.equal(mock.createdOscs.length, afterFound + 1, 'countdown tick should schedule crisp pulse');
+
+    const afterTick = mock.createdOscs.length;
+    sfx.playMatchCountdownTick(true);
+    assert.equal(mock.createdOscs.length, afterTick + 2, 'countdown GO launch should schedule dual-osc surge');
+
+    const afterGo = mock.createdOscs.length;
+    sfx.playUiClick();
+    sfx.playUiBack();
+    assert.equal(mock.createdOscs.length, afterGo + 2, 'UI click & back SFX should schedule oscillators');
+
+    // Muted engine must not schedule any new SFX nodes
+    sfx.setMuted(true);
+    const mutedBaseline = mock.createdOscs.length;
+    sfx.playMatchmakingOpen();
+    sfx.playMatchmakingRadarPing();
+    sfx.playOpponentFound();
+    sfx.playMatchCountdownTick(true);
+    sfx.playUiClick();
+    sfx.playUiBack();
+    assert.equal(mock.createdOscs.length, mutedBaseline);
+  } finally {
+    sfx.setMuted(false);
+    mock.restore();
+  }
+});
+
+test('gameplay SFX (footstep, horn, pass-by, hoverboard, coin) and rain ambience synthesize cleanly and respect mute/SFX gating', () => {
+  const mock = installMockWebAudio();
+  const sfx = new SoundEngine();
+  try {
+    sfx.setMuted(false);
+    sfx.setSfxEnabled(true);
+
+    const oscBeforeCoin = mock.createdOscs.length;
+    sfx.playCoin(3);
+    assert.ok(mock.createdOscs.length >= oscBeforeCoin + 3, 'upgraded coin chime should layer harmonic oscillators');
+
+    const srcBeforeStep = mock.createdSources.length;
+    const oscBeforeStep = mock.createdOscs.length;
+    sfx.playFootstep(true, 0.7, true);
+    assert.ok(mock.createdOscs.length > oscBeforeStep, 'footstep should trigger heel thump oscillator');
+    assert.ok(mock.createdSources.length > srcBeforeStep, 'wet footstep should trigger splash/grit noise burst');
+
+    const oscBeforeHorn = mock.createdOscs.length;
+    sfx.playCarHorn(1);
+    assert.ok(mock.createdOscs.length >= oscBeforeHorn + 4, 'dual-tone double-pulse car horn should schedule 4 oscillators');
+
+    const srcBeforePass = mock.createdSources.length;
+    const oscBeforePass = mock.createdOscs.length;
+    sfx.playCarPassBy(0.8, false);
+    sfx.playCarPassBy(0.8, true);
+    assert.ok(mock.createdSources.length >= srcBeforePass + 2, 'car & drone pass-by should emit wind swoosh bursts');
+    assert.ok(mock.createdOscs.length >= oscBeforePass + 2, 'car & drone pass-by should emit Doppler pitch drop');
+
+    const oscBeforeBoard = mock.createdOscs.length;
+    sfx.playHoverboardActivate();
+    assert.ok(mock.createdOscs.length >= oscBeforeBoard + 5, 'hoverboard activation should layer lock-in, turbine, and chord');
+
+    // Rain ambience ramps up cleanly and fades down when cleared
+    const srcBeforeRain = mock.createdSources.length;
+    sfx.setRainAmbience(0.85);
+    assert.equal(sfx.getRainAmbienceIntensity(), 0.85);
+    assert.ok(mock.createdSources.length >= srcBeforeRain + 2, 'rain ambience should create dual-layer noise loop');
+
+    sfx.setRainAmbience(0);
+    assert.equal(sfx.getRainAmbienceIntensity(), 0);
+
+    // Muting/disabling SFX blocks new gameplay SFX calls
+    sfx.setSfxEnabled(false);
+    const blockedOsc = mock.createdOscs.length;
+    const blockedSrc = mock.createdSources.length;
+    sfx.playFootstep(false, 0.5, false);
+    sfx.playCarHorn(0);
+    sfx.playCarPassBy(0.6, false);
+    sfx.playHoverboardActivate();
+    sfx.playCoin(1);
+    assert.equal(mock.createdOscs.length, blockedOsc);
+    assert.equal(mock.createdSources.length, blockedSrc);
+  } finally {
+    sfx.setRainAmbience(0);
+    sfx.setSfxEnabled(true);
+    sfx.setMuted(false);
+    mock.restore();
+  }
+});
+
+test('zone ambience profiles use smooth non-sawtooth waveforms and playCarPassBy layers dry/wet highway Doppler acoustics', () => {
+  for (const profile of Object.values(ZONE_AUDIO_PROFILES)) {
+    assert.notEqual(profile.waveform, 'sawtooth', `${profile.name} should use smooth waveform`);
+    assert.notEqual(profile.subWaveform, 'sawtooth', `${profile.name} subWaveform should be smooth`);
+  }
+
+  const mock = installMockWebAudio();
+  const sfx = new SoundEngine();
+  try {
+    sfx.setMuted(false);
+    sfx.setSfxEnabled(true);
+
+    const srcBeforeDry = mock.createdSources.length;
+    const oscBeforeDry = mock.createdOscs.length;
+    sfx.playCarPassBy(0.75, false, false);
+    assert.ok(
+      mock.createdSources.length >= srcBeforeDry + 2,
+      'dry car pass-by should layer tire road roar + aerodynamic air whoosh',
+    );
+    assert.ok(
+      mock.createdOscs.length >= oscBeforeDry + 3,
+      'dry car pass-by should layer dual-detuned engine Doppler + sub-bass pressure thump',
+    );
+
+    const srcBeforeWet = mock.createdSources.length;
+    sfx.playCarPassBy(0.9, false, true);
+    assert.ok(
+      mock.createdSources.length >= srcBeforeWet + 2,
+      'wet car pass-by should layer wet tire spray hiss + slipstream air whoosh',
+    );
+  } finally {
+    sfx.setMuted(false);
+    mock.restore();
+  }
+});
+
+test('uploaded gameplay MP3 track plays during active gameplay, loops, and respects Music toggle and stopMusic', async () => {
+  assert.equal(GAMEPLAY_MUSIC_URL, '/assets/aistudio/Low_Light_in_Sector_Nine_298614ec.mp3');
+
+  const createdAudios: Array<{
+    src: string;
+    loop: boolean;
+    volume: number;
+    muted: boolean;
+    paused: boolean;
+  }> = [];
+
+  class MockAudio {
+    public src: string;
+    public loop = false;
+    public preload = '';
+    public volume = 1;
+    public muted = false;
+    public paused = true;
+    constructor(src: string) {
+      this.src = src;
+      createdAudios.push(this);
+    }
+    play() {
+      this.paused = false;
+      return Promise.resolve();
+    }
+    pause() {
+      this.paused = true;
+    }
+  }
+
+  const prevAudio = (globalThis as { Audio?: unknown }).Audio;
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  (globalThis as { Audio?: unknown }).Audio = MockAudio;
+  (globalThis as { window?: unknown }).window = {
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    setTimeout: globalThis.setTimeout.bind(globalThis),
+    clearTimeout: globalThis.clearTimeout.bind(globalThis),
+  };
+
+  const sm = new SoundManager();
+  try {
+    sm.setAudioPreferences(true, true);
+    sm.startMusic();
+    await Promise.resolve();
+
+    const state = sm.getGameplayMusicState();
+    assert.equal(state.url, GAMEPLAY_MUSIC_URL);
+    assert.equal(state.isRequested, true);
+    assert.equal(state.isPlaying, true);
+    assert.equal(createdAudios.length, 1);
+    assert.equal(createdAudios[0].src, GAMEPLAY_MUSIC_URL);
+    assert.equal(createdAudios[0].loop, true);
+    assert.equal(createdAudios[0].paused, false);
+
+    // Toggling Music off pauses gameplay MP3 cleanly
+    sm.setMusicEnabled(false);
+    assert.equal(createdAudios[0].paused, true);
+
+    // Toggling Music back on resumes gameplay MP3
+    sm.setMusicEnabled(true);
+    await Promise.resolve();
+    assert.equal(createdAudios[0].paused, false);
+
+    // Stopping gameplay stops the track
+    sm.stopMusic();
+    assert.equal(sm.getGameplayMusicState().isRequested, false);
+    assert.equal(createdAudios[0].paused, true);
+  } finally {
+    sm.stopMusic();
+    (globalThis as { Audio?: unknown }).Audio = prevAudio;
+    (globalThis as { window?: unknown }).window = prevWindow;
+  }
+});
+
+test('SoundManager procedural speed wind, landing thud, near-miss whoosh, and hoverboard hum synthesize cleanly', () => {
+  assert.equal(soundManager, soundEngine);
+  const mock = installMockWebAudio();
+  const sm = new SoundManager();
+  try {
+    sm.setAudioPreferences(true, true);
+
+    // Speed wind ramps smoothly above 70 km/h and zeroes when paused
+    sm.updateSpeedAmbience(65, true);
+    const lowWind = sm.getSpeedWindLevel();
+    sm.updateSpeedAmbience(145, true);
+    const highWind = sm.getSpeedWindLevel();
+    assert.ok(highWind > lowWind && highWind > 0.5, 'speed wind should scale strongly above 70 km/h');
+    sm.updateSpeedAmbience(0, false);
+    assert.equal(sm.getSpeedWindLevel(), 0);
+
+    // Landing thud, stereo near-miss, stereo lane switch, and hoverboard hum emit clean audio nodes
+    const oscStart = mock.createdOscs.length;
+    const srcStart = mock.createdSources.length;
+    sm.playLandingThud(0.9);
+    sm.playNearMissWhoosh(0.7, 0.8);
+    sm.playLaneSwitch(-0.6);
+    sm.setHoverboardHum(true, 0.75);
+    sm.playCrash();
+    assert.ok(mock.createdOscs.length > oscStart + 5, 'procedural gameplay SFX should layer oscillators');
+    assert.ok(mock.createdSources.length > srcStart + 2, 'procedural gameplay SFX should layer filtered noise bursts');
+
+    sm.setHoverboardHum(false, 0);
+  } finally {
+    sm.setHoverboardHum(false, 0);
+    sm.updateSpeedAmbience(0, false);
+    mock.restore();
+  }
+});
+
+test('playLevelUpFanfare synthesizes celebratory multi-layer fanfare and respects mute and SFX toggle', () => {
+  const mock = installMockWebAudio();
+  const sfx = new SoundManager();
+  try {
+    sfx.setAudioPreferences(true, true);
+    sfx.setMuted(false);
+
+    const oscBefore = mock.createdOscs.length;
+    const srcBefore = mock.createdSources.length;
+    sfx.playLevelUpFanfare(3);
+    // 1 sub-bass + 6 arpeggio notes * 2 oscillators = 13 oscillators + 1 shimmer noise buffer source
+    assert.ok(
+      mock.createdOscs.length >= oscBefore + 13,
+      'playLevelUpFanfare should synthesize bass swell and layered ascending arpeggio',
+    );
+    assert.ok(
+      mock.createdSources.length >= srcBefore + 1,
+      'playLevelUpFanfare should include holographic shimmer sweep',
+    );
+
+    // Disabled SFX or muted state blocks fanfare cleanly
+    sfx.setSfxEnabled(false);
+    const oscBlocked = mock.createdOscs.length;
+    const srcBlocked = mock.createdSources.length;
+    sfx.playLevelUpFanfare(4);
+    assert.equal(mock.createdOscs.length, oscBlocked);
+    assert.equal(mock.createdSources.length, srcBlocked);
+
+    sfx.setSfxEnabled(true);
+    sfx.setMuted(true);
+    sfx.playLevelUpFanfare(5);
+    assert.equal(mock.createdOscs.length, oscBlocked);
+    assert.equal(mock.createdSources.length, srcBlocked);
+  } finally {
+    sfx.setMuted(false);
+    sfx.setSfxEnabled(true);
+    mock.restore();
+  }
+});
+
+
+
+
+

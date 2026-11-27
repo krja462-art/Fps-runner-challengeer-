@@ -30,8 +30,384 @@ export interface ProceduralTextures {
   lightBeam: THREE.CanvasTexture;
   runicGlyph: THREE.CanvasTexture;
   cafeUmbrella: THREE.CanvasTexture;
+  classicAwning: THREE.CanvasTexture;
+  celestialGlow: THREE.CanvasTexture;
+  starSprite: THREE.CanvasTexture;
   holoKioskMap: THREE.CanvasTexture;
   digitalBinMap: THREE.CanvasTexture;
+  lcdLoading: THREE.CanvasTexture;
+  lcdIntro: THREE.CanvasTexture;
+  lcdLeaderboard: THREE.CanvasTexture;
+  apexArenaBillboard: THREE.CanvasTexture;
+  holoStreetSign: THREE.CanvasTexture;
+  monorailDigitalSide: THREE.CanvasTexture;
+}
+
+export interface LiveLcdLeaderboardEntry {
+  rank: number;
+  name: string;
+  distance: number;
+  isLocal?: boolean;
+}
+
+function drawLcdScanlinesAndFrame(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  borderHex: string,
+  channelLabel: string,
+  elapsedSec: number,
+): void {
+  // Subtle crisp LCD scanlines
+  ctx.fillStyle = 'rgba(0, 12, 28, 0.18)';
+  for (let y = 0; y < h; y += 6) {
+    ctx.fillRect(0, y, w, 2);
+  }
+  // Sweeping holographic refresh bar
+  const sweepY = ((elapsedSec * 90) % (h + 40)) - 20;
+  const sweepGrad = ctx.createLinearGradient(0, sweepY - 18, 0, sweepY + 18);
+  sweepGrad.addColorStop(0, 'rgba(56, 189, 248, 0)');
+  sweepGrad.addColorStop(0.5, 'rgba(125, 211, 252, 0.16)');
+  sweepGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+  ctx.fillStyle = sweepGrad;
+  ctx.fillRect(0, sweepY - 18, w, 36);
+
+  // Outer glowing LCD bezel border
+  ctx.strokeStyle = borderHex;
+  ctx.lineWidth = 6;
+  ctx.strokeRect(5, 5, w - 10, h - 10);
+
+  // Top-right LIVE channel indicator
+  ctx.fillStyle = 'rgba(4, 10, 24, 0.82)';
+  ctx.fillRect(w - 148, 12, 134, 24);
+  ctx.strokeStyle = borderHex;
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(w - 148, 12, 134, 24);
+  ctx.fillStyle = Math.floor(elapsedSec * 2.5) % 2 === 0 ? '#f43f5e' : '#fb7185';
+  ctx.beginPath();
+  ctx.arc(w - 134, 24, 4.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = 'bold 12px monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText(channelLabel, w - 122, 28);
+}
+
+/**
+ * Live Building LCD TV Channel 1: Animated RGM Loading Page Broadcast
+ */
+export function updateBuildingLcdLoading(
+  texture: THREE.CanvasTexture,
+  elapsedSec: number,
+  playerName = 'PLAYER',
+): void {
+  const canvas = texture.image as HTMLCanvasElement | undefined;
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  const w = canvas.width;
+  const h = canvas.height;
+  const pct = Math.min(100, Math.floor(((elapsedSec * 14) % 108)));
+
+  // Deep cyber highway backdrop
+  const bg = ctx.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0, '#040a1a');
+  bg.addColorStop(0.55, '#0b1e42');
+  bg.addColorStop(1, '#050b1c');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Perspective neon speed road lines
+  ctx.strokeStyle = 'rgba(34, 211, 238, 0.35)';
+  ctx.lineWidth = 2;
+  for (let i = -4; i <= 4; i++) {
+    ctx.beginPath();
+    ctx.moveTo(w * 0.5 + i * 16, h * 0.42);
+    ctx.lineTo(w * 0.5 + i * 86, h);
+    ctx.stroke();
+  }
+  // Animated glowing chevron arrows in center lane
+  for (let c = 0; c < 4; c++) {
+    const phase = ((elapsedSec * 1.4 + c * 0.25) % 1);
+    const cy = h * 0.48 + phase * (h * 0.44);
+    const cw = 20 + phase * 64;
+    ctx.strokeStyle = c % 2 === 0 ? 'rgba(34,211,238,0.85)' : 'rgba(250,204,21,0.85)';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(w * 0.5 - cw, cy + 12);
+    ctx.lineTo(w * 0.5, cy);
+    ctx.lineTo(w * 0.5 + cw, cy + 12);
+    ctx.stroke();
+  }
+
+  // Hero RGM Loading Title
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#38bdf8';
+  ctx.font = '900 16px sans-serif';
+  ctx.fillText('SYSTEM SYNC · SECTOR DEPLOYMENT', w * 0.5, 48);
+
+  const titleGrad = ctx.createLinearGradient(0, 62, 0, 118);
+  titleGrad.addColorStop(0, '#ffffff');
+  titleGrad.addColorStop(0.55, '#bae6fd');
+  titleGrad.addColorStop(1, '#38bdf8');
+  ctx.fillStyle = titleGrad;
+  ctx.font = '900 54px sans-serif';
+  ctx.fillText('RGM', w * 0.5, 112);
+
+  ctx.fillStyle = '#facc15';
+  ctx.font = '800 18px sans-serif';
+  ctx.fillText('RUNNER GROUND MOBILE · LOADING', w * 0.5, 140);
+
+  // Live Player Card pill
+  ctx.fillStyle = 'rgba(7, 20, 46, 0.85)';
+  ctx.fillRect(w * 0.5 - 150, 158, 300, 34);
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.75)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(w * 0.5 - 150, 158, 300, 34);
+  ctx.fillStyle = '#e0f2fe';
+  ctx.font = 'bold 15px monospace';
+  ctx.fillText(`RUNNER: ${playerName.toUpperCase().slice(0, 14)} · 1V1 ARENA`, w * 0.5, 180);
+
+  // Animated Loading Progress Bar
+  const barX = 48;
+  const barY = 236;
+  const barW = w - 96;
+  const barH = 26;
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+  ctx.fillRect(barX, barY, barW, barH);
+  ctx.strokeStyle = '#38bdf8';
+  ctx.lineWidth = 2.5;
+  ctx.strokeRect(barX, barY, barW, barH);
+
+  const fillW = Math.max(8, (barW - 6) * (pct / 100));
+  const barGrad = ctx.createLinearGradient(barX, 0, barX + barW, 0);
+  barGrad.addColorStop(0, '#0ea5e9');
+  barGrad.addColorStop(0.6, '#22d3ee');
+  barGrad.addColorStop(1, '#facc15');
+  ctx.fillStyle = barGrad;
+  ctx.fillRect(barX + 3, barY + 3, fillW, barH - 6);
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 16px monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText('LOADING ARENA ASSETS...', barX, barY - 10);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#fde047';
+  ctx.fillText(`${pct}%`, barX + barW, barY - 10);
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = 'bold 12px monospace';
+  ctx.fillText('LIVE GAME BROADCAST · RGM STUDIO TELEMETRY', w * 0.5, h - 18);
+
+  drawLcdScanlinesAndFrame(ctx, w, h, '#22d3ee', 'LIVE · LOAD', elapsedSec);
+  texture.needsUpdate = true;
+}
+
+/**
+ * Live Building LCD TV Channel 2: Animated RGM Studio Intro Page Broadcast
+ */
+export function updateBuildingLcdIntro(
+  texture: THREE.CanvasTexture,
+  elapsedSec: number,
+): void {
+  const canvas = texture.image as HTMLCanvasElement | undefined;
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  const w = canvas.width;
+  const h = canvas.height;
+  const cx = w * 0.5;
+  const cy = h * 0.44;
+
+  // Radial studio obsidian-sapphire backdrop
+  const bg = ctx.createRadialGradient(cx, cy, 18, cx, cy, 290);
+  bg.addColorStop(0, '#132e63');
+  bg.addColorStop(0.55, '#07122b');
+  bg.addColorStop(1, '#030712');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Technical radar grid rings
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
+  ctx.lineWidth = 1.5;
+  for (const r of [64, 102, 142]) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Rotating electric cyan & gold orbital arcs around emblem
+  const rot = elapsedSec * 1.35;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(rot);
+  ctx.strokeStyle = '#22d3ee';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.arc(0, 0, 82, 0, Math.PI * 0.72);
+  ctx.stroke();
+  ctx.strokeStyle = '#facc15';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.arc(0, 0, 82, Math.PI, Math.PI * 1.72);
+  ctx.stroke();
+  ctx.restore();
+
+  // Hexagonal Cyber Crest
+  ctx.beginPath();
+  for (let i = 0; i < 6; i++) {
+    const a = (i * Math.PI) / 3 - Math.PI / 6;
+    const hx = cx + Math.cos(a) * 64;
+    const hy = cy + Math.sin(a) * 64;
+    if (i === 0) ctx.moveTo(hx, hy);
+    else ctx.lineTo(hx, hy);
+  }
+  ctx.closePath();
+  ctx.fillStyle = '#07142d';
+  ctx.fill();
+  ctx.strokeStyle = '#67e8f9';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+
+  // Metallic RGM Emblem Monogram
+  ctx.textAlign = 'center';
+  const crestGrad = ctx.createLinearGradient(0, cy - 30, 0, cy + 28);
+  crestGrad.addColorStop(0, '#ffffff');
+  crestGrad.addColorStop(0.5, '#e2e8f0');
+  crestGrad.addColorStop(1, '#38bdf8');
+  ctx.fillStyle = crestGrad;
+  ctx.font = '900 46px sans-serif';
+  ctx.fillText('RGM', cx, cy + 16);
+
+  // Intro Studio Banner below emblem
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 26px sans-serif';
+  ctx.fillText('RUNNER GROUND MOBILE', cx, h - 66);
+
+  ctx.fillStyle = '#fbbf24';
+  ctx.font = '800 14px monospace';
+  ctx.fillText('RGM STUDIO · OFFICIAL INTRO BROADCAST', cx, h - 40);
+
+  // Pulsing signal equalizer bars at bottom corners
+  for (let b = 0; b < 8; b++) {
+    const bh = 8 + Math.abs(Math.sin(elapsedSec * 5 + b * 0.7)) * 18;
+    ctx.fillStyle = b % 2 === 0 ? '#22d3ee' : '#facc15';
+    ctx.fillRect(24 + b * 10, h - 18 - bh, 6, bh);
+    ctx.fillRect(w - 102 + b * 10, h - 18 - bh, 6, bh);
+  }
+
+  drawLcdScanlinesAndFrame(ctx, w, h, '#facc15', 'LIVE · INTRO', elapsedSec);
+  texture.needsUpdate = true;
+}
+
+/**
+ * Live Building LCD TV Channel 3: Real-Time LIVE LEADERBOARD Feed
+ */
+export function updateBuildingLcdLeaderboard(
+  texture: THREE.CanvasTexture,
+  entries: LiveLcdLeaderboardEntry[],
+  localPlayerName: string,
+  localDistance: number,
+  elapsedSec: number,
+): void {
+  const canvas = texture.image as HTMLCanvasElement | undefined;
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  const w = canvas.width;
+  const h = canvas.height;
+
+  // Deep stadium scoreboard background
+  const bg = ctx.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0, '#050d21');
+  bg.addColorStop(0.5, '#091836');
+  bg.addColorStop(1, '#040a18');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Header
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#facc15';
+  ctx.font = '900 13px monospace';
+  ctx.fillText('KING OF THE SECTOR · WORLD RANKING', 22, 30);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 28px sans-serif';
+  ctx.fillText('LIVE LEADERBOARD', 22, 60);
+
+  // Merge live run distance into display rows so the LCD updates dynamically as the player runs!
+  const merged: LiveLcdLeaderboardEntry[] = entries.length > 0
+    ? entries.map((row) =>
+        row.isLocal
+          ? { ...row, name: localPlayerName, distance: Math.max(row.distance, Math.round(localDistance)) }
+          : row,
+      )
+    : [{ rank: 1, name: localPlayerName, distance: Math.round(localDistance), isLocal: true }];
+
+  merged.sort((a, b) => b.distance - a.distance);
+  const topRows = merged.slice(0, 5);
+
+  const rowStartY = 74;
+  const rowH = 40;
+  for (let i = 0; i < 5; i++) {
+    const ry = rowStartY + i * (rowH + 5);
+    const row = topRows[i];
+    const isTop = i === 0;
+    const isLocal = Boolean(row?.isLocal);
+
+    ctx.fillStyle = isLocal
+      ? 'rgba(14, 116, 144, 0.55)'
+      : isTop
+        ? 'rgba(180, 83, 9, 0.38)'
+        : 'rgba(15, 23, 42, 0.78)';
+    ctx.fillRect(20, ry, w - 40, rowH);
+
+    ctx.strokeStyle = isLocal
+      ? '#22d3ee'
+      : isTop
+        ? '#facc15'
+        : 'rgba(56, 189, 248, 0.45)';
+    ctx.lineWidth = isLocal || isTop ? 2.5 : 1.5;
+    ctx.strokeRect(20, ry, w - 40, rowH);
+
+    const rankColor = i === 0 ? '#facc15' : i === 1 ? '#e2e8f0' : i === 2 ? '#fb923c' : '#38bdf8';
+    ctx.fillStyle = rankColor;
+    ctx.font = '900 18px monospace';
+    ctx.textAlign = 'left';
+    ctx.fillText(`#${i + 1}`, 34, ry + 26);
+
+    if (row) {
+      ctx.fillStyle = isLocal ? '#67e8f9' : '#ffffff';
+      ctx.font = '800 18px sans-serif';
+      const label = `${row.name.toUpperCase().slice(0, 14)}${isLocal ? ' [YOU]' : ''}`;
+      ctx.fillText(label, 84, ry + 26);
+
+      ctx.fillStyle = isTop ? '#fde047' : '#e0f2fe';
+      ctx.font = '900 18px monospace';
+      ctx.textAlign = 'right';
+      ctx.fillText(`${Math.round(row.distance).toLocaleString()} M`, w - 34, ry + 26);
+    } else {
+      ctx.fillStyle = '#475569';
+      ctx.font = 'bold 14px monospace';
+      ctx.fillText('OPEN RANK SLOT', 84, ry + 25);
+    }
+  }
+
+  // Bottom live telemetry strip
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#38bdf8';
+  ctx.font = 'bold 12px monospace';
+  ctx.fillText(
+    `LIVE RUN: ${localPlayerName.toUpperCase().slice(0, 12)} · ${Math.round(localDistance).toLocaleString()} M`,
+    w * 0.5,
+    h - 10,
+  );
+
+  drawLcdScanlinesAndFrame(ctx, w, h, '#38bdf8', 'LIVE · RANK', elapsedSec);
+  texture.needsUpdate = true;
 }
 
 function hashFloat(seed: number): number {
@@ -116,6 +492,109 @@ export function updateArenaBillboardTexture(texture: THREE.CanvasTexture, subtit
   const canvas = texture.image as HTMLCanvasElement | undefined;
   if (!canvas) return;
   drawSquadArenaBillboard(canvas, subtitle);
+  texture.needsUpdate = true;
+}
+
+/**
+ * Live Building Sci-Fi Billboard: Dynamic Animated "APEX TECH" & "RGM ARENA" Display
+ */
+export function updateApexArenaBillboard(
+  texture: THREE.CanvasTexture,
+  elapsedSec: number,
+): void {
+  const canvas = texture.image as HTMLCanvasElement | undefined;
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  const w = canvas.width;
+  const h = canvas.height;
+  const showArena = Math.floor(elapsedSec / 4.2) % 2 === 1;
+  const pulse = 0.5 + 0.5 * Math.sin(elapsedSec * 4.5);
+
+  // Deep obsidian cyber backdrop with warm golden/cyan split glow
+  const bg = ctx.createLinearGradient(0, 0, w, h);
+  if (showArena) {
+    bg.addColorStop(0, '#140826');
+    bg.addColorStop(0.5, '#0b1c3d');
+    bg.addColorStop(1, '#1f0b1e');
+  } else {
+    bg.addColorStop(0, '#041226');
+    bg.addColorStop(0.5, '#0c2444');
+    bg.addColorStop(1, '#1a1208');
+  }
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Animated cyber diagonal circuit grid
+  ctx.strokeStyle = showArena ? 'rgba(244, 63, 94, 0.22)' : 'rgba(34, 211, 238, 0.22)';
+  ctx.lineWidth = 1.5;
+  const gridShift = (elapsedSec * 48) % 36;
+  for (let gx = -h; gx < w + h; gx += 36) {
+    ctx.beginPath();
+    ctx.moveTo(gx + gridShift, 0);
+    ctx.lineTo(gx + gridShift - h * 0.45, h);
+    ctx.stroke();
+  }
+
+  // Animated glowing neon corner brackets
+  const accent = showArena ? '#f43f5e' : '#22d3ee';
+  const secondary = showArena ? '#facc15' : '#fb923c';
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 5;
+  ctx.strokeRect(14, 14, w - 28, h - 28);
+  ctx.strokeStyle = secondary;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(24, 24, w - 48, h - 48);
+
+  // Top badge header
+  ctx.fillStyle = showArena ? 'rgba(244,63,94,0.22)' : 'rgba(14,165,233,0.24)';
+  ctx.fillRect(36, 36, 218, 28);
+  ctx.fillStyle = secondary;
+  ctx.font = '900 14px monospace';
+  ctx.textAlign = 'left';
+  ctx.fillText(showArena ? 'HYPER-LEAGUE · LIVE' : 'NEXT-GEN CYBERNETICS', 48, 55);
+
+  // Primary Hero Title ("APEX TECH" or "RGM ARENA")
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.shadowColor = accent;
+  ctx.shadowBlur = 16 + pulse * 10;
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 66px sans-serif';
+  ctx.fillText(showArena ? 'RGM ARENA' : 'APEX TECH', w * 0.5, 152);
+  ctx.restore();
+
+  // Glowing horizontal accent bar
+  const barGrad = ctx.createLinearGradient(56, 0, w - 56, 0);
+  barGrad.addColorStop(0, accent);
+  barGrad.addColorStop(0.5, '#ffffff');
+  barGrad.addColorStop(1, secondary);
+  ctx.fillStyle = barGrad;
+  ctx.fillRect(56, 174, w - 112, 5);
+
+  // Subtitle + Secondary brand tagline
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#e0f2fe';
+  ctx.font = '800 20px sans-serif';
+  ctx.fillText(
+    showArena ? 'SECTOR 09 CHAMPIONSHIP · 600 KM/H' : 'NEURAL EXOSUIT & HOVER-DRIVE LABS',
+    w * 0.5,
+    212,
+  );
+
+  // Animated spectrum equalizer bars along the bottom
+  const barCount = 22;
+  const eqX0 = 56;
+  const eqW = (w - 112) / barCount;
+  for (let i = 0; i < barCount; i++) {
+    const wave = 0.28 + 0.72 * Math.abs(Math.sin(elapsedSec * 5.2 + i * 0.45));
+    const bh = 10 + wave * 42;
+    ctx.fillStyle = i % 3 === 0 ? secondary : accent;
+    ctx.fillRect(eqX0 + i * eqW + 3, h - 36 - bh, eqW - 6, bh);
+  }
+
+  drawLcdScanlinesAndFrame(ctx, w, h, accent, showArena ? 'RGM · ARENA' : 'APEX · TECH', elapsedSec);
   texture.needsUpdate = true;
 }
 
@@ -234,6 +713,60 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     }
   }
 
+  // Realistic weathered urban zebra crosswalk stripes near segment entrance
+  const zebraY = 868;
+  for (let zx = 34; zx <= 452; zx += 38) {
+    rctx.fillStyle = 'rgba(232, 240, 248, 0.72)';
+    rctx.fillRect(zx, zebraY, 22, 92);
+    // Subtle dark tire scuffing across crosswalk bars
+    rctx.fillStyle = 'rgba(18, 22, 30, 0.26)';
+    rctx.fillRect(zx + 3, zebraY + 26, 16, 16);
+    rctx.fillRect(zx + 2, zebraY + 62, 18, 12);
+  }
+  // White stop-bar line ahead of zebra crossing
+  rctx.fillStyle = 'rgba(226, 232, 240, 0.62)';
+  rctx.fillRect(28, zebraY - 18, 456, 7);
+
+  // Detailed cast-iron utility manhole covers & drainage grates along road shoulders/center
+  const manholes: Array<[number, number, number]> = [
+    [168, 412, 19],
+    [346, 660, 19],
+  ];
+  for (const [mx, my, mr] of manholes) {
+    // Recessed asphalt shadow ring
+    rctx.fillStyle = 'rgba(4, 6, 10, 0.78)';
+    rctx.beginPath();
+    rctx.arc(mx, my, mr + 3.5, 0, Math.PI * 2);
+    rctx.fill();
+    // Cast-iron cover base
+    const ironGrad = rctx.createRadialGradient(mx - 4, my - 4, 2, mx, my, mr);
+    ironGrad.addColorStop(0, '#475569');
+    ironGrad.addColorStop(0.65, '#334155');
+    ironGrad.addColorStop(1, '#1e293b');
+    rctx.fillStyle = ironGrad;
+    rctx.beginPath();
+    rctx.arc(mx, my, mr, 0, Math.PI * 2);
+    rctx.fill();
+    // Concentric forged rim + cross hatch ribs
+    rctx.strokeStyle = '#64748b';
+    rctx.lineWidth = 2;
+    rctx.beginPath();
+    rctx.arc(mx, my, mr - 2.5, 0, Math.PI * 2);
+    rctx.stroke();
+    rctx.strokeStyle = 'rgba(15, 23, 42, 0.8)';
+    rctx.lineWidth = 1.6;
+    for (let s = -10; s <= 10; s += 5) {
+      rctx.beginPath();
+      rctx.moveTo(mx + s, my - 11);
+      rctx.lineTo(mx + s, my + 11);
+      rctx.stroke();
+    }
+    // Steam vent slots
+    rctx.fillStyle = '#090d14';
+    rctx.fillRect(mx - 9, my - 2, 6, 4);
+    rctx.fillRect(mx + 3, my - 2, 6, 4);
+  }
+
   const roadAlbedo = new THREE.CanvasTexture(roadCanvas);
   roadAlbedo.colorSpace = THREE.SRGBColorSpace;
   roadAlbedo.wrapS = THREE.RepeatWrapping;
@@ -293,18 +826,19 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   roadBump.repeat.set(4, 8);
   roadBump.anisotropy = maxAnisotropy;
 
-  // 4. Colorful Architectural Running-Bond Stone Sidewalk Pavers (warm sandstone + cool slate + terracotta accents)
+  // 4. Colorful Classic Architectural Running-Bond Stone Sidewalk Pavers (warm sandstone, terracotta, cream limestone & slate)
   const swCanvas = document.createElement('canvas');
   swCanvas.width = 256;
   swCanvas.height = 256;
   const swctx = swCanvas.getContext('2d')!;
-  swctx.fillStyle = '#242b38';
+  swctx.fillStyle = '#3c332d';
   swctx.fillRect(0, 0, 256, 256);
   const stonePalette: Array<[number, number, number]> = [
-    [94, 102, 118],  // slate stone
-    [116, 107, 98],  // warm sandstone
-    [82, 92, 110],   // blue-grey basalt
-    [122, 96, 88],   // subtle terracotta porphyry
+    [194, 166, 134], // warm golden sandstone
+    [186, 118, 92],  // classic terracotta brick
+    [176, 172, 162], // sunlit cream limestone
+    [132, 144, 160], // heritage slate stone
+    [206, 178, 138], // warm ochre paver
   ];
   for (let row = 0; row < 8; row++) {
     const y = row * 32;
@@ -313,12 +847,14 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
       const x = col * 32 + xOffset;
       const h = hashFloat((row + 1) * 37 + (col + 5) * 53);
       const base = stonePalette[Math.floor(h * 100) % stonePalette.length];
-      const delta = Math.floor((h - 0.5) * 16);
-      swctx.fillStyle = `rgb(${base[0] + delta}, ${base[1] + delta}, ${base[2] + delta})`;
+      const delta = Math.floor((h - 0.5) * 18);
+      swctx.fillStyle = `rgb(${Math.min(255, base[0] + delta)}, ${Math.min(255, base[1] + delta)}, ${Math.min(255, base[2] + delta)})`;
       swctx.fillRect(x + 2, y + 2, 28, 28);
-      // Subtle top bevel highlight
-      swctx.fillStyle = 'rgba(255,255,255,0.08)';
+      // Crisp sunlit top & left bevel highlight + soft recessed bottom edge
+      swctx.fillStyle = 'rgba(255,250,240,0.22)';
       swctx.fillRect(x + 2, y + 2, 28, 3);
+      swctx.fillStyle = 'rgba(30,22,18,0.18)';
+      swctx.fillRect(x + 2, y + 27, 28, 3);
     }
   }
   const sidewalkAlbedo = new THREE.CanvasTexture(swCanvas);
@@ -475,36 +1011,61 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   buildingGlass.wrapT = THREE.RepeatWrapping;
   buildingGlass.anisotropy = maxAnisotropy;
 
-  // 8. Architectural Warm Concrete & Colorful Lit Window Facade (512x512)
+  // 8. Classic Colorful Tintable Architectural Masonry & Ornate Window Facade (512x512)
   const concCanvas = document.createElement('canvas');
   concCanvas.width = 512;
   concCanvas.height = 512;
   const cctx = concCanvas.getContext('2d')!;
-  cctx.fillStyle = '#4e5869';
+  cctx.fillStyle = '#dedad2';
   cctx.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 3200; i++) {
+  // Subtle classic stone / brick masonry course lines
+  cctx.fillStyle = 'rgba(70, 62, 54, 0.14)';
+  for (let by = 0; by < 512; by += 16) {
+    cctx.fillRect(0, by, 512, 1.5);
+  }
+  for (let i = 0; i < 3600; i++) {
     const cx = Math.floor(hashFloat(i * 2 + 20001) * 512);
     const cy = Math.floor(hashFloat(i * 2 + 20002) * 512);
-    cctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.07)';
+    cctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(50,42,36,0.08)';
     cctx.fillRect(cx, cy, 4, 2);
   }
-  const concreteWinColors = ['#fde68a', '#7dd3fc', '#fda4af', '#6ee7b7', '#fcd34d'];
-  for (let y = 14; y < 500; y += 38) {
-    cctx.fillStyle = '#38404f';
-    cctx.fillRect(0, y - 5, 512, 4);
+  const classicWinColors = ['#fef08a', '#bae6fd', '#fed7aa', '#fde68a', '#a7f3d0', '#fbcfe8'];
+  for (let y = 16; y < 500; y += 44) {
+    // Crisp classical horizontal stone stringcourse molding between floors
+    cctx.fillStyle = '#f8f5ef';
+    cctx.fillRect(0, y - 8, 512, 5);
+    cctx.fillStyle = 'rgba(30, 35, 48, 0.28)';
+    cctx.fillRect(0, y - 3, 512, 2);
+
     for (let x = 14; x < 498; x += 42) {
-      cctx.fillStyle = '#1b2230';
-      cctx.fillRect(x, y, 30, 24);
+      // Classic arched-top / framed stone window surround & bright sill
+      cctx.fillStyle = '#f5f2eb';
+      cctx.fillRect(x - 3, y - 3, 36, 33);
+      cctx.fillStyle = '#1d2738';
+      cctx.fillRect(x, y, 30, 27);
       const h = hashFloat(x * 19 + y * 43 + 9);
-      cctx.fillStyle =
-        h > 0.62
-          ? concreteWinColors[Math.floor(h * 100) % concreteWinColors.length]
-          : h > 0.36
-            ? '#334d66'
-            : '#223142';
-      cctx.fillRect(x + 2, y + 2, 26, 20);
-      cctx.fillStyle = 'rgba(255,255,255,0.12)';
-      cctx.fillRect(x + 3, y + 3, 7, 18);
+      const isWarmLit = h > 0.48;
+      cctx.fillStyle = isWarmLit
+        ? classicWinColors[Math.floor(h * 100) % classicWinColors.length]
+        : h > 0.24
+          ? '#3b6796'
+          : '#254266';
+      cctx.fillRect(x + 2, y + 2, 26, 23);
+
+      // Classic white cross-pane window mullions
+      cctx.fillStyle = 'rgba(255, 252, 245, 0.72)';
+      cctx.fillRect(x + 14, y + 2, 2, 23);
+      cctx.fillRect(x + 2, y + 12, 26, 2);
+
+      // Crisp diagonal sky glint on glass
+      cctx.fillStyle = 'rgba(255,255,255,0.22)';
+      cctx.fillRect(x + 3, y + 3, 6, 18);
+
+      // Protruding classic stone window sill shadow
+      cctx.fillStyle = '#ffffff';
+      cctx.fillRect(x - 4, y + 27, 38, 4);
+      cctx.fillStyle = 'rgba(24, 24, 32, 0.32)';
+      cctx.fillRect(x - 4, y + 31, 38, 2);
     }
   }
   const buildingConcrete = new THREE.CanvasTexture(concCanvas);
@@ -852,28 +1413,116 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   robotArmorBump.wrapS = THREE.RepeatWrapping;
   robotArmorBump.wrapT = THREE.RepeatWrapping;
 
-  // 16. Procedural Lunar Crater Texture for Dynamic Night/Evening Moon
+  // 16. High-Resolution 512x512 Crisp Photorealistic Lunar Surface (Maria + Rim-Lit Craters + Tycho Rays)
   const moonCanvas = document.createElement('canvas');
-  moonCanvas.width = 256;
-  moonCanvas.height = 256;
+  moonCanvas.width = 512;
+  moonCanvas.height = 512;
   const mctx = moonCanvas.getContext('2d')!;
-  mctx.fillStyle = '#e2e8f0';
-  mctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 48; i++) {
-    const mx = hashFloat(i * 4 + 91000) * 256;
-    const my = hashFloat(i * 4 + 91001) * 256;
-    const mr = 5 + hashFloat(i * 4 + 91002) * 22;
-    const g = mctx.createRadialGradient(mx, my, 1, mx, my, mr);
-    g.addColorStop(0, 'rgba(100, 116, 139, 0.42)');
-    g.addColorStop(0.75, 'rgba(148, 163, 184, 0.25)');
+  mctx.fillStyle = '#f1f5f9';
+  mctx.fillRect(0, 0, 512, 512);
+
+  // Fine crisp lunar regolith grain
+  for (let i = 0; i < 6000; i++) {
+    const gx = Math.floor(hashFloat(i * 3 + 90100) * 512);
+    const gy = Math.floor(hashFloat(i * 3 + 90101) * 512);
+    mctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.16)' : 'rgba(71,85,105,0.12)';
+    mctx.fillRect(gx, gy, 2, 2);
+  }
+
+  // Iconic dark basaltic lunar maria (Sea of Tranquility, Oceanus Procellarum, Mare Imbrium)
+  const maria: Array<[number, number, number, number, number]> = [
+    [168, 178, 92, 68, 0.32],
+    [264, 210, 74, 58, 0.3],
+    [330, 260, 68, 52, 0.28],
+    [205, 290, 82, 50, 0.24],
+    [125, 250, 62, 58, 0.28],
+    [378, 178, 56, 44, 0.25],
+  ];
+  for (const [mx, my, rx, ry, alpha] of maria) {
+    const mg = mctx.createRadialGradient(mx, my, 8, mx, my, Math.max(rx, ry));
+    mg.addColorStop(0, `rgba(71, 85, 105, ${alpha})`);
+    mg.addColorStop(0.7, `rgba(100, 116, 139, ${alpha * 0.72})`);
+    mg.addColorStop(1, 'rgba(148, 163, 184, 0)');
+    mctx.fillStyle = mg;
+    mctx.beginPath();
+    mctx.ellipse(mx, my, rx, ry, 0.35, 0, Math.PI * 2);
+    mctx.fill();
+  }
+
+  // Crisp shadowed craters with bright sunlit northwest rims
+  for (let i = 0; i < 68; i++) {
+    const mx = hashFloat(i * 4 + 91000) * 512;
+    const my = hashFloat(i * 4 + 91001) * 512;
+    const mr = 4 + hashFloat(i * 4 + 91002) * 24;
+    // Outer bright ejecta rim
+    mctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+    mctx.lineWidth = Math.max(1.2, mr * 0.14);
+    mctx.beginPath();
+    mctx.arc(mx - mr * 0.08, my - mr * 0.08, mr, 0, Math.PI * 2);
+    mctx.stroke();
+
+    // Inner recessed bowl shadow
+    const g = mctx.createRadialGradient(mx + mr * 0.16, my + mr * 0.16, mr * 0.1, mx, my, mr);
+    g.addColorStop(0, 'rgba(71, 85, 105, 0.45)');
+    g.addColorStop(0.72, 'rgba(100, 116, 139, 0.26)');
     g.addColorStop(1, 'rgba(226, 232, 240, 0)');
     mctx.fillStyle = g;
     mctx.beginPath();
-    mctx.arc(mx, my, mr, 0, Math.PI * 2);
+    mctx.arc(mx, my, mr * 0.94, 0, Math.PI * 2);
     mctx.fill();
+  }
+
+  // Bright Tycho crater ray burst on southern hemisphere
+  const tychoX = 290;
+  const tychoY = 382;
+  mctx.strokeStyle = 'rgba(255, 255, 255, 0.36)';
+  mctx.lineWidth = 2;
+  for (let r = 0; r < 14; r++) {
+    const a = (r / 14) * Math.PI * 2 + 0.2;
+    const len = 36 + (r % 3) * 28;
+    mctx.beginPath();
+    mctx.moveTo(tychoX + Math.cos(a) * 6, tychoY + Math.sin(a) * 6);
+    mctx.lineTo(tychoX + Math.cos(a) * len, tychoY + Math.sin(a) * len);
+    mctx.stroke();
   }
   const moonAlbedo = new THREE.CanvasTexture(moonCanvas);
   moonAlbedo.colorSpace = THREE.SRGBColorSpace;
+  moonAlbedo.anisotropy = maxAnisotropy;
+
+  // 16b. Crisp Smooth Radial Celestial Corona Glow Texture (eliminates harsh flat-circle blur around Sun & Moon)
+  const celCanvas = document.createElement('canvas');
+  celCanvas.width = 256;
+  celCanvas.height = 256;
+  const celCtx = celCanvas.getContext('2d')!;
+  const celGrad = celCtx.createRadialGradient(128, 128, 4, 128, 128, 126);
+  celGrad.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+  celGrad.addColorStop(0.22, 'rgba(255, 252, 235, 0.85)');
+  celGrad.addColorStop(0.45, 'rgba(255, 240, 200, 0.28)');
+  celGrad.addColorStop(0.72, 'rgba(255, 225, 175, 0.07)');
+  celGrad.addColorStop(1.0, 'rgba(255, 220, 160, 0.0)');
+  celCtx.fillStyle = celGrad;
+  celCtx.fillRect(0, 0, 256, 256);
+  const celestialGlow = new THREE.CanvasTexture(celCanvas);
+  celestialGlow.colorSpace = THREE.SRGBColorSpace;
+
+  // 16c. Razor-Sharp Diamond Star Sparkle Sprite (for crisp night starfield points)
+  const starCanvas = document.createElement('canvas');
+  starCanvas.width = 64;
+  starCanvas.height = 64;
+  const stCtx = starCanvas.getContext('2d')!;
+  const stCore = stCtx.createRadialGradient(32, 32, 0.5, 32, 32, 26);
+  stCore.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+  stCore.addColorStop(0.18, 'rgba(255, 255, 255, 0.96)');
+  stCore.addColorStop(0.38, 'rgba(220, 240, 255, 0.34)');
+  stCore.addColorStop(1.0, 'rgba(180, 220, 255, 0.0)');
+  stCtx.fillStyle = stCore;
+  stCtx.fillRect(0, 0, 64, 64);
+  // Crisp slender 4-point star cross glints
+  stCtx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+  stCtx.fillRect(30.5, 6, 3, 52);
+  stCtx.fillRect(6, 30.5, 52, 3);
+  const starSprite = new THREE.CanvasTexture(starCanvas);
+  starSprite.colorSpace = THREE.SRGBColorSpace;
 
   // 17. Soft Radial Contact Shadow
   const shadCanvas = document.createElement('canvas');
@@ -978,17 +1627,36 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   umbCanvas.width = 256;
   umbCanvas.height = 128;
   const uctx = umbCanvas.getContext('2d')!;
-  const stripeColors = ['#ef4444', '#fef3c7', '#0ea5e9', '#fef3c7', '#f59e0b', '#fef3c7'];
+  const stripeColors = ['#dc2626', '#fffbeb', '#0284c7', '#fffbeb', '#16a34a', '#fffbeb', '#f59e0b', '#fffbeb'];
   const sw = 256 / stripeColors.length;
   for (let i = 0; i < stripeColors.length; i++) {
     uctx.fillStyle = stripeColors[i];
     uctx.fillRect(i * sw, 0, Math.ceil(sw), 128);
   }
-  uctx.fillStyle = '#0f172a';
-  uctx.fillRect(0, 114, 256, 14);
+  uctx.fillStyle = '#b45309';
+  uctx.fillRect(0, 116, 256, 12);
   const cafeUmbrella = new THREE.CanvasTexture(umbCanvas);
   cafeUmbrella.colorSpace = THREE.SRGBColorSpace;
   cafeUmbrella.wrapS = THREE.RepeatWrapping;
+
+  // 21b. Classic Colorful Striped Storefront Awning Texture
+  const awnCanvas = document.createElement('canvas');
+  awnCanvas.width = 256;
+  awnCanvas.height = 64;
+  const actx = awnCanvas.getContext('2d')!;
+  for (let i = 0; i < 8; i++) {
+    actx.fillStyle = i % 2 === 0 ? '#ffffff' : '#e2e8f0';
+    actx.fillRect(i * 32, 0, 16, 64);
+    actx.fillStyle = '#fef3c7';
+    actx.fillRect(i * 32 + 16, 0, 16, 64);
+  }
+  // Classic scalloped valance border along bottom
+  actx.fillStyle = 'rgba(15, 23, 42, 0.28)';
+  actx.fillRect(0, 56, 256, 8);
+  const classicAwning = new THREE.CanvasTexture(awnCanvas);
+  classicAwning.colorSpace = THREE.SRGBColorSpace;
+  classicAwning.wrapS = THREE.RepeatWrapping;
+  classicAwning.repeat.set(3, 1);
 
   // 22. Roadside 3D Squad Arena Cyber-Billboard CanvasTexture (768x256)
   const sectorBillboardCanvas = document.createElement('canvas');
@@ -1106,6 +1774,168 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   digitalBinMap.colorSpace = THREE.SRGBColorSpace;
   digitalBinMap.anisotropy = maxAnisotropy;
 
+  // 25. Giant Building Live LCD TV Broadcast Textures (512x320 widescreen 16:10 HD)
+  const makeLcdTexture = (): THREE.CanvasTexture => {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 320;
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = maxAnisotropy;
+    return t;
+  };
+  const lcdLoading = makeLcdTexture();
+  const lcdIntro = makeLcdTexture();
+  const lcdLeaderboard = makeLcdTexture();
+  const apexArenaBillboard = makeLcdTexture();
+  updateBuildingLcdLoading(lcdLoading, 1.2, 'PLAYER');
+  updateBuildingLcdIntro(lcdIntro, 0.8);
+  updateBuildingLcdLeaderboard(lcdLeaderboard, [], 'PLAYER', 0, 0.4);
+  updateApexArenaBillboard(apexArenaBillboard, 0.5);
+
+  // 26. Floating Holographic Sidewalk Street Sign Texture (256x128)
+  const hsCanvas = document.createElement('canvas');
+  hsCanvas.width = 256;
+  hsCanvas.height = 128;
+  const hsCtx = hsCanvas.getContext('2d')!;
+  const hsBg = hsCtx.createLinearGradient(0, 0, 256, 128);
+  hsBg.addColorStop(0, 'rgba(6, 26, 56, 0.86)');
+  hsBg.addColorStop(1, 'rgba(12, 48, 86, 0.78)');
+  hsCtx.fillStyle = hsBg;
+  hsCtx.fillRect(0, 0, 256, 128);
+  hsCtx.strokeStyle = '#22d3ee';
+  hsCtx.lineWidth = 4;
+  hsCtx.strokeRect(4, 4, 248, 120);
+  hsCtx.fillStyle = 'rgba(34, 211, 238, 0.14)';
+  for (let y = 10; y < 120; y += 8) {
+    hsCtx.fillRect(8, y, 240, 2);
+  }
+  hsCtx.fillStyle = '#facc15';
+  hsCtx.font = '900 16px monospace';
+  hsCtx.textAlign = 'left';
+  hsCtx.fillText('SECTOR 09 // SKYWAY', 18, 34);
+  hsCtx.fillStyle = '#ffffff';
+  hsCtx.font = '900 28px sans-serif';
+  hsCtx.fillText('APEX PLAZA', 18, 74);
+  hsCtx.fillStyle = '#67e8f9';
+  hsCtx.font = 'bold 14px monospace';
+  hsCtx.fillText('RGM ARENA  >>>  200M', 18, 104);
+  const holoStreetSign = new THREE.CanvasTexture(hsCanvas);
+  holoStreetSign.colorSpace = THREE.SRGBColorSpace;
+  holoStreetSign.anisotropy = maxAnisotropy;
+
+  // 22. Professional Digital Overhead Monorail Express Side Panel Texture
+  const monoCanvas = document.createElement('canvas');
+  monoCanvas.width = 1024;
+  monoCanvas.height = 256;
+  const mCtx = monoCanvas.getContext('2d')!;
+
+  // Sleek aerospace titanium-obsidian metallic hull gradient
+  const hullGrad = mCtx.createLinearGradient(0, 0, 0, 256);
+  hullGrad.addColorStop(0, '#0f1b2e');
+  hullGrad.addColorStop(0.24, '#1b2c46');
+  hullGrad.addColorStop(0.54, '#0c1628');
+  hullGrad.addColorStop(0.84, '#132238');
+  hullGrad.addColorStop(1, '#08101d');
+  mCtx.fillStyle = hullGrad;
+  mCtx.fillRect(0, 0, 1024, 256);
+
+  // Subtle horizontal brushed-metal sheen & panel seams
+  mCtx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+  mCtx.lineWidth = 2;
+  for (let px = 128; px < 1024; px += 128) {
+    mCtx.beginPath();
+    mCtx.moveTo(px, 10);
+    mCtx.lineTo(px, 246);
+    mCtx.stroke();
+  }
+
+  // Top luminous digital LED route ticker bar
+  mCtx.fillStyle = '#040a16';
+  mCtx.fillRect(28, 14, 968, 36);
+  mCtx.strokeStyle = '#38bdf8';
+  mCtx.lineWidth = 2;
+  mCtx.strokeRect(28, 14, 968, 36);
+
+  // Dot-matrix subtle scanline inside ticker
+  mCtx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+  for (let y = 18; y < 48; y += 5) {
+    mCtx.fillRect(32, y, 960, 1.5);
+  }
+
+  mCtx.fillStyle = '#67e8f9';
+  mCtx.font = '900 20px monospace';
+  mCtx.textAlign = 'left';
+  mCtx.fillText('RGM MAGLEV EXPRESS // LINE 09', 46, 39);
+  mCtx.fillStyle = '#facc15';
+  mCtx.textAlign = 'right';
+  mCtx.fillText('APEX SKYWAY  ·  320 KM/H  >>>', 978, 39);
+
+  // Continuous Panoramic Tinted Cyber-Glass Window Ribbon (5 segmented pods)
+  const winBandY = 66;
+  const winBandH = 92;
+  mCtx.fillStyle = '#050b16';
+  mCtx.fillRect(26, winBandY - 6, 972, winBandH + 12);
+
+  for (let wIdx = 0; wIdx < 5; wIdx++) {
+    const wx = 40 + wIdx * 192;
+    const ww = 168;
+    const winGrad = mCtx.createLinearGradient(wx, winBandY, wx, winBandY + winBandH);
+    winGrad.addColorStop(0, '#103558');
+    winGrad.addColorStop(0.35, '#22d3ee');
+    winGrad.addColorStop(0.55, '#0e4a73');
+    winGrad.addColorStop(1, '#071b32');
+    mCtx.fillStyle = winGrad;
+    mCtx.fillRect(wx, winBandY, ww, winBandH);
+
+    // Interior digital cabin glow bar + diagonal glass reflection
+    mCtx.fillStyle = 'rgba(224, 242, 254, 0.32)';
+    mCtx.fillRect(wx + 8, winBandY + 10, ww - 16, 10);
+    mCtx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+    mCtx.beginPath();
+    mCtx.moveTo(wx + 18, winBandY);
+    mCtx.lineTo(wx + 54, winBandY);
+    mCtx.lineTo(wx + 22, winBandY + winBandH);
+    mCtx.lineTo(wx - 4, winBandY + winBandH);
+    mCtx.closePath();
+    mCtx.fill();
+
+    // Window frame bevel
+    mCtx.strokeStyle = '#67e8f9';
+    mCtx.lineWidth = 2.5;
+    mCtx.strokeRect(wx, winBandY, ww, winBandH);
+
+    // Subtle interior telemetry HUD bars inside cabin windows
+    mCtx.fillStyle = 'rgba(250, 204, 21, 0.65)';
+    mCtx.fillRect(wx + 14, winBandY + winBandH - 18, 42, 5);
+    mCtx.fillStyle = 'rgba(103, 232, 249, 0.7)';
+    mCtx.fillRect(wx + 64, winBandY + winBandH - 18, 28, 5);
+  }
+
+  // Dual Fiber-Optic Telemetry Strips below windows (Cyan primary + Amber accent)
+  mCtx.fillStyle = '#22d3ee';
+  mCtx.fillRect(16, 178, 992, 11);
+  mCtx.fillStyle = '#e0f2fe';
+  mCtx.fillRect(16, 181, 992, 4);
+
+  mCtx.fillStyle = '#f59e0b';
+  mCtx.fillRect(16, 198, 992, 7);
+
+  // Lower Aero Skirt + Digital Carriage Badge Numbers
+  mCtx.fillStyle = '#071122';
+  mCtx.fillRect(16, 214, 992, 30);
+  mCtx.fillStyle = '#94a3b8';
+  mCtx.font = 'bold 16px monospace';
+  mCtx.textAlign = 'left';
+  mCtx.fillText('UNIT-09X // AUTONOMOUS TRANSIT', 42, 235);
+  mCtx.fillStyle = '#38bdf8';
+  mCtx.textAlign = 'right';
+  mCtx.fillText('MAG-LEV PROPULSION ACTIVE', 980, 235);
+
+  const monorailDigitalSide = new THREE.CanvasTexture(monoCanvas);
+  monorailDigitalSide.colorSpace = THREE.SRGBColorSpace;
+  monorailDigitalSide.anisotropy = maxAnisotropy;
+
   return {
     roadAlbedo,
     roadBump,
@@ -1136,7 +1966,16 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     lightBeam,
     runicGlyph,
     cafeUmbrella,
+    classicAwning,
+    celestialGlow,
+    starSprite,
     holoKioskMap,
     digitalBinMap,
+    lcdLoading,
+    lcdIntro,
+    lcdLeaderboard,
+    apexArenaBillboard,
+    holoStreetSign,
+    monorailDigitalSide,
   };
 }

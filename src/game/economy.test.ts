@@ -7,6 +7,7 @@ import {
   createDefaultSaveData,
   getMagnetDuration,
   getMultiplierDuration,
+  getRunnerLevelFromSave,
   getTodayDateKey,
   getUpgradeCost,
   grantAdReward,
@@ -72,16 +73,28 @@ test('grantAdReward and recordRunOutcome accumulate todayDistance and roll over 
   assert.equal(run1.save.todayDistance, 410);
   assert.equal(run1.save.coins, rewarded.coins + 35);
 
-  // Same-day run accumulates todayDistance
+  // Same-day run accumulates todayDistance and totalDistance
   const run2 = recordRunOutcome(run1.save, 1200, 290, 20, day1);
   assert.equal(run2.save.todayDistance, 700);
+  assert.equal(run2.save.totalDistance, 700);
   assert.equal(run2.save.bestDistance, 410);
 
-  // Next-day run resets todayDistance while preserving bestDistance
+  // Next-day run resets todayDistance while accumulating totalDistance and preserving bestDistance
   const runNextDay = recordRunOutcome(run2.save, 800, 150, 10, day2);
   assert.equal(runNextDay.save.todayDateKey, day2);
   assert.equal(runNextDay.save.todayDistance, 150);
+  assert.equal(runNextDay.save.totalDistance, 850);
   assert.equal(runNextDay.save.bestDistance, 410);
+  assert.equal(getRunnerLevelFromSave(runNextDay.save), 1);
+
+  // Crossing 10,000 KM advances to Level 2, crossing 20,000 KM advances to Level 3
+  const toL2 = recordRunOutcome(runNextDay.save, 5000, 9_150, 50, day2);
+  assert.equal(toL2.save.totalDistance, 10_000);
+  assert.equal(getRunnerLevelFromSave(toL2.save), 2);
+  const toL3 = recordRunOutcome(toL2.save, 9000, 10_000, 100, day2);
+  assert.equal(toL3.save.totalDistance, 20_000);
+  assert.equal(getRunnerLevelFromSave(toL3.save), 3);
+
   assert.match(getTodayDateKey(new Date('2026-11-17T08:00:00Z')), /^2026-11-17$/);
 });
 

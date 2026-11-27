@@ -1,26 +1,35 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { GameHUD } from './components/GameHUD';
+import { DeathReplayModal } from './components/DeathReplayModal';
+import { GameHUD, type CoinEarnPopupEvent } from './components/GameHUD';
 import { GameOverModal } from './components/GameOverModal';
 import { IntroSplashScreen } from './components/IntroSplashScreen';
+import { LevelUpBannerOverlay } from './components/LevelUpBannerOverlay';
 import { LoadingScreen } from './components/LoadingScreen';
 import { ExitConfirmModal, PauseModal } from './components/PauseModal';
 import { ShopModal } from './components/ShopModal';
 import { SplashScreen } from './components/SplashScreen';
 import { SquadMatchModal } from './components/SquadMatchModal';
 import { TitleScreen } from './components/TitleScreen';
+import type { ChatChannelTab } from './components/LobbyCommunityDrawer';
 import {
   auth,
+  createDuelInviteRoom,
   ensureRunnerProfile,
+  expireDuelInviteRoom,
   finalizeSquadMatchInFirestore,
   findOrJoinOpenSquadRoom,
+  joinDuelInviteRoom,
   leaveSquadRoom,
+  markDuelInviteRoomStarted,
   sendLobbyChatMessage,
   signInWithGoogle,
   signOutUser,
   startOnlineSquadRoom,
+  subscribeActiveInviteRooms,
   subscribeAuth,
   subscribeDailyLeaderboard,
+  subscribeInviteRoom,
   subscribeLobbyChat,
   subscribeSquadRoom,
   switchTeamSlotInRoom,
@@ -38,20 +47,44 @@ import {
   type LobbyChatMessage,
 } from './game/community';
 import {
+  buildDuelRosterFromInviteRoom,
+  formatInviteChatMessageText,
+  generateInviteRoomCode,
+  INVITE_ROOM_TTL_MS,
+  isInviteRoomExpired,
+  isValidInviteRoomCode,
+  normalizeRoomCode,
+  type InviteRoomRecord,
+} from './game/inviteRooms';
+import { DeathReplayRecorder, type DeathReplayData } from './game/deathReplay';
+import {
+  appendMatchHistory,
+  applyGameSettings,
   applyGoogleAuthToSave,
   clearGoogleAvatarOnSignOut,
+  getRunnerLevelFromSave,
   getTodayDateKey,
   grantAdReward,
   loadSaveData,
   markLobbySessionEntered,
   persistSaveData,
-  purchaseOrEquipTrail,
+  purchaseOrEquipShopSkin,
   purchaseUpgrade,
   recordRunOutcome,
   recordSquadMatchResult,
+  resetGameSettings,
+  resolveDifficultyForLevel,
   updatePlayerProfile,
 } from './game/economy';
+import type { ShopSkinCategory } from './game/shopCatalog';
 import { RunnerEngine } from './game/RunnerEngine';
+import {
+  createRankUpPreviewEvent,
+  detectRunnerRankUp,
+  enqueueLevelUpEvents,
+  LEVEL_UP_DISPLAY_MS,
+  type LevelUpNotificationEvent,
+} from './game/runnerRanks';
 import {
   computeRunnerLevel,
   computeTeamSummary,
@@ -65,18 +98,15 @@ import {
   type SquadSlot,
   type SquadTeamId,
 } from './game/squadMatch';
+import { resolveRealTimeTimeOfDay } from './game/zones';
 import type {
   AvatarSource,
   AvatarStyle,
-  DifficultyId,
+  GameSettingsPatch,
   GameState,
-  HandStyle,
-  HoverboardTrailId,
   HUDState,
   PersistentSaveData,
   RunStats,
-  TimeOfDayMode,
-  WeatherMode,
 } from './game/types';
 
 const INITIAL_HUD: HUDState = {
@@ -85,6 +115,11 @@ const INITIAL_HUD: HUDState = {
   runCoins: 0,
   speedKmh: 86,
   multiplierValue: 1,
+  stuntComboCount: 0,
+  stuntComboMultiplier: 1,
+  stuntComboTimer: 0,
+  stuntComboMaxDuration: 5.5,
+  stuntComboReason: '',
   magnetRemaining: 0,
   magnetMax: 10,
   multiplierRemaining: 0,
@@ -98,8 +133,8 @@ const INITIAL_HUD: HUDState = {
   zoneSubtitle: 'Golden Dusk Metro Core',
   zoneIndex: 0,
   activeWeather: 'rain',
-  activeTimeOfDay: 'day',
-  difficulty: 'classic',
+  activeTimeOfDay: resolveRealTimeTimeOfDay(),
+  difficulty: 'chill',
 };
 
 export default function App() {
@@ -110,9 +145,20 @@ export default function App() {
   const [gameState, setGameState] = useState<GameState>('intro');
   const [hud, setHud] = useState<HUDState>(INITIAL_HUD);
   const [runStats, setRunStats] = useState<RunStats | null>(null);
+  const [pendingDeathReplay, setPendingDeathReplay] = useState<DeathReplayData | null>(null);
   const [showShop, setShowShop] = useState(false);
   const [showExitConfirm, setShowExitConfirm] = useState(false);
-  const [hitFlash, setHitFlash] = useState<'red' | 'cyan' | null>(null);
+  const [hitFlash, setHitFlash] = useState<'red' | 'cyan' | 'gold' | 'death' | null>(null);
+  const [coinEarnEvent, setCoinEarnEvent] = useState<CoinEarnPopupEvent | null>(null);
+  const coinEarnTimerRef = useRef<number | null>(null);
+  const coinEarnSeqRef = useRef(0);
+  const [nearMissAlert, setNearMissAlert] = useState(false);
+  const nearMissTimerRef = useRef<number | null>(null);
+  const [levelUpQueue, setLevelUpQueue] = useState<LevelUpNotificationEvent[]>([]);
+  const lastAnnouncedRankTierRef = useRef(1);
+  const lastAnnouncedLevelRef = useRef(computeRunnerLevel(save.totalDistance));
+  const runStartTotalDistanceRef = useRef(save.totalDistance);
+  const levelUpTimerRef = useRef<number | null>(null);
 
   // Firebase Auth & Runner Stats Profile
   const [authUser, setAuthUser] = useState<User | null>(() => auth.currentUser);
@@ -122,12 +168,25 @@ export default function App() {
   const [introSkipSignal, setIntroSkipSignal] = useState(0);
   const [introExiting, setIntroExiting] = useState(false);
 
-  // Live Lobby Global Chat & Today's Distance Leaderboard
+  // Live Lobby Global Chat, 1v1 Friend Invite Rooms & Today's Distance Leaderboard
   const [remoteChatMessages, setRemoteChatMessages] = useState<LobbyChatMessage[]>([]);
   const [guestPreviewMessages, setGuestPreviewMessages] = useState<LobbyChatMessage[]>([]);
   const [sendingChat, setSendingChat] = useState(false);
   const [chatError, setChatError] = useState<string | null>(null);
+  const [remoteInviteRooms, setRemoteInviteRooms] = useState<Record<string, InviteRoomRecord>>({});
+  const [guestInviteRooms, setGuestInviteRooms] = useState<Record<string, InviteRoomRecord>>({});
+  const [hostedRoomCode, setHostedRoomCode] = useState<string | null>(null);
+  const [inviteBusy, setInviteBusy] = useState(false);
+  const [inviteFeedback, setInviteFeedback] = useState<string | null>(null);
+  const [duelCountdown, setDuelCountdown] = useState<{
+    step: number; // 3, 2, 1, 0 ('GO!')
+    roomCode: string;
+    hostName: string;
+    guestName: string;
+  } | null>(null);
   const [remoteLeaderboard, setRemoteLeaderboard] = useState<DailyLeaderboardRow[]>([]);
+  const countdownTimersRef = useRef<number[]>([]);
+  const launchedInviteCodesRef = useRef<Set<string>>(new Set());
 
   // 4v4 Online Squad Matchmaking & Elimination State
   const [preferredTeam, setPreferredTeam] = useState<SquadTeamId>('alpha');
@@ -142,12 +201,7 @@ export default function App() {
       userSlot: 1,
       userName: initialSave.playerName,
       userAvatar: initialSave.avatarStyle,
-      userLevel: computeRunnerLevel(
-        initialSave.magnetLevel,
-        initialSave.multiplierLevel,
-        initialSave.hoverboardLevel,
-        initialSave.bestDistance,
-      ),
+      userLevel: computeRunnerLevel(initialSave.totalDistance),
       userBestDistance: initialSave.bestDistance,
     });
   });
@@ -184,21 +238,48 @@ export default function App() {
   const lastLiveSyncMsRef = useRef(0);
 
   const updateSave = useCallback((next: PersistentSaveData) => {
-    saveRef.current = next;
-    setSave(next);
-    persistSaveData(next);
-    engineRef.current?.updateSaveData(next);
+    const autoLevel = getRunnerLevelFromSave(next);
+    const normalized: PersistentSaveData = {
+      ...next,
+      difficulty: resolveDifficultyForLevel(autoLevel).id,
+      weatherMode: 'auto',
+      timeOfDay: 'auto',
+    };
+    saveRef.current = normalized;
+    setSave(normalized);
+    persistSaveData(normalized);
+    engineRef.current?.updateSaveData(normalized);
   }, []);
 
-  const triggerHitFlash = useCallback((color: 'red' | 'cyan') => {
+  const triggerHitFlash = useCallback((color: 'red' | 'cyan' | 'gold' | 'death') => {
     setHitFlash(color);
     if (flashTimerRef.current !== null) {
       window.clearTimeout(flashTimerRef.current);
     }
+    const durationMs = color === 'death' ? 560 : color === 'gold' ? 210 : 170;
     flashTimerRef.current = window.setTimeout(() => {
       setHitFlash(null);
-    }, 170);
+    }, durationMs);
   }, []);
+
+  const triggerCoinEarned = useCallback(
+    (amount: number, combo: number, multiplied: boolean) => {
+      coinEarnSeqRef.current += 1;
+      setCoinEarnEvent({
+        id: coinEarnSeqRef.current,
+        amount,
+        combo,
+        multiplied,
+      });
+      if (coinEarnTimerRef.current !== null) {
+        window.clearTimeout(coinEarnTimerRef.current);
+      }
+      coinEarnTimerRef.current = window.setTimeout(() => {
+        setCoinEarnEvent(null);
+      }, 680);
+    },
+    [],
+  );
 
   const cleanupRoomListener = useCallback(() => {
     if (roomUnsubRef.current) {
@@ -226,6 +307,8 @@ export default function App() {
             liveStats.score,
             liveStats.distance,
             liveStats.coinsEarned,
+            undefined,
+            liveStats.topSpeedKmh,
           );
           updateSave(outcome.save);
           resolvedStats = {
@@ -244,13 +327,20 @@ export default function App() {
         revivedOnce: false,
       };
 
-      const afterSquadSave =
+      const opponentRunner = finalMatch.runners.find((r) => r.team !== finalMatch.userTeam);
+      const afterSquadSaveBase =
         oppSum.totalCount > 0
           ? recordSquadMatchResult(saveRef.current, userWon, SQUAD_WIN_BONUS_COINS)
           : saveRef.current;
-      if (afterSquadSave !== saveRef.current) {
-        updateSave(afterSquadSave);
-      }
+      const afterSquadSave = appendMatchHistory(afterSquadSaveBase, {
+        result: oppSum.totalCount > 0 ? (userWon ? 'WIN' : 'DEFEAT') : 'SOLO',
+        score: fallbackStats.score,
+        distance: fallbackStats.distance,
+        topSpeedKmh: fallbackStats.topSpeedKmh,
+        coinsEarned: fallbackStats.coinsEarned + (userWon ? SQUAD_WIN_BONUS_COINS : 0),
+        opponentName: opponentRunner?.playerName ?? 'SOLO PRACTICE',
+      });
+      updateSave(afterSquadSave);
 
       const alphaSum = computeTeamSummary(finalMatch.runners, 'alpha');
       const bravoSum = computeTeamSummary(finalMatch.runners, 'bravo');
@@ -292,6 +382,7 @@ export default function App() {
       squadMatchRef.current = finalMatch;
       setSquadMatch(finalMatch);
       setRunStats(fallbackStats);
+      setPendingDeathReplay(fallbackStats.deathReplay ?? null);
       gameStateRef.current = 'gameover';
       setGameState('gameover');
     },
@@ -357,9 +448,10 @@ export default function App() {
     };
   }, [cleanupRoomListener, updateSave]);
 
-  // Subscribe to Global Lobby Chat & Today's Distance Leaderboard only when signed in with Google
+  // Subscribe to Global Lobby Chat, Active 1v1 Invite Rooms & Today's Distance Leaderboard when signed in with Google
   useEffect(() => {
     if (!authUser || !authUser.emailVerified) {
+      setRemoteInviteRooms({});
       return undefined;
     }
     const todayKey = save.todayDateKey || getTodayDateKey();
@@ -372,6 +464,9 @@ export default function App() {
         setChatError(err.message);
       },
     );
+    const unsubInviteRooms = subscribeActiveInviteRooms((roomsByCode) => {
+      setRemoteInviteRooms(roomsByCode);
+    });
     const unsubLeaderboard = subscribeDailyLeaderboard(
       todayKey,
       (entries) => {
@@ -380,14 +475,106 @@ export default function App() {
     );
     return () => {
       unsubChat();
+      unsubInviteRooms();
       unsubLeaderboard();
     };
   }, [authUser, save.todayDateKey]);
+
+  const clearDuelCountdownTimers = useCallback(() => {
+    for (const id of countdownTimersRef.current) {
+      window.clearTimeout(id);
+    }
+    countdownTimersRef.current = [];
+  }, []);
+
+  // Synchronized 3-2-1-GO transition into 1v1 Duel Gameplay for both Host and Guest
+  const launchSynchronizedInviteDuel = useCallback(
+    (room: InviteRoomRecord) => {
+      if (launchedInviteCodesRef.current.has(room.roomCode)) return;
+      launchedInviteCodesRef.current.add(room.roomCode);
+
+      clearDuelCountdownTimers();
+      cleanupRoomListener();
+      setHostedRoomCode(null);
+      setInviteFeedback(null);
+      setShowShop(false);
+      setShowExitConfirm(false);
+      setRunStats(null);
+      setPendingDeathReplay(null);
+      setLocalEliminated(false);
+      setLocalRevivedOnce(false);
+      setLocalFinalStats(null);
+      localEliminatedRef.current = false;
+      localFinalStatsRef.current = null;
+      matchFinalizedRef.current = false;
+      lastLiveSyncMsRef.current = 0;
+      lastAnnouncedRankTierRef.current = 1;
+      runStartTotalDistanceRef.current = saveRef.current.totalDistance;
+      lastAnnouncedLevelRef.current = computeRunnerLevel(saveRef.current.totalDistance);
+      setLevelUpQueue([]);
+
+      const s = saveRef.current;
+      const selfUid = auth.currentUser?.uid ?? 'local_guest';
+      const duelRoster = buildDuelRosterFromInviteRoom(room, selfUid, s);
+      squadMatchRef.current = duelRoster;
+      setSquadMatch(duelRoster);
+
+      engineRef.current?.setArenaBillboardSubtitle(`1V1 DUEL · ROOM ${room.roomCode}`);
+      gameStateRef.current = 'playing';
+      setGameState('playing');
+
+      soundEngine.unlock();
+      soundEngine.playOpponentFound();
+      setDuelCountdown({
+        step: 3,
+        roomCode: room.roomCode,
+        hostName: room.hostName,
+        guestName: room.guestName || s.playerName,
+      });
+      soundEngine.playMatchCountdownTick(false);
+
+      const t2 = window.setTimeout(() => {
+        setDuelCountdown((prev) => (prev ? { ...prev, step: 2 } : null));
+        soundEngine.playMatchCountdownTick(false);
+      }, 850);
+      const t1 = window.setTimeout(() => {
+        setDuelCountdown((prev) => (prev ? { ...prev, step: 1 } : null));
+        soundEngine.playMatchCountdownTick(false);
+      }, 1700);
+      const tGo = window.setTimeout(() => {
+        setDuelCountdown((prev) => (prev ? { ...prev, step: 0 } : null));
+        soundEngine.playMatchCountdownTick(true);
+        engineRef.current?.startNewRun();
+        void markDuelInviteRoomStarted(room.roomCode);
+      }, 2550);
+      const tClear = window.setTimeout(() => {
+        setDuelCountdown(null);
+      }, 3150);
+
+      countdownTimersRef.current = [t2, t1, tGo, tClear];
+    },
+    [cleanupRoomListener, clearDuelCountdownTimers],
+  );
+
+  // Host real-time listener: auto-transition into 1v1 Gameplay + 3-2-1 countdown the moment a rival joins!
+  useEffect(() => {
+    if (!hostedRoomCode || !authUser?.emailVerified) return undefined;
+    const unsub = subscribeInviteRoom(hostedRoomCode, (room) => {
+      if (!room) return;
+      if (room.status === 'ready') {
+        launchSynchronizedInviteDuel(room);
+      } else if (room.status === 'expired') {
+        setHostedRoomCode(null);
+      }
+    });
+    return () => unsub();
+  }, [authUser?.emailVerified, hostedRoomCode, launchSynchronizedInviteDuel]);
 
   const launchSquadMatchInternal = useCallback((skipRemoteStatusUpdate = false) => {
     setShowShop(false);
     setShowExitConfirm(false);
     setRunStats(null);
+    setPendingDeathReplay(null);
     setLocalEliminated(false);
     setLocalRevivedOnce(false);
     setLocalFinalStats(null);
@@ -395,6 +582,10 @@ export default function App() {
     localFinalStatsRef.current = null;
     matchFinalizedRef.current = false;
     lastLiveSyncMsRef.current = 0;
+    lastAnnouncedRankTierRef.current = 1;
+    runStartTotalDistanceRef.current = saveRef.current.totalDistance;
+    lastAnnouncedLevelRef.current = computeRunnerLevel(saveRef.current.totalDistance);
+    setLevelUpQueue([]);
 
     const s = saveRef.current;
     const readyRoster = createSquadRoster({
@@ -404,12 +595,7 @@ export default function App() {
       userSlot: preferredSlotRef.current,
       userName: s.playerName,
       userAvatar: s.avatarStyle,
-      userLevel: computeRunnerLevel(
-        s.magnetLevel,
-        s.multiplierLevel,
-        s.hoverboardLevel,
-        s.bestDistance,
-      ),
+      userLevel: computeRunnerLevel(s.totalDistance),
       userBestDistance: s.bestDistance,
       remoteMembers: remoteMembersRef.current,
     });
@@ -445,6 +631,7 @@ export default function App() {
     setShowShop(false);
     setShowExitConfirm(false);
     setRunStats(null);
+    setPendingDeathReplay(null);
     setLocalEliminated(false);
     setLocalRevivedOnce(false);
     setLocalFinalStats(null);
@@ -461,12 +648,7 @@ export default function App() {
     }
 
     const s = saveRef.current;
-    const localLevel = computeRunnerLevel(
-      s.magnetLevel,
-      s.multiplierLevel,
-      s.hoverboardLevel,
-      s.bestDistance,
-    );
+    const localLevel = computeRunnerLevel(s.totalDistance);
     const initialRoster = createSquadRoster({
       userUid: auth.currentUser?.uid,
       userTeam: preferredTeamRef.current,
@@ -563,12 +745,7 @@ export default function App() {
       userSlot: slot,
       userName: s.playerName,
       userAvatar: s.avatarStyle,
-      userLevel: computeRunnerLevel(
-        s.magnetLevel,
-        s.multiplierLevel,
-        s.hoverboardLevel,
-        s.bestDistance,
-      ),
+      userLevel: computeRunnerLevel(s.totalDistance),
       userBestDistance: s.bestDistance,
       remoteMembers: remoteMembersRef.current,
     });
@@ -613,6 +790,8 @@ export default function App() {
   }, []);
 
   const handleConfirmExit = useCallback(() => {
+    clearDuelCountdownTimers();
+    setDuelCountdown(null);
     cleanupRoomListener();
     if (activeRoomIdRef.current) {
       void leaveSquadRoom(activeRoomIdRef.current);
@@ -621,48 +800,40 @@ export default function App() {
     activeRoomIdRef.current = null;
     setShowExitConfirm(false);
     setRunStats(null);
+    setPendingDeathReplay(null);
     setLocalEliminated(false);
     setLocalFinalStats(null);
     localEliminatedRef.current = false;
     localFinalStatsRef.current = null;
     matchFinalizedRef.current = false;
+    lastAnnouncedRankTierRef.current = 1;
+    setLevelUpQueue([]);
     gameStateRef.current = 'title';
     setGameState('title');
     engineRef.current?.returnToTitle();
-  }, [cleanupRoomListener]);
+  }, [cleanupRoomListener, clearDuelCountdownTimers]);
 
   const handleToggleMute = useCallback(() => {
-    const next = { ...saveRef.current, muted: !saveRef.current.muted };
+    const nextMuted = !saveRef.current.muted;
+    const next = applyGameSettings(saveRef.current, {
+      musicEnabled: !nextMuted,
+      sfxEnabled: !nextMuted,
+    });
     updateSave(next);
   }, [updateSave]);
 
-  const handleSelectDifficulty = useCallback(
-    (difficulty: DifficultyId) => {
-      updateSave({ ...saveRef.current, difficulty });
+  const handleApplySettings = useCallback(
+    (patch: GameSettingsPatch) => {
+      const next = applyGameSettings(saveRef.current, patch);
+      updateSave(next);
     },
     [updateSave],
   );
 
-  const handleSelectWeather = useCallback(
-    (weatherMode: WeatherMode) => {
-      updateSave({ ...saveRef.current, weatherMode });
-    },
-    [updateSave],
-  );
-
-  const handleSelectTimeOfDay = useCallback(
-    (timeOfDay: TimeOfDayMode) => {
-      updateSave({ ...saveRef.current, timeOfDay });
-    },
-    [updateSave],
-  );
-
-  const handleSelectHandStyle = useCallback(
-    (handStyle: HandStyle) => {
-      updateSave({ ...saveRef.current, handStyle });
-    },
-    [updateSave],
-  );
+  const handleResetSettings = useCallback(() => {
+    const next = resetGameSettings(saveRef.current);
+    updateSave(next);
+  }, [updateSave]);
 
   const handleUpdateProfile = useCallback(
     (
@@ -731,6 +902,149 @@ export default function App() {
     }
   }, []);
 
+  const handleCreate1v1Invite = useCallback(async (channelTab: ChatChannelTab) => {
+    setChatError(null);
+    setInviteFeedback(null);
+    setInviteBusy(true);
+    const s = saveRef.current;
+    const hostLevel = computeRunnerLevel(s.totalDistance);
+    const activePhoto = s.avatarSource === 'google' ? s.photoUrl : '';
+
+    try {
+      if (auth.currentUser && auth.currentUser.emailVerified) {
+        if (hostedRoomCode) {
+          void expireDuelInviteRoom(hostedRoomCode);
+        }
+        const room = await createDuelInviteRoom({
+          hostName: s.playerName,
+          hostLevel,
+          hostAvatarId: s.avatarStyle,
+          hostPhotoUrl: activePhoto,
+          channelTab,
+        });
+        setHostedRoomCode(room.roomCode);
+        setInviteFeedback(`1v1 Room ${room.roomCode} created! Share code or wait for a rival to tap JOIN MATCH.`);
+      } else {
+        // Local preview invite card for guest sessions (prompts Google sign-in for live cross-device matchmaking)
+        const roomCode = generateInviteRoomCode();
+        const nowMs = Date.now();
+        const localRoom: InviteRoomRecord = {
+          roomCode,
+          status: 'waiting',
+          hostUid: 'local_guest',
+          hostName: s.playerName,
+          hostLevel,
+          hostAvatarId: s.avatarStyle,
+          hostPhotoUrl: '',
+          guestUid: '',
+          guestName: '',
+          guestLevel: 0,
+          guestAvatarId: 'human',
+          guestPhotoUrl: '',
+          createdAtMs: nowMs,
+          updatedAtMs: nowMs,
+        };
+        setGuestInviteRooms((prev) => ({ ...prev, [roomCode]: localRoom }));
+        setHostedRoomCode(roomCode);
+        setGuestPreviewMessages((prev) => [
+          ...prev.slice(-24),
+          {
+            messageId: `invite_${nowMs.toString(36)}_${roomCode}`,
+            uid: 'local_guest',
+            senderName: s.playerName,
+            senderAvatarId: s.avatarStyle,
+            senderPhotoUrl: '',
+            text: formatInviteChatMessageText(s.playerName, roomCode, channelTab),
+            createdAtMs: nowMs,
+            messageType: 'invite',
+            roomCode,
+            hostLevel,
+          },
+        ]);
+        setInviteFeedback(`Room ${roomCode} posted! Sign in with Google for live friend cross-device invites.`);
+      }
+    } catch (err) {
+      setChatError(err instanceof Error ? err.message : 'Unable to create 1v1 invite room.');
+    } finally {
+      setInviteBusy(false);
+    }
+  }, [hostedRoomCode]);
+
+  const handleJoin1v1Room = useCallback(
+    async (rawCode: string) => {
+      const code = normalizeRoomCode(rawCode);
+      setChatError(null);
+      setInviteFeedback(null);
+      if (!isValidInviteRoomCode(code)) {
+        setChatError('Enter a valid 6-character room code (e.g. RGM492).');
+        return;
+      }
+
+      setInviteBusy(true);
+      const s = saveRef.current;
+      const guestLevel = computeRunnerLevel(s.totalDistance);
+      const activePhoto = s.avatarSource === 'google' ? s.photoUrl : '';
+
+      try {
+        if (auth.currentUser && auth.currentUser.emailVerified) {
+          const joinedRoom = await joinDuelInviteRoom({
+            roomCode: code,
+            guestName: s.playerName,
+            guestLevel,
+            guestAvatarId: s.avatarStyle,
+            guestPhotoUrl: activePhoto,
+          });
+          launchSynchronizedInviteDuel(joinedRoom);
+        } else {
+          const localRoom = guestInviteRooms[code];
+          if (!localRoom) {
+            setChatError(`Sign in with Google to join live room ${code}.`);
+            return;
+          }
+          if (localRoom.status !== 'waiting' || Date.now() - localRoom.createdAtMs >= INVITE_ROOM_TTL_MS) {
+            setChatError(`Room ${code} has expired or already started.`);
+            return;
+          }
+          const readyRoom: InviteRoomRecord = {
+            ...localRoom,
+            status: 'ready',
+            guestUid: 'local_challenger',
+            guestName: `${s.playerName} (P2)`,
+            guestLevel,
+            guestAvatarId: s.avatarStyle,
+            guestPhotoUrl: '',
+            updatedAtMs: Date.now(),
+          };
+          setGuestInviteRooms((prev) => ({ ...prev, [code]: readyRoom }));
+          launchSynchronizedInviteDuel(readyRoom);
+        }
+      } catch (err) {
+        setChatError(err instanceof Error ? err.message : `Unable to join room ${code}.`);
+      } finally {
+        setInviteBusy(false);
+      }
+    },
+    [guestInviteRooms, launchSynchronizedInviteDuel],
+  );
+
+  const handleCancelHostedRoom = useCallback(async (roomCode: string) => {
+    const code = normalizeRoomCode(roomCode);
+    setHostedRoomCode(null);
+    setInviteFeedback(`Room ${code} cancelled.`);
+    if (auth.currentUser && auth.currentUser.emailVerified) {
+      await expireDuelInviteRoom(code);
+    } else {
+      setGuestInviteRooms((prev) => {
+        const existing = prev[code];
+        if (!existing) return prev;
+        return {
+          ...prev,
+          [code]: { ...existing, status: 'expired', updatedAtMs: Date.now() },
+        };
+      });
+    }
+  }, []);
+
   const handleWatchAdCoins = useCallback(() => {
     const next = grantAdReward(saveRef.current);
     updateSave(next);
@@ -777,13 +1091,27 @@ export default function App() {
     [updateSave],
   );
 
-  const handleSelectTrail = useCallback(
-    (trailId: HoverboardTrailId) => {
-      const res = purchaseOrEquipTrail(saveRef.current, trailId);
+  const handleBuyOrEquipShopSkin = useCallback(
+    (category: ShopSkinCategory, skinId: string) => {
+      const res = purchaseOrEquipShopSkin(saveRef.current, category, skinId);
       if (res.success) {
-        soundEngine.playCoin(2);
+        if (res.purchased) {
+          soundEngine.playPowerUp();
+        } else {
+          soundEngine.playCoin(2);
+        }
         updateSave(res.save);
       }
+      return { success: res.success, purchased: res.purchased };
+    },
+    [updateSave],
+  );
+
+  const handleSelectHandStyle = useCallback(
+    (handStyle: PersistentSaveData['handStyle']) => {
+      const next = applyGameSettings(saveRef.current, { handStyle });
+      soundEngine.playCoin(1);
+      updateSave(next);
     },
     [updateSave],
   );
@@ -963,6 +1291,86 @@ export default function App() {
     soundEngine.setZoneAmbience(hud.zoneName);
   }, [gameState, hud.zoneName]);
 
+  // Detect Runner Rank promotions & Career Runner Level-Ups during active runs
+  useEffect(() => {
+    if (gameState !== 'playing' || localEliminated) return;
+    const res = detectRunnerRankUp({
+      runDistance: hud.distance,
+      baseTotalDistance: runStartTotalDistanceRef.current,
+      lastAnnouncedRankTier: lastAnnouncedRankTierRef.current,
+      lastAnnouncedLevel: lastAnnouncedLevelRef.current,
+    });
+    if (res.events.length === 0) return;
+
+    lastAnnouncedRankTierRef.current = res.nextAnnouncedRankTier;
+    lastAnnouncedLevelRef.current = res.nextAnnouncedLevel;
+    setLevelUpQueue((prev) => enqueueLevelUpEvents(prev, res.events));
+
+    // Keep the local runner's live rank title updated on the top HUD card
+    const currentMatch = squadMatchRef.current;
+    const nextRankTitle = res.currentRank.title;
+    const nextRunners = currentMatch.runners.map((r) =>
+      r.isLocalPlayer ? { ...r, title: nextRankTitle, level: res.currentLevel } : r,
+    );
+    const updatedMatch: SquadMatchState = { ...currentMatch, runners: nextRunners };
+    squadMatchRef.current = updatedMatch;
+    setSquadMatch(updatedMatch);
+  }, [gameState, hud.distance, localEliminated]);
+
+  // Play celebratory fanfare and advance queued Level-Up banners cleanly
+  const activeLevelUp = gameState === 'playing' ? (levelUpQueue[0] ?? null) : null;
+  const activeLevelUpId = activeLevelUp?.id ?? null;
+  const activeLevelUpTier = activeLevelUp?.tierIndex ?? 2;
+
+  useEffect(() => {
+    if (!activeLevelUpId) return undefined;
+    soundEngine.playLevelUpFanfare(activeLevelUpTier);
+    if (levelUpTimerRef.current !== null) {
+      window.clearTimeout(levelUpTimerRef.current);
+    }
+    levelUpTimerRef.current = window.setTimeout(() => {
+      setLevelUpQueue((prev) => prev.slice(1));
+      levelUpTimerRef.current = null;
+    }, LEVEL_UP_DISPLAY_MS);
+
+    return () => {
+      if (levelUpTimerRef.current !== null) {
+        window.clearTimeout(levelUpTimerRef.current);
+        levelUpTimerRef.current = null;
+      }
+    };
+  }, [activeLevelUpId, activeLevelUpTier]);
+
+  // Allow programmatic verification of Rank-Up banner without adding any visible debug UI
+  useEffect(() => {
+    const onPreviewRankUp = (evt: Event) => {
+      if (gameStateRef.current !== 'playing') return;
+      const custom = evt as CustomEvent<{ tier?: number }>;
+      const tier = typeof custom.detail?.tier === 'number' ? custom.detail.tier : 2;
+      const previewEvent = createRankUpPreviewEvent(tier);
+      setLevelUpQueue((prev) => enqueueLevelUpEvents(prev, [previewEvent]));
+    };
+    window.addEventListener('rgm:rank-up-preview', onPreviewRankUp);
+    return () => window.removeEventListener('rgm:rank-up-preview', onPreviewRankUp);
+  }, []);
+
+  // Play uploaded MP3 lobby track (Terminal Overdrive) across lobby states; stop when entering gameplay
+  useEffect(() => {
+    const inLobbyAudioState =
+      gameState === 'loading' || gameState === 'title' || gameState === 'matchmaking';
+    if (inLobbyAudioState) {
+      soundEngine.startLobbyMusic();
+    } else {
+      soundEngine.stopLobbyMusic();
+    }
+  }, [gameState]);
+
+  useEffect(() => {
+    return () => {
+      soundEngine.stopLobbyMusic();
+    };
+  }, []);
+
   // Dynamically update Three.js skybox whenever HUD timeOfDay or weather changes ('day', 'night', 'rain', etc.)
   useEffect(() => {
     if (gameState !== 'playing' && gameState !== 'title') return;
@@ -974,11 +1382,20 @@ export default function App() {
     const mountEl = canvasMountRef.current;
     if (!mountEl) return;
 
-    soundEngine.setMuted(saveRef.current.muted);
+    soundEngine.setAudioPreferences(
+      saveRef.current.musicEnabled,
+      saveRef.current.sfxEnabled,
+    );
 
     const engine = new RunnerEngine(mountEl, saveRef.current, {
       onHUDUpdate: (nextHud) => setHud(nextHud),
       onHitFlash: triggerHitFlash,
+      onCoinEarned: triggerCoinEarned,
+      onNearMiss: () => {
+        setNearMissAlert(true);
+        if (nearMissTimerRef.current) window.clearTimeout(nearMissTimerRef.current);
+        nearMissTimerRef.current = window.setTimeout(() => setNearMissAlert(false), 780);
+      },
       onPauseRequest: () => {
         if (gameStateRef.current === 'playing') {
           setGameState('paused');
@@ -991,6 +1408,8 @@ export default function App() {
           stats.score,
           stats.distance,
           stats.coinsEarned,
+          undefined,
+          stats.topSpeedKmh,
         );
         updateSave(outcome.save);
         if (auth.currentUser?.emailVerified) {
@@ -1051,27 +1470,97 @@ export default function App() {
         userSlot: 1,
         userName: s.playerName,
         userAvatar: s.avatarStyle,
-        userLevel: computeRunnerLevel(
-          s.magnetLevel,
-          s.multiplierLevel,
-          s.hoverboardLevel,
-          s.bestDistance,
-        ),
+        userLevel: computeRunnerLevel(s.totalDistance),
         userBestDistance: s.bestDistance,
       });
       squadMatchRef.current = autoRoster;
       setSquadMatch(autoRoster);
+      lastAnnouncedRankTierRef.current = 1;
+      runStartTotalDistanceRef.current = s.totalDistance;
+      lastAnnouncedLevelRef.current = computeRunnerLevel(s.totalDistance);
+      setLevelUpQueue([]);
       gameStateRef.current = 'playing';
       setGameState('playing');
       engine.startNewRun();
+    } else if (params.get('deathreplay') === '1') {
+      const s = saveRef.current;
+      const autoRoster = createSquadRoster({
+        userUid: auth.currentUser?.uid,
+        userTeam: 'alpha',
+        userSlot: 1,
+        userName: s.playerName,
+        userAvatar: s.avatarStyle,
+        userLevel: computeRunnerLevel(s.totalDistance),
+        userBestDistance: s.bestDistance,
+      });
+      const rec = new DeathReplayRecorder(2.0, 0.05);
+      for (let i = 0; i <= 40; i++) {
+        const t = Number((i * 0.05).toFixed(3));
+        const lane = t < 0.7 ? -1 : t < 1.35 ? 0 : 1;
+        const x =
+          t < 0.7
+            ? -3.2
+            : t < 1.35
+              ? -3.2 + Math.min(1, (t - 0.7) / 0.25) * 3.2
+              : Math.min(1, (t - 1.35) / 0.25) * 3.2;
+        rec.record({
+          tSec: t,
+          x,
+          y: t > 0.85 && t < 1.2 ? 1.35 : 0,
+          z: -120 - t * 31,
+          lane: lane as -1 | 0 | 1,
+          speedKmh: Math.round(108 + t * 4),
+          isJumping: t > 0.85 && t < 1.2,
+          isSliding: t > 1.4 && t < 1.65,
+          hoverboardActive: false,
+          nearbyObstacles: [
+            { id: 901, type: 'low_barrier', lane: 0, relZ: -26 + t * 24, length: 2.2 },
+            { id: 902, type: 'train', lane: 1, relZ: -62 + t * 31, length: 16 },
+          ],
+        });
+      }
+      const demoReplay = rec.buildSummary({
+        impactTimeSec: 2.0,
+        finalSample: {
+          tSec: 2.0,
+          x: 3.2,
+          y: 0,
+          z: -182,
+          lane: 1,
+          speedKmh: 116,
+          isJumping: false,
+          isSliding: false,
+          hoverboardActive: false,
+          nearbyObstacles: [{ id: 902, type: 'train', lane: 1, relZ: 0, length: 16 }],
+        },
+        fatalObstacle: { id: 902, type: 'train', lane: 1, z: -182, length: 16 },
+        distanceMeters: 182,
+        scoreAtImpact: 4280,
+        coinsAtImpact: 36,
+        zoneName: 'CYBER DOWNTOWN',
+      });
+      finalizeCompletedMatch(
+        { ...autoRoster, winningTeam: 'bravo' },
+        {
+          score: 4280,
+          distance: 182,
+          coinsEarned: 36,
+          topSpeedKmh: 116,
+          isNewHighScore: false,
+          revivedOnce: false,
+          deathReplay: demoReplay,
+        },
+      );
     }
 
     return () => {
+      clearDuelCountdownTimers();
       if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current);
+      if (coinEarnTimerRef.current !== null) window.clearTimeout(coinEarnTimerRef.current);
       engine.dispose();
       engineRef.current = null;
     };
-  }, [finalizeCompletedMatch, triggerHitFlash, updateSave]);
+  }, [clearDuelCountdownTimers, finalizeCompletedMatch, triggerCoinEarned, triggerHitFlash, updateSave]);
 
   // Unified keyboard handshake for Title Start, Matchmaking Escape, & Playing/Paused Escape/P toggle
   useEffect(() => {
@@ -1120,6 +1609,26 @@ export default function App() {
     ? remoteChatMessages
     : guestPreviewMessages;
 
+  const activeInviteRooms = authUser?.emailVerified
+    ? remoteInviteRooms
+    : guestInviteRooms;
+
+  // Automatically clear hostedRoomCode when the hosted 1v1 room expires
+  useEffect(() => {
+    if (!hostedRoomCode) return;
+    const room = activeInviteRooms[hostedRoomCode];
+    if (!room) return;
+    if (room.status === 'expired' || isInviteRoomExpired(room.createdAtMs, Date.now())) {
+      setHostedRoomCode(null);
+      return;
+    }
+    const remainingMs = Math.max(0, room.createdAtMs + INVITE_ROOM_TTL_MS - Date.now());
+    const timer = window.setTimeout(() => {
+      setHostedRoomCode((curr) => (curr === hostedRoomCode ? null : curr));
+    }, remainingMs + 250);
+    return () => window.clearTimeout(timer);
+  }, [activeInviteRooms, hostedRoomCode]);
+
   const displayLeaderboard = useMemo(
     () =>
       buildDisplayLeaderboard(
@@ -1130,6 +1639,18 @@ export default function App() {
       ),
     [remoteLeaderboard, save, authUser?.uid],
   );
+
+  // Stream live leaderboard rankings onto the giant building LCD TV screens in 3D gameplay
+  useEffect(() => {
+    engineRef.current?.setLiveLeaderboard(
+      displayLeaderboard.slice(0, 6).map((row, idx) => ({
+        rank: idx + 1,
+        name: row.playerName,
+        distance: row.todayDistance,
+        isLocal: row.isLocal,
+      })),
+    );
+  }, [displayLeaderboard]);
 
   const yourSummary = computeTeamSummary(squadMatch.runners, squadMatch.userTeam);
   const localEliminatedWhileTeamAlive =
@@ -1193,6 +1714,10 @@ export default function App() {
           chatMessages={activeChatMessages}
           chatError={chatError}
           sendingChat={sendingChat}
+          inviteRoomsByCode={activeInviteRooms}
+          hostedRoomCode={hostedRoomCode}
+          inviteBusy={inviteBusy}
+          inviteFeedback={inviteFeedback}
           leaderboardEntries={displayLeaderboard}
           onSignIn={() => void handleSignIn()}
           onSignOut={() => void handleSignOut()}
@@ -1200,12 +1725,13 @@ export default function App() {
           onStart={handleOpenMatchmaking}
           onOpenShop={() => setShowShop(true)}
           onToggleMute={handleToggleMute}
-          onSelectDifficulty={handleSelectDifficulty}
-          onSelectWeather={handleSelectWeather}
-          onSelectTimeOfDay={handleSelectTimeOfDay}
-          onSelectHandStyle={handleSelectHandStyle}
+          onApplySettings={handleApplySettings}
+          onResetSettings={handleResetSettings}
           onUpdateProfile={handleUpdateProfile}
           onSendChatMessage={handleSendChatMessage}
+          onCreate1v1Invite={handleCreate1v1Invite}
+          onJoin1v1Room={handleJoin1v1Room}
+          onCancelHostedRoom={handleCancelHostedRoom}
         />
       )}
 
@@ -1229,13 +1755,41 @@ export default function App() {
           hud={hud}
           squadMatch={squadMatch}
           equippedTrail={save.equippedTrail}
+          localPhotoUrl={save.avatarSource === 'google' ? save.photoUrl : ''}
           hitFlash={hitFlash}
+          coinEarnEvent={coinEarnEvent}
+          nearMissAlert={nearMissAlert}
           localEliminatedWhileTeamAlive={localEliminatedWhileTeamAlive}
           revivedOnce={localRevivedOnce}
           onPause={handlePause}
           onReviveInMatch={handleReviveInMatch}
           onFastForwardMatch={handleFastForwardMatch}
         />
+      )}
+
+      <LevelUpBannerOverlay notification={activeLevelUp} />
+
+      {/* Synchronized 3-2-1-GO 1v1 Duel Launch Countdown Overlay */}
+      {duelCountdown && (
+        <div
+          data-testid="duel-countdown-overlay"
+          className="fixed inset-0 z-40 pointer-events-auto flex flex-col items-center justify-center bg-[#040a18]/78 backdrop-blur-md px-4 text-center"
+        >
+          <div className="px-4 py-1.5 rounded-xl bg-[#07152e]/90 border border-cyan-300/75 text-cyan-200 text-xs sm:text-sm font-black uppercase tracking-[0.2em] shadow-[0_0_20px_rgba(34,211,238,0.35)]">
+            1V1 DUEL READY · ROOM {duelCountdown.roomCode}
+          </div>
+          <div className="mt-3 flex items-center gap-3 text-sm sm:text-lg font-black uppercase tracking-wider">
+            <span className="text-cyan-300">{duelCountdown.hostName}</span>
+            <span className="text-amber-300">VS</span>
+            <span className="text-rose-400">{duelCountdown.guestName}</span>
+          </div>
+          <div
+            data-testid="duel-countdown-value"
+            className="mt-4 text-7xl sm:text-9xl font-black italic tracking-tight bg-gradient-to-b from-white via-cyan-200 to-amber-300 bg-clip-text text-transparent drop-shadow-[0_0_32px_rgba(34,211,238,0.85)] animate-pulse"
+          >
+            {duelCountdown.step > 0 ? duelCountdown.step : 'GO!'}
+          </div>
+        </div>
       )}
 
       {gameState === 'paused' && (
@@ -1255,7 +1809,14 @@ export default function App() {
         />
       )}
 
-      {gameState === 'gameover' && runStats && (
+      {gameState === 'gameover' && pendingDeathReplay && (
+        <DeathReplayModal
+          replay={pendingDeathReplay}
+          onContinue={() => setPendingDeathReplay(null)}
+        />
+      )}
+
+      {gameState === 'gameover' && runStats && !pendingDeathReplay && (
         <GameOverModal
           stats={runStats}
           save={save}
@@ -1271,7 +1832,8 @@ export default function App() {
         <ShopModal
           save={save}
           onUpgrade={handleUpgrade}
-          onSelectTrail={handleSelectTrail}
+          onBuyOrEquipSkin={handleBuyOrEquipShopSkin}
+          onSelectHandStyle={handleSelectHandStyle}
           onClose={() => setShowShop(false)}
         />
       )}

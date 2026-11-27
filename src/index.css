@@ -32,3 +32,190 @@
 .game-canvas-host {
   touch-action: none;
 }
+
+@keyframes lb-top-pulse {
+  0%,
+  100% {
+    box-shadow:
+      0 0 22px rgba(250, 204, 21, 0.34),
+      0 0 0 1px rgba(253, 224, 71, 0.32),
+      inset 0 1px 0 rgba(254, 240, 138, 0.45);
+    transform: translateY(0px) scale(1);
+  }
+  50% {
+    box-shadow:
+      0 0 36px rgba(250, 204, 21, 0.62),
+      0 0 0 3px rgba(253, 224, 71, 0.24),
+      inset 0 1px 0 rgba(254, 249, 195, 0.72);
+    transform: translateY(-2px) scale(1.015);
+  }
+}
+
+@keyframes lb-crown-float {
+  0%,
+  100% {
+    transform: translateY(0px) scale(1);
+    filter: drop-shadow(0 0 10px rgba(250, 204, 21, 0.78));
+  }
+  50% {
+    transform: translateY(-3px) scale(1.06);
+    filter: drop-shadow(0 0 18px rgba(253, 224, 71, 1));
+  }
+}
+
+@keyframes lb-avatar-ring-pulse {
+  0%,
+  100% {
+    opacity: 0.38;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.78;
+    transform: scale(1.04);
+  }
+}
+
+.lb-top-player-pulse {
+  animation: lb-top-pulse 2.6s ease-in-out infinite;
+  will-change: transform, box-shadow;
+}
+
+.lb-crown-float {
+  animation: lb-crown-float 2.6s ease-in-out infinite;
+  will-change: transform, filter;
+}
+
+.lb-avatar-ring-pulse {
+  animation: lb-avatar-ring-pulse 2.6s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes levelup-banner-cycle {
+  0% {
+    opacity: 0;
+    transform: translateY(-20px) scale(0.9);
+  }
+  10% {
+    opacity: 1;
+    transform: translateY(2px) scale(1.025);
+  }
+  16% {
+    opacity: 1;
+    transform: translateY(0px) scale(1);
+  }
+  84% {
+    opacity: 1;
+    transform: translateY(0px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.96);
+  }
+}
+
+@keyframes levelup-sheen-sweep {
+  0% {
+    transform: translateX(0%) skewX(-22deg);
+    opacity: 0;
+  }
+  14% {
+    opacity: 0.9;
+  }
+  42% {
+    transform: translateX(360%) skewX(-22deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(360%) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+@keyframes levelup-crest-ring {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.84);
+  }
+  45% {
+    opacity: 0;
+    transform: scale(1.42);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.42);
+  }
+}
+
+@keyframes levelup-spark-float {
+  0% {
+    opacity: 0;
+    transform: translateY(4px) scale(0.5) rotate(45deg);
+  }
+  25% {
+    opacity: 0.95;
+    transform: translateY(-3px) scale(1.1) rotate(45deg);
+  }
+  70% {
+    opacity: 0.4;
+    transform: translateY(-10px) scale(0.75) rotate(45deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.4) rotate(45deg);
+  }
+}
+
+@keyframes levelup-progress-beam {
+  0% {
+    transform: scaleX(1);
+  }
+  100% {
+    transform: scaleX(0);
+  }
+}
+
+.levelup-banner-cycle {
+  animation: levelup-banner-cycle 3.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.levelup-sheen-sweep {
+  animation: levelup-sheen-sweep 3.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.levelup-crest-ring {
+  animation: levelup-crest-ring 1.7s cubic-bezier(0.16, 1, 0.3, 1) 2;
+  will-change: transform, opacity;
+}
+
+.levelup-spark-float {
+  animation: levelup-spark-float 2.2s ease-out infinite;
+  will-change: transform, opacity;
+}
+
+.levelup-spark-float-delayed {
+  animation: levelup-spark-float 2.2s ease-out 0.45s infinite;
+  will-change: transform, opacity;
+}
+
+.levelup-progress-beam {
+  animation: levelup-progress-beam 3.6s linear forwards;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lb-top-player-pulse,
+  .lb-crown-float,
+  .lb-avatar-ring-pulse,
+  .levelup-banner-cycle,
+  .levelup-sheen-sweep,
+  .levelup-crest-ring,
+  .levelup-spark-float,
+  .levelup-spark-float-delayed,
+  .levelup-progress-beam {
+    animation: none;
+  }
+}
+
+

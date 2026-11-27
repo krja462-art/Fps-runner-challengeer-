@@ -1,13 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  computeLevelProgress,
+  computeMatchEndSummary,
   computeRunnerLevel,
   computeTeamSummary,
   createSquadRoster,
   formatCountdownClock,
   getRunnerRankTitle,
+  LEVEL_DISTANCE_STEP_KM,
+  MAX_RUNNER_LEVEL,
   pickBalancedTeamSlot,
   resolveEliminationWinner,
+  SQUAD_WIN_BONUS_COINS,
   stepSquadMatch,
   type RemoteSquadMember,
 } from './squadMatch';
@@ -20,9 +25,34 @@ test('getRunnerRankTitle scales progressively with distance', () => {
   assert.equal(getRunnerRankTitle(1100), 'Rail Legend');
 });
 
-test('computeRunnerLevel and formatCountdownClock format lobby & matchmaking HUD values cleanly', () => {
-  assert.equal(computeRunnerLevel(1, 1, 1, 0), 1);
-  assert.equal(computeRunnerLevel(3, 2, 2, 750), 7);
+test('computeRunnerLevel and computeLevelProgress advance every 10,000 KM up to Level 100', () => {
+  assert.equal(LEVEL_DISTANCE_STEP_KM, 10_000);
+  assert.equal(MAX_RUNNER_LEVEL, 100);
+
+  assert.equal(computeRunnerLevel(0), 1);
+  assert.equal(computeRunnerLevel(9_999), 1);
+  assert.equal(computeRunnerLevel(10_000), 2);
+  assert.equal(computeRunnerLevel(19_999), 2);
+  assert.equal(computeRunnerLevel(20_000), 3);
+  assert.equal(computeRunnerLevel(30_000), 4);
+  assert.equal(computeRunnerLevel(989_999), 99);
+  assert.equal(computeRunnerLevel(990_000), 100);
+  assert.equal(computeRunnerLevel(1_500_000), 100);
+
+  const midL2 = computeLevelProgress(14_500);
+  assert.equal(midL2.level, 2);
+  assert.equal(midL2.distanceIntoLevelKm, 4_500);
+  assert.equal(midL2.nextLevelTargetKm, 20_000);
+  assert.equal(midL2.distanceNeededForNextKm, 5_500);
+  assert.ok(Math.abs(midL2.progressRatio - 0.45) < 0.001);
+  assert.equal(midL2.isMaxLevel, false);
+
+  const maxed = computeLevelProgress(1_100_000);
+  assert.equal(maxed.level, 100);
+  assert.equal(maxed.progressRatio, 1);
+  assert.equal(maxed.distanceNeededForNextKm, 0);
+  assert.equal(maxed.isMaxLevel, true);
+
   assert.equal(formatCountdownClock(5), '00:05');
   assert.equal(formatCountdownClock(0.2), '00:01');
   assert.equal(formatCountdownClock(0), '00:00');
@@ -175,3 +205,95 @@ test('1v1 duel ends when either runner crashes first, and solo practice waits fo
   ]);
   assert.equal(loseState.winningTeam, 'bravo');
 });
+
+test('computeMatchEndSummary resolves 1v1 Victory, 1v1 Defeat, leaderboard points, and winner/defeated cards cleanly', () => {
+  const remoteOpponent: RemoteSquadMember = {
+    memberId: 'opp_9',
+    uid: 'opp_9',
+    team: 'bravo',
+    slot: 1,
+    playerName: 'BLITZ_404',
+    title: 'Apex Vanguard',
+    avatarId: 'robot',
+    distance: 1310,
+    alive: false,
+    ready: true,
+  };
+
+  let winMatch = createSquadRoster({
+    matchId: 'm_win',
+    userUid: 'u_me',
+    userTeam: 'alpha',
+    userSlot: 1,
+    userName: 'KARTIK',
+    userAvatar: 'human',
+    remoteMembers: [remoteOpponent],
+  });
+  winMatch = stepSquadMatch(winMatch, 0.2, 1850, true, [remoteOpponent]);
+
+  const winSummary = computeMatchEndSummary({
+    squadMatch: winMatch,
+    distance: 1850,
+    coinsEarned: 120,
+    localPlayerName: 'KARTIK',
+    localAvatarStyle: 'human',
+    localPhotoUrl: '',
+  });
+  assert.equal(winSummary.outcome, 'victory');
+  assert.equal(winSummary.isSoloPractice, false);
+  assert.equal(winSummary.coinsReward, 120 + SQUAD_WIN_BONUS_COINS);
+  assert.ok(winSummary.leaderboardPoints > 150);
+  assert.equal(winSummary.winner?.playerName, 'KARTIK');
+  assert.equal(winSummary.winner?.isLocal, true);
+  assert.equal(winSummary.defeated?.playerName, 'BLITZ_404');
+  assert.equal(winSummary.defeated?.isLocal, false);
+
+  let loseMatch = createSquadRoster({
+    matchId: 'm_lose',
+    userUid: 'u_me',
+    userTeam: 'alpha',
+    userSlot: 1,
+    userName: 'KARTIK',
+    userAvatar: 'human',
+    remoteMembers: [{ ...remoteOpponent, alive: true }],
+  });
+  loseMatch = stepSquadMatch(loseMatch, 0.2, 920, false, [{ ...remoteOpponent, alive: true }]);
+
+  const loseSummary = computeMatchEndSummary({
+    squadMatch: loseMatch,
+    distance: 920,
+    coinsEarned: 45,
+    localPlayerName: 'KARTIK',
+    localAvatarStyle: 'human',
+    localPhotoUrl: '',
+  });
+  assert.equal(loseSummary.outcome, 'defeat');
+  assert.equal(loseSummary.coinsReward, 45);
+  assert.equal(loseSummary.winner?.playerName, 'BLITZ_404');
+  assert.equal(loseSummary.defeated?.playerName, 'KARTIK');
+  assert.equal(loseSummary.defeated?.isLocal, true);
+
+  // Solo practice with zero opponents must not fabricate a fake winner
+  const soloMatch = createSquadRoster({
+    matchId: 'm_solo',
+    userUid: 'u_me',
+    userTeam: 'alpha',
+    userSlot: 1,
+    userName: 'KARTIK',
+    userAvatar: 'human',
+    remoteMembers: [],
+  });
+  const soloSummary = computeMatchEndSummary({
+    squadMatch: soloMatch,
+    distance: 400,
+    coinsEarned: 30,
+    localPlayerName: 'KARTIK',
+    localAvatarStyle: 'human',
+    localPhotoUrl: '',
+  });
+  assert.equal(soloSummary.outcome, 'defeat');
+  assert.equal(soloSummary.isSoloPractice, true);
+  assert.equal(soloSummary.winner, null);
+  assert.equal(soloSummary.defeated?.playerName, 'KARTIK');
+});
+

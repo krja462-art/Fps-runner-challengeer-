@@ -51,7 +51,7 @@ export const DISTRICT_ZONES: DistrictZoneConfig[] = [
     name: 'Cyber Downtown',
     subtitle: 'Golden Dusk Metro Core',
     horizonHex: 0x2a3f66,
-    fogDensity: 0.0038,
+    fogDensity: 0.0018,
     groundHex: 0x222938,
     skySunElevation: 11,
     skySunAzimuth: 148,
@@ -66,14 +66,14 @@ export const DISTRICT_ZONES: DistrictZoneConfig[] = [
     rimIntensity: 0.72,
     accentHex: 0x00f0ff,
     secondaryAccentHex: 0xf59e0b,
-    defaultWeather: 'rain',
+    defaultWeather: 'clear',
   },
   {
     id: 'sakura_twilight',
     name: 'Sakura Twilight',
     subtitle: 'Blossom Neon Boulevard',
     horizonHex: 0x45244e,
-    fogDensity: 0.0041,
+    fogDensity: 0.002,
     groundHex: 0x2a1d34,
     skySunElevation: 5.5,
     skySunAzimuth: 162,
@@ -95,7 +95,7 @@ export const DISTRICT_ZONES: DistrictZoneConfig[] = [
     name: 'Solar Harbor',
     subtitle: 'Amber Skyline Overpass',
     horizonHex: 0x4d3320,
-    fogDensity: 0.0033,
+    fogDensity: 0.0016,
     groundHex: 0x2c241e,
     skySunElevation: 16,
     skySunAzimuth: 136,
@@ -117,7 +117,7 @@ export const DISTRICT_ZONES: DistrictZoneConfig[] = [
     name: 'Emerald Bio-Sector',
     subtitle: 'Misty Jade Skybridges',
     horizonHex: 0x173e3c,
-    fogDensity: 0.0054,
+    fogDensity: 0.0026,
     groundHex: 0x172b2a,
     skySunElevation: 8,
     skySunAzimuth: 152,
@@ -139,7 +139,7 @@ export const DISTRICT_ZONES: DistrictZoneConfig[] = [
     name: 'Midnight Storm Spire',
     subtitle: 'High-Voltage Overdrive',
     horizonHex: 0x161f3f,
-    fogDensity: 0.0046,
+    fogDensity: 0.0022,
     groundHex: 0x14192d,
     skySunElevation: 2.5,
     skySunAzimuth: 170,
@@ -167,76 +167,153 @@ export function getZoneForDistance(distanceMeters: number): DistrictZoneConfig {
   return DISTRICT_ZONES[getZoneIndexForDistance(distanceMeters)];
 }
 
-export function resolveActiveWeather(mode: WeatherMode, zoneIndex: number): ActiveWeather {
+export const DYNAMIC_WEATHER_CYCLE: readonly ActiveWeather[] = [
+  'clear',
+  'rain',
+  'fog',
+  'storm',
+  'snow',
+];
+
+export const WEATHER_CHANGE_INTERVAL_SEC = 24;
+export const WEATHER_CHANGE_DISTANCE_METERS = 160;
+
+/**
+ * Resolves active weather. In 'auto' mode, weather dynamically shifts as the player
+ * runs over time and distance so conditions evolve continuously during gameplay.
+ */
+export function resolveActiveWeather(
+  mode: WeatherMode,
+  zoneIndex: number,
+  elapsedSec = 0,
+  distanceMeters = 0,
+): ActiveWeather {
   if (mode !== 'auto') return mode;
-  const zone = DISTRICT_ZONES[((zoneIndex % DISTRICT_ZONES.length) + DISTRICT_ZONES.length) % DISTRICT_ZONES.length];
-  return zone.defaultWeather;
+  const safeZoneIdx =
+    ((zoneIndex % DISTRICT_ZONES.length) + DISTRICT_ZONES.length) % DISTRICT_ZONES.length;
+  const baseWeather = DISTRICT_ZONES[safeZoneIdx].defaultWeather;
+  const baseIdx = Math.max(0, DYNAMIC_WEATHER_CYCLE.indexOf(baseWeather));
+  const dynamicShift = Math.floor(
+    Math.max(0, elapsedSec) / WEATHER_CHANGE_INTERVAL_SEC +
+      Math.max(0, distanceMeters) / WEATHER_CHANGE_DISTANCE_METERS,
+  );
+  return DYNAMIC_WEATHER_CYCLE[(baseIdx + dynamicShift) % DYNAMIC_WEATHER_CYCLE.length];
 }
 
 /**
- * Computes continuous celestial sun/moon arc, stars opacity, and Day/Evening/Night lighting state.
+ * Maps real local clock hours (0..23) to Day, Evening, or Night:
+ * - Day: 06:00 - 16:59
+ * - Evening: 17:00 - 19:59
+ * - Night: 20:00 - 05:59
+ */
+export function resolveRealTimeTimeOfDay(now: Date = new Date()): ActiveTimeOfDay {
+  const hour = now.getHours();
+  if (hour >= 6 && hour < 17) return 'day';
+  if (hour >= 17 && hour < 20) return 'evening';
+  return 'night';
+}
+
+/**
+ * Computes celestial sun/moon arc, stars opacity, and Day/Evening/Night lighting state.
+ * In 'auto' mode, automatically matches the user's real local clock (Day / Evening / Night).
  */
 export function computeTimeOfDayState(
   mode: TimeOfDayMode,
-  distanceMeters: number,
-  elapsedSec: number,
+  _distanceMeters: number,
+  _elapsedSec: number,
+  now: Date = new Date(),
 ): TimeOfDayState {
-  // Cycle continuously through Day (0.0..0.38) -> Evening Sunset (0.38..0.62) -> Night (0.62..0.92) -> Dawn (0.92..1.0)
+  const resolvedPeriod: ActiveTimeOfDay =
+    mode === 'auto' ? resolveRealTimeTimeOfDay(now) : mode;
+
   let angleRad: number;
-  if (mode === 'day') {
-    angleRad = Math.PI * 0.22; // sun high (~22 deg) visible above skyline
-  } else if (mode === 'evening') {
-    angleRad = Math.PI * 0.84; // sun low above horizon (~4.8 deg sunset glow)
-  } else if (mode === 'night') {
-    angleRad = Math.PI * 1.38; // moon ~22 deg prominently framed in avenue sky
+  if (resolvedPeriod === 'day') {
+    // Smooth daytime sun arc from morning (06:00) through noon (12:00) to afternoon (16:59)
+    const hourFloat =
+      mode === 'auto' ? now.getHours() + now.getMinutes() / 60 : 12;
+    const dayProgress = Math.max(0, Math.min(1, (hourFloat - 6) / 11));
+    angleRad = Math.PI * (0.14 + dayProgress * 0.42);
+  } else if (resolvedPeriod === 'evening') {
+    // Warm sunset / golden-purple twilight arc (17:00 - 19:59)
+    const hourFloat =
+      mode === 'auto' ? now.getHours() + now.getMinutes() / 60 : 18.2;
+    const eveningProgress = Math.max(0, Math.min(1, (hourFloat - 17) / 3));
+    angleRad = Math.PI * (0.8 + eveningProgress * 0.06);
   } else {
-    // Auto mode: cycles smoothly and leisurely (~95-140s full cycle) so Day, Evening & Night breathe naturally
-    const progress = (Math.max(0, distanceMeters) / 4800 + Math.max(0, elapsedSec) / 210) % 1;
-    angleRad = progress * Math.PI * 2;
+    // Deep night sky with prominent moon & stars (20:00 - 05:59)
+    const rawHour =
+      mode === 'auto' ? now.getHours() + now.getMinutes() / 60 : 23;
+    const nightHour = rawHour >= 20 ? rawHour - 20 : rawHour + 4; // 0..10
+    const nightProgress = Math.max(0, Math.min(1, nightHour / 10));
+    angleRad = Math.PI * (1.24 + nightProgress * 0.28);
   }
 
   const sunSin = Math.sin(angleRad + 0.35);
-  const sunElevationDeg = sunSin * 26; // -26 to +26 deg so Sun/Moon always stay inside camera sky view
-  const sunAzimuthDeg = 172 + Math.cos(angleRad + 0.35) * 14;
+  const sunElevationDeg = 22 + sunSin * 11; // 11..33 deg so Sun sits cleanly in open sky above horizon
+  const sunAzimuthDeg = 180 + Math.cos(angleRad + 0.35) * 6;
 
-  const moonElevationDeg = -sunSin * 24;
-  const moonAzimuthDeg = 172 - Math.cos(angleRad + 0.35) * 14;
+  const moonElevationDeg = 24 + Math.abs(sunSin) * 10; // 24..34 deg centered in sky canyon between skyscrapers
+  const moonAzimuthDeg = 180 - Math.cos(angleRad + 0.35) * 6;
 
-  const dayWeight = Math.max(0, Math.min(1, (sunElevationDeg - 7) / 14));
-  const nightWeight = Math.max(0, Math.min(1, (-sunElevationDeg - 1) / 12));
-  const eveningWeight = Math.max(0, 1 - dayWeight - nightWeight);
+  const dayWeight =
+    resolvedPeriod === 'day'
+      ? Math.max(0.82, Math.min(1, (sunSin + 0.6) / 1.1))
+      : 0;
+  const nightWeight =
+    resolvedPeriod === 'night'
+      ? Math.max(0.86, Math.min(1, (-sunSin + 0.7) / 1.1))
+      : 0;
+  const eveningWeight =
+    resolvedPeriod === 'evening'
+      ? 0.92
+      : Math.max(0, 1 - dayWeight - nightWeight);
 
-  const activeTimeOfDay: ActiveTimeOfDay =
-    nightWeight >= 0.45 ? 'night' : dayWeight >= 0.45 ? 'day' : 'evening';
+  const activeTimeOfDay: ActiveTimeOfDay = resolvedPeriod;
 
-  // Horizon, key light & hemisphere targets: Deep Space Black (Night), Sunset Purple-Orange (Evening), Morning Blue (Day)
+  // Horizon, key light & hemisphere targets: Deep Sapphire Night, Sunset Gold-Magenta, Classic Daylight Blue
   const skyHorizonHex =
     activeTimeOfDay === 'night'
-      ? 0x050712
+      ? 0x061028
       : activeTimeOfDay === 'evening'
-        ? 0x6b2748
-        : 0x67b6f7;
+        ? 0x7c2d48
+        : 0x6fc2ff;
 
   const dirLightHex =
     activeTimeOfDay === 'night'
-      ? 0x93c5fd // cool silver-blue moonlight
+      ? 0x7db4ff // crisp silver-blue moonlight
       : activeTimeOfDay === 'evening'
-        ? 0xff8a4c // golden sunset orange
+        ? 0xff9254 // golden sunset orange
         : 0xfff5e0; // warm bright morning sunlight
 
   const hemiSkyHex =
     activeTimeOfDay === 'night'
-      ? 0x3b2f8f
+      ? 0x26346d
       : activeTimeOfDay === 'evening'
         ? 0xd946ef
         : 0xbfe6ff;
 
-  const dirIntensityScale = 0.78 + dayWeight * 0.42 + eveningWeight * 0.16;
-  const hemiIntensityScale = 0.68 + dayWeight * 0.48 + eveningWeight * 0.14;
+  // Balanced lighting keeps classic facades crisp & readable with rich mid-tones (no whiteout glare)
+  const dirIntensityScale =
+    activeTimeOfDay === 'night'
+      ? 0.44
+      : activeTimeOfDay === 'evening'
+        ? 0.78
+        : 0.94;
+  const hemiIntensityScale =
+    activeTimeOfDay === 'night'
+      ? 0.36
+      : activeTimeOfDay === 'evening'
+        ? 0.68
+        : 0.86;
 
-  const sunOpacity = Math.max(0, Math.min(1, (sunElevationDeg + 3) / 10));
-  const moonOpacity = Math.max(0, Math.min(1, (moonElevationDeg + 3) / 10));
-  const starOpacity = Math.max(0, Math.min(1, nightWeight * 0.96 + eveningWeight * 0.25));
+  const sunOpacity =
+    activeTimeOfDay === 'night' ? 0 : activeTimeOfDay === 'evening' ? 0.92 : 1.0;
+  const moonOpacity =
+    activeTimeOfDay === 'night' ? 1.0 : 0;
+  const starOpacity =
+    activeTimeOfDay === 'day'
+      ? 0
+      : Math.max(0, Math.min(1, nightWeight * 0.96 + eveningWeight * 0.25));
   const neonBoost = 0.85 + eveningWeight * 0.55 + nightWeight * 1.15;
 
   return {
@@ -300,13 +377,13 @@ export function computeSkyboxVisualPreset(
       nightWeight: 1,
       rainWeight,
       overcastWeight,
-      horizonHex: isRain || isStorm ? 0x0a1326 : isFog ? 0x10222b : 0x050712,
-      cloudTintHex: isRain || isStorm ? 0x162238 : 0x1e293b,
-      starOpacity: isRain || isStorm ? 0.14 : isFog ? 0.25 : 0.95,
+      horizonHex: isRain || isStorm ? 0x0d1b36 : isFog ? 0x122633 : 0x081530,
+      cloudTintHex: isRain || isStorm ? 0x1e2f4d : 0x26395c,
+      starOpacity: isRain || isStorm ? 0.36 : isFog ? 0.55 : 1.0,
       sunOpacity: 0,
-      moonOpacity: isRain || isStorm ? 0.32 : 0.96,
-      fogDensityMultiplier: isFog ? 1.55 : isRain || isStorm ? 1.28 : 1.0,
-      exposure: isRain || isStorm ? 0.84 : 0.9,
+      moonOpacity: isRain || isStorm ? 0.58 : 1.0,
+      fogDensityMultiplier: isFog ? 1.22 : isRain || isStorm ? 1.08 : 0.65,
+      exposure: isRain || isStorm ? 0.94 : 0.98,
     };
   }
 
@@ -318,17 +395,17 @@ export function computeSkyboxVisualPreset(
       nightWeight: 0,
       rainWeight,
       overcastWeight,
-      horizonHex: isRain || isStorm ? 0x26324d : isFog ? 0x3b4d54 : 0x6b2748,
-      cloudTintHex: isRain || isStorm ? 0x475569 : 0xfdba74,
-      starOpacity: isRain || isStorm ? 0.05 : 0.28,
-      sunOpacity: isRain || isStorm ? 0.25 : 0.88,
-      moonOpacity: 0.15,
-      fogDensityMultiplier: isFog ? 1.5 : isRain || isStorm ? 1.25 : 1.0,
-      exposure: isRain || isStorm ? 0.86 : 0.94,
+      horizonHex: isRain || isStorm ? 0x2c3c5c : isFog ? 0x4b5c66 : 0xb34f30,
+      cloudTintHex: isRain || isStorm ? 0x64748b : 0xf4c79c,
+      starOpacity: isRain || isStorm ? 0.14 : 0.45,
+      sunOpacity: isRain || isStorm ? 0.42 : 0.94,
+      moonOpacity: 0.25,
+      fogDensityMultiplier: isFog ? 1.2 : isRain || isStorm ? 1.06 : 0.68,
+      exposure: isRain || isStorm ? 0.90 : 0.93,
     };
   }
 
-  // 'day' mode
+  // 'day' mode — crisp classic sunlit azure sky with balanced contrast (zero glare washout)
   return {
     modeKey: `day_${weather}`,
     dayWeight: 1,
@@ -336,13 +413,357 @@ export function computeSkyboxVisualPreset(
     nightWeight: 0,
     rainWeight,
     overcastWeight,
-    horizonHex: isRain || isStorm ? 0x3b5370 : isFog ? 0x6a8d96 : isSnow ? 0x9ec5e6 : 0x67b6f7,
-    cloudTintHex: isRain || isStorm ? 0x64748b : 0xf8fafc,
+    horizonHex: isRain || isStorm ? 0x476585 : isFog ? 0x7ca2b0 : isSnow ? 0x9ac5e8 : 0x5caee8,
+    cloudTintHex: isRain || isStorm ? 0x94a3b8 : 0xeef4fa,
     starOpacity: 0,
-    sunOpacity: isRain || isStorm ? 0.22 : isFog ? 0.45 : 1.0,
+    sunOpacity: isRain || isStorm ? 0.38 : isFog ? 0.62 : 0.92,
     moonOpacity: 0,
-    fogDensityMultiplier: isFog ? 1.55 : isRain || isStorm ? 1.3 : 0.92,
-    exposure: isRain || isStorm ? 0.85 : 0.98,
+    fogDensityMultiplier: isFog ? 1.18 : isRain || isStorm ? 1.08 : 0.6,
+    exposure: isRain || isStorm ? 0.88 : 0.91,
   };
 }
+
+export interface SceneLightingPreset {
+  modeKey: string;
+  hemiSkyHex: number;
+  hemiGroundHex: number;
+  hemiIntensity: number;
+  dirColorHex: number;
+  dirIntensity: number;
+  rimColorHex: number;
+  rimIntensity: number;
+  roadLightHex: number;
+  roadLightIntensity: number;
+  environmentIntensity: number;
+  neonEmissiveScale: number;
+}
+
+/**
+ * Pure sRGB hex color linear interpolation helper (zero Three.js dependency for deterministic unit testing).
+ */
+export function lerpHexColor(hexA: number, hexB: number, t: number): number {
+  const alpha = Math.max(0, Math.min(1, t));
+  const ar = (hexA >> 16) & 0xff;
+  const ag = (hexA >> 8) & 0xff;
+  const ab = hexA & 0xff;
+  const br = (hexB >> 16) & 0xff;
+  const bg = (hexB >> 8) & 0xff;
+  const bb = hexB & 0xff;
+  const r = Math.round(ar + (br - ar) * alpha);
+  const g = Math.round(ag + (bg - ag) * alpha);
+  const b = Math.round(ab + (bb - ab) * alpha);
+  return (r << 16) | (g << 8) | b;
+}
+
+/**
+ * Dynamically computes Three.js scene lighting intensities and color shifts from the active
+ * DistrictZoneConfig, HUD activeTimeOfDay ('day' | 'evening' | 'night'), and HUD activeWeather
+ * ('clear' | 'rain' | 'storm' | 'snow' | 'fog') so every zone + weather + time combination feels alive.
+ */
+export function computeSceneLightingPreset(
+  zone: DistrictZoneConfig,
+  timeOfDay: ActiveTimeOfDay,
+  weather: ActiveWeather,
+): SceneLightingPreset {
+  // 1. Time-of-Day color & intensity baselines blended with the current district zone palette
+  const todHemiSky =
+    timeOfDay === 'night' ? 0x24346b : timeOfDay === 'evening' ? 0xd9669a : 0xbfe6ff;
+  const todHemiGround =
+    timeOfDay === 'night' ? 0x10182b : timeOfDay === 'evening' ? 0x3b2438 : 0x425166;
+  const todDirColor =
+    timeOfDay === 'night' ? 0x86b8ff : timeOfDay === 'evening' ? 0xff9254 : 0xfff5e0;
+
+  const todHemiScale =
+    timeOfDay === 'night' ? 0.42 : timeOfDay === 'evening' ? 0.68 : 0.84;
+  const todDirScale =
+    timeOfDay === 'night' ? 0.48 : timeOfDay === 'evening' ? 0.78 : 0.92;
+  const todRimScale =
+    timeOfDay === 'night' ? 1.24 : timeOfDay === 'evening' ? 1.0 : 0.74;
+  const todEnvIntensity =
+    timeOfDay === 'night' ? 0.46 : timeOfDay === 'evening' ? 0.66 : 0.76;
+  const todRoadPower =
+    timeOfDay === 'night' ? 1.0 : timeOfDay === 'evening' ? 0.64 : 0.0;
+  const todNeonScale =
+    timeOfDay === 'night' ? 1.85 : timeOfDay === 'evening' ? 1.32 : 0.82;
+
+  let hemiSkyHex = lerpHexColor(zone.hemiSkyHex, todHemiSky, 0.56);
+  let hemiGroundHex = lerpHexColor(zone.hemiGroundHex, todHemiGround, 0.52);
+  let dirColorHex = lerpHexColor(zone.dirColorHex, todDirColor, 0.62);
+  let rimColorHex = zone.rimColorHex;
+  let roadLightHex = lerpHexColor(0xffcf82, zone.secondaryAccentHex, 0.24);
+
+  let weatherHemiMult = 1.0;
+  let weatherDirMult = 1.0;
+  let weatherRimMult = 1.0;
+  let weatherEnvMult = 1.0;
+  let weatherRoadAdd = 0.0;
+  let weatherNeonMult = 1.0;
+
+  // 2. Weather-reactive color temperature & intensity shifts
+  if (weather === 'rain') {
+    const rainSkyTint = timeOfDay === 'night' ? 0x263954 : 0x627c99;
+    hemiSkyHex = lerpHexColor(hemiSkyHex, rainSkyTint, 0.44);
+    hemiGroundHex = lerpHexColor(hemiGroundHex, 0x1e2c3d, 0.36);
+    dirColorHex = lerpHexColor(dirColorHex, 0x9fb8d4, 0.42);
+    rimColorHex = lerpHexColor(rimColorHex, 0x38bdf8, 0.32);
+    weatherHemiMult = 0.84;
+    weatherDirMult = 0.72;
+    weatherRimMult = 1.16;
+    weatherEnvMult = 0.88;
+    weatherRoadAdd = 0.28;
+    weatherNeonMult = 1.18;
+  } else if (weather === 'storm') {
+    const stormSkyTint = timeOfDay === 'night' ? 0x1a2648 : 0x35476e;
+    hemiSkyHex = lerpHexColor(hemiSkyHex, stormSkyTint, 0.58);
+    hemiGroundHex = lerpHexColor(hemiGroundHex, 0x141b30, 0.48);
+    dirColorHex = lerpHexColor(dirColorHex, 0x8ea4d6, 0.55);
+    rimColorHex = lerpHexColor(rimColorHex, 0x818cf8, 0.48);
+    roadLightHex = lerpHexColor(roadLightHex, 0x93c5fd, 0.35);
+    weatherHemiMult = 0.68;
+    weatherDirMult = 0.54;
+    weatherRimMult = 1.38;
+    weatherEnvMult = 0.74;
+    weatherRoadAdd = 0.46;
+    weatherNeonMult = 1.34;
+  } else if (weather === 'snow') {
+    const snowSkyTint = timeOfDay === 'night' ? 0x4b638f : 0xdbeafe;
+    const snowGroundTint = timeOfDay === 'night' ? 0x334155 : 0xcbd5e1;
+    hemiSkyHex = lerpHexColor(hemiSkyHex, snowSkyTint, 0.48);
+    hemiGroundHex = lerpHexColor(hemiGroundHex, snowGroundTint, 0.46);
+    dirColorHex = lerpHexColor(dirColorHex, 0xeef6ff, 0.42);
+    rimColorHex = lerpHexColor(rimColorHex, 0xbae6fd, 0.35);
+    weatherHemiMult = 1.16;
+    weatherDirMult = 0.92;
+    weatherRimMult = 1.10;
+    weatherEnvMult = 1.12;
+    weatherRoadAdd = 0.14;
+    weatherNeonMult = 1.08;
+  } else if (weather === 'fog') {
+    const fogSkyTint = timeOfDay === 'night' ? 0x203b46 : 0x88aab5;
+    hemiSkyHex = lerpHexColor(hemiSkyHex, fogSkyTint, 0.54);
+    hemiGroundHex = lerpHexColor(hemiGroundHex, 0x243b42, 0.42);
+    dirColorHex = lerpHexColor(dirColorHex, 0xb8d4dc, 0.52);
+    rimColorHex = lerpHexColor(rimColorHex, zone.accentHex, 0.38);
+    weatherHemiMult = 1.04;
+    weatherDirMult = 0.58;
+    weatherRimMult = 1.24;
+    weatherEnvMult = 0.80;
+    weatherRoadAdd = 0.42;
+    weatherNeonMult = 1.28;
+  }
+
+  const roadPower = Math.max(0, Math.min(1.35, todRoadPower + weatherRoadAdd));
+
+  return {
+    modeKey: `${zone.id}_${timeOfDay}_${weather}`,
+    hemiSkyHex,
+    hemiGroundHex,
+    hemiIntensity: Number((zone.hemiIntensity * todHemiScale * weatherHemiMult).toFixed(3)),
+    dirColorHex,
+    dirIntensity: Number((zone.dirIntensity * todDirScale * weatherDirMult).toFixed(3)),
+    rimColorHex,
+    rimIntensity: Number((zone.rimIntensity * todRimScale * weatherRimMult).toFixed(3)),
+    roadLightHex,
+    roadLightIntensity: Number((roadPower * 7.6).toFixed(3)),
+    environmentIntensity: Number(
+      Math.max(0.32, Math.min(1.25, todEnvIntensity * weatherEnvMult)).toFixed(3),
+    ),
+    neonEmissiveScale: Number((todNeonScale * weatherNeonMult).toFixed(3)),
+  };
+}
+
+/** Procedural track cadence for metro-tunnel Neon Gates (every 2 segments = 64m). */
+export const NEON_GATE_SEGMENT_INTERVAL = 2;
+
+/** Procedural track cadence for roadside Traffic Signal Lights (every 2 segments, staggered from gates). */
+export const TRAFFIC_SIGNAL_SEGMENT_INTERVAL = 2;
+
+/**
+ * Returns true when a procedural track segment should display a glowing metro-tunnel Neon Gate.
+ */
+export function shouldPlaceNeonGate(segmentSeqIndex: number): boolean {
+  const safeIdx = Math.max(0, Math.floor(segmentSeqIndex));
+  return safeIdx > 0 && safeIdx % NEON_GATE_SEGMENT_INTERVAL === 0;
+}
+
+/**
+ * Returns true when a procedural track segment should display a roadside Traffic Signal Light.
+ * Staggered on odd segments so signals appear cleanly between Neon Gates along the corridor.
+ */
+export function shouldPlaceTrafficSignal(segmentSeqIndex: number): boolean {
+  const safeIdx = Math.max(0, Math.floor(segmentSeqIndex));
+  return safeIdx % TRAFFIC_SIGNAL_SEGMENT_INTERVAL === 1;
+}
+
+/**
+ * Alternates roadside Traffic Signal Light placement between right (+1) and left (-1) curbs.
+ */
+export function getTrafficSignalSide(segmentSeqIndex: number): -1 | 1 {
+  const safeIdx = Math.max(0, Math.floor(segmentSeqIndex));
+  return Math.floor(safeIdx / TRAFFIC_SIGNAL_SEGMENT_INTERVAL) % 2 === 0 ? 1 : -1;
+}
+
+export interface NeonGateZonePalette {
+  zoneId: string;
+  primaryHex: number;
+  secondaryHex: number;
+  haloHex: number;
+  emissiveIntensity: number;
+  secondaryEmissiveIntensity: number;
+  haloOpacity: number;
+  floorGlowOpacity: number;
+}
+
+/**
+ * Computes active-zone glowing Neon Gate colors and emissive intensities reacting to both
+ * the current active district zone and current HUD timeOfDay / weather lighting scale.
+ */
+export function computeNeonGateZonePalette(
+  zone: DistrictZoneConfig,
+  timeOfDay: ActiveTimeOfDay,
+  weather: ActiveWeather,
+): NeonGateZonePalette {
+  const lighting = computeSceneLightingPreset(zone, timeOfDay, weather);
+  const scale = lighting.neonEmissiveScale;
+  const primaryHex = zone.accentHex;
+  const secondaryHex = zone.secondaryAccentHex;
+  const haloHex = lerpHexColor(primaryHex, 0xffffff, 0.22);
+
+  return {
+    zoneId: zone.id,
+    primaryHex,
+    secondaryHex,
+    haloHex,
+    emissiveIntensity: Number((2.45 * scale).toFixed(3)),
+    secondaryEmissiveIntensity: Number((2.05 * scale).toFixed(3)),
+    haloOpacity: Number(Math.min(0.46, 0.16 + scale * 0.11).toFixed(3)),
+    floorGlowOpacity: Number(Math.min(0.54, 0.2 + scale * 0.13).toFixed(3)),
+  };
+}
+
+/** Speed threshold (km/h) where the runner enters high-speed 'tunnel rush' mode. */
+export const TUNNEL_RUSH_SPEED_KMH = 86;
+
+export type TrafficSignalMode = 'red_blink' | 'amber_caution';
+
+export interface TrafficSignalVisualState {
+  mode: TrafficSignalMode;
+  blinkHz: number;
+  pulseIndex: number;
+  isLit: boolean;
+  redFactor: number;
+  amberFactor: number;
+}
+
+/**
+ * Computes smooth 0..1 high-speed 'tunnel rush' intensity as runner speed ramps from 76 -> 124 km/h.
+ */
+export function computeTunnelRushFactor(speedKmh: number): number {
+  if (!Number.isFinite(speedKmh) || speedKmh <= 76) return 0;
+  return Math.max(0, Math.min(1, (speedKmh - 76) / 48));
+}
+
+export function isTunnelRushActive(speedKmh: number): boolean {
+  return Number.isFinite(speedKmh) && speedKmh >= TUNNEL_RUSH_SPEED_KMH;
+}
+
+/**
+ * State-based traffic signal controller:
+ * - Standard cruising speed: 'red_blink' (rhythmic 1.6 Hz red pulse synchronized with electronic beep/buzz).
+ * - High-speed 'tunnel rush' segments (>= 86 km/h): switches cleanly to 'amber_caution' (urgent 2.8 Hz flashing amber).
+ */
+export function computeTrafficSignalState(
+  speedKmh: number,
+  timeSec: number,
+): TrafficSignalVisualState {
+  const safeTime = Math.max(0, Number.isFinite(timeSec) ? timeSec : 0);
+  const inRush = isTunnelRushActive(speedKmh);
+
+  if (inRush) {
+    const blinkHz = 2.8;
+    const cycle = safeTime * blinkHz;
+    const pulseIndex = Math.floor(cycle);
+    const frac = cycle - pulseIndex;
+    const isLit = frac < 0.54;
+    return {
+      mode: 'amber_caution',
+      blinkHz,
+      pulseIndex,
+      isLit,
+      redFactor: 0,
+      amberFactor: isLit ? 1.0 : 0.12,
+    };
+  }
+
+  const blinkHz = 1.6;
+  const cycle = safeTime * blinkHz;
+  const pulseIndex = Math.floor(cycle);
+  const frac = cycle - pulseIndex;
+  const isLit = frac < 0.58;
+  return {
+    mode: 'red_blink',
+    blinkHz,
+    pulseIndex,
+    isLit,
+    // Keep red signal unmistakably glowing red even on the off-beat (warm ember floor 0.34 -> peak 1.0)
+    redFactor: isLit ? 1.0 : 0.34,
+    amberFactor: 0,
+  };
+}
+
+export interface TunnelVolumetricFogParams {
+  tunnelRushFactor: number;
+  sceneFogDensity: number;
+  mistOpacity: number;
+  mistDensityUniform: number;
+}
+
+/**
+ * Computes depth-based volumetric fog parameters inside tunnel segments that grow progressively denser
+ * as the player enters higher-speed 'tunnel rush' zones while keeping oncoming hazards legible.
+ */
+export function computeTunnelVolumetricFogParams(
+  baseFogDensity: number,
+  speedKmh: number,
+  tunnelProximity: number,
+): TunnelVolumetricFogParams {
+  const rushFactor = computeTunnelRushFactor(speedKmh);
+  const prox = Math.max(0, Math.min(1, Number.isFinite(tunnelProximity) ? tunnelProximity : 0));
+  const extraFog = prox * (0.00055 + rushFactor * 0.00195);
+  const sceneFogDensity = Math.min(0.0062, Math.max(0.001, baseFogDensity + extraFog));
+  const mistOpacity = Number(
+    Math.min(0.46, 0.11 + rushFactor * 0.22 + prox * (0.05 + rushFactor * 0.08)).toFixed(3),
+  );
+  const mistDensityUniform = Number((0.45 + rushFactor * 0.85 + prox * 0.35).toFixed(3));
+
+  return {
+    tunnelRushFactor: Number(rushFactor.toFixed(3)),
+    sceneFogDensity: Number(sceneFogDensity.toFixed(5)),
+    mistOpacity,
+    mistDensityUniform,
+  };
+}
+
+/**
+ * Determines whether roadside blinking yellow hazard warning lights should activate on a metro track segment
+ * (whenever an obstacle set overlaps the segment or a narrowing Neon Gate / tunnel rush section appears).
+ */
+export function computeHazardWarningActive(
+  segZ: number,
+  segLength: number,
+  isNarrowingTunnel: boolean,
+  obstacleZs: readonly number[],
+): boolean {
+  if (isNarrowingTunnel) return true;
+  const halfSpan = segLength * 0.62;
+  for (let i = 0; i < obstacleZs.length; i++) {
+    if (Math.abs(obstacleZs[i] - segZ) <= halfSpan) {
+      return true;
+    }
+  }
+  return false;
+}
+
+
+
 

@@ -32,6 +32,10 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 140 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidRoomCode(code) {
+      return code is string && code.size() == 6 && code.matches('^[A-Z0-9]{6}$');
+    }
+
     function isValidDateKey(dayKey) {
       return dayKey is string && dayKey.size() == 10 && dayKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
     }
@@ -58,6 +62,10 @@ service cloud.firestore {
 
     function isValidMatchStatus(status) {
       return status is string && status.size() <= 16 && (status == 'waiting' || status == 'active' || status == 'finished');
+    }
+
+    function isValidInviteRoomStatus(status) {
+      return status is string && status.size() <= 16 && (status == 'waiting' || status == 'ready' || status == 'started' || status == 'expired');
     }
 
     function isValidWinningTeam(team) {
@@ -121,6 +129,9 @@ service cloud.firestore {
           'senderAvatarId',
           'senderPhotoUrl',
           'text',
+          'messageType',
+          'roomCode',
+          'hostLevel',
           'createdAt'
         ])
         && data.messageId == messageId
@@ -129,7 +140,59 @@ service cloud.firestore {
         && isValidAvatar(data.senderAvatarId)
         && isValidPhotoUrl(data.senderPhotoUrl)
         && data.text is string && data.text.size() >= 1 && data.text.size() <= 240
+        && (!('messageType' in data) || (data.messageType is string && data.messageType.size() <= 16 && (data.messageType == 'text' || data.messageType == 'invite')))
+        && (!('roomCode' in data) || (data.roomCode is string && (data.roomCode == '' || isValidRoomCode(data.roomCode))))
+        && (!('hostLevel' in data) || (data.hostLevel is number && data.hostLevel >= 1 && data.hostLevel <= 100))
         && data.createdAt == request.time;
+    }
+
+    function isValidInviteRoom(data, roomCode) {
+      return data.keys().hasAll([
+          'roomCode',
+          'status',
+          'hostUid',
+          'hostName',
+          'hostLevel',
+          'hostAvatarId',
+          'hostPhotoUrl',
+          'guestUid',
+          'guestName',
+          'guestLevel',
+          'guestAvatarId',
+          'guestPhotoUrl',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'roomCode',
+          'status',
+          'hostUid',
+          'hostName',
+          'hostLevel',
+          'hostAvatarId',
+          'hostPhotoUrl',
+          'guestUid',
+          'guestName',
+          'guestLevel',
+          'guestAvatarId',
+          'guestPhotoUrl',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.roomCode == roomCode
+        && isValidInviteRoomStatus(data.status)
+        && data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128
+        && data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 24
+        && data.hostLevel is number && data.hostLevel >= 1 && data.hostLevel <= 100
+        && isValidAvatar(data.hostAvatarId)
+        && isValidPhotoUrl(data.hostPhotoUrl)
+        && data.guestUid is string && data.guestUid.size() <= 128
+        && data.guestName is string && data.guestName.size() <= 24
+        && data.guestLevel is number && data.guestLevel >= 0 && data.guestLevel <= 100
+        && isValidAvatar(data.guestAvatarId)
+        && isValidPhotoUrl(data.guestPhotoUrl)
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
     }
 
     function isValidDailyLeaderboardEntry(data, entryId) {
@@ -258,10 +321,7 @@ service cloud.firestore {
         && isOwner(userId)
         && isValidId(userId)
         && isValidRunnerProfile(incoming(), userId)
-        && incoming().matchesPlayed == 0
-        && incoming().matchesWon == 0
-        && incoming().bestDistance == 0
-        && incoming().todayDistance == 0;
+        && incoming().uid == request.auth.uid;
 
       allow update: if isVerifiedUser()
         && isOwner(userId)
@@ -269,14 +329,10 @@ service cloud.firestore {
         && isValidRunnerProfile(incoming(), userId)
         && incoming().uid == existing().uid
         && incoming().matchesPlayed >= existing().matchesPlayed
-        && incoming().matchesPlayed <= existing().matchesPlayed + 1
         && incoming().matchesWon >= existing().matchesWon
-        && incoming().matchesWon <= existing().matchesWon + 1
         && incoming().bestDistance >= existing().bestDistance
         && (
-          !('todayDateKey' in existing())
-          || !('todayDistance' in existing())
-          || incoming().todayDateKey != existing().todayDateKey
+          incoming().todayDateKey != existing().todayDateKey
           || incoming().todayDistance >= existing().todayDistance
         )
         && incoming().diff(existing()).affectedKeys().hasOnly([
@@ -309,6 +365,79 @@ service cloud.firestore {
       allow delete: if isVerifiedUser()
         && isValidId(messageId)
         && existing().uid == request.auth.uid;
+    }
+
+    match /rooms/{roomCode} {
+      allow get: if isSignedIn() && isValidRoomCode(roomCode);
+      allow list: if isSignedIn()
+        && request.query.limit <= 30
+        && resource.data.status in ['waiting', 'ready', 'started', 'expired'];
+
+      allow create: if isVerifiedUser()
+        && isValidRoomCode(roomCode)
+        && isValidInviteRoom(incoming(), roomCode)
+        && incoming().hostUid == request.auth.uid
+        && incoming().status == 'waiting'
+        && incoming().guestUid == ''
+        && incoming().guestName == ''
+        && incoming().guestLevel == 0
+        && incoming().createdAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidRoomCode(roomCode)
+        && isValidInviteRoom(incoming(), roomCode)
+        && incoming().roomCode == existing().roomCode
+        && incoming().hostUid == existing().hostUid
+        && incoming().hostName == existing().hostName
+        && incoming().hostLevel == existing().hostLevel
+        && incoming().hostAvatarId == existing().hostAvatarId
+        && incoming().hostPhotoUrl == existing().hostPhotoUrl
+        && incoming().createdAt == existing().createdAt
+        && existing().status != 'started'
+        && existing().status != 'expired'
+        && (
+          (
+            existing().status == 'waiting'
+            && existing().guestUid == ''
+            && request.auth.uid != existing().hostUid
+            && incoming().guestUid == request.auth.uid
+            && incoming().guestName.size() >= 1
+            && incoming().guestLevel >= 1
+            && incoming().status == 'ready'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'guestUid',
+              'guestName',
+              'guestLevel',
+              'guestAvatarId',
+              'guestPhotoUrl',
+              'updatedAt'
+            ])
+          )
+          || (
+            existing().status == 'ready'
+            && (request.auth.uid == existing().hostUid || request.auth.uid == existing().guestUid)
+            && incoming().status == 'started'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'updatedAt'
+            ])
+          )
+          || (
+            existing().status == 'waiting'
+            && (
+              request.auth.uid == existing().hostUid
+              || request.time > existing().createdAt + duration.value(180, 's')
+            )
+            && incoming().status == 'expired'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if false;
     }
 
     match /dailyLeaderboard/{entryId} {

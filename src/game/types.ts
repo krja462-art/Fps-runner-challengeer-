@@ -1,8 +1,10 @@
 export type GameState = 'intro' | 'splash' | 'loading' | 'title' | 'matchmaking' | 'playing' | 'paused' | 'gameover';
 
+import type { DeathReplayData, FatalObstacleInfo } from './deathReplay';
+
 export type Lane = -1 | 0 | 1;
 
-export type ObstacleType = 'car' | 'hover_car' | 'cyber_bike' | 'train' | 'low_barrier' | 'high_barrier';
+export type ObstacleType = 'car' | 'hover_car' | 'cyber_bike' | 'drone' | 'train' | 'low_barrier' | 'high_barrier';
 
 export type PowerUpType = 'magnet' | 'multiplier' | 'hoverboard';
 
@@ -23,6 +25,30 @@ export type HandStyle = 'robot' | 'human';
 export type AvatarStyle = 'human' | 'robot';
 
 export type AvatarSource = 'google' | 'preset';
+
+export type GraphicsQuality = 'low' | 'medium' | 'high';
+
+export type TargetFps = 30 | 60 | 90;
+
+export interface MatchHistoryItem {
+  id: string;
+  result: 'WIN' | 'DEFEAT' | 'SOLO';
+  score: number;
+  distance: number;
+  topSpeedKmh: number;
+  coinsEarned: number;
+  opponentName: string;
+  timestamp: number;
+}
+
+export interface GameSettingsPatch {
+  controlSensitivity?: number;
+  graphicsQuality?: GraphicsQuality;
+  targetFps?: TargetFps;
+  musicEnabled?: boolean;
+  sfxEnabled?: boolean;
+  handStyle?: HandStyle;
+}
 
 export interface DifficultyConfig {
   id: DifficultyId;
@@ -59,17 +85,31 @@ export interface PersistentSaveData {
   coins: number;
   highScore: number;
   bestDistance: number;
+  bestTopSpeedKmh: number;
+  totalDistance: number;
   matchesPlayed: number;
   matchesWon: number;
+  recentMatches: MatchHistoryItem[];
   magnetLevel: number;
   multiplierLevel: number;
   hoverboardLevel: number;
   unlockedTrails: HoverboardTrailId[];
   equippedTrail: HoverboardTrailId;
+  unlockedHandsSkins: string[];
+  equippedHandsSkin: string;
+  unlockedLegsSkins: string[];
+  equippedLegsSkin: string;
+  unlockedBoardSkins: string[];
+  equippedBoardSkin: string;
   difficulty: DifficultyId;
   weatherMode: WeatherMode;
   timeOfDay: TimeOfDayMode;
   handStyle: HandStyle;
+  controlSensitivity: number;
+  graphicsQuality: GraphicsQuality;
+  targetFps: TargetFps;
+  musicEnabled: boolean;
+  sfxEnabled: boolean;
   muted: boolean;
   hasEnteredLobby: boolean;
 }
@@ -125,6 +165,7 @@ export interface PlayerSimState {
   baseSpeed: number;
   maxSpeed: number;
   accelPerSec: number;
+  runnerLevel: number;
   difficulty: DifficultyId;
   difficultyScoreScale: number;
   distance: number;
@@ -155,6 +196,7 @@ export interface RunStats {
   topSpeedKmh: number;
   isNewHighScore: boolean;
   revivedOnce: boolean;
+  deathReplay?: DeathReplayData;
 }
 
 export interface HUDState {
@@ -163,6 +205,11 @@ export interface HUDState {
   runCoins: number;
   speedKmh: number;
   multiplierValue: number;
+  stuntComboCount: number;
+  stuntComboMultiplier: number;
+  stuntComboTimer: number;
+  stuntComboMaxDuration: number;
+  stuntComboReason: '' | 'NEAR MISS' | 'OBSTACLE JUMP';
   magnetRemaining: number;
   magnetMax: number;
   multiplierRemaining: number;
@@ -190,4 +237,5 @@ export interface SimStepEvents {
   hoverboardActivated: boolean;
   shieldSavedCrash: boolean;
   crashed: boolean;
+  fatalObstacle?: FatalObstacleInfo;
 }

@@ -34,6 +34,15 @@ import {
   type LobbyChatMessage,
 } from '../game/community';
 import {
+  formatInviteChatMessageText,
+  generateInviteRoomCode,
+  INVITE_ROOM_TTL_MS,
+  isValidInviteRoomCode,
+  normalizeRoomCode,
+  type InviteRoomRecord,
+  type InviteRoomStatus,
+} from '../game/inviteRooms';
+import {
   getRunnerRankTitle,
   pickBalancedTeamSlot,
   type RemoteSquadMember,
@@ -329,6 +338,7 @@ export function subscribeLobbyChat(
     (snap) => {
       const items: LobbyChatMessage[] = snap.docs.map((docSnap) => {
         const d = docSnap.data();
+        const rawCode = typeof d.roomCode === 'string' ? normalizeRoomCode(d.roomCode) : '';
         return {
           messageId: docSnap.id,
           uid: typeof d.uid === 'string' ? d.uid : '',
@@ -337,6 +347,9 @@ export function subscribeLobbyChat(
           senderPhotoUrl: sanitizePhotoUrl(d.senderPhotoUrl),
           text: sanitizeChatText(d.text),
           createdAtMs: tsToMs(d.createdAt),
+          messageType: d.messageType === 'invite' ? 'invite' : 'text',
+          roomCode: isValidInviteRoomCode(rawCode) ? rawCode : undefined,
+          hostLevel: typeof d.hostLevel === 'number' ? Math.max(1, Math.min(100, Math.round(d.hostLevel))) : undefined,
         };
       });
       onMessages(orderChatMessagesChronologically(items, 50));
@@ -356,6 +369,9 @@ export async function sendLobbyChatMessage(params: {
   senderName: string;
   senderAvatarId: AvatarStyle;
   senderPhotoUrl: string;
+  messageType?: 'text' | 'invite';
+  roomCode?: string;
+  hostLevel?: number;
 }): Promise<void> {
   const user = auth.currentUser;
   if (!user || !user.emailVerified) {
@@ -366,16 +382,27 @@ export async function sendLobbyChatMessage(params: {
 
   const messageId = `msg_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}_${user.uid.slice(0, 6)}`;
   const msgRef = doc(db, 'chatMessages', messageId);
+  const payload: Record<string, unknown> = {
+    messageId,
+    uid: user.uid,
+    senderName: sanitizePlayerName(params.senderName),
+    senderAvatarId: params.senderAvatarId,
+    senderPhotoUrl: sanitizePhotoUrl(params.senderPhotoUrl),
+    text: cleanText,
+    createdAt: serverTimestamp(),
+  };
+  if (params.messageType === 'invite' && params.roomCode) {
+    const cleanCode = normalizeRoomCode(params.roomCode);
+    if (isValidInviteRoomCode(cleanCode)) {
+      payload.messageType = 'invite';
+      payload.roomCode = cleanCode;
+      if (typeof params.hostLevel === 'number') {
+        payload.hostLevel = Math.max(1, Math.min(100, Math.round(params.hostLevel)));
+      }
+    }
+  }
   try {
-    await setDoc(msgRef, {
-      messageId,
-      uid: user.uid,
-      senderName: sanitizePlayerName(params.senderName),
-      senderAvatarId: params.senderAvatarId,
-      senderPhotoUrl: sanitizePhotoUrl(params.senderPhotoUrl),
-      text: cleanText,
-      createdAt: serverTimestamp(),
-    });
+    await setDoc(msgRef, payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `chatMessages/${messageId}`);
   }
@@ -899,3 +926,288 @@ export async function finalizeSquadMatchInFirestore(params: {
     handleFirestoreError(error, OperationType.UPDATE, `users/${user.uid}`);
   }
 }
+
+function normalizeInviteRoomStatus(raw: unknown): InviteRoomStatus {
+  if (raw === 'ready' || raw === 'started' || raw === 'expired') return raw;
+  return 'waiting';
+}
+
+function mapDocToInviteRoom(roomCode: string, d: Record<string, unknown>): InviteRoomRecord {
+  return {
+    roomCode,
+    status: normalizeInviteRoomStatus(d.status),
+    hostUid: typeof d.hostUid === 'string' ? d.hostUid : '',
+    hostName: sanitizePlayerName(d.hostName),
+    hostLevel: typeof d.hostLevel === 'number' ? Math.max(1, Math.min(100, Math.round(d.hostLevel))) : 1,
+    hostAvatarId: normalizeAvatar(d.hostAvatarId),
+    hostPhotoUrl: sanitizePhotoUrl(d.hostPhotoUrl),
+    guestUid: typeof d.guestUid === 'string' ? d.guestUid : '',
+    guestName: typeof d.guestName === 'string' && d.guestName ? sanitizePlayerName(d.guestName) : '',
+    guestLevel: typeof d.guestLevel === 'number' ? Math.max(0, Math.min(100, Math.round(d.guestLevel))) : 0,
+    guestAvatarId: normalizeAvatar(d.guestAvatarId),
+    guestPhotoUrl: sanitizePhotoUrl(d.guestPhotoUrl),
+    createdAtMs: tsToMs(d.createdAt),
+    updatedAtMs: tsToMs(d.updatedAt),
+  };
+}
+
+/**
+ * Creates a unique 6-character 1v1 Friend Invite room in Firestore under `rooms/{roomCode}`
+ * and automatically posts an interactive Invite Card message into the active chat feed.
+ */
+export async function createDuelInviteRoom(params: {
+  hostName: string;
+  hostLevel: number;
+  hostAvatarId: AvatarStyle;
+  hostPhotoUrl: string;
+  channelTab?: 'world' | 'team' | 'friends';
+}): Promise<InviteRoomRecord> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) {
+    throw new Error('Sign in with Google to create live 1v1 invite rooms.');
+  }
+
+  const cleanHostName = sanitizePlayerName(params.hostName);
+  const cleanHostLevel = Math.max(1, Math.min(100, Math.round(params.hostLevel || 1)));
+  const cleanHostPhoto = sanitizePhotoUrl(params.hostPhotoUrl);
+
+  let chosenCode = '';
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const candidate = generateInviteRoomCode();
+    const candidateRef = doc(db, 'rooms', candidate);
+    try {
+      const existingSnap = await getDoc(candidateRef);
+      if (!existingSnap.exists()) {
+        chosenCode = candidate;
+        break;
+      }
+    } catch {
+      chosenCode = candidate;
+      break;
+    }
+  }
+  if (!chosenCode) {
+    chosenCode = generateInviteRoomCode();
+  }
+
+  const roomRef = doc(db, 'rooms', chosenCode);
+  const nowMs = Date.now();
+  try {
+    await setDoc(roomRef, {
+      roomCode: chosenCode,
+      status: 'waiting',
+      hostUid: user.uid,
+      hostName: cleanHostName,
+      hostLevel: cleanHostLevel,
+      hostAvatarId: params.hostAvatarId,
+      hostPhotoUrl: cleanHostPhoto,
+      guestUid: '',
+      guestName: '',
+      guestLevel: 0,
+      guestAvatarId: 'human',
+      guestPhotoUrl: '',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `rooms/${chosenCode}`);
+  }
+
+  const inviteText = formatInviteChatMessageText(
+    cleanHostName,
+    chosenCode,
+    params.channelTab ?? 'world',
+  );
+  await sendLobbyChatMessage({
+    text: inviteText,
+    senderName: cleanHostName,
+    senderAvatarId: params.hostAvatarId,
+    senderPhotoUrl: cleanHostPhoto,
+    messageType: 'invite',
+    roomCode: chosenCode,
+    hostLevel: cleanHostLevel,
+  });
+
+  return {
+    roomCode: chosenCode,
+    status: 'waiting',
+    hostUid: user.uid,
+    hostName: cleanHostName,
+    hostLevel: cleanHostLevel,
+    hostAvatarId: params.hostAvatarId,
+    hostPhotoUrl: cleanHostPhoto,
+    guestUid: '',
+    guestName: '',
+    guestLevel: 0,
+    guestAvatarId: 'human',
+    guestPhotoUrl: '',
+    createdAtMs: nowMs,
+    updatedAtMs: nowMs,
+  };
+}
+
+/**
+ * Joins an active 1v1 invite room by 6-character room code via Firestore transaction,
+ * adding the challenger as `guest` and switching room status to `ready` so both players auto-start.
+ */
+export async function joinDuelInviteRoom(params: {
+  roomCode: string;
+  guestName: string;
+  guestLevel: number;
+  guestAvatarId: AvatarStyle;
+  guestPhotoUrl: string;
+}): Promise<InviteRoomRecord> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) {
+    throw new Error('Sign in with Google to join live 1v1 rooms.');
+  }
+  const cleanCode = normalizeRoomCode(params.roomCode);
+  if (!isValidInviteRoomCode(cleanCode)) {
+    throw new Error('Enter a valid 6-character room code (e.g. RGM492).');
+  }
+
+  const cleanGuestName = sanitizePlayerName(params.guestName);
+  const cleanGuestLevel = Math.max(1, Math.min(100, Math.round(params.guestLevel || 1)));
+  const cleanGuestPhoto = sanitizePhotoUrl(params.guestPhotoUrl);
+  const roomRef = doc(db, 'rooms', cleanCode);
+
+  let joinedRoom: InviteRoomRecord | null = null;
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(roomRef);
+      if (!snap.exists()) {
+        throw new Error(`Room ${cleanCode} not found.`);
+      }
+      const raw = snap.data();
+      const mapped = mapDocToInviteRoom(cleanCode, raw);
+      if (mapped.hostUid === user.uid) {
+        throw new Error('You hosted this room — waiting for a rival to join!');
+      }
+      if (mapped.status === 'expired' || (mapped.createdAtMs > 0 && Date.now() - mapped.createdAtMs >= INVITE_ROOM_TTL_MS)) {
+        throw new Error('This 1v1 room has expired.');
+      }
+      if (mapped.status !== 'waiting' || mapped.guestUid) {
+        throw new Error('Match already started or room is full.');
+      }
+
+      tx.update(roomRef, {
+        status: 'ready',
+        guestUid: user.uid,
+        guestName: cleanGuestName,
+        guestLevel: cleanGuestLevel,
+        guestAvatarId: params.guestAvatarId,
+        guestPhotoUrl: cleanGuestPhoto,
+        updatedAt: serverTimestamp(),
+      });
+
+      joinedRoom = {
+        ...mapped,
+        status: 'ready',
+        guestUid: user.uid,
+        guestName: cleanGuestName,
+        guestLevel: cleanGuestLevel,
+        guestAvatarId: params.guestAvatarId,
+        guestPhotoUrl: cleanGuestPhoto,
+        updatedAtMs: Date.now(),
+      };
+    });
+  } catch (error) {
+    if (error instanceof Error && /not found|hosted this room|expired|already started/i.test(error.message)) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.UPDATE, `rooms/${cleanCode}`);
+  }
+
+  if (!joinedRoom) {
+    throw new Error('Unable to join 1v1 room.');
+  }
+  return joinedRoom;
+}
+
+export async function markDuelInviteRoomStarted(roomCode: string): Promise<void> {
+  const user = auth.currentUser;
+  const cleanCode = normalizeRoomCode(roomCode);
+  if (!user || !user.emailVerified || !isValidInviteRoomCode(cleanCode)) return;
+  try {
+    const roomRef = doc(db, 'rooms', cleanCode);
+    await updateDoc(roomRef, {
+      status: 'started',
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Peer player may have already marked room started
+  }
+}
+
+export async function expireDuelInviteRoom(roomCode: string): Promise<void> {
+  const user = auth.currentUser;
+  const cleanCode = normalizeRoomCode(roomCode);
+  if (!user || !user.emailVerified || !isValidInviteRoomCode(cleanCode)) return;
+  try {
+    const roomRef = doc(db, 'rooms', cleanCode);
+    await updateDoc(roomRef, {
+      status: 'expired',
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Ignore if already started or expired
+  }
+}
+
+export function subscribeInviteRoom(
+  roomCode: string,
+  onRoom: (room: InviteRoomRecord | null) => void,
+  onError?: (err: Error) => void,
+): () => void {
+  const cleanCode = normalizeRoomCode(roomCode);
+  if (!isValidInviteRoomCode(cleanCode)) return () => {};
+  const roomRef = doc(db, 'rooms', cleanCode);
+  return onSnapshot(
+    roomRef,
+    (snap) => {
+      if (!snap.exists()) {
+        onRoom(null);
+        return;
+      }
+      onRoom(mapDocToInviteRoom(cleanCode, snap.data()));
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.GET, `rooms/${cleanCode}`);
+      } catch (wrapped) {
+        onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+      }
+    },
+  );
+}
+
+export function subscribeActiveInviteRooms(
+  onRooms: (roomsByCode: Record<string, InviteRoomRecord>) => void,
+  onError?: (err: Error) => void,
+): () => void {
+  const q = query(
+    collection(db, 'rooms'),
+    where('status', 'in', ['waiting', 'ready', 'started', 'expired']),
+    limit(30),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const map: Record<string, InviteRoomRecord> = {};
+      for (const docSnap of snap.docs) {
+        const code = normalizeRoomCode(docSnap.id);
+        if (!isValidInviteRoomCode(code)) continue;
+        map[code] = mapDocToInviteRoom(code, docSnap.data());
+      }
+      onRooms(map);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, 'rooms');
+      } catch (wrapped) {
+        onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+      }
+    },
+  );
+}
+
