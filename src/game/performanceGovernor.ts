@@ -4,6 +4,7 @@ export interface ComposerDecisionInput {
   hasComposer: boolean;
   isPlaying: boolean;
   isSoftwareGl: boolean;
+  isMobileOrCapacitor?: boolean;
   quality: GraphicsQuality;
   motionBlurStrength: number;
   degraded: boolean;
@@ -12,28 +13,40 @@ export interface ComposerDecisionInput {
 /**
  * Resolve crisp yet GPU-friendly DPR caps so mobile & Retina GPUs avoid 4K fill-rate stalls.
  * - Software WebGL: 1.0
- * - Low: 1.0
- * - Medium: 1.25
- * - High: 1.5 (sharp anti-aliased detail without 4x pixel fill-rate meltdown)
+ * - Mobile / Capacitor Android APK: Low 1.0, Medium 1.1, High 1.2 (eliminates Mali/Adreno fill-rate lag)
+ * - Desktop GPU: Low 1.0, Medium 1.25, High 1.5
  */
 export function resolveOptimalDpr(
   quality: GraphicsQuality,
   devicePixelRatio: number,
   isSoftwareGl: boolean,
+  isMobileOrCapacitor = false,
 ): number {
   if (isSoftwareGl) return 1;
   const safeDeviceDpr = Number.isFinite(devicePixelRatio) && devicePixelRatio > 0 ? devicePixelRatio : 1;
-  const maxDpr = quality === 'low' ? 1.0 : quality === 'medium' ? 1.25 : 1.5;
+  const maxDpr = isMobileOrCapacitor
+    ? quality === 'low'
+      ? 1.0
+      : quality === 'medium'
+        ? 1.1
+        : 1.2
+    : quality === 'low'
+      ? 1.0
+      : quality === 'medium'
+        ? 1.25
+        : 1.5;
   return Math.min(safeDeviceDpr, maxDpr);
 }
 
 /**
  * Decide whether the offscreen post-processing EffectComposer should run this frame.
- * Bypassing the extra render-target pass on Low/Medium or under thermal/FPS pressure
- * eliminates stutter while keeping native ACES Filmic lighting crisp.
+ * Bypassing the extra render-target pass on Mobile/Capacitor APK, Low/Medium, or under thermal/FPS
+ * pressure eliminates stutter while keeping native ACES Filmic lighting crisp.
  */
 export function shouldRunComposerPass(input: ComposerDecisionInput): boolean {
-  if (!input.hasComposer || !input.isPlaying || input.isSoftwareGl) return false;
+  if (!input.hasComposer || !input.isPlaying || input.isSoftwareGl || input.isMobileOrCapacitor) {
+    return false;
+  }
   if (input.quality !== 'high') return false;
   if (input.degraded) return false;
   return input.motionBlurStrength >= 0.012;

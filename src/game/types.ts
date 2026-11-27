@@ -101,6 +101,10 @@ export interface PersistentSaveData {
   equippedLegsSkin: string;
   unlockedBoardSkins: string[];
   equippedBoardSkin: string;
+  unlockedAvatars: string[];
+  equippedAvatarId: string;
+  unlockedAvatarFrames: string[];
+  equippedAvatarFrameId: string;
   difficulty: DifficultyId;
   weatherMode: WeatherMode;
   timeOfDay: TimeOfDayMode;

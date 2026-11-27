@@ -1,7 +1,9 @@
 import React from 'react';
 import humanAvatarImg from '../assets/images/avatar_human_runner_1794735600842.jpg';
 import robotAvatarImg from '../assets/images/avatar_robot_runner_1794735602319.jpg';
+import { getAvatarFrameConfig, getAvatarItemConfig } from '../game/avatarCatalog';
 import type { AvatarStyle } from '../game/types';
+import { AvatarFrameSvg } from './AvatarFrameArt';
 
 export const AVATAR_PORTRAITS: Record<AvatarStyle, string> = {
   human: humanAvatarImg,
@@ -86,31 +88,62 @@ export function PlayerAvatarSvg({
   className = 'w-9 h-9',
   avatarStyle = 'human',
   photoUrl = '',
+  avatarId,
+  frameId,
 }: {
   className?: string;
   avatarStyle?: AvatarStyle;
   photoUrl?: string | null;
+  avatarId?: string | null;
+  frameId?: string | null;
 }) {
-  const [photoFailed, setPhotoFailed] = React.useState(false);
+  const [imgFailed, setImgFailed] = React.useState(false);
+
+  const shopAvatar = avatarId ? getAvatarItemConfig(avatarId) : null;
+  const shopFrame = frameId ? getAvatarFrameConfig(frameId) : null;
 
   React.useEffect(() => {
-    setPhotoFailed(false);
-  }, [photoUrl]);
+    setImgFailed(false);
+  }, [photoUrl, avatarId]);
 
-  const resolvedSrc =
-    photoUrl && !photoFailed ? photoUrl : AVATAR_PORTRAITS[avatarStyle];
+  const fallbackSrc = AVATAR_PORTRAITS[avatarStyle];
+  const preferredSrc = photoUrl || (shopAvatar ? shopAvatar.imageUrl : fallbackSrc);
+  const resolvedSrc = imgFailed ? fallbackSrc : preferredSrc;
 
   return (
     <div
-      className={`${className} rounded-lg overflow-hidden border border-cyan-400/75 bg-[#071122] shadow-[0_0_12px_rgba(34,211,238,0.3)]`}
+      className={`${className} relative rounded-xl bg-[#071122] shrink-0`}
+      style={
+        shopFrame
+          ? { boxShadow: `0 0 14px ${shopFrame.glowRgba}` }
+          : { boxShadow: '0 0 12px rgba(34,211,238,0.28)' }
+      }
     >
-      <img
-        src={resolvedSrc}
-        alt={avatarStyle === 'robot' ? 'Cyber Visor Runner Avatar' : 'Pro Runner Avatar'}
-        referrerPolicy="no-referrer"
-        onError={() => setPhotoFailed(true)}
-        className="w-full h-full object-cover object-top select-none"
-      />
+      <div
+        className={`w-full h-full rounded-xl overflow-hidden ${
+          shopFrame ? 'p-[3px]' : 'border border-cyan-400/75'
+        }`}
+      >
+        <img
+          src={resolvedSrc}
+          alt={
+            shopAvatar
+              ? `${shopAvatar.name} Runner Avatar`
+              : avatarStyle === 'robot'
+                ? 'Cyber Visor Runner Avatar'
+                : 'Pro Runner Avatar'
+          }
+          referrerPolicy="no-referrer"
+          onError={() => setImgFailed(true)}
+          className="w-full h-full object-cover object-top rounded-[9px] select-none"
+        />
+      </div>
+      {shopFrame && (
+        <AvatarFrameSvg
+          frame={shopFrame}
+          className="absolute inset-0 w-full h-full z-10"
+        />
+      )}
     </div>
   );
 }

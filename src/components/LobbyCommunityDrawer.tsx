@@ -1185,8 +1185,10 @@ export function DailyLeaderboardModal({
             </span>
 
             <PlayerAvatarSvg
-              className="w-11 h-11 sm:w-14 sm:h-14 rounded-xl border-2 border-cyan-300/80 shrink-0 shadow-[0_4px_12px_rgba(0,0,0,0.6)]"
+              className="w-11 h-11 sm:w-14 sm:h-14 rounded-xl shrink-0 shadow-[0_4px_12px_rgba(0,0,0,0.6)]"
               avatarStyle={save.avatarStyle}
+              avatarId={save.equippedAvatarId}
+              frameId={save.equippedAvatarFrameId}
               photoUrl={save.avatarSource === 'google' ? save.photoUrl : ''}
             />
 

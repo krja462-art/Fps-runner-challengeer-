@@ -27,12 +27,10 @@ import {
   buildFlyingCarGroup,
   buildHazardWarningLightGroup,
   buildHighBarrierGroup,
-  buildHumanLegsGroup,
   buildLowBarrierGroup,
   buildMetroTrainGroup,
   buildModernCarGroup,
   buildNeonGateGroup,
-  buildPlayerArmsGroup,
   buildPlayerHoverboardGroup,
   buildPowerUpGroup,
   buildRealisticSkyDome,
@@ -449,12 +447,11 @@ export class RunnerEngine {
   private steamCursor = 0;
   private steamEmitTimer = 0;
 
+  private isMobileDevice = false;
   private playerArms!: PlayerArmsRig;
   private robotArms!: PlayerArmsRig;
-  private humanArms!: PlayerArmsRig;
   private playerLegs!: PlayerLegsRig;
   private robotLegs!: PlayerLegsRig;
-  private humanLegs!: PlayerLegsRig;
   private celestialRig!: CelestialRig;
   private hoverboardMesh!: THREE.Group;
   private hoverboardGlowMat!: THREE.MeshStandardMaterial;
@@ -574,24 +571,45 @@ export class RunnerEngine {
     }
   }
 
+  private detectMobileOrCapacitorDevice(): boolean {
+    try {
+      const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } })
+        .Capacitor;
+      if (cap?.isNativePlatform?.()) return true;
+      const ua = navigator.userAgent || '';
+      if (/Android|iPhone|iPad|iPod|Mobile/i.test(ua)) return true;
+      return Boolean(window.matchMedia?.('(pointer: coarse)').matches);
+    } catch {
+      return false;
+    }
+  }
+
   private initThree(): void {
     this.isSoftwareGl = this.detectSoftwareWebGL();
+    this.isMobileDevice = this.detectMobileOrCapacitorDevice();
 
     const width = Math.max(1, this.container.clientWidth || window.innerWidth);
     const height = Math.max(1, this.container.clientHeight || window.innerHeight);
 
+    // Disable MSAA & dynamic shadow pass on Mobile/Capacitor Android APK for locked 60 FPS
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isSoftwareGl,
+      antialias: !this.isSoftwareGl && !this.isMobileDevice,
       powerPreference: 'high-performance',
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.04;
     this.renderer.setPixelRatio(
-      resolveOptimalDpr(this.graphicsQuality, window.devicePixelRatio || 1, this.isSoftwareGl),
+      resolveOptimalDpr(
+        this.graphicsQuality,
+        window.devicePixelRatio || 1,
+        this.isSoftwareGl,
+        this.isMobileDevice,
+      ),
     );
     this.renderer.setSize(width, height);
-    this.renderer.shadowMap.enabled = !this.isSoftwareGl && this.graphicsQuality !== 'low';
+    this.renderer.shadowMap.enabled =
+      !this.isSoftwareGl && !this.isMobileDevice && this.graphicsQuality !== 'low';
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = this.renderer.shadowMap.enabled;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -610,7 +628,7 @@ export class RunnerEngine {
     _sunVec.setFromSphericalCoords(1, phi, theta);
     this.skyDome.uniforms.uSunDir.value.copy(_sunVec);
 
-    this.camera = new THREE.PerspectiveCamera(72, width / height, 0.1, 420);
+    this.camera = new THREE.PerspectiveCamera(72, width / height, 0.1, this.isMobileDevice ? 245 : 420);
     this.camera.position.set(0, 2.2, 0);
     this.scene.add(this.camera);
 
@@ -629,7 +647,7 @@ export class RunnerEngine {
 
     this.dirLight = new THREE.DirectionalLight(startZone.dirColorHex, startZone.dirIntensity);
     this.dirLight.position.copy(_sunVec).multiplyScalar(42);
-    this.dirLight.castShadow = !this.isSoftwareGl;
+    this.dirLight.castShadow = !this.isSoftwareGl && !this.isMobileDevice;
     this.dirLight.shadow.mapSize.set(512, 512);
     this.dirLight.shadow.camera.near = 2;
     this.dirLight.shadow.camera.far = 96;
@@ -784,23 +802,14 @@ export class RunnerEngine {
       });
     }
 
-    // First-Person Animated Running Arms & Sliding Legs (Mechanical Robot default + Human option)
+    // First-Person HD Cybernetic Robot Arms & Sliding Legs (Human hands removed completely)
     this.robotArms = buildRobotArmsGroup(this.assets);
-    this.humanArms = buildPlayerArmsGroup(this.assets);
     this.robotArms.group.visible = false;
-    this.humanArms.group.visible = false;
     this.robotLegs = buildRobotLegsGroup(this.assets);
-    this.humanLegs = buildHumanLegsGroup(this.assets);
     this.robotLegs.group.visible = false;
-    this.humanLegs.group.visible = false;
-    this.camera.add(
-      this.robotArms.group,
-      this.humanArms.group,
-      this.robotLegs.group,
-      this.humanLegs.group,
-    );
-    this.playerArms = this.saveData.handStyle === 'human' ? this.humanArms : this.robotArms;
-    this.playerLegs = this.saveData.handStyle === 'human' ? this.humanLegs : this.robotLegs;
+    this.camera.add(this.robotArms.group, this.robotLegs.group);
+    this.playerArms = this.robotArms;
+    this.playerLegs = this.robotLegs;
     this.updateArmsFraming();
 
     // Player First-Person Hoverboard attachment
@@ -1082,8 +1091,8 @@ export class RunnerEngine {
     // Pre-warm reusable obstacle, coin & power-up pools before initial render/compile
     this.prewarmEntityPools();
 
-    // Lightweight Hardware-MSAA Camera-Based Peripheral Motion Blur Composer (skipped on software WebGL & auto-bypassed under load)
-    if (!this.isSoftwareGl) {
+    // Lightweight Hardware-MSAA Camera-Based Peripheral Motion Blur Composer (skipped on software WebGL & Mobile/Capacitor APK)
+    if (!this.isSoftwareGl && !this.isMobileDevice) {
       const dpr = this.renderer.getPixelRatio();
       const isWebGL2 = this.renderer.capabilities.isWebGL2;
       this.composerTarget = new THREE.WebGLRenderTarget(
@@ -1210,42 +1219,29 @@ export class RunnerEngine {
     const shoulderZ = isNarrow ? -0.08 : -0.06;
     const inwardYaw = isNarrow ? 0.24 : 0.22;
 
-    for (const rig of [this.robotArms, this.humanArms]) {
-      if (!rig) continue;
-      rig.leftShoulder.position.set(-shoulderX, shoulderY, shoulderZ);
-      rig.rightShoulder.position.set(shoulderX, shoulderY, shoulderZ);
-      rig.leftShoulder.rotation.y = -inwardYaw;
-      rig.rightShoulder.rotation.y = inwardYaw;
+    if (this.robotArms) {
+      this.robotArms.leftShoulder.position.set(-shoulderX, shoulderY, shoulderZ);
+      this.robotArms.rightShoulder.position.set(shoulderX, shoulderY, shoulderZ);
+      this.robotArms.leftShoulder.rotation.y = -inwardYaw;
+      this.robotArms.rightShoulder.rotation.y = inwardYaw;
     }
 
     const hipX = isNarrow ? 0.12 : 0.15;
     const hipY = isNarrow ? -0.49 : -0.46;
     const hipZ = isNarrow ? -0.18 : -0.17;
-    for (const legsRig of [this.robotLegs, this.humanLegs]) {
-      if (!legsRig) continue;
-      legsRig.leftHip.position.set(-hipX, hipY, hipZ);
-      legsRig.rightHip.position.set(hipX, hipY, hipZ);
+    if (this.robotLegs) {
+      this.robotLegs.leftHip.position.set(-hipX, hipY, hipZ);
+      this.robotLegs.rightHip.position.set(hipX, hipY, hipZ);
     }
   }
 
   private syncActiveArmsRig(): void {
-    const useHuman = this.saveData.handStyle === 'human';
-    const nextRig = useHuman ? this.humanArms : this.robotArms;
-    if (this.playerArms !== nextRig) {
-      if (this.playerArms) this.playerArms.group.visible = false;
-      this.playerArms = nextRig;
-    }
-    const nextLegsRig = useHuman ? this.humanLegs : this.robotLegs;
-    if (this.playerLegs !== nextLegsRig) {
-      if (this.playerLegs) this.playerLegs.group.visible = false;
-      this.playerLegs = nextLegsRig;
-    }
+    this.playerArms = this.robotArms;
+    this.playerLegs = this.robotLegs;
     const handsSkin = getHandsSkinConfig(this.saveData.equippedHandsSkin);
     const legsSkin = getLegsSkinConfig(this.saveData.equippedLegsSkin);
     const boardSkin = getBoardSkinConfig(this.saveData.equippedBoardSkin);
-    applyHandsSkinToGroup(this.humanArms?.group, handsSkin);
     applyHandsSkinToGroup(this.robotArms?.group, handsSkin);
-    applyLegsSkinToGroup(this.humanLegs?.group, legsSkin);
     applyLegsSkinToGroup(this.robotLegs?.group, legsSkin);
     applyBoardSkinToGroup(this.hoverboardMesh, boardSkin);
   }
@@ -2018,6 +2014,11 @@ export class RunnerEngine {
       swayAmp = 1.8;
     }
 
+    // Scale weather particles smoothly for Mobile/Capacitor APK & adaptive frame governor
+    const weatherScale =
+      (this.isMobileDevice ? 0.45 : 1.0) * this.perfGovernor.getSnapshot().weatherParticleScale;
+    activeCount = Math.max(16, Math.min(WEATHER_POOL_SIZE, Math.round(activeCount * weatherScale)));
+
     // Only simulate and draw active weather instances (zero wasted GPU draw or matrix math)
     this.weatherInstanced.count = activeCount;
     for (let i = 0; i < activeCount; i++) {
@@ -2667,9 +2668,14 @@ export class RunnerEngine {
     this.targetFps = targetFps;
     if (!this.renderer || this.disposed) return;
     if (!this.isSoftwareGl) {
-      const dpr = resolveOptimalDpr(quality, window.devicePixelRatio || 1, false);
+      const dpr = resolveOptimalDpr(
+        quality,
+        window.devicePixelRatio || 1,
+        false,
+        this.isMobileDevice,
+      );
       this.renderer.setPixelRatio(dpr);
-      this.renderer.shadowMap.enabled = quality !== 'low';
+      this.renderer.shadowMap.enabled = !this.isMobileDevice && quality !== 'low';
       this.renderer.shadowMap.needsUpdate = this.renderer.shadowMap.enabled;
       if (this.composer) {
         const width = Math.max(1, this.container.clientWidth || window.innerWidth);
@@ -2738,7 +2744,6 @@ export class RunnerEngine {
     this.carFlashTimers.clear();
     if (this.dipperFlashLight) this.dipperFlashLight.intensity = 0;
     this.robotLegs.group.visible = false;
-    this.humanLegs.group.visible = false;
     this.camera.rotation.set(0, 0, 0);
     soundEngine.unlock();
     soundEngine.startMusic();
@@ -2828,9 +2833,7 @@ export class RunnerEngine {
     }
     this.hoverboardMesh.visible = false;
     this.robotArms.group.visible = false;
-    this.humanArms.group.visible = false;
     this.robotLegs.group.visible = false;
-    this.humanLegs.group.visible = false;
     this.slideSparkTimer = 0;
     this.jumpedObstacleIds.clear();
     this.resetStuntCombo();
@@ -2899,10 +2902,11 @@ export class RunnerEngine {
       const timeSec = now / 1000;
       this.elapsedSec += dt;
 
-      // Round-robin live update for Giant Building LCD TVs (throttled via performance governor to prevent GPU texture upload stutters)
+      // Round-robin live update for Giant Building LCD TVs (throttled via performance governor & mobile multiplier to prevent GPU texture upload stutters)
       if (this.gameState === 'playing' && this.textures && this.graphicsQuality !== 'low') {
         this.lcdSyncTimer += dt;
-        if (this.lcdSyncTimer >= govSnap.lcdUpdateIntervalSec) {
+        const lcdInterval = govSnap.lcdUpdateIntervalSec * (this.isMobileDevice ? 2.4 : 1.0);
+        if (this.lcdSyncTimer >= lcdInterval) {
           this.lcdSyncTimer = 0;
           const ch = this.lcdChannelCursor++ % 4;
           if (ch === 0) {
@@ -3189,10 +3193,8 @@ export class RunnerEngine {
         const camMotion = getSprintCameraMotion(p, timeSec, this.screenShakeIntensity);
         const eyeY = getPlayerEyeHeight(p);
 
-        // First-Person Animated Running Arms & Robot Hands synced to Stride, Jump, Slide & Hoverboard
-        this.syncActiveArmsRig();
-        const inactiveRig = this.playerArms === this.robotArms ? this.humanArms : this.robotArms;
-        inactiveRig.group.visible = false;
+        // First-Person HD Cybernetic Robot Arms synced to Stride, Jump, Slide & Hoverboard
+        this.playerArms = this.robotArms;
         this.playerArms.group.visible = p.alive;
         if (p.alive) {
           const armBlend = 1 - Math.exp(-16 * dt);
@@ -3261,9 +3263,8 @@ export class RunnerEngine {
           }
         }
 
-        // First-Person Articulated Sliding Legs & Boots (anchored cleanly along lower screen edge, never blocking forward eye view)
-        const inactiveLegsRig = this.playerLegs === this.robotLegs ? this.humanLegs : this.robotLegs;
-        inactiveLegsRig.group.visible = false;
+        // First-Person Articulated Robot Sliding Legs & Boots (anchored cleanly along lower screen edge, never blocking forward eye view)
+        this.playerLegs = this.robotLegs;
         const showSlidingLegs = p.alive && p.slideBlend > 0.05 && p.hoverboardTimer <= 0;
         this.playerLegs.group.visible = showSlidingLegs;
         if (showSlidingLegs) {
@@ -3513,8 +3514,9 @@ export class RunnerEngine {
           this.renderer.shadowMap.needsUpdate = true;
         }
 
-        // Engage offscreen EffectComposer on High quality when motion blur is active OR during the 0.62s death chromatic aberration impact
+        // Engage offscreen EffectComposer on Desktop High quality when motion blur is active OR during the 0.62s death chromatic aberration impact
         const forceDeathChromaticComposer =
+          !this.isMobileDevice &&
           this.composer !== null &&
           this.gameState === 'gameover' &&
           this.deathChromaticTimer > 0;
@@ -3524,6 +3526,7 @@ export class RunnerEngine {
             hasComposer: this.composer !== null,
             isPlaying: this.gameState === 'playing',
             isSoftwareGl: false,
+            isMobileOrCapacitor: this.isMobileDevice,
             quality: this.graphicsQuality,
             motionBlurStrength: this.motionBlurStrength,
             degraded: govSnap.degraded,

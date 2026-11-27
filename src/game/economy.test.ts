@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   AD_REWARD_COINS,
+  applyGameSettings,
   applyGoogleAuthToSave,
   clearGoogleAvatarOnSignOut,
   createDefaultSaveData,
@@ -137,4 +138,11 @@ test('recordSquadMatchResult tracks wins, matches played, and bonus coins', () =
   assert.equal(afterLoss.matchesPlayed, 2);
   assert.equal(afterLoss.matchesWon, 1);
   assert.equal(afterLoss.coins, afterWin.coins);
+});
+
+test('applyGameSettings always enforces HD robot hands', () => {
+  const base = createDefaultSaveData();
+  const updated = applyGameSettings(base, { handStyle: 'human', graphicsQuality: 'medium' });
+  assert.equal(updated.handStyle, 'robot');
+  assert.equal(updated.graphicsQuality, 'medium');
 });

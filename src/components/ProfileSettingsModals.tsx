@@ -30,7 +30,6 @@ import type {
   AvatarStyle,
   GameSettingsPatch,
   GraphicsQuality,
-  HandStyle,
   PersistentSaveData,
   TargetFps,
 } from '../game/types';
@@ -254,10 +253,12 @@ export function ProfileModal({
                 className="relative shrink-0 group cursor-pointer"
               >
                 <Crown className="w-6 h-6 text-amber-300 fill-amber-400 drop-shadow-[0_0_8px_rgba(251,191,36,0.95)] absolute -top-3 -left-2.5 -rotate-12 z-10 pointer-events-none" />
-                <div className="w-[82px] h-[82px] sm:w-[92px] sm:h-[92px] rounded-xl border-2 border-amber-300/90 overflow-hidden bg-[#0a1935] shadow-[0_0_18px_rgba(250,204,21,0.3)] group-hover:border-cyan-300 transition-colors">
+                <div className="w-[84px] h-[84px] sm:w-[94px] sm:h-[94px] rounded-xl bg-[#0a1935] shadow-[0_0_18px_rgba(250,204,21,0.22)]">
                   <PlayerAvatarSvg
                     className="w-full h-full"
                     avatarStyle={save.avatarStyle}
+                    avatarId={save.equippedAvatarId}
+                    frameId={save.equippedAvatarFrameId}
                     photoUrl={displayAvatarPhoto}
                   />
                 </div>
@@ -909,7 +910,6 @@ export function SettingsModal({
   const [targetFps, setTargetFps] = useState<TargetFps>(save.targetFps);
   const [musicEnabled, setMusicEnabled] = useState(save.musicEnabled);
   const [sfxEnabled, setSfxEnabled] = useState(save.sfxEnabled);
-  const [handStyle, setHandStyle] = useState<HandStyle>(save.handStyle);
   const [showHelp, setShowHelp] = useState(false);
 
   const levelProgress = computeLevelProgress(save.totalDistance);
@@ -922,7 +922,6 @@ export function SettingsModal({
     setTargetFps(DEFAULT_GAME_SETTINGS.targetFps);
     setMusicEnabled(DEFAULT_GAME_SETTINGS.musicEnabled);
     setSfxEnabled(DEFAULT_GAME_SETTINGS.sfxEnabled);
-    setHandStyle(DEFAULT_GAME_SETTINGS.handStyle);
     onResetDefaults();
   };
 
@@ -933,7 +932,7 @@ export function SettingsModal({
       targetFps,
       musicEnabled,
       sfxEnabled,
-      handStyle,
+      handStyle: 'robot',
     });
     onClose();
   };
@@ -1026,32 +1025,6 @@ export function SettingsModal({
                   background: `linear-gradient(to right, #38bdf8 0%, #22d3ee ${((sensitivity - 10) / 90) * 100}%, #1e293b ${((sensitivity - 10) / 90) * 100}%, #1e293b 100%)`,
                 }}
               />
-            </div>
-
-            <div className="flex items-center justify-between gap-2 pt-1">
-              <span className="text-xs font-extrabold uppercase tracking-wider text-slate-300">
-                RUNNER HANDS
-              </span>
-              <div className="grid grid-cols-2 gap-1.5">
-                {(['robot', 'human'] as const).map((style) => {
-                  const active = handStyle === style;
-                  return (
-                    <button
-                      key={style}
-                      type="button"
-                      data-testid={`settings-hands-${style}`}
-                      onClick={() => setHandStyle(style)}
-                      className={`px-3 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wider border transition-all cursor-pointer ${
-                        active
-                          ? 'bg-gradient-to-b from-sky-500/80 to-blue-800/90 border-cyan-300 text-white shadow-[0_0_12px_rgba(34,211,238,0.45)]'
-                          : 'bg-[#061126] border-cyan-500/35 text-slate-300 hover:border-cyan-400/70'
-                      }`}
-                    >
-                      {style === 'robot' ? 'ROBOT' : 'HUMAN'}
-                    </button>
-                  );
-                })}
-              </div>
             </div>
           </div>
 

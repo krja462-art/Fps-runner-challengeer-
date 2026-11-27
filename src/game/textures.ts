@@ -1357,35 +1357,89 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   foliageBump.wrapT = THREE.RepeatWrapping;
   foliageBump.repeat.set(3, 3);
 
-  // 15. Procedural Cybernetic Robot Titanium/Carbon-Weave Armor Maps (256x256)
+  // 15. HD 512x512 Procedural Aerospace Brushed-Titanium & Carbon-Hex Cybernetic Robot Armor Maps
   const robCanvas = document.createElement('canvas');
-  robCanvas.width = 256;
-  robCanvas.height = 256;
+  robCanvas.width = 512;
+  robCanvas.height = 512;
   const rbc = robCanvas.getContext('2d')!;
-  const robGrad = rbc.createLinearGradient(0, 0, 256, 256);
-  robGrad.addColorStop(0, '#2a3444');
-  robGrad.addColorStop(0.5, '#3b485e');
-  robGrad.addColorStop(1, '#1f2836');
+  const robGrad = rbc.createLinearGradient(0, 0, 512, 512);
+  robGrad.addColorStop(0, '#cfd8e4');
+  robGrad.addColorStop(0.32, '#e6eef8');
+  robGrad.addColorStop(0.66, '#aebbc9');
+  robGrad.addColorStop(1, '#dce5f0');
   rbc.fillStyle = robGrad;
-  rbc.fillRect(0, 0, 256, 256);
-  // Diagonal brushed micro-carbon weave & panel seams
-  for (let y = 0; y < 256; y += 8) {
-    for (let x = 0; x < 256; x += 8) {
-      rbc.fillStyle = (x + y) % 16 === 0 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.12)';
-      rbc.fillRect(x, y, 4, 4);
+  rbc.fillRect(0, 0, 512, 512);
+
+  // Fine directional brushed-titanium grain lines
+  for (let y = 0; y < 512; y += 2) {
+    const shade = hashFloat(y * 19 + 4100);
+    rbc.fillStyle = shade > 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.065)';
+    rbc.fillRect(0, y, 512, 1);
+  }
+
+  // Subtle recessed carbon-fiber micro-hex inlay band across mid-panel
+  rbc.fillStyle = 'rgba(17, 24, 39, 0.22)';
+  rbc.fillRect(0, 196, 512, 120);
+  rbc.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+  rbc.lineWidth = 1;
+  for (let hy = 200; hy < 316; hy += 12) {
+    for (let hx = 0; hx < 512; hx += 14) {
+      const ox = (Math.floor(hy / 12) % 2) * 7;
+      rbc.strokeRect(hx + ox, hy, 10, 8);
     }
   }
-  rbc.strokeStyle = 'rgba(0, 240, 255, 0.35)';
-  rbc.lineWidth = 2;
-  rbc.strokeRect(18, 18, 220, 220);
+
+  // Precision CNC milled armor panel seams + specular bevel edges
+  rbc.strokeStyle = 'rgba(15, 23, 42, 0.65)';
+  rbc.lineWidth = 4;
+  rbc.strokeRect(24, 24, 464, 464);
   rbc.beginPath();
-  rbc.moveTo(18, 128);
-  rbc.lineTo(74, 128);
-  rbc.lineTo(96, 106);
-  rbc.lineTo(160, 106);
-  rbc.lineTo(182, 128);
-  rbc.lineTo(238, 128);
+  rbc.moveTo(24, 196);
+  rbc.lineTo(148, 196);
+  rbc.lineTo(188, 156);
+  rbc.lineTo(324, 156);
+  rbc.lineTo(364, 196);
+  rbc.lineTo(488, 196);
+  rbc.moveTo(24, 316);
+  rbc.lineTo(148, 316);
+  rbc.lineTo(188, 356);
+  rbc.lineTo(324, 356);
+  rbc.lineTo(364, 316);
+  rbc.lineTo(488, 316);
   rbc.stroke();
+
+  // Crisp luminous cyan hairline telemetry circuit trace + anodized fasteners
+  rbc.strokeStyle = 'rgba(34, 211, 238, 0.72)';
+  rbc.lineWidth = 2.5;
+  rbc.beginPath();
+  rbc.moveTo(42, 256);
+  rbc.lineTo(156, 256);
+  rbc.lineTo(192, 220);
+  rbc.lineTo(320, 220);
+  rbc.lineTo(356, 256);
+  rbc.lineTo(470, 256);
+  rbc.stroke();
+
+  // Corner hex micro-rivets
+  const rivetPts = [
+    [48, 48],
+    [464, 48],
+    [48, 464],
+    [464, 464],
+    [256, 56],
+    [256, 456],
+  ];
+  for (const [rx, ry] of rivetPts) {
+    rbc.fillStyle = '#475569';
+    rbc.beginPath();
+    rbc.arc(rx, ry, 7, 0, Math.PI * 2);
+    rbc.fill();
+    rbc.fillStyle = '#e2e8f0';
+    rbc.beginPath();
+    rbc.arc(rx - 1.5, ry - 1.5, 3.2, 0, Math.PI * 2);
+    rbc.fill();
+  }
+
   const robotArmorAlbedo = new THREE.CanvasTexture(robCanvas);
   robotArmorAlbedo.colorSpace = THREE.SRGBColorSpace;
   robotArmorAlbedo.wrapS = THREE.RepeatWrapping;
@@ -1393,25 +1447,57 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   robotArmorAlbedo.anisotropy = maxAnisotropy;
 
   const robBumpCanvas = document.createElement('canvas');
-  robBumpCanvas.width = 256;
-  robBumpCanvas.height = 256;
+  robBumpCanvas.width = 512;
+  robBumpCanvas.height = 512;
   const rbb = robBumpCanvas.getContext('2d')!;
-  rbb.fillStyle = '#888888';
-  rbb.fillRect(0, 0, 256, 256);
-  rbb.strokeStyle = '#383838';
-  rbb.lineWidth = 4;
-  rbb.strokeRect(18, 18, 220, 220);
+  rbb.fillStyle = '#929292';
+  rbb.fillRect(0, 0, 512, 512);
+  // Brushed grain + recessed hex band in bump heightmap
+  for (let y = 0; y < 512; y += 2) {
+    rbb.fillStyle = hashFloat(y * 19 + 4100) > 0.5 ? '#9c9c9c' : '#868686';
+    rbb.fillRect(0, y, 512, 1);
+  }
+  rbb.fillStyle = '#686868';
+  rbb.fillRect(0, 196, 512, 120);
+  rbb.strokeStyle = '#b4b4b4';
+  rbb.lineWidth = 1.5;
+  for (let hy = 200; hy < 316; hy += 12) {
+    for (let hx = 0; hx < 512; hx += 14) {
+      const ox = (Math.floor(hy / 12) % 2) * 7;
+      rbb.strokeRect(hx + ox, hy, 10, 8);
+    }
+  }
+  rbb.strokeStyle = '#242424';
+  rbb.lineWidth = 6;
+  rbb.strokeRect(24, 24, 464, 464);
   rbb.beginPath();
-  rbb.moveTo(18, 128);
-  rbb.lineTo(74, 128);
-  rbb.lineTo(96, 106);
-  rbb.lineTo(160, 106);
-  rbb.lineTo(182, 128);
-  rbb.lineTo(238, 128);
+  rbb.moveTo(24, 196);
+  rbb.lineTo(148, 196);
+  rbb.lineTo(188, 156);
+  rbb.lineTo(324, 156);
+  rbb.lineTo(364, 196);
+  rbb.lineTo(488, 196);
+  rbb.moveTo(24, 316);
+  rbb.lineTo(148, 316);
+  rbb.lineTo(188, 356);
+  rbb.lineTo(324, 356);
+  rbb.lineTo(364, 316);
+  rbb.lineTo(488, 316);
   rbb.stroke();
+  for (const [rx, ry] of rivetPts) {
+    rbb.fillStyle = '#2c2c2c';
+    rbb.beginPath();
+    rbb.arc(rx, ry, 8, 0, Math.PI * 2);
+    rbb.fill();
+    rbb.fillStyle = '#dadada';
+    rbb.beginPath();
+    rbb.arc(rx, ry, 4.5, 0, Math.PI * 2);
+    rbb.fill();
+  }
   const robotArmorBump = new THREE.CanvasTexture(robBumpCanvas);
   robotArmorBump.wrapS = THREE.RepeatWrapping;
   robotArmorBump.wrapT = THREE.RepeatWrapping;
+  robotArmorBump.anisotropy = maxAnisotropy;
 
   // 16. High-Resolution 512x512 Crisp Photorealistic Lunar Surface (Maria + Rim-Lit Craters + Tycho Rays)
   const moonCanvas = document.createElement('canvas');

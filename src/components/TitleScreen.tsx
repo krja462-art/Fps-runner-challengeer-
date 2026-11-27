@@ -10,10 +10,12 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { getAvatarFrameConfig, getAvatarItemConfig } from '../game/avatarCatalog';
 import { computeLevelProgress } from '../game/squadMatch';
 import type { DailyLeaderboardRow, LobbyChatMessage } from '../game/community';
 import { computeRunnerAchievements, sanitizePhotoUrl } from '../game/economy';
 import { filterVisibleChatMessages, type InviteRoomRecord } from '../game/inviteRooms';
+import { SHOP_RARITY_META } from '../game/shopCatalog';
 import type {
   AvatarSource,
   AvatarStyle,
@@ -27,9 +29,6 @@ import {
 } from './GameIcons';
 import { DailyLeaderboardModal, LobbyChatPanel, type ChatChannelTab } from './LobbyCommunityDrawer';
 import { ProfileModal, SettingsModal, type ProfileTab } from './ProfileSettingsModals';
-
-export const LOBBY_BG_VIDEO_URL =
-  '/assets/aistudio/gemini_generated_video_d255efc2_5642a572.mp4';
 
 interface TitleScreenProps {
   save: PersistentSaveData;
@@ -91,11 +90,17 @@ export function TitleScreen({
   const [activePanel, setActivePanel] = useState<ActivePanel>(null);
   const [profileInitialTab, setProfileInitialTab] = useState<ProfileTab>('stats');
   const [seenMsgCount, setSeenMsgCount] = useState(chatMessages.length);
-  const [videoFailed, setVideoFailed] = useState(false);
-  const [bgFailed, setBgFailed] = useState(false);
+  const [heroImgFailed, setHeroImgFailed] = useState(false);
 
   const googlePhotoUrl = sanitizePhotoUrl(save.photoUrl || authUser?.photoURL);
   const displayAvatarPhoto = save.avatarSource === 'google' ? googlePhotoUrl : '';
+  const equippedAvatar = getAvatarItemConfig(save.equippedAvatarId);
+  const equippedFrame = getAvatarFrameConfig(save.equippedAvatarFrameId);
+  const heroAvatarImageUrl = displayAvatarPhoto || equippedAvatar.imageUrl;
+
+  useEffect(() => {
+    setHeroImgFailed(false);
+  }, [heroAvatarImageUrl]);
 
   const levelProgress = computeLevelProgress(save.totalDistance);
   const runnerLevel = levelProgress.level;
@@ -133,48 +138,71 @@ export function TitleScreen({
       data-testid="home-lobby-screen"
       className="fixed inset-0 z-20 flex flex-col justify-between px-2.5 pt-2.5 pb-2.5 sm:px-6 sm:pt-5 sm:pb-5 overflow-hidden bg-[#040814]"
     >
-      {/* Full-Bleed Animated Lobby Video Background (fills 100% viewport behind all buttons; scaled from top-left to crop out bottom-right watermark with zero black gaps) */}
+      {/* Full-Screen Equipped Avatar Hero Background (Zero Video, Updates Live When Equipped Avatar Changes) */}
       <div
         aria-hidden="true"
         data-testid="home-bg-layer"
-        className="fixed inset-0 z-0 pointer-events-none overflow-hidden bg-[#060d1f]"
+        className="fixed inset-0 z-0 pointer-events-none overflow-hidden bg-[#050914]"
       >
-        {!videoFailed ? (
-          <video
-            data-testid="lobby-bg-video"
-            src={LOBBY_BG_VIDEO_URL}
-            autoPlay
-            loop
-            muted
-            playsInline
-            onError={() => setVideoFailed(true)}
-            className="absolute inset-0 w-full h-full object-cover object-center scale-[1.16] origin-top-left select-none pointer-events-none"
-          />
-        ) : (
-          !bgFailed && (
+        {!heroImgFailed ? (
+          <>
+            {/* Edge-to-Edge Atmospheric Blurred Backdrop Matching Equipped Avatar Palette */}
             <img
-              src="/assets/aistudio/Gemini_Generated_Image_argaqdargaqdarga_764fcfeb.png"
-              alt="RGM Runner Ground Mobile Neon City Street"
+              key={`ambient-${heroAvatarImageUrl}`}
+              src={heroAvatarImageUrl}
+              alt=""
               referrerPolicy="no-referrer"
-              onError={() => setBgFailed(true)}
-              className="absolute inset-0 w-full h-full object-cover object-center scale-[1.14] origin-top-left select-none pointer-events-none"
+              className="absolute inset-0 w-full h-full object-cover object-center scale-110 blur-2xl opacity-55 saturate-125 select-none pointer-events-none transition-opacity duration-500"
             />
-          )
+
+            {/* Dynamic Studio Accent Radial Rim Lighting */}
+            <div
+              className="absolute inset-0 pointer-events-none"
+              style={{
+                background: `radial-gradient(ellipse 68% 62% at 50% 42%, ${equippedAvatar.accentHex}38 0%, rgba(7,14,28,0.52) 56%, rgba(4,7,15,0.92) 100%)`,
+              }}
+            />
+
+            {/* Full-Screen Crisp Focal Avatar Portrait (Fills Portrait Full-Bleed & Centers Sculpted Hero on Widescreen) */}
+            <div className="absolute inset-0 flex items-center justify-center overflow-hidden">
+              <img
+                key={`hero-${heroAvatarImageUrl}`}
+                data-testid="lobby-avatar-hero-img"
+                src={heroAvatarImageUrl}
+                alt={equippedAvatar.name}
+                referrerPolicy="no-referrer"
+                onError={() => setHeroImgFailed(true)}
+                className="w-full h-full object-cover object-top sm:w-auto sm:min-w-[min(92vh,100vw)] sm:max-w-none sm:h-full sm:object-cover sm:object-top select-none pointer-events-none transition-all duration-500 sm:[mask-image:linear-gradient(to_right,transparent_0%,black_14%,black_86%,transparent_100%)] sm:[-webkit-mask-image:linear-gradient(to_right,transparent_0%,black_14%,black_86%,transparent_100%)]"
+              />
+            </div>
+
+            {/* Subtle Pro Scanline / Cyber Studio Rim Glow */}
+            <div
+              className="absolute inset-0 pointer-events-none"
+              style={{
+                background: `radial-gradient(circle at 50% 34%, transparent 32%, rgba(5,9,20,0.42) 78%, rgba(4,7,15,0.88) 100%)`,
+              }}
+            />
+          </>
+        ) : (
+          <div className="absolute inset-0 flex items-center justify-center bg-[#060d1f]">
+            <TitleLockupSvg />
+          </div>
         )}
 
-        {/* Light, airy edge tint for crisp button contrast without any black blank patch behind bottom buttons */}
+        {/* Top & Bottom Readability Scrims for Crisp Profile Card & Bottom Action Buttons */}
         <div
-          className="absolute inset-x-0 top-0 h-[18%] pointer-events-none"
+          className="absolute inset-x-0 top-0 h-[24%] pointer-events-none"
           style={{
             background:
-              'linear-gradient(to bottom, rgba(6,12,28,0.48) 0%, rgba(6,12,28,0.12) 65%, transparent 100%)',
+              'linear-gradient(to bottom, rgba(4,8,18,0.78) 0%, rgba(4,8,18,0.34) 55%, transparent 100%)',
           }}
         />
         <div
-          className="absolute inset-x-0 bottom-0 h-[22%] pointer-events-none"
+          className="absolute inset-x-0 bottom-0 h-[36%] pointer-events-none"
           style={{
             background:
-              'linear-gradient(to top, rgba(6,12,28,0.34) 0%, rgba(6,12,28,0.08) 65%, transparent 100%)',
+              'linear-gradient(to top, rgba(4,8,18,0.92) 0%, rgba(4,8,18,0.62) 48%, rgba(4,8,18,0.18) 78%, transparent 100%)',
           }}
         />
       </div>
@@ -194,8 +222,10 @@ export function TitleScreen({
             className="pointer-events-auto flex items-center gap-2 sm:gap-2.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/40 hover:border-white/75 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_8px_24px_rgba(0,0,0,0.52)] transition-colors text-left cursor-pointer group min-w-0"
           >
             <PlayerAvatarSvg
-              className="w-9 h-9 sm:w-11 sm:h-11 shrink-0"
+              className="w-10 h-10 sm:w-12 sm:h-12 shrink-0"
               avatarStyle={save.avatarStyle}
+              avatarId={save.equippedAvatarId}
+              frameId={save.equippedAvatarFrameId}
               photoUrl={displayAvatarPhoto}
             />
             <div className="flex flex-col leading-tight pr-0.5 min-w-0">
@@ -285,16 +315,22 @@ export function TitleScreen({
           </div>
         </div>
 
-        {/* Fallback SVG Lockup if both video and fallback image fail */}
-        {videoFailed && bgFailed && (
-          <div className="mt-2 flex flex-col items-center pointer-events-none">
-            <TitleLockupSvg />
-          </div>
-        )}
       </div>
 
-      {/* Open Center Viewport so the Animated RGM Neon Street Video Shines Unobstructed */}
-      <div className="relative z-10 flex-1 pointer-events-none" />
+      {/* Open Center Viewport Highlighting the Equipped Full-Screen Avatar + Subtle Hero Callsign */}
+      <div className="relative z-10 flex-1 flex flex-col items-center justify-end pb-3 sm:pb-4 pointer-events-none">
+        <div className="flex flex-col items-center text-center px-4 select-none">
+          <span
+            data-testid="lobby-equipped-avatar-name"
+            className="text-lg sm:text-2xl font-black uppercase tracking-[0.14em] text-white [text-shadow:0_2px_14px_rgba(0,0,0,0.95)]"
+          >
+            {displayAvatarPhoto ? save.playerName : equippedAvatar.name}
+          </span>
+          <span className="mt-0.5 text-[10px] sm:text-xs font-bold uppercase tracking-[0.2em] text-slate-200/90 [text-shadow:0_1px_8px_rgba(0,0,0,0.95)]">
+            {SHOP_RARITY_META[equippedAvatar.rarity].label} · {equippedFrame.name}
+          </span>
+        </div>
+      </div>
 
       {/* Professional Frosted Action Dock Layered Cleanly Above the Live Video Background */}
       <div className="relative z-10 w-full max-w-5xl mx-auto flex flex-col items-center gap-2 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:items-end sm:gap-5">

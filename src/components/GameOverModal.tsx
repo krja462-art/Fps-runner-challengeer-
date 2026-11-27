@@ -84,10 +84,14 @@ function MatchPlayerSummaryCard({
   role,
   player,
   emptyLabel,
+  localAvatarId,
+  localFrameId,
 }: {
   role: 'winner' | 'defeated';
   player: MatchEndPlayerCard | null;
   emptyLabel: string;
+  localAvatarId?: string;
+  localFrameId?: string;
 }) {
   const isWinner = role === 'winner';
   return (
@@ -117,10 +121,14 @@ function MatchPlayerSummaryCard({
       {player ? (
         <>
           <PlayerAvatarSvg
-            className={`w-11 h-11 sm:w-12 sm:h-12 rounded-lg shrink-0 border-2 ${
-              isWinner ? 'border-amber-300/85' : 'border-rose-400/80'
+            className={`w-11 h-11 sm:w-12 sm:h-12 rounded-lg shrink-0 ${
+              player.isLocal && localFrameId
+                ? ''
+                : `border-2 ${isWinner ? 'border-amber-300/85' : 'border-rose-400/80'}`
             }`}
             avatarStyle={player.avatarStyle}
+            avatarId={player.isLocal ? localAvatarId : undefined}
+            frameId={player.isLocal ? localFrameId : undefined}
             photoUrl={player.photoUrl}
           />
           <div className="min-w-0 flex-1 flex flex-col leading-tight pt-0.5">
@@ -321,6 +329,8 @@ export function GameOverModal({
               <PlayerAvatarSvg
                 className="w-20 h-20 sm:w-24 sm:h-24 rounded-xl"
                 avatarStyle={save.avatarStyle}
+                avatarId={save.equippedAvatarId}
+                frameId={save.equippedAvatarFrameId}
                 photoUrl={localPhotoUrl}
               />
             </div>
@@ -454,11 +464,15 @@ export function GameOverModal({
               role="winner"
               player={summary.winner}
               emptyLabel="1V1 WINNER"
+              localAvatarId={save.equippedAvatarId}
+              localFrameId={save.equippedAvatarFrameId}
             />
             <MatchPlayerSummaryCard
               role="defeated"
               player={summary.defeated}
               emptyLabel="DEFEATED"
+              localAvatarId={save.equippedAvatarId}
+              localFrameId={save.equippedAvatarFrameId}
             />
           </div>
 

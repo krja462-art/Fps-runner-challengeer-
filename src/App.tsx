@@ -14,11 +14,13 @@ import { TitleScreen } from './components/TitleScreen';
 import type { ChatChannelTab } from './components/LobbyCommunityDrawer';
 import {
   auth,
+  completeGoogleRedirectSignIn,
   createDuelInviteRoom,
   ensureRunnerProfile,
   expireDuelInviteRoom,
   finalizeSquadMatchInFirestore,
   findOrJoinOpenSquadRoom,
+  formatGoogleAuthError,
   joinDuelInviteRoom,
   leaveSquadRoom,
   markDuelInviteRoomStarted,
@@ -68,7 +70,8 @@ import {
   loadSaveData,
   markLobbySessionEntered,
   persistSaveData,
-  purchaseOrEquipShopSkin,
+  purchaseOrEquipAvatar,
+  purchaseOrEquipAvatarFrame,
   purchaseUpgrade,
   recordRunOutcome,
   recordSquadMatchResult,
@@ -76,7 +79,6 @@ import {
   resolveDifficultyForLevel,
   updatePlayerProfile,
 } from './game/economy';
-import type { ShopSkinCategory } from './game/shopCatalog';
 import { RunnerEngine } from './game/RunnerEngine';
 import {
   createRankUpPreviewEvent,
@@ -167,6 +169,7 @@ export default function App() {
   const [splashAuthError, setSplashAuthError] = useState<string | null>(null);
   const [introSkipSignal, setIntroSkipSignal] = useState(0);
   const [introExiting, setIntroExiting] = useState(false);
+  const [loadingMode, setLoadingMode] = useState<'startup' | 'return-lobby'>('startup');
 
   // Live Lobby Global Chat, 1v1 Friend Invite Rooms & Today's Distance Leaderboard
   const [remoteChatMessages, setRemoteChatMessages] = useState<LobbyChatMessage[]>([]);
@@ -391,13 +394,38 @@ export default function App() {
 
   const authResolvedRef = useRef(Boolean(auth.currentUser));
 
-  // Initialize Firebase connection probe & Google Auth subscription
+  // Initialize Firebase connection probe, handle Google OAuth redirect return (Android APK/Web), & subscribe to Auth
   useEffect(() => {
     void testFirestoreConnection();
+    void completeGoogleRedirectSignIn()
+      .then((redirectUser) => {
+        if (!redirectUser) return;
+        setSplashAuthError(null);
+        setAuthUser(redirectUser);
+        const withAuth = applyGoogleAuthToSave(
+          saveRef.current,
+          redirectUser.displayName,
+          redirectUser.photoURL,
+          true,
+        );
+        const syncedSave = markLobbySessionEntered(withAuth);
+        updateSave(syncedSave);
+        if (gameStateRef.current === 'splash' || gameStateRef.current === 'intro') {
+          setLoadingMode('startup');
+          gameStateRef.current = 'loading';
+          setGameState('loading');
+        }
+      })
+      .catch((err) => {
+        console.warn('Google redirect sign-in completion failed:', err);
+        setSplashAuthError(formatGoogleAuthError(err));
+      });
+
     const unsub = subscribeAuth((user) => {
       authResolvedRef.current = true;
       setAuthUser(user);
       if (user) {
+        setSplashAuthError(null);
         const withAuth = applyGoogleAuthToSave(
           saveRef.current,
           user.displayName,
@@ -412,6 +440,11 @@ export default function App() {
           syncedSave.hasEnteredLobby !== saveRef.current.hasEnteredLobby
         ) {
           updateSave(syncedSave);
+        }
+        if (gameStateRef.current === 'splash') {
+          setLoadingMode('startup');
+          gameStateRef.current = 'loading';
+          setGameState('loading');
         }
         void ensureRunnerProfile(
           user,
@@ -808,8 +841,10 @@ export default function App() {
     matchFinalizedRef.current = false;
     lastAnnouncedRankTierRef.current = 1;
     setLevelUpQueue([]);
-    gameStateRef.current = 'title';
-    setGameState('title');
+    // Show brisk Return-to-Lobby Loading Screen whenever returning from Gameplay / Pause / GameOver
+    setLoadingMode('return-lobby');
+    gameStateRef.current = 'loading';
+    setGameState('loading');
     engineRef.current?.returnToTitle();
   }, [cleanupRoomListener, clearDuelCountdownTimers]);
 
@@ -1091,9 +1126,9 @@ export default function App() {
     [updateSave],
   );
 
-  const handleBuyOrEquipShopSkin = useCallback(
-    (category: ShopSkinCategory, skinId: string) => {
-      const res = purchaseOrEquipShopSkin(saveRef.current, category, skinId);
+  const handleBuyOrEquipAvatar = useCallback(
+    (avatarId: string) => {
+      const res = purchaseOrEquipAvatar(saveRef.current, avatarId);
       if (res.success) {
         if (res.purchased) {
           soundEngine.playPowerUp();
@@ -1107,11 +1142,18 @@ export default function App() {
     [updateSave],
   );
 
-  const handleSelectHandStyle = useCallback(
-    (handStyle: PersistentSaveData['handStyle']) => {
-      const next = applyGameSettings(saveRef.current, { handStyle });
-      soundEngine.playCoin(1);
-      updateSave(next);
+  const handleBuyOrEquipAvatarFrame = useCallback(
+    (frameId: string) => {
+      const res = purchaseOrEquipAvatarFrame(saveRef.current, frameId);
+      if (res.success) {
+        if (res.purchased) {
+          soundEngine.playPowerUp();
+        } else {
+          soundEngine.playCoin(2);
+        }
+        updateSave(res.save);
+      }
+      return { success: res.success, purchased: res.purchased };
     },
     [updateSave],
   );
@@ -1120,7 +1162,13 @@ export default function App() {
     setSplashAuthError(null);
     setSigningIn(true);
     try {
-      const user = await signInWithGoogle();
+      const outcome = await signInWithGoogle();
+      if (outcome.status === 'redirecting') {
+        // Android WebView / redirect fallback is navigating to Google OAuth
+        return false;
+      }
+      const user = outcome.user;
+      setAuthUser(user);
       const withGoogle = applyGoogleAuthToSave(
         saveRef.current,
         user.displayName,
@@ -1129,30 +1177,38 @@ export default function App() {
       );
       const nextSave = markLobbySessionEntered(withGoogle);
       updateSave(nextSave);
-      const profile = await ensureRunnerProfile(
+
+      // Sync cloud profile & daily leaderboard in background so transient Firestore errors never fail Google Login
+      void ensureRunnerProfile(
         user,
         nextSave.playerName,
         nextSave.avatarStyle,
         nextSave.avatarSource,
         nextSave.photoUrl,
-      );
-      setRunnerProfile(profile);
-      await syncDailyLeaderboardEntry({
-        dayKey: nextSave.todayDateKey,
-        playerName: nextSave.playerName,
-        avatarId: nextSave.avatarStyle,
-        photoUrl: nextSave.avatarSource === 'google' ? nextSave.photoUrl : '',
-        todayDistance: Math.max(nextSave.todayDistance, profile.todayDistance),
-        bestDistance: Math.max(nextSave.bestDistance, profile.bestDistance),
-        matchesWon: Math.max(nextSave.matchesWon, profile.matchesWon),
-      });
+      )
+        .then((profile) => {
+          setRunnerProfile(profile);
+          return syncDailyLeaderboardEntry({
+            dayKey: nextSave.todayDateKey,
+            playerName: nextSave.playerName,
+            avatarId: nextSave.avatarStyle,
+            photoUrl: nextSave.avatarSource === 'google' ? nextSave.photoUrl : '',
+            todayDistance: Math.max(nextSave.todayDistance, profile.todayDistance),
+            bestDistance: Math.max(nextSave.bestDistance, profile.bestDistance),
+            matchesWon: Math.max(nextSave.matchesWon, profile.matchesWon),
+          });
+        })
+        .catch((syncErr) => {
+          console.warn('Background cloud profile sync skipped:', syncErr);
+        });
+
       if (gameStateRef.current === 'matchmaking') {
         handleOpenMatchmaking();
       }
       return true;
     } catch (err) {
       console.warn('Google sign-in cancelled or failed:', err);
-      setSplashAuthError('Google sign-in was cancelled or blocked. Try again or Play as Guest.');
+      setSplashAuthError(formatGoogleAuthError(err));
       return false;
     } finally {
       setSigningIn(false);
@@ -1195,6 +1251,7 @@ export default function App() {
     setIntroExiting(false);
     const hasActiveSession = Boolean(auth.currentUser || saveRef.current.hasEnteredLobby);
     if (hasActiveSession) {
+      setLoadingMode('startup');
       gameStateRef.current = 'loading';
       setGameState('loading');
     } else {
@@ -1209,6 +1266,7 @@ export default function App() {
     if (nextSave !== saveRef.current) {
       updateSave(nextSave);
     }
+    setLoadingMode('startup');
     gameStateRef.current = 'loading';
     setGameState('loading');
   }, [updateSave]);
@@ -1237,6 +1295,7 @@ export default function App() {
         avatarSource: 'preset',
       }),
     );
+    setLoadingMode('startup');
     gameStateRef.current = 'loading';
     setGameState('loading');
   }, [updateSave]);
@@ -1695,6 +1754,7 @@ export default function App() {
         <LoadingScreen
           save={save}
           authUser={authUser}
+          mode={gameState === 'loading' ? loadingMode : 'startup'}
           onComplete={handleLoadingComplete}
         />
       )}
@@ -1756,6 +1816,8 @@ export default function App() {
           squadMatch={squadMatch}
           equippedTrail={save.equippedTrail}
           localPhotoUrl={save.avatarSource === 'google' ? save.photoUrl : ''}
+          localAvatarId={save.equippedAvatarId}
+          localFrameId={save.equippedAvatarFrameId}
           hitFlash={hitFlash}
           coinEarnEvent={coinEarnEvent}
           nearMissAlert={nearMissAlert}
@@ -1832,8 +1894,8 @@ export default function App() {
         <ShopModal
           save={save}
           onUpgrade={handleUpgrade}
-          onBuyOrEquipSkin={handleBuyOrEquipShopSkin}
-          onSelectHandStyle={handleSelectHandStyle}
+          onBuyOrEquipAvatar={handleBuyOrEquipAvatar}
+          onBuyOrEquipAvatarFrame={handleBuyOrEquipAvatarFrame}
           onClose={() => setShowShop(false)}
         />
       )}

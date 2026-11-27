@@ -8,6 +8,7 @@ import { PlayerAvatarSvg, TitleLockupSvg } from './GameIcons';
 interface LoadingScreenProps {
   save: PersistentSaveData;
   authUser: User | null;
+  mode?: 'startup' | 'return-lobby';
   onComplete: () => void;
 }
 
@@ -16,7 +17,7 @@ interface LoadingStage {
   tipText: string;
 }
 
-const LOADING_STAGES: LoadingStage[] = [
+const STARTUP_LOADING_STAGES: LoadingStage[] = [
   {
     statusText: 'PREPARING THE CYBER DOWNTOWN ARENA...',
     tipText: 'USE JUMP & DOUBLE-TAP TO EVADE BARRIERS AND ACTIVATE HOVERBOARD SHIELD!',
@@ -35,9 +36,30 @@ const LOADING_STAGES: LoadingStage[] = [
   },
 ];
 
-const LOAD_DURATION_MS = 2300;
+const RETURN_LOBBY_STAGES: LoadingStage[] = [
+  {
+    statusText: 'RETURNING TO HERO LOBBY...',
+    tipText: 'VISIT THE SHOP TO EQUIP 20 PRO AVATARS & CUSTOM FRAMES FOR YOUR FULL-SCREEN LOBBY!',
+  },
+  {
+    statusText: 'SYNCING RUNNER COINS, RANK & BADGES...',
+    tipText: 'DOUBLE-TAP OR PRESS SPACE DURING RUNS TO ACTIVATE YOUR SHIELD HOVERBOARD!',
+  },
+  {
+    statusText: 'PREPARING AVATAR SHOWCASE...',
+    tipText: 'CHALLENGE FRIENDS TO LIVE 1V1 DUELS ANYTIME FROM THE LOBBY CHAT!',
+  },
+];
 
-export function LoadingScreen({ save, authUser, onComplete }: LoadingScreenProps) {
+const STARTUP_LOAD_DURATION_MS = 2200;
+const RETURN_LOBBY_DURATION_MS = 1150;
+
+export function LoadingScreen({
+  save,
+  authUser,
+  mode = 'startup',
+  onComplete,
+}: LoadingScreenProps) {
   const [progress, setProgress] = useState(0);
   const [stageIndex, setStageIndex] = useState(0);
   const [exiting, setExiting] = useState(false);
@@ -46,6 +68,9 @@ export function LoadingScreen({ save, authUser, onComplete }: LoadingScreenProps
   const finishTimerRef = useRef<number>(0);
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
+
+  const stages = mode === 'return-lobby' ? RETURN_LOBBY_STAGES : STARTUP_LOADING_STAGES;
+  const durationMs = mode === 'return-lobby' ? RETURN_LOBBY_DURATION_MS : STARTUP_LOAD_DURATION_MS;
 
   const runnerLevel = computeRunnerLevel(save.totalDistance);
   const googlePhotoUrl = sanitizePhotoUrl(save.photoUrl || authUser?.photoURL);
@@ -62,25 +87,28 @@ export function LoadingScreen({ save, authUser, onComplete }: LoadingScreenProps
 
   useEffect(() => {
     completedRef.current = false;
+    setExiting(false);
+    setProgress(0);
+    setStageIndex(0);
     const startMs = performance.now();
     let rafId = 0;
     let endTimerId = 0;
 
     const step = (now: number) => {
       const elapsed = Math.max(0, now - startMs);
-      const ratio = Math.max(0, Math.min(1, elapsed / LOAD_DURATION_MS));
+      const ratio = Math.max(0, Math.min(1, elapsed / durationMs));
       const eased = 1 - Math.pow(1 - ratio, 2.1);
       const pct = Math.max(0, Math.min(100, Math.round(eased * 100)));
       setProgress(pct);
 
       const nextStage = Math.max(
         0,
-        Math.min(LOADING_STAGES.length - 1, Math.floor(ratio * LOADING_STAGES.length)),
+        Math.min(stages.length - 1, Math.floor(ratio * stages.length)),
       );
       setStageIndex(nextStage);
 
       if (ratio >= 1) {
-        endTimerId = window.setTimeout(() => finishLoading(), 220);
+        endTimerId = window.setTimeout(() => finishLoading(), 180);
         return;
       }
       rafId = window.requestAnimationFrame(step);
@@ -92,14 +120,15 @@ export function LoadingScreen({ save, authUser, onComplete }: LoadingScreenProps
       window.clearTimeout(endTimerId);
       window.clearTimeout(finishTimerRef.current);
     };
-  }, []);
+  }, [durationMs, stages.length]);
 
-  const safeStageIndex = Math.max(0, Math.min(LOADING_STAGES.length - 1, stageIndex));
-  const activeStage = LOADING_STAGES[safeStageIndex] ?? LOADING_STAGES[0];
+  const safeStageIndex = Math.max(0, Math.min(stages.length - 1, stageIndex));
+  const activeStage = stages[safeStageIndex] ?? stages[0];
 
   return (
     <div
       data-testid="loading-screen"
+      data-loading-mode={mode}
       className={`fixed inset-0 z-40 overflow-hidden bg-[#050812] flex flex-col justify-between transition-opacity duration-300 ${
         exiting ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
@@ -122,7 +151,7 @@ export function LoadingScreen({ save, authUser, onComplete }: LoadingScreenProps
             className="relative max-w-full max-h-full flex items-center justify-center sm:[mask-image:linear-gradient(to_right,transparent_0%,black_10%,black_90%,transparent_100%)] sm:[-webkit-mask-image:linear-gradient(to_right,transparent_0%,black_10%,black_90%,transparent_100%)]"
           >
             <img
-              src="/assets/aistudio/Gemini_Generated_Image_5bpxxm5bpxxm5bpx_0292578b.png"
+              src="/assets/clean/loading_backdrop.jpg"
               alt="RGM Runner Ground Mobile Loading"
               referrerPolicy="no-referrer"
               onError={() => setArtFailed(true)}
@@ -154,8 +183,10 @@ export function LoadingScreen({ save, authUser, onComplete }: LoadingScreenProps
       <header className="relative z-10 w-full max-w-5xl mx-auto px-3 pt-3 sm:px-6 sm:pt-5 flex items-center justify-start gap-3">
         <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-[#080e1f]/88 border border-cyan-400/40 shadow-lg min-w-0">
           <PlayerAvatarSvg
-            className="w-8 h-8 shrink-0"
+            className="w-9 h-9 shrink-0"
             avatarStyle={save.avatarStyle}
+            avatarId={save.equippedAvatarId}
+            frameId={save.equippedAvatarFrameId}
             photoUrl={displayAvatarPhoto}
           />
           <div className="min-w-0 leading-tight">

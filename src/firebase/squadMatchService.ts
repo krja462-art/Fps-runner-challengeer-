@@ -1,9 +1,13 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import {
+  browserLocalPersistence,
   getAuth,
+  getRedirectResult,
   GoogleAuthProvider,
   onAuthStateChanged,
+  setPersistence,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   type User,
 } from 'firebase/auth';
@@ -172,13 +176,77 @@ function normalizeAvatarSource(raw: unknown, photoUrl: string): AvatarSource {
   return raw === 'google' && photoUrl ? 'google' : 'preset';
 }
 
+export function isNativeCapacitorRuntime(): boolean {
+  if (typeof window === 'undefined') return false;
+  const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
+  return Boolean(cap?.isNativePlatform?.());
+}
+
 export function subscribeAuth(cb: (user: User | null) => void): () => void {
   return onAuthStateChanged(auth, cb);
 }
 
-export async function signInWithGoogle(): Promise<User> {
-  const res = await signInWithPopup(auth, googleProvider);
-  return res.user;
+export async function completeGoogleRedirectSignIn(): Promise<User | null> {
+  try {
+    const res = await getRedirectResult(auth);
+    return res?.user ?? null;
+  } catch (err) {
+    console.warn('Google redirect sign-in check failed:', err);
+    return null;
+  }
+}
+
+export type GoogleSignInOutcome =
+  | { status: 'signed_in'; user: User }
+  | { status: 'redirecting' };
+
+export async function signInWithGoogle(): Promise<GoogleSignInOutcome> {
+  try {
+    await setPersistence(auth, browserLocalPersistence);
+  } catch {
+    // Persistence setup is best-effort in restricted WebViews
+  }
+
+  // On native Android/iOS Capacitor WebView, popups lose window.opener; use redirect directly
+  if (isNativeCapacitorRuntime()) {
+    await signInWithRedirect(auth, googleProvider);
+    return { status: 'redirecting' };
+  }
+
+  try {
+    const res = await signInWithPopup(auth, googleProvider);
+    return { status: 'signed_in', user: res.user };
+  } catch (err) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code)
+        : '';
+    if (
+      code === 'auth/popup-blocked' ||
+      code === 'auth/operation-not-supported-in-this-environment'
+    ) {
+      await signInWithRedirect(auth, googleProvider);
+      return { status: 'redirecting' };
+    }
+    throw err;
+  }
+}
+
+export function formatGoogleAuthError(err: unknown): string {
+  const code =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code?: unknown }).code)
+      : '';
+  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+    return 'Google sign-in popup was closed. Tap Sign In with Google again or Play as Guest.';
+  }
+  if (code === 'auth/unauthorized-domain') {
+    return 'This app domain is not yet authorized in Firebase Auth. Add this domain/localhost in Firebase Console → Authentication → Authorized Domains, or Play as Guest.';
+  }
+  if (code === 'auth/network-request-failed') {
+    return 'Network error while connecting to Google. Check your internet connection or Play as Guest.';
+  }
+  return 'Google sign-in could not complete. Try again or continue with Guest Play.';
 }
 
 export async function signOutUser(): Promise<void> {

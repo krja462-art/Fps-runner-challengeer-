@@ -493,30 +493,32 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
       emissiveIntensity: 1.2,
       roughness: 0.14,
     }),
-    // Classic-Professional Aerospace Satin Titanium Armor Plating
+    // HD Aerospace Brushed Satin-Titanium Armor Plating (crisp PBR reflections + CNC bump relief)
     robotArmorMat: new THREE.MeshPhysicalMaterial({
-      color: 0xdce4ee,
+      color: 0xe6eef8,
       map: textures.robotArmorAlbedo,
       bumpMap: textures.robotArmorBump,
-      bumpScale: 0.012,
-      roughness: 0.24,
-      metalness: 0.86,
-      clearcoat: 0.78,
-      clearcoatRoughness: 0.14,
+      bumpScale: 0.018,
+      roughness: 0.21,
+      metalness: 0.9,
+      clearcoat: 0.85,
+      clearcoatRoughness: 0.12,
     }),
-    // Precision-Machined Gunmetal Carbon Exo-Chassis
+    // Matte Gunmetal Carbon-Fiber Inner Exo-Chassis (strong >= 0.35 roughness contrast against polished armor)
     robotFrameMat: new THREE.MeshStandardMaterial({
-      color: 0x1b2230,
-      roughness: 0.48,
-      metalness: 0.68,
+      color: 0x171e2b,
+      bumpMap: textures.robotArmorBump,
+      bumpScale: 0.008,
+      roughness: 0.58,
+      metalness: 0.44,
     }),
     // Mirror-Brushed Aerospace Chrome Actuator Steel
     robotChromeMat: new THREE.MeshPhysicalMaterial({
-      color: 0xeef4fb,
-      roughness: 0.12,
-      metalness: 0.96,
-      clearcoat: 0.5,
-      clearcoatRoughness: 0.1,
+      color: 0xf4f8ff,
+      roughness: 0.1,
+      metalness: 0.98,
+      clearcoat: 0.65,
+      clearcoatRoughness: 0.08,
     }),
     moonMat: new THREE.MeshBasicMaterial({
       color: 0xffffff,
@@ -1194,17 +1196,35 @@ export function buildRobotArmsGroup(assets: SharedAssets): PlayerArmsRig {
     ventralGuard.position.set(0, -0.006, -0.105);
     forearmPivot.add(ventralGuard);
 
-    // Recessed milled cooling louvers along dorsal titanium cowl
+    // Recessed milled cooling louvers + glowing micro-plasma spine along dorsal titanium cowl
     for (let v = 0; v < 3; v++) {
       const vent = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.004, 0.008), assets.robotFrameMat);
       vent.position.set(0, 0.037, -0.055 - v * 0.024);
-      forearmPivot.add(vent);
+      const ventGlow = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.0022, 0.003), subtleCyanLedMat);
+      ventGlow.position.set(0, 0.0392, -0.055 - v * 0.024);
+      forearmPivot.add(vent, ventGlow);
     }
 
-    // Refined hairline cyan telemetry accent along outer flank
-    const hairlineLed = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.0045, 0.145), subtleCyanLedMat);
-    hairlineLed.position.set(side * 0.0355, 0.02, -0.112);
-    forearmPivot.add(hairlineLed);
+    // Layered HD dorsal secondary armor rib + anodized titanium-gold fasteners
+    const dorsalCrest = new THREE.Mesh(
+      new THREE.BoxGeometry(0.022, 0.007, 0.095),
+      assets.robotChromeMat,
+    );
+    dorsalCrest.position.set(0, 0.037, -0.145);
+    const dorsalCoreGlow = new THREE.Mesh(
+      new THREE.BoxGeometry(0.007, 0.004, 0.072),
+      subtleCyanLedMat,
+    );
+    dorsalCoreGlow.position.set(0, 0.041, -0.145);
+    forearmPivot.add(dorsalCrest, dorsalCoreGlow);
+
+    // Dual recessed cyan plasma energy conduits along BOTH flanks of the forearm
+    const flankLedGeo = new THREE.BoxGeometry(0.0045, 0.005, 0.152);
+    for (const fSide of [-1, 1]) {
+      const flankLed = new THREE.Mesh(flankLedGeo, subtleCyanLedMat);
+      flankLed.position.set(fSide * 0.0358, 0.02, -0.112);
+      forearmPivot.add(flankLed);
+    }
 
     // Dual exposed brushed-chrome hydraulic cylinders with anodized brass retaining collars
     const pistonCylinderGeo = new THREE.CylinderGeometry(0.0072, 0.0072, 0.105, 12);
@@ -1283,32 +1303,56 @@ export function buildRobotArmsGroup(assets: SharedAssets): PlayerArmsRig {
     );
     innerGripPad.position.set(0, -0.011, -0.042);
 
-    // Refined dorsal machined titanium inlay + hairline cyan status indicator + brass bolts
+    // HD dorsal machined titanium inlay + luminous hex-reactor core + anodized gold micro-bolts
     const dorsalInlay = new THREE.Mesh(
-      new THREE.BoxGeometry(0.034, 0.004, 0.036),
+      new THREE.BoxGeometry(0.038, 0.005, 0.042),
       assets.robotFrameMat,
     );
-    dorsalInlay.position.set(0, 0.0165, -0.038);
+    dorsalInlay.position.set(0, 0.0168, -0.039);
+    const dorsalBezel = new THREE.Mesh(
+      new THREE.BoxGeometry(0.032, 0.003, 0.034),
+      assets.robotChromeMat,
+    );
+    dorsalBezel.position.set(0, 0.0192, -0.039);
     const handStatusBar = new THREE.Mesh(
-      new THREE.BoxGeometry(0.022, 0.003, 0.006),
+      new THREE.BoxGeometry(0.026, 0.0038, 0.0085),
       subtleCyanLedMat,
     );
-    handStatusBar.position.set(0, 0.019, -0.038);
+    handStatusBar.position.set(0, 0.0212, -0.039);
+    const handSecondaryBar = new THREE.Mesh(
+      new THREE.BoxGeometry(0.016, 0.003, 0.004),
+      subtleCyanLedMat,
+    );
+    handSecondaryBar.position.set(0, 0.021, -0.053);
 
-    // Precision brushed-chrome knuckle bridge axle + anodized brass end caps
+    // Precision brushed-chrome knuckle bridge axle + luminous knuckle LED strip + anodized gold end caps
     const knuckleBar = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.009, 0.009, 0.072, 14),
+      new THREE.CylinderGeometry(0.0095, 0.0095, 0.074, 14),
       assets.robotChromeMat,
     );
     knuckleBar.rotation.z = Math.PI / 2;
-    knuckleBar.position.set(0, 0.004, -0.072);
-    for (const bx of [-0.037, 0.037]) {
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.006, 10), brassAccentMat);
+    knuckleBar.position.set(0, 0.0045, -0.072);
+    const knuckleLedBridge = new THREE.Mesh(
+      new THREE.BoxGeometry(0.062, 0.0035, 0.0045),
+      subtleCyanLedMat,
+    );
+    knuckleLedBridge.position.set(0, 0.014, -0.071);
+    for (const bx of [-0.038, 0.038]) {
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.0078, 0.0078, 0.0065, 10), brassAccentMat);
       cap.rotation.z = Math.PI / 2;
-      cap.position.set(bx, 0.004, -0.072);
+      cap.position.set(bx, 0.0045, -0.072);
       handGroup.add(cap);
     }
-    handGroup.add(palmArmor, innerGripPad, dorsalInlay, handStatusBar, knuckleBar);
+    handGroup.add(
+      palmArmor,
+      innerGripPad,
+      dorsalInlay,
+      dorsalBezel,
+      handStatusBar,
+      handSecondaryBar,
+      knuckleBar,
+      knuckleLedBridge,
+    );
 
     // 4. Five Articulated Precision Fingers with Satin-Titanium Armor, Chrome Hinge Pins & Silicone Grip Tips
     const fingerSpecs = [

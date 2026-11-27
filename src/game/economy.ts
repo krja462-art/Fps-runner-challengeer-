@@ -1,5 +1,11 @@
 import { computeRunnerLevel } from './squadMatch';
 import {
+  AVATAR_FRAMES,
+  AVATAR_ITEMS,
+  DEFAULT_AVATAR_FRAME_ID,
+  DEFAULT_AVATAR_ID,
+} from './avatarCatalog';
+import {
   BOARD_SKINS,
   DEFAULT_BOARD_SKIN_ID,
   DEFAULT_HANDS_SKIN_ID,
@@ -250,6 +256,10 @@ export function createDefaultSaveData(): PersistentSaveData {
     equippedLegsSkin: DEFAULT_LEGS_SKIN_ID,
     unlockedBoardSkins: [DEFAULT_BOARD_SKIN_ID],
     equippedBoardSkin: DEFAULT_BOARD_SKIN_ID,
+    unlockedAvatars: [DEFAULT_AVATAR_ID],
+    equippedAvatarId: DEFAULT_AVATAR_ID,
+    unlockedAvatarFrames: [DEFAULT_AVATAR_FRAME_ID],
+    equippedAvatarFrameId: DEFAULT_AVATAR_FRAME_ID,
     difficulty: 'chill',
     weatherMode: 'auto',
     timeOfDay: 'auto',
@@ -325,10 +335,34 @@ export function loadSaveData(): PersistentSaveData {
         ? parsed.equippedBoardSkin
         : DEFAULT_BOARD_SKIN_ID;
 
-    const handStyle: HandStyle =
-      parsed.handStyle === 'human' || parsed.handStyle === 'robot'
-        ? parsed.handStyle
-        : defaults.handStyle;
+    const validAvatars = Array.isArray(parsed.unlockedAvatars)
+      ? parsed.unlockedAvatars.filter(
+          (id): id is string => typeof id === 'string' && AVATAR_ITEMS.some((a) => a.id === id),
+        )
+      : [...defaults.unlockedAvatars];
+    if (!validAvatars.includes(DEFAULT_AVATAR_ID)) {
+      validAvatars.unshift(DEFAULT_AVATAR_ID);
+    }
+    const equippedAvatarId =
+      typeof parsed.equippedAvatarId === 'string' && validAvatars.includes(parsed.equippedAvatarId)
+        ? parsed.equippedAvatarId
+        : DEFAULT_AVATAR_ID;
+
+    const validAvatarFrames = Array.isArray(parsed.unlockedAvatarFrames)
+      ? parsed.unlockedAvatarFrames.filter(
+          (id): id is string => typeof id === 'string' && AVATAR_FRAMES.some((f) => f.id === id),
+        )
+      : [...defaults.unlockedAvatarFrames];
+    if (!validAvatarFrames.includes(DEFAULT_AVATAR_FRAME_ID)) {
+      validAvatarFrames.unshift(DEFAULT_AVATAR_FRAME_ID);
+    }
+    const equippedAvatarFrameId =
+      typeof parsed.equippedAvatarFrameId === 'string' &&
+      validAvatarFrames.includes(parsed.equippedAvatarFrameId)
+        ? parsed.equippedAvatarFrameId
+        : DEFAULT_AVATAR_FRAME_ID;
+
+    const handStyle: HandStyle = 'robot';
 
     const avatarStyle: AvatarStyle =
       parsed.avatarStyle === 'human' || parsed.avatarStyle === 'robot'
@@ -428,6 +462,10 @@ export function loadSaveData(): PersistentSaveData {
       equippedLegsSkin,
       unlockedBoardSkins: validBoardSkins,
       equippedBoardSkin,
+      unlockedAvatars: validAvatars,
+      equippedAvatarId,
+      unlockedAvatarFrames: validAvatarFrames,
+      equippedAvatarFrameId,
       difficulty,
       weatherMode: 'auto',
       timeOfDay: 'auto',
@@ -629,6 +667,90 @@ export function purchaseOrEquipShopSkin(
   };
 }
 
+export function purchaseOrEquipAvatar(
+  save: PersistentSaveData,
+  avatarId: string,
+): { save: PersistentSaveData; success: boolean; purchased: boolean } {
+  const item = AVATAR_ITEMS.find((a) => a.id === avatarId);
+  if (!item) {
+    return { save, success: false, purchased: false };
+  }
+
+  const isOwned = save.unlockedAvatars.includes(avatarId) || item.cost === 0;
+  if (isOwned) {
+    const nextUnlocked = save.unlockedAvatars.includes(avatarId)
+      ? save.unlockedAvatars
+      : [...save.unlockedAvatars, avatarId];
+    return {
+      save: {
+        ...save,
+        unlockedAvatars: nextUnlocked,
+        equippedAvatarId: avatarId,
+        avatarSource: 'preset',
+      },
+      success: true,
+      purchased: false,
+    };
+  }
+
+  if (save.coins < item.cost) {
+    return { save, success: false, purchased: false };
+  }
+
+  return {
+    save: {
+      ...save,
+      coins: save.coins - item.cost,
+      unlockedAvatars: [...save.unlockedAvatars, avatarId],
+      equippedAvatarId: avatarId,
+      avatarSource: 'preset',
+    },
+    success: true,
+    purchased: true,
+  };
+}
+
+export function purchaseOrEquipAvatarFrame(
+  save: PersistentSaveData,
+  frameId: string,
+): { save: PersistentSaveData; success: boolean; purchased: boolean } {
+  const frame = AVATAR_FRAMES.find((f) => f.id === frameId);
+  if (!frame) {
+    return { save, success: false, purchased: false };
+  }
+
+  const isOwned = save.unlockedAvatarFrames.includes(frameId) || frame.cost === 0;
+  if (isOwned) {
+    const nextUnlocked = save.unlockedAvatarFrames.includes(frameId)
+      ? save.unlockedAvatarFrames
+      : [...save.unlockedAvatarFrames, frameId];
+    return {
+      save: {
+        ...save,
+        unlockedAvatarFrames: nextUnlocked,
+        equippedAvatarFrameId: frameId,
+      },
+      success: true,
+      purchased: false,
+    };
+  }
+
+  if (save.coins < frame.cost) {
+    return { save, success: false, purchased: false };
+  }
+
+  return {
+    save: {
+      ...save,
+      coins: save.coins - frame.cost,
+      unlockedAvatarFrames: [...save.unlockedAvatarFrames, frameId],
+      equippedAvatarFrameId: frameId,
+    },
+    success: true,
+    purchased: true,
+  };
+}
+
 export function grantAdReward(save: PersistentSaveData, amount = AD_REWARD_COINS): PersistentSaveData {
   return {
     ...save,
@@ -742,10 +864,7 @@ export function applyGameSettings(
     typeof patch.musicEnabled === 'boolean' ? patch.musicEnabled : save.musicEnabled;
   const sfxEnabled =
     typeof patch.sfxEnabled === 'boolean' ? patch.sfxEnabled : save.sfxEnabled;
-  const handStyle: HandStyle =
-    patch.handStyle === 'human' || patch.handStyle === 'robot'
-      ? patch.handStyle
-      : save.handStyle;
+  const handStyle: HandStyle = 'robot';
   return {
     ...save,
     controlSensitivity,

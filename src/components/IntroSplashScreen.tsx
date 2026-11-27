@@ -79,7 +79,7 @@ export function IntroSplashScreen({
     <div
       data-testid="intro-splash-screen"
       data-exiting={exiting ? 'true' : 'false'}
-      className={`fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-[#050608] transition-all duration-[560ms] ease-[cubic-bezier(0.16,1,0.3,1)] ${
+      className={`fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-[#020305] transition-all duration-[560ms] ease-[cubic-bezier(0.16,1,0.3,1)] ${
         exiting
           ? 'opacity-0 scale-105 -translate-y-3 blur-[3px] pointer-events-none'
           : 'opacity-100 scale-100 translate-y-0 blur-0'
@@ -95,7 +95,7 @@ export function IntroSplashScreen({
         {!imgFailed ? (
           <div className="relative h-full max-w-full aspect-[1536/2752] flex items-center justify-center">
             <img
-              src="/assets/aistudio/Gemini_Generated_Image_73p1v673p1v673p1_73d573e3.png"
+              src="/assets/clean/intro_splash.jpg"
               alt="RGM - Runner Ground Mobile"
               referrerPolicy="no-referrer"
               onLoad={() => setImgReady(true)}
@@ -111,15 +111,17 @@ export function IntroSplashScreen({
               }}
               className="w-full h-full object-contain select-none pointer-events-none"
             />
-            {/* Seamless cover over bottom-right Gemini corner watermark */}
             <div
               aria-hidden="true"
-              className="absolute bottom-0 right-0 w-[18%] h-[11%] pointer-events-none"
-              style={{
-                background:
-                  'radial-gradient(circle at 68% 62%, #050608 58%, rgba(5,6,8,0.92) 78%, transparent 100%)',
-              }}
-            />
+              className="absolute inset-x-0 bottom-5 sm:bottom-7 flex flex-col items-center justify-center text-center pointer-events-none select-none px-4"
+            >
+              <span className="text-[10px] sm:text-xs font-bold uppercase tracking-[0.22em] text-slate-400/90">
+                © 2026 RGM STUDIO · ALL RIGHTS RESERVED
+              </span>
+              <span className="mt-1 text-[9px] sm:text-[10px] font-semibold uppercase tracking-[0.26em] text-slate-500">
+                FIGHT FOR SURVIVAL
+              </span>
+            </div>
           </div>
         ) : (
           <div className="flex flex-col items-center justify-center text-center px-6 select-none">

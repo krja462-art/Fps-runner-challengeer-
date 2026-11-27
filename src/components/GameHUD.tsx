@@ -29,6 +29,8 @@ interface GameHUDProps {
   squadMatch: SquadMatchState;
   equippedTrail: HoverboardTrailId;
   localPhotoUrl?: string;
+  localAvatarId?: string;
+  localFrameId?: string;
   hitFlash: 'red' | 'cyan' | 'gold' | 'death' | null;
   coinEarnEvent?: CoinEarnPopupEvent | null;
   nearMissAlert?: boolean;
@@ -43,10 +45,14 @@ function SquadMemberCard({
   runner,
   side,
   localPhotoUrl,
+  localAvatarId,
+  localFrameId,
 }: {
   runner: SquadRunner;
   side: 'ally' | 'enemy';
   localPhotoUrl?: string;
+  localAvatarId?: string;
+  localFrameId?: string;
 }) {
   const isAlly = side === 'ally';
   const accentBar = !runner.alive
@@ -87,8 +93,10 @@ function SquadMemberCard({
       {/* Sharp Framed Runner Avatar */}
       <div className="relative shrink-0">
         <PlayerAvatarSvg
-          className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg border-2 ${avatarBorder} shadow-[0_2px_8px_rgba(0,0,0,0.65)]`}
+          className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg ${runner.isLocalPlayer && localFrameId ? '' : `border-2 ${avatarBorder}`} shadow-[0_2px_8px_rgba(0,0,0,0.65)]`}
           avatarStyle={runner.avatarId}
+          avatarId={runner.isLocalPlayer ? localAvatarId : undefined}
+          frameId={runner.isLocalPlayer ? localFrameId : undefined}
           photoUrl={runner.isLocalPlayer ? localPhotoUrl : ''}
         />
         <span
@@ -157,6 +165,8 @@ export function GameHUD({
   squadMatch,
   equippedTrail,
   localPhotoUrl,
+  localAvatarId,
+  localFrameId,
   hitFlash,
   coinEarnEvent = null,
   nearMissAlert = false,
@@ -278,6 +288,8 @@ export function GameHUD({
                   runner={member}
                   side="ally"
                   localPhotoUrl={localPhotoUrl}
+                  localAvatarId={localAvatarId}
+                  localFrameId={localFrameId}
                 />
               ))}
             </div>

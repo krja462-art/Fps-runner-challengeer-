@@ -148,7 +148,7 @@ export function SplashScreen({
         {!heroFailed && (
           <div className="w-full max-w-[490px] h-full min-w-0 px-2 sm:px-0 flex items-center justify-center sm:[mask-image:linear-gradient(to_right,transparent_0%,black_10%,black_90%,transparent_100%)] sm:[-webkit-mask-image:linear-gradient(to_right,transparent_0%,black_10%,black_90%,transparent_100%)]">
             <img
-              src="/assets/aistudio/Gemini_Generated_Image_gxwem7gxwem7gxwe_b8bf7d32.png"
+              src="/assets/clean/login_backdrop.jpg"
               alt=""
               referrerPolicy="no-referrer"
               onError={() => setHeroFailed(true)}
@@ -262,6 +262,8 @@ export function SplashScreen({
                 <PlayerAvatarSvg
                   className="w-10 h-10 shrink-0"
                   avatarStyle={save.avatarStyle}
+                  avatarId={save.equippedAvatarId}
+                  frameId={save.equippedAvatarFrameId}
                   photoUrl={displayAvatarPhoto}
                 />
                 <div className="min-w-0">
