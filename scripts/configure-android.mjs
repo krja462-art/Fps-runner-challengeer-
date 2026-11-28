@@ -4,8 +4,11 @@ import path from 'node:path';
 
 const rootDir = process.cwd();
 const androidDir = path.join(rootDir, 'android');
-const resDir = path.join(androidDir, 'app', 'src', 'main', 'res');
-const manifestPath = path.join(androidDir, 'app', 'src', 'main', 'AndroidManifest.xml');
+const appDir = path.join(androidDir, 'app');
+const resDir = path.join(appDir, 'src', 'main', 'res');
+const manifestPath = path.join(appDir, 'src', 'main', 'AndroidManifest.xml');
+const appGradlePath = path.join(appDir, 'build.gradle');
+const proguardPath = path.join(appDir, 'proguard-rules.pro');
 const primaryIconPath = path.join(rootDir, 'resources', 'icon.png');
 const fallbackIconPath = path.join(
   rootDir,
@@ -15,6 +18,9 @@ const fallbackIconPath = path.join(
   'Gemini_Generated_Image_zbsfoyzbsfoyzbsf_50263013.png',
 );
 const sourceIconPath = fs.existsSync(primaryIconPath) ? primaryIconPath : fallbackIconPath;
+
+const APP_VERSION_CODE = 10200;
+const APP_VERSION_NAME = '1.2.0';
 
 if (!fs.existsSync(androidDir)) {
   console.error('Android directory not found. Run "npx cap add android" first.');
@@ -46,7 +52,7 @@ function writeResizedPng(src, dest, sizePx, canResize) {
   fs.copyFileSync(src, dest);
 }
 
-// 1. Apply custom RGM App Icon across all Android mipmap launcher folders
+// 1. Apply custom RGM App Icon across all Android mipmap launcher folders (full adaptive + round + legacy)
 if (fs.existsSync(sourceIconPath)) {
   const canResize = hasImageMagickConvert();
   const mipmapSpecs = [
@@ -91,30 +97,135 @@ if (fs.existsSync(sourceIconPath)) {
   console.warn('Custom RGM icon not found at:', sourceIconPath);
 }
 
-// 2. Configure AndroidManifest.xml for portrait full-screen runner gameplay
+// 2. Write strict HTTPS-only Network Security Config (Uptodown / Play Protect security compliance)
+const xmlDir = path.join(resDir, 'xml');
+fs.mkdirSync(xmlDir, { recursive: true });
+const networkSecurityXml = `<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
+`;
+fs.writeFileSync(path.join(xmlDir, 'network_security_config.xml'), networkSecurityXml, 'utf8');
+console.log('Configured strict HTTPS-only network_security_config.xml.');
+
+// 3. Configure AndroidManifest.xml for Uptodown compliance (minimal safe permissions, HTTPS-only, hardware acceleration, portrait, vibrate)
 if (fs.existsSync(manifestPath)) {
   let manifest = fs.readFileSync(manifestPath, 'utf8');
+
+  // Ensure portrait orientation on MainActivity
   if (!manifest.includes('android:screenOrientation=')) {
     manifest = manifest.replace(
       /(<activity\b[^>]*android:name="[^"]*MainActivity")/,
       '$1\n            android:screenOrientation="portrait"',
     );
   }
+
+  // Harden <application> attributes for store distribution (no cleartext HTTP, no backup leakage, HW WebGL enabled)
+  const appAttrs = [
+    ['android:usesCleartextTraffic=', 'android:usesCleartextTraffic="false"'],
+    ['android:networkSecurityConfig=', 'android:networkSecurityConfig="@xml/network_security_config"'],
+    ['android:allowBackup=', 'android:allowBackup="false"'],
+    ['android:hardwareAccelerated=', 'android:hardwareAccelerated="true"'],
+  ];
+  for (const [key, attr] of appAttrs) {
+    if (manifest.includes(key)) {
+      manifest = manifest.replace(new RegExp(`${key}"[^"]*"`), attr);
+    } else {
+      manifest = manifest.replace(/<application\b/, `<application\n        ${attr}`);
+    }
+  }
+
+  // Ensure strictly minimal required permissions (INTERNET, ACCESS_NETWORK_STATE, VIBRATE)
+  const requiredPermissions = [
+    'android.permission.INTERNET',
+    'android.permission.ACCESS_NETWORK_STATE',
+    'android.permission.VIBRATE',
+  ];
+  for (const perm of requiredPermissions) {
+    if (!manifest.includes(perm)) {
+      manifest = manifest.replace(
+        /<\/manifest>/,
+        `    <uses-permission android:name="${perm}" />\n</manifest>`,
+      );
+    }
+  }
+
+  // Declare OpenGL ES 2.0+ feature cleanly for store device compatibility
+  if (!manifest.includes('android:glEsVersion')) {
+    manifest = manifest.replace(
+      /<\/manifest>/,
+      `    <uses-feature android:glEsVersion="0x00020000" android:required="true" />\n</manifest>`,
+    );
+  }
+
   fs.writeFileSync(manifestPath, manifest, 'utf8');
-  console.log('Configured AndroidManifest.xml screenOrientation="portrait".');
+  console.log('Hardened AndroidManifest.xml for Uptodown release compliance.');
 }
 
-// 3. Enable full-screen mode in values/styles.xml (API 24+ safe) and display cutout mode in values-v28/styles.xml
+// 4. Configure android/app/build.gradle with semantic versionCode/versionName & production release signing
+if (fs.existsSync(appGradlePath)) {
+  let gradle = fs.readFileSync(appGradlePath, 'utf8');
+
+  gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${APP_VERSION_CODE}`);
+  gradle = gradle.replace(/versionName\s+"[^"]*"/, `versionName "${APP_VERSION_NAME}"`);
+
+  if (!gradle.includes('signingConfigs')) {
+    const signingBlock = `
+    signingConfigs {
+        release {
+            def ksPath = System.getenv("RGM_KEYSTORE_PATH")
+            if (ksPath != null && file(ksPath).exists()) {
+                storeFile file(ksPath)
+                storePassword System.getenv("RGM_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("RGM_KEY_ALIAS")
+                keyPassword System.getenv("RGM_KEY_PASSWORD")
+                enableV1Signing true
+                enableV2Signing true
+                enableV3Signing true
+            }
+        }
+    }
+    buildTypes {`;
+    gradle = gradle.replace(/buildTypes\s*\{/, signingBlock);
+  }
+
+  if (!gradle.includes('signingConfig signingConfigs.release')) {
+    gradle = gradle.replace(
+      /(release\s*\{)/,
+      `$1\n            debuggable false\n            def ksPath = System.getenv("RGM_KEYSTORE_PATH")\n            if (ksPath != null && file(ksPath).exists()) {\n                signingConfig signingConfigs.release\n            }`,
+    );
+  }
+
+  fs.writeFileSync(appGradlePath, gradle, 'utf8');
+  console.log(
+    `Configured android/app/build.gradle (versionCode=${APP_VERSION_CODE}, versionName=${APP_VERSION_NAME}, release signing).`,
+  );
+}
+
+// 5. Write clean ProGuard rules keeping Capacitor WebView & JS Bridge intact
+const proguardRules = `# Keep Capacitor Bridge & Plugin annotations intact for release builds
+-keep class com.getcapacitor.** { *; }
+-keep class com.rgmstudio.runnerground.** { *; }
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+-dontwarn com.getcapacitor.**
+`;
+fs.writeFileSync(proguardPath, proguardRules, 'utf8');
+
+// 6. Enable edge-to-edge full-screen mode & cutout support (no black bar on notched phones)
 const stylesPath = path.join(resDir, 'values', 'styles.xml');
 if (fs.existsSync(stylesPath)) {
   let styles = fs.readFileSync(stylesPath, 'utf8');
   if (!styles.includes('android:windowFullscreen')) {
     styles = styles.replace(
       /(<style name="AppTheme\.NoActionBar"[^>]*>)/,
-      `$1\n        <item name="android:windowFullscreen">true</item>`,
+      `$1\n        <item name="android:windowFullscreen">true</item>\n        <item name="android:statusBarColor">#060913</item>\n        <item name="android:navigationBarColor">#060913</item>`,
     );
     fs.writeFileSync(stylesPath, styles, 'utf8');
-    console.log('Enabled full-screen mode in Android values/styles.xml.');
+    console.log('Enabled full-screen edge-to-edge mode in Android values/styles.xml.');
   }
 }
 
@@ -128,10 +239,12 @@ const stylesV28Xml = `<?xml version="1.0" encoding="utf-8"?>
         <item name="android:background">@null</item>
         <item name="android:windowFullscreen">true</item>
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <item name="android:statusBarColor">#060913</item>
+        <item name="android:navigationBarColor">#060913</item>
     </style>
 </resources>
 `;
 fs.writeFileSync(path.join(valuesV28Dir, 'styles.xml'), stylesV28Xml, 'utf8');
-console.log('Configured API 28+ display cutout mode in values-v28/styles.xml.');
+console.log('Configured API 28+ edge-to-edge display cutout mode in values-v28/styles.xml.');
 
-console.log('Android Capacitor configuration complete.');
+console.log('Uptodown-compliant Android Capacitor configuration complete.');

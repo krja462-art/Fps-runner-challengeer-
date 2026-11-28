@@ -5,7 +5,6 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { soundEngine, triggerHaptic } from './audio';
-import { DeathReplayRecorder } from './deathReplay';
 import { getTrailConfig } from './economy';
 import { computeDeathChromaticShake } from './vfxEffects';
 import {
@@ -372,7 +371,6 @@ export class RunnerEngine {
   private isSoftwareGl = false;
   private perfGovernor = new AdaptivePerformanceGovernor(24);
   private shadowFrameCounter = 0;
-  private deathReplayRecorder = new DeathReplayRecorder();
   private pendingDeathCrashTimer = 0;
   private pendingDeathRunStats: RunStats | null = null;
   private deathSlumpProgress = 0;
@@ -599,7 +597,7 @@ export class RunnerEngine {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.04;
+    this.renderer.toneMappingExposure = 1.08;
     this.renderer.setPixelRatio(
       resolveOptimalDpr(
         this.graphicsQuality,
@@ -633,9 +631,10 @@ export class RunnerEngine {
     this.camera.position.set(0, 2.2, 0);
     this.scene.add(this.camera);
 
-    // Mandatory studio PBR environment map
+    // Mandatory studio PBR environment map (boosted intensity for crisp HD metallic robot hands & vehicles)
     const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 1.22;
     pmremGenerator.dispose();
 
     // Warm golden dusk sunlight key light + cool sky / urban ground HemisphereLight fill
@@ -1256,7 +1255,8 @@ export class RunnerEngine {
     spread = 6.5,
   ): void {
     _color.setHex(hexColor);
-    for (let i = 0; i < count; i++) {
+    const effectiveCount = this.isMobileDevice ? Math.max(3, Math.round(count * 0.58)) : count;
+    for (let i = 0; i < effectiveCount; i++) {
       const slot = this.particles[this.particleCursor];
       this.particleCursor = (this.particleCursor + 1) % PARTICLE_POOL_SIZE;
       slot.active = true;
@@ -2753,7 +2753,6 @@ export class RunnerEngine {
     this.carPassedIds.clear();
     this.nearMissIds.clear();
     this.jumpedObstacleIds.clear();
-    this.deathReplayRecorder.reset();
     this.pendingDeathCrashTimer = 0;
     this.pendingDeathRunStats = null;
     this.deathSlumpProgress = 0;
@@ -2864,7 +2863,6 @@ export class RunnerEngine {
 
   public reviveCurrentRun(): void {
     revivePlayer(this.world);
-    this.deathReplayRecorder.reset();
     this.pendingDeathCrashTimer = 0;
     this.pendingDeathRunStats = null;
     this.deathSlumpProgress = 0;
@@ -3060,82 +3058,30 @@ export class RunnerEngine {
           this.peakSpeedKmh = Math.round(curSpeedKmh);
         }
 
-        // Capture rolling 2.0-second Death Replay movement & nearby obstacles sample
-        const captureReplaySample = () => {
-          const nearbyObstacles = [];
-          for (let i = 0; i < this.world.obstacles.length; i++) {
-            const obs = this.world.obstacles[i];
-            if (obs.destroyed) continue;
-            const relZ = obs.z - p.z;
-            if (relZ >= -46 && relZ <= 14) {
-              nearbyObstacles.push({
-                id: obs.id,
-                type: obs.type,
-                lane: obs.lane,
-                relZ,
-                length: obs.length,
-              });
-            }
-          }
-          return {
-            tSec: this.runElapsedSec,
-            x: p.x,
-            y: p.y,
-            z: p.z,
-            lane: p.targetLane,
-            speedKmh: Math.round(curSpeedKmh),
-            isJumping: !p.isGrounded && p.y > 0.15,
-            isSliding: p.isSliding,
-            hoverboardActive: p.hoverboardTimer > 0,
-            nearbyObstacles,
-          };
-        };
-
-        if (!events.crashed) {
-          this.deathReplayRecorder.record(captureReplaySample());
-        }
-
         if (events.crashed) {
           this.resetStuntCombo();
           soundEngine.playCrash();
           soundEngine.stopMusic();
           triggerHaptic([85, 35, 110]);
           this.callbacks.onHitFlash('death');
-          this.collisionShakeDuration = 0.62;
-          this.collisionShakeTimer = 0.62;
-          this.collisionShakeMagnitude = 0.42 * this.screenShakeScale;
+          this.collisionShakeDuration = 0.48;
+          this.collisionShakeTimer = 0.48;
+          this.collisionShakeMagnitude = 0.4 * this.screenShakeScale;
           this.collisionBaseCamX = p.x;
           this.collisionBaseCamY = getPlayerEyeHeight(p);
           this.collisionBaseCamZ = p.z;
           this.deathSlumpProgress = 0;
 
-          // Multi-layered AAA Death Shatter Effect: additive plasma blast + shockwave ring + crimson/amber/scrap burst
+          // Crisp crash impact burst
           this.spawnDeathAdditiveBlast(p.x, p.y + 1.05, p.z - 1.35);
-          this.spawnParticleBurst(p.x, p.y + 1.12, p.z - 1.45, 28, 0xf43f5e, 14.5);
-          this.spawnParticleBurst(p.x, p.y + 1.02, p.z - 1.55, 20, 0xf97316, 12.2);
-          this.spawnParticleBurst(p.x, p.y + 1.18, p.z - 1.35, 16, 0xe2e8f0, 15.8);
-          this.spawnScrapMetalSparks(p.x, p.y + 0.9, p.z - 1.2, p.x >= 0 ? 1 : -1, 12, 1.0, p.speed);
+          this.spawnParticleBurst(p.x, p.y + 1.12, p.z - 1.45, 22, 0xf43f5e, 14.0);
+          this.spawnParticleBurst(p.x, p.y + 1.02, p.z - 1.55, 16, 0xf97316, 12.0);
+          this.spawnParticleBurst(p.x, p.y + 1.18, p.z - 1.35, 12, 0xe2e8f0, 15.0);
+          this.spawnScrapMetalSparks(p.x, p.y + 0.9, p.z - 1.2, p.x >= 0 ? 1 : -1, 10, 1.0, p.speed);
 
           this.gameState = 'gameover';
           const hud = this.buildCurrentHUDState();
           this.callbacks.onHUDUpdate(hud);
-
-          const fatalObs = events.fatalObstacle ?? {
-            id: -1,
-            type: 'low_barrier' as const,
-            lane: p.targetLane,
-            z: p.z - 1,
-            length: 2,
-          };
-          const deathReplay = this.deathReplayRecorder.buildSummary({
-            impactTimeSec: this.runElapsedSec,
-            finalSample: captureReplaySample(),
-            fatalObstacle: fatalObs,
-            distanceMeters: hud.distance,
-            scoreAtImpact: hud.score,
-            coinsAtImpact: hud.runCoins,
-            zoneName: hud.zoneName,
-          });
 
           const finalStats: RunStats = {
             score: hud.score,
@@ -3144,15 +3090,14 @@ export class RunnerEngine {
             topSpeedKmh: Math.max(this.peakSpeedKmh, hud.speedKmh),
             isNewHighScore: hud.score > this.saveData.highScore && hud.score > 0,
             revivedOnce: p.revivedOnce,
-            deathReplay,
           };
 
-          // Brief dramatic slow-motion crash impact beat (0.55s) before opening Death Replay summary
+          // Brief snappy impact beat before transitioning directly to Game Over results
           if (this.isSoftwareGl) {
             this.callbacks.onGameOver(finalStats);
           } else {
             this.pendingDeathRunStats = finalStats;
-            this.pendingDeathCrashTimer = 0.55;
+            this.pendingDeathCrashTimer = 0.42;
           }
         }
 

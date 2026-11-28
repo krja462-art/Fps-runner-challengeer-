@@ -129,59 +129,85 @@ export function LoadingScreen({
     <div
       data-testid="loading-screen"
       data-loading-mode={mode}
-      className={`fixed inset-0 z-40 overflow-hidden bg-[#050812] flex flex-col justify-between transition-opacity duration-300 ${
+      className={`fixed inset-0 z-40 h-dvh w-screen overflow-hidden bg-[#071126] flex flex-col justify-between transition-opacity duration-300 ${
         exiting ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >
-      {/* Full-Height Split Red/Cyan RGM Loading Artwork Backdrop (Baked Text & Watermark Masked Cleanly) */}
+      {/* Full-Bleed Edge-to-Edge Split Red/Cyan RGM Loading Artwork Backdrop (Zero Top Black Void) */}
       <div
         aria-hidden="true"
-        className="fixed inset-0 pointer-events-none flex items-center justify-center overflow-hidden"
+        data-testid="loading-backdrop-stage"
+        className="fixed inset-0 w-full h-full pointer-events-none overflow-hidden"
         style={{
           background:
-            'radial-gradient(circle at 38% 48%, rgba(239, 68, 68, 0.14) 0%, rgba(15, 23, 42, 0.25) 45%, #050812 85%), radial-gradient(circle at 64% 48%, rgba(34, 211, 238, 0.16) 0%, rgba(5, 8, 18, 0.92) 72%)',
+            'radial-gradient(ellipse 85% 58% at 24% 26%, rgba(239, 68, 68, 0.32) 0%, rgba(15, 23, 42, 0.25) 48%, transparent 80%), radial-gradient(ellipse 85% 58% at 78% 24%, rgba(34, 211, 238, 0.34) 0%, rgba(12, 26, 54, 0.35) 52%, transparent 82%), linear-gradient(180deg, #0b1c3a 0%, #09152c 42%, #050a18 100%)',
         }}
       >
         {!artFailed ? (
-          <div
-            style={{
-              width: 'min(100vw, calc(100vh * 1536 / 2752))',
-              aspectRatio: '1536 / 2752',
-            }}
-            className="relative max-w-full max-h-full flex items-center justify-center sm:[mask-image:linear-gradient(to_right,transparent_0%,black_10%,black_90%,transparent_100%)] sm:[-webkit-mask-image:linear-gradient(to_right,transparent_0%,black_10%,black_90%,transparent_100%)]"
-          >
+          <>
+            {/* Ambient full-bleed wide fill for desktop/tablet wings so edges stay rich & luminous */}
             <img
               src="/assets/clean/loading_backdrop.jpg"
-              alt="RGM Runner Ground Mobile Loading"
+              alt=""
               referrerPolicy="no-referrer"
               onError={() => setArtFailed(true)}
-              style={{
-                maskImage:
-                  'linear-gradient(to bottom, black 0%, black 66%, transparent 74%, transparent 100%)',
-                WebkitMaskImage:
-                  'linear-gradient(to bottom, black 0%, black 66%, transparent 74%, transparent 100%)',
-              }}
-              className="w-full h-full object-cover select-none pointer-events-none"
+              className="hidden sm:block absolute inset-0 w-full h-full object-cover object-[50%_24%] scale-[1.24] opacity-42 saturate-125 select-none pointer-events-none"
             />
-            {/* Seamless bottom cover over baked static progress text, bar & corner watermark */}
+
+            {/* Primary Razor-Sharp Hero Plate: Full-Height & Top-Bleed Scaled to Crop Raw Corner Artifacts */}
+            <div className="absolute inset-0 flex items-stretch justify-center overflow-hidden">
+              <div className="relative w-full sm:w-auto sm:min-w-[540px] sm:max-w-[680px] h-full overflow-hidden sm:[mask-image:linear-gradient(to_right,transparent_0%,black_12%,black_88%,transparent_100%)] sm:[-webkit-mask-image:linear-gradient(to_right,transparent_0%,black_12%,black_88%,transparent_100%)]">
+                <img
+                  src="/assets/clean/loading_backdrop.jpg"
+                  alt="RGM Runner Ground Mobile Loading"
+                  referrerPolicy="no-referrer"
+                  onError={() => setArtFailed(true)}
+                  style={{
+                    maskImage:
+                      'linear-gradient(to bottom, black 0%, black 70%, transparent 82%, transparent 100%)',
+                    WebkitMaskImage:
+                      'linear-gradient(to bottom, black 0%, black 70%, transparent 82%, transparent 100%)',
+                  }}
+                  className="w-full h-full object-cover object-[50%_24%] scale-[1.16] -translate-y-[2.5%] select-none pointer-events-none"
+                />
+              </div>
+            </div>
+
+            {/* Luminous Top Cyber Horizon Atmospheric Wash (replaces dark top void & masks top-right artifact) */}
             <div
-              className="absolute inset-x-0 bottom-0 h-[31%] pointer-events-none"
+              className="absolute inset-x-0 top-0 h-32 sm:h-36 pointer-events-none"
               style={{
                 background:
-                  'linear-gradient(to top, #050812 0%, #050812 72%, rgba(5,8,18,0.88) 88%, transparent 100%)',
+                  'linear-gradient(180deg, rgba(14, 34, 68, 0.82) 0%, rgba(12, 28, 58, 0.36) 54%, transparent 100%)',
               }}
             />
-          </div>
+            <div
+              className="absolute right-0 top-0 w-44 h-24 sm:w-64 sm:h-28 pointer-events-none"
+              style={{
+                background:
+                  'radial-gradient(ellipse at 92% 8%, rgba(14, 165, 233, 0.28) 0%, rgba(11, 28, 58, 0.65) 48%, transparent 82%)',
+              }}
+            />
+
+            {/* Seamless bottom cover over baked static footer region */}
+            <div
+              className="absolute inset-x-0 bottom-0 h-[34%] pointer-events-none"
+              style={{
+                background:
+                  'linear-gradient(to top, #050a18 0%, #060d1f 68%, rgba(6,13,31,0.82) 86%, transparent 100%)',
+              }}
+            />
+          </>
         ) : (
-          <div className="flex flex-col items-center justify-center px-6">
+          <div className="w-full h-full flex flex-col items-center justify-center px-6">
             <TitleLockupSvg />
           </div>
         )}
       </div>
 
-      {/* Top Overlay: Compact Runner Profile Chip */}
-      <header className="relative z-10 w-full max-w-5xl mx-auto px-3 pt-3 sm:px-6 sm:pt-5 flex items-center justify-start gap-3">
-        <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-[#080e1f]/88 border border-cyan-400/40 shadow-lg min-w-0">
+      {/* Top Overlay: Compact Runner Profile Chip with Android Display Cutout Safe-Area Padding */}
+      <header className="relative z-10 w-full max-w-5xl mx-auto px-3 pt-[max(0.75rem,env(safe-area-inset-top))] sm:px-6 sm:pt-5 flex items-center justify-start gap-3">
+        <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-[#09162f]/90 border border-cyan-400/50 shadow-lg min-w-0">
           <PlayerAvatarSvg
             className="w-9 h-9 shrink-0"
             avatarStyle={save.avatarStyle}
@@ -204,7 +230,7 @@ export function LoadingScreen({
       <div className="flex-1 min-h-[160px]" aria-hidden="true" />
 
       {/* Bottom Live Loading Bar Overlay Matching Reference Layout (Zero Watermark) */}
-      <footer className="relative z-10 w-full max-w-[540px] mx-auto px-4 pb-4 sm:pb-6 flex flex-col gap-2">
+      <footer className="relative z-10 w-full max-w-[540px] mx-auto px-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-6 flex flex-col gap-2">
         <div className="flex items-end justify-between gap-3">
           <p className="text-[11px] sm:text-xs font-extrabold uppercase tracking-wide text-slate-100 leading-tight drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)]">
             {activeStage.statusText} ({progress}%)
@@ -238,8 +264,8 @@ export function LoadingScreen({
         </p>
 
         {/* Clean Version & Studio Footer (Zero Watermark) */}
-        <p className="text-center text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500 pt-1">
-          v1.0.4 · © 2026 RGM STUDIO. ALL RIGHTS RESERVED.
+        <p className="text-center text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400 pt-1">
+          v1.2.0 · © 2026 RGM STUDIO. ALL RIGHTS RESERVED.
         </p>
       </footer>
     </div>

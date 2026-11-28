@@ -493,32 +493,34 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
       emissiveIntensity: 1.2,
       roughness: 0.14,
     }),
-    // HD Aerospace Brushed Satin-Titanium Armor Plating (crisp PBR reflections + CNC bump relief)
+    // HD Aerospace Glossy Clearcoat Colorful Cyber-Mecha Armor Plating (crisp PBR reflections + CNC bump relief)
     robotArmorMat: new THREE.MeshPhysicalMaterial({
-      color: 0xe6eef8,
+      color: 0xffffff,
       map: textures.robotArmorAlbedo,
       bumpMap: textures.robotArmorBump,
-      bumpScale: 0.018,
-      roughness: 0.21,
-      metalness: 0.9,
-      clearcoat: 0.85,
-      clearcoatRoughness: 0.12,
+      bumpScale: 0.02,
+      roughness: 0.18,
+      metalness: 0.88,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.08,
+      envMapIntensity: 1.35,
     }),
-    // Matte Gunmetal Carbon-Fiber Inner Exo-Chassis (strong >= 0.35 roughness contrast against polished armor)
+    // Matte Gunmetal Carbon-Fiber Inner Exo-Chassis (strong >= 0.40 roughness contrast against glossy armor)
     robotFrameMat: new THREE.MeshStandardMaterial({
-      color: 0x171e2b,
+      color: 0x111827,
       bumpMap: textures.robotArmorBump,
       bumpScale: 0.008,
-      roughness: 0.58,
-      metalness: 0.44,
+      roughness: 0.62,
+      metalness: 0.45,
     }),
     // Mirror-Brushed Aerospace Chrome Actuator Steel
     robotChromeMat: new THREE.MeshPhysicalMaterial({
-      color: 0xf4f8ff,
-      roughness: 0.1,
+      color: 0xf8fafc,
+      roughness: 0.09,
       metalness: 0.98,
-      clearcoat: 0.65,
-      clearcoatRoughness: 0.08,
+      clearcoat: 0.8,
+      clearcoatRoughness: 0.06,
+      envMapIntensity: 1.45,
     }),
     moonMat: new THREE.MeshBasicMaterial({
       color: 0xffffff,
@@ -1094,24 +1096,43 @@ export function buildPlayerArmsGroup(assets: SharedAssets): PlayerArmsRig {
 export function buildRobotArmsGroup(assets: SharedAssets): PlayerArmsRig {
   const group = new THREE.Group();
 
-  // Warm precision-anodized titanium-brass accent for classic luxury robotics fasteners & collars
+  // Championship 24K anodized gold fasteners, joint collars & precision mechanical locks
   const brassAccentMat = new THREE.MeshPhysicalMaterial({
-    color: 0xc9a36a,
-    roughness: 0.24,
-    metalness: 0.92,
-    clearcoat: 0.45,
+    color: 0xfbbf24,
+    roughness: 0.17,
+    metalness: 0.95,
+    clearcoat: 0.85,
+    clearcoatRoughness: 0.08,
+    envMapIntensity: 1.4,
+  });
+  // Vibrant anodized solar-crimson secondary aero armor plates (forearm racing fins, knuckle shield, finger caps)
+  const crimsonArmorAccentMat = new THREE.MeshPhysicalMaterial({
+    color: 0xf43f5e,
+    roughness: 0.19,
+    metalness: 0.86,
+    clearcoat: 0.95,
+    clearcoatRoughness: 0.09,
+    envMapIntensity: 1.35,
+  });
+  // Anodized electric-violet secondary dorsal inlay accent
+  const violetPlasmaAccentMat = new THREE.MeshStandardMaterial({
+    color: 0xe879f9,
+    emissive: 0xc026d3,
+    emissiveIntensity: 1.45,
+    roughness: 0.16,
+    metalness: 0.28,
   });
   const gripRubberMat = new THREE.MeshStandardMaterial({
-    color: 0x161a22,
-    roughness: 0.86,
-    metalness: 0.12,
+    color: 0x111622,
+    roughness: 0.88,
+    metalness: 0.1,
   });
   const subtleCyanLedMat = new THREE.MeshStandardMaterial({
-    color: 0x38bdf8,
-    emissive: 0x0ea5e9,
-    emissiveIntensity: 1.35,
-    roughness: 0.18,
-    metalness: 0.2,
+    color: 0x22d3ee,
+    emissive: 0x06b6d4,
+    emissiveIntensity: 1.75,
+    roughness: 0.14,
+    metalness: 0.25,
   });
 
   // Sculpted beveled dorsal forearm armor shell (classic ergonomic aerospace profile)
@@ -1196,34 +1217,42 @@ export function buildRobotArmsGroup(assets: SharedAssets): PlayerArmsRig {
     ventralGuard.position.set(0, -0.006, -0.105);
     forearmPivot.add(ventralGuard);
 
-    // Recessed milled cooling louvers + glowing micro-plasma spine along dorsal titanium cowl
+    // Recessed milled cooling louvers + glowing micro-plasma spine along dorsal armor cowl
+    const ventFrameGeo = new THREE.BoxGeometry(0.036, 0.004, 0.008);
+    const ventGlowGeo = new THREE.BoxGeometry(0.026, 0.0026, 0.0036);
     for (let v = 0; v < 3; v++) {
-      const vent = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.004, 0.008), assets.robotFrameMat);
+      const vent = new THREE.Mesh(ventFrameGeo, assets.robotFrameMat);
       vent.position.set(0, 0.037, -0.055 - v * 0.024);
-      const ventGlow = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.0022, 0.003), subtleCyanLedMat);
-      ventGlow.position.set(0, 0.0392, -0.055 - v * 0.024);
+      const ventGlow = new THREE.Mesh(
+        ventGlowGeo,
+        v === 1 ? violetPlasmaAccentMat : subtleCyanLedMat,
+      );
+      ventGlow.position.set(0, 0.0394, -0.055 - v * 0.024);
       forearmPivot.add(vent, ventGlow);
     }
 
-    // Layered HD dorsal secondary armor rib + anodized titanium-gold fasteners
+    // Layered HD dorsal anodized crimson racing crest + electric plasma core + sleek side aero winglets
     const dorsalCrest = new THREE.Mesh(
-      new THREE.BoxGeometry(0.022, 0.007, 0.095),
-      assets.robotChromeMat,
+      new THREE.BoxGeometry(0.024, 0.0085, 0.098),
+      crimsonArmorAccentMat,
     );
-    dorsalCrest.position.set(0, 0.037, -0.145);
+    dorsalCrest.position.set(0, 0.0375, -0.145);
     const dorsalCoreGlow = new THREE.Mesh(
-      new THREE.BoxGeometry(0.007, 0.004, 0.072),
+      new THREE.BoxGeometry(0.008, 0.0045, 0.076),
       subtleCyanLedMat,
     );
-    dorsalCoreGlow.position.set(0, 0.041, -0.145);
+    dorsalCoreGlow.position.set(0, 0.0422, -0.145);
     forearmPivot.add(dorsalCrest, dorsalCoreGlow);
 
-    // Dual recessed cyan plasma energy conduits along BOTH flanks of the forearm
-    const flankLedGeo = new THREE.BoxGeometry(0.0045, 0.005, 0.152);
+    // Dual recessed cyan & magenta plasma conduits + crimson aero blades along BOTH flanks of the forearm
+    const flankLedGeo = new THREE.BoxGeometry(0.005, 0.0055, 0.156);
+    const flankBladeGeo = new THREE.BoxGeometry(0.006, 0.012, 0.115);
     for (const fSide of [-1, 1]) {
       const flankLed = new THREE.Mesh(flankLedGeo, subtleCyanLedMat);
-      flankLed.position.set(fSide * 0.0358, 0.02, -0.112);
-      forearmPivot.add(flankLed);
+      flankLed.position.set(fSide * 0.0362, 0.021, -0.112);
+      const flankBlade = new THREE.Mesh(flankBladeGeo, crimsonArmorAccentMat);
+      flankBlade.position.set(fSide * 0.0395, 0.011, -0.118);
+      forearmPivot.add(flankLed, flankBlade);
     }
 
     // Dual exposed brushed-chrome hydraulic cylinders with anodized brass retaining collars
@@ -1303,43 +1332,49 @@ export function buildRobotArmsGroup(assets: SharedAssets): PlayerArmsRig {
     );
     innerGripPad.position.set(0, -0.011, -0.042);
 
-    // HD dorsal machined titanium inlay + luminous hex-reactor core + anodized gold micro-bolts
+    // HD dorsal anodized crimson/gold armor bezel + dual-tone luminous cyan & violet plasma reactor core
     const dorsalInlay = new THREE.Mesh(
-      new THREE.BoxGeometry(0.038, 0.005, 0.042),
-      assets.robotFrameMat,
+      new THREE.BoxGeometry(0.04, 0.0055, 0.044),
+      crimsonArmorAccentMat,
     );
-    dorsalInlay.position.set(0, 0.0168, -0.039);
+    dorsalInlay.position.set(0, 0.017, -0.039);
     const dorsalBezel = new THREE.Mesh(
-      new THREE.BoxGeometry(0.032, 0.003, 0.034),
-      assets.robotChromeMat,
+      new THREE.BoxGeometry(0.032, 0.0035, 0.034),
+      brassAccentMat,
     );
-    dorsalBezel.position.set(0, 0.0192, -0.039);
+    dorsalBezel.position.set(0, 0.0196, -0.039);
     const handStatusBar = new THREE.Mesh(
-      new THREE.BoxGeometry(0.026, 0.0038, 0.0085),
+      new THREE.BoxGeometry(0.026, 0.004, 0.009),
       subtleCyanLedMat,
     );
-    handStatusBar.position.set(0, 0.0212, -0.039);
+    handStatusBar.position.set(0, 0.0218, -0.039);
     const handSecondaryBar = new THREE.Mesh(
-      new THREE.BoxGeometry(0.016, 0.003, 0.004),
-      subtleCyanLedMat,
+      new THREE.BoxGeometry(0.018, 0.0034, 0.0048),
+      violetPlasmaAccentMat,
     );
-    handSecondaryBar.position.set(0, 0.021, -0.053);
+    handSecondaryBar.position.set(0, 0.0214, -0.053);
 
-    // Precision brushed-chrome knuckle bridge axle + luminous knuckle LED strip + anodized gold end caps
+    // Precision brushed-chrome knuckle bridge axle + anodized crimson knuckle bumper + luminous LED strip + 24K gold end caps
     const knuckleBar = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.0095, 0.0095, 0.074, 14),
+      new THREE.CylinderGeometry(0.0098, 0.0098, 0.075, 14),
       assets.robotChromeMat,
     );
     knuckleBar.rotation.z = Math.PI / 2;
     knuckleBar.position.set(0, 0.0045, -0.072);
+    const knuckleGuard = new THREE.Mesh(
+      new THREE.BoxGeometry(0.068, 0.006, 0.011),
+      crimsonArmorAccentMat,
+    );
+    knuckleGuard.position.set(0, 0.0125, -0.071);
     const knuckleLedBridge = new THREE.Mesh(
-      new THREE.BoxGeometry(0.062, 0.0035, 0.0045),
+      new THREE.BoxGeometry(0.062, 0.0038, 0.0048),
       subtleCyanLedMat,
     );
-    knuckleLedBridge.position.set(0, 0.014, -0.071);
-    for (const bx of [-0.038, 0.038]) {
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.0078, 0.0078, 0.0065, 10), brassAccentMat);
-      cap.rotation.z = Math.PI / 2;
+    knuckleLedBridge.position.set(0, 0.016, -0.071);
+    const knuckleCapGeo = new THREE.CylinderGeometry(0.0082, 0.0082, 0.007, 10);
+    knuckleCapGeo.rotateZ(Math.PI / 2);
+    for (const bx of [-0.0385, 0.0385]) {
+      const cap = new THREE.Mesh(knuckleCapGeo, brassAccentMat);
       cap.position.set(bx, 0.0045, -0.072);
       handGroup.add(cap);
     }
@@ -1351,6 +1386,7 @@ export function buildRobotArmsGroup(assets: SharedAssets): PlayerArmsRig {
       handStatusBar,
       handSecondaryBar,
       knuckleBar,
+      knuckleGuard,
       knuckleLedBridge,
     );
 
@@ -1406,12 +1442,12 @@ export function buildRobotArmsGroup(assets: SharedAssets): PlayerArmsRig {
       );
       midCore.position.set(0, 0, -spec.len2 * 0.5);
       const midArmor = new THREE.Mesh(
-        new THREE.BoxGeometry(spec.r * 1.5, spec.r * 0.95, spec.len2 * 0.82),
-        assets.robotArmorMat,
+        new THREE.BoxGeometry(spec.r * 1.55, spec.r * 0.98, spec.len2 * 0.84),
+        crimsonArmorAccentMat,
       );
       midArmor.position.set(0, spec.r * 0.28, -spec.len2 * 0.5);
-      const dipPin = new THREE.Mesh(hingeGeo, assets.robotChromeMat);
-      dipPin.scale.setScalar(0.72);
+      const dipPin = new THREE.Mesh(hingeGeo, brassAccentMat);
+      dipPin.scale.setScalar(0.74);
       dipPin.position.set(0, 0, -spec.len2);
       midPivot.add(midCore, midArmor, dipPin);
 

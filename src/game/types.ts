@@ -1,7 +1,5 @@
 export type GameState = 'intro' | 'splash' | 'loading' | 'title' | 'matchmaking' | 'playing' | 'paused' | 'gameover';
 
-import type { DeathReplayData, FatalObstacleInfo } from './deathReplay';
-
 export type Lane = -1 | 0 | 1;
 
 export type ObstacleType = 'car' | 'hover_car' | 'cyber_bike' | 'drone' | 'train' | 'low_barrier' | 'high_barrier';
@@ -200,7 +198,6 @@ export interface RunStats {
   topSpeedKmh: number;
   isNewHighScore: boolean;
   revivedOnce: boolean;
-  deathReplay?: DeathReplayData;
 }
 
 export type SkyboxThemeId =
@@ -249,5 +246,4 @@ export interface SimStepEvents {
   hoverboardActivated: boolean;
   shieldSavedCrash: boolean;
   crashed: boolean;
-  fatalObstacle?: FatalObstacleInfo;
 }

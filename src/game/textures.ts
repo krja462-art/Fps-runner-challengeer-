@@ -1365,87 +1365,146 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   foliageBump.wrapT = THREE.RepeatWrapping;
   foliageBump.repeat.set(3, 3);
 
-  // 15. Ultra-HD 1024x1024 Procedural Aerospace Brushed-Titanium & Carbon-Hex Cybernetic Robot Armor Maps
+  // 15. Ultra-HD 1024x1024 Colorful Pro Cyber-Mecha Metallic Livery & Carbon-Hex Robot Armor Maps
   const robCanvas = document.createElement('canvas');
   robCanvas.width = 1024;
   robCanvas.height = 1024;
   const rbc = robCanvas.getContext('2d')!;
   rbc.scale(2, 2);
+
+  // Rich anodized cobalt-titanium pearl metallic base gradient
   const robGrad = rbc.createLinearGradient(0, 0, 512, 512);
-  robGrad.addColorStop(0, '#cfd8e4');
-  robGrad.addColorStop(0.32, '#e6eef8');
-  robGrad.addColorStop(0.66, '#aebbc9');
-  robGrad.addColorStop(1, '#dce5f0');
+  robGrad.addColorStop(0, '#1e40af');
+  robGrad.addColorStop(0.26, '#0284c7');
+  robGrad.addColorStop(0.52, '#38bdf8');
+  robGrad.addColorStop(0.76, '#1d4ed8');
+  robGrad.addColorStop(1, '#312e81');
   rbc.fillStyle = robGrad;
   rbc.fillRect(0, 0, 512, 512);
 
-  // Fine directional brushed-titanium grain lines
+  // Precision pearl-white upper armor fairing with diagonal cyber-sport livery cut
+  const pearlGrad = rbc.createLinearGradient(0, 0, 512, 190);
+  pearlGrad.addColorStop(0, '#f8fafc');
+  pearlGrad.addColorStop(0.55, '#dbeafe');
+  pearlGrad.addColorStop(1, '#93c5fd');
+  rbc.fillStyle = pearlGrad;
+  rbc.beginPath();
+  rbc.moveTo(0, 0);
+  rbc.lineTo(512, 0);
+  rbc.lineTo(512, 138);
+  rbc.lineTo(356, 178);
+  rbc.lineTo(156, 178);
+  rbc.lineTo(0, 138);
+  rbc.closePath();
+  rbc.fill();
+
+  // Vibrant anodized solar-crimson & magenta lower cyber racing stripe plates
+  const crimsonGrad = rbc.createLinearGradient(0, 330, 512, 512);
+  crimsonGrad.addColorStop(0, '#f43f5e');
+  crimsonGrad.addColorStop(0.5, '#e11d48');
+  crimsonGrad.addColorStop(1, '#9333ea');
+  rbc.fillStyle = crimsonGrad;
+  rbc.beginPath();
+  rbc.moveTo(0, 356);
+  rbc.lineTo(164, 336);
+  rbc.lineTo(348, 336);
+  rbc.lineTo(512, 356);
+  rbc.lineTo(512, 462);
+  rbc.lineTo(0, 462);
+  rbc.closePath();
+  rbc.fill();
+
+  // Fine directional brushed aerospace grain lines across metallic lacquer
   for (let y = 0; y < 512; y += 2) {
     const shade = hashFloat(y * 19 + 4100);
-    rbc.fillStyle = shade > 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.065)';
+    rbc.fillStyle = shade > 0.5 ? 'rgba(255,255,255,0.09)' : 'rgba(15,23,42,0.06)';
     rbc.fillRect(0, y, 512, 1);
   }
 
-  // Subtle recessed carbon-fiber micro-hex inlay band across mid-panel
-  rbc.fillStyle = 'rgba(17, 24, 39, 0.22)';
-  rbc.fillRect(0, 196, 512, 120);
-  rbc.strokeStyle = 'rgba(255, 255, 255, 0.08)';
-  rbc.lineWidth = 1;
-  for (let hy = 200; hy < 316; hy += 12) {
+  // Deep obsidian carbon-fiber micro-hex inlay band across mid-panel
+  rbc.fillStyle = '#0c1426';
+  rbc.fillRect(0, 192, 512, 128);
+  rbc.strokeStyle = 'rgba(56, 189, 248, 0.24)';
+  rbc.lineWidth = 1.2;
+  for (let hy = 198; hy < 316; hy += 12) {
     for (let hx = 0; hx < 512; hx += 14) {
       const ox = (Math.floor(hy / 12) % 2) * 7;
       rbc.strokeRect(hx + ox, hy, 10, 8);
     }
   }
 
-  // Precision CNC milled armor panel seams + specular bevel edges
-  rbc.strokeStyle = 'rgba(15, 23, 42, 0.65)';
+  // Championship 24K Gold metallic speed chevron pinstripes
+  rbc.strokeStyle = '#fbbf24';
+  rbc.lineWidth = 5;
+  rbc.beginPath();
+  rbc.moveTo(16, 184);
+  rbc.lineTo(154, 184);
+  rbc.lineTo(192, 148);
+  rbc.lineTo(320, 148);
+  rbc.lineTo(358, 184);
+  rbc.lineTo(496, 184);
+  rbc.moveTo(16, 328);
+  rbc.lineTo(154, 328);
+  rbc.lineTo(192, 364);
+  rbc.lineTo(320, 364);
+  rbc.lineTo(358, 328);
+  rbc.lineTo(496, 328);
+  rbc.stroke();
+
+  // Precision CNC milled armor panel seams + specular bevel borders
+  rbc.strokeStyle = 'rgba(8, 15, 32, 0.78)';
   rbc.lineWidth = 4;
-  rbc.strokeRect(24, 24, 464, 464);
+  rbc.strokeRect(22, 22, 468, 468);
+
+  // Luminous electric-cyan & neon-magenta dual energy circuit trace
+  rbc.strokeStyle = '#00f0ff';
+  rbc.lineWidth = 4;
   rbc.beginPath();
-  rbc.moveTo(24, 196);
-  rbc.lineTo(148, 196);
-  rbc.lineTo(188, 156);
-  rbc.lineTo(324, 156);
-  rbc.lineTo(364, 196);
-  rbc.lineTo(488, 196);
-  rbc.moveTo(24, 316);
-  rbc.lineTo(148, 316);
-  rbc.lineTo(188, 356);
-  rbc.lineTo(324, 356);
-  rbc.lineTo(364, 316);
-  rbc.lineTo(488, 316);
+  rbc.moveTo(36, 248);
+  rbc.lineTo(152, 248);
+  rbc.lineTo(188, 214);
+  rbc.lineTo(324, 214);
+  rbc.lineTo(360, 248);
+  rbc.lineTo(476, 248);
   rbc.stroke();
 
-  // Crisp luminous cyan hairline telemetry circuit trace + anodized fasteners
-  rbc.strokeStyle = 'rgba(34, 211, 238, 0.72)';
-  rbc.lineWidth = 2.5;
+  rbc.strokeStyle = '#f472b6';
+  rbc.lineWidth = 2.6;
   rbc.beginPath();
-  rbc.moveTo(42, 256);
-  rbc.lineTo(156, 256);
-  rbc.lineTo(192, 220);
-  rbc.lineTo(320, 220);
-  rbc.lineTo(356, 256);
-  rbc.lineTo(470, 256);
+  rbc.moveTo(46, 266);
+  rbc.lineTo(162, 266);
+  rbc.lineTo(196, 294);
+  rbc.lineTo(316, 294);
+  rbc.lineTo(350, 266);
+  rbc.lineTo(466, 266);
   rbc.stroke();
 
-  // Corner hex micro-rivets
+  // Crisp micro-stencil pro robotics typography
+  rbc.fillStyle = '#0f172a';
+  rbc.font = '900 18px monospace';
+  rbc.textAlign = 'center';
+  rbc.fillText('RGM // APEX-01', 256, 78);
+  rbc.fillStyle = '#fef08a';
+  rbc.font = '900 15px monospace';
+  rbc.fillText('HYPER EXO-GAUNTLET', 256, 418);
+
+  // Anodized gold hex micro-rivets with bright specular caps
   const rivetPts = [
     [48, 48],
     [464, 48],
     [48, 464],
     [464, 464],
-    [256, 56],
-    [256, 456],
+    [256, 46],
+    [256, 466],
   ];
   for (const [rx, ry] of rivetPts) {
-    rbc.fillStyle = '#475569';
+    rbc.fillStyle = '#b45309';
     rbc.beginPath();
-    rbc.arc(rx, ry, 7, 0, Math.PI * 2);
+    rbc.arc(rx, ry, 7.5, 0, Math.PI * 2);
     rbc.fill();
-    rbc.fillStyle = '#e2e8f0';
+    rbc.fillStyle = '#fde68a';
     rbc.beginPath();
-    rbc.arc(rx - 1.5, ry - 1.5, 3.2, 0, Math.PI * 2);
+    rbc.arc(rx - 1.5, ry - 1.5, 3.6, 0, Math.PI * 2);
     rbc.fill();
   }
 

@@ -796,13 +796,6 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     p.hitstopTimer = 0.095;
     p.trauma = 1.0;
     events.crashed = true;
-    events.fatalObstacle = {
-      id: obs.id,
-      type: obs.type,
-      lane: obs.lane,
-      z: obs.z,
-      length: obs.length,
-    };
     break;
   }
 

@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { DeathReplayModal } from './components/DeathReplayModal';
 import { GameHUD, type CoinEarnPopupEvent } from './components/GameHUD';
 import { GameOverModal } from './components/GameOverModal';
 import { IntroSplashScreen } from './components/IntroSplashScreen';
@@ -58,7 +57,6 @@ import {
   normalizeRoomCode,
   type InviteRoomRecord,
 } from './game/inviteRooms';
-import { DeathReplayRecorder, type DeathReplayData } from './game/deathReplay';
 import {
   appendMatchHistory,
   applyGameSettings,
@@ -151,7 +149,6 @@ export default function App() {
   const [gameState, setGameState] = useState<GameState>('intro');
   const [hud, setHud] = useState<HUDState>(INITIAL_HUD);
   const [runStats, setRunStats] = useState<RunStats | null>(null);
-  const [pendingDeathReplay, setPendingDeathReplay] = useState<DeathReplayData | null>(null);
   const [showShop, setShowShop] = useState(false);
   const [showExitConfirm, setShowExitConfirm] = useState(false);
   const [hitFlash, setHitFlash] = useState<'red' | 'cyan' | 'gold' | 'death' | null>(null);
@@ -389,7 +386,6 @@ export default function App() {
       squadMatchRef.current = finalMatch;
       setSquadMatch(finalMatch);
       setRunStats(fallbackStats);
-      setPendingDeathReplay(fallbackStats.deathReplay ?? null);
       gameStateRef.current = 'gameover';
       setGameState('gameover');
     },
@@ -537,7 +533,6 @@ export default function App() {
       setShowShop(false);
       setShowExitConfirm(false);
       setRunStats(null);
-      setPendingDeathReplay(null);
       setLocalEliminated(false);
       setLocalRevivedOnce(false);
       setLocalFinalStats(null);
@@ -611,7 +606,6 @@ export default function App() {
     setShowShop(false);
     setShowExitConfirm(false);
     setRunStats(null);
-    setPendingDeathReplay(null);
     setLocalEliminated(false);
     setLocalRevivedOnce(false);
     setLocalFinalStats(null);
@@ -668,7 +662,6 @@ export default function App() {
     setShowShop(false);
     setShowExitConfirm(false);
     setRunStats(null);
-    setPendingDeathReplay(null);
     setLocalEliminated(false);
     setLocalRevivedOnce(false);
     setLocalFinalStats(null);
@@ -837,7 +830,6 @@ export default function App() {
     activeRoomIdRef.current = null;
     setShowExitConfirm(false);
     setRunStats(null);
-    setPendingDeathReplay(null);
     setLocalEliminated(false);
     setLocalFinalStats(null);
     localEliminatedRef.current = false;
@@ -1541,11 +1533,15 @@ export default function App() {
       lastAnnouncedRankTierRef.current = 1;
       runStartTotalDistanceRef.current = s.totalDistance;
       lastAnnouncedLevelRef.current = computeRunnerLevel(s.totalDistance);
-      setLevelUpQueue([]);
+      setLevelUpQueue(params.get('levelup') === '1' ? [createRankUpPreviewEvent(3)] : []);
       gameStateRef.current = 'playing';
       setGameState('playing');
       engine.startNewRun();
-    } else if (params.get('deathreplay') === '1') {
+    } else if (params.get('loading') === '1') {
+      setLoadingMode('startup');
+      gameStateRef.current = 'loading';
+      setGameState('loading');
+    } else if (params.get('gameover') === '1') {
       const s = saveRef.current;
       const autoRoster = createSquadRoster({
         userUid: auth.currentUser?.uid,
@@ -1556,52 +1552,6 @@ export default function App() {
         userLevel: computeRunnerLevel(s.totalDistance),
         userBestDistance: s.bestDistance,
       });
-      const rec = new DeathReplayRecorder(2.0, 0.05);
-      for (let i = 0; i <= 40; i++) {
-        const t = Number((i * 0.05).toFixed(3));
-        const lane = t < 0.7 ? -1 : t < 1.35 ? 0 : 1;
-        const x =
-          t < 0.7
-            ? -3.2
-            : t < 1.35
-              ? -3.2 + Math.min(1, (t - 0.7) / 0.25) * 3.2
-              : Math.min(1, (t - 1.35) / 0.25) * 3.2;
-        rec.record({
-          tSec: t,
-          x,
-          y: t > 0.85 && t < 1.2 ? 1.35 : 0,
-          z: -120 - t * 31,
-          lane: lane as -1 | 0 | 1,
-          speedKmh: Math.round(108 + t * 4),
-          isJumping: t > 0.85 && t < 1.2,
-          isSliding: t > 1.4 && t < 1.65,
-          hoverboardActive: false,
-          nearbyObstacles: [
-            { id: 901, type: 'low_barrier', lane: 0, relZ: -26 + t * 24, length: 2.2 },
-            { id: 902, type: 'train', lane: 1, relZ: -62 + t * 31, length: 16 },
-          ],
-        });
-      }
-      const demoReplay = rec.buildSummary({
-        impactTimeSec: 2.0,
-        finalSample: {
-          tSec: 2.0,
-          x: 3.2,
-          y: 0,
-          z: -182,
-          lane: 1,
-          speedKmh: 116,
-          isJumping: false,
-          isSliding: false,
-          hoverboardActive: false,
-          nearbyObstacles: [{ id: 902, type: 'train', lane: 1, relZ: 0, length: 16 }],
-        },
-        fatalObstacle: { id: 902, type: 'train', lane: 1, z: -182, length: 16 },
-        distanceMeters: 182,
-        scoreAtImpact: 4280,
-        coinsAtImpact: 36,
-        zoneName: 'CYBER DOWNTOWN',
-      });
       finalizeCompletedMatch(
         { ...autoRoster, winningTeam: 'bravo' },
         {
@@ -1611,7 +1561,6 @@ export default function App() {
           topSpeedKmh: 116,
           isNewHighScore: false,
           revivedOnce: false,
-          deathReplay: demoReplay,
         },
       );
     }
@@ -1833,13 +1782,16 @@ export default function App() {
         />
       )}
 
-      <LevelUpBannerOverlay notification={activeLevelUp} />
+      <LevelUpBannerOverlay
+        notification={activeLevelUp}
+        hapticsEnabled={!save.muted && save.sfxEnabled}
+      />
 
       {/* Synchronized 3-2-1-GO 1v1 Duel Launch Countdown Overlay */}
       {duelCountdown && (
         <div
           data-testid="duel-countdown-overlay"
-          className="fixed inset-0 z-40 pointer-events-auto flex flex-col items-center justify-center bg-[#040a18]/78 backdrop-blur-md px-4 text-center"
+          className="fixed inset-0 z-40 pointer-events-auto flex flex-col items-center justify-center bg-[#040a18]/88 px-4 text-center"
         >
           <div className="px-4 py-1.5 rounded-xl bg-[#07152e]/90 border border-cyan-300/75 text-cyan-200 text-xs sm:text-sm font-black uppercase tracking-[0.2em] shadow-[0_0_20px_rgba(34,211,238,0.35)]">
             1V1 DUEL READY · ROOM {duelCountdown.roomCode}
@@ -1875,14 +1827,7 @@ export default function App() {
         />
       )}
 
-      {gameState === 'gameover' && pendingDeathReplay && (
-        <DeathReplayModal
-          replay={pendingDeathReplay}
-          onContinue={() => setPendingDeathReplay(null)}
-        />
-      )}
-
-      {gameState === 'gameover' && runStats && !pendingDeathReplay && (
+      {gameState === 'gameover' && runStats && (
         <GameOverModal
           stats={runStats}
           save={save}

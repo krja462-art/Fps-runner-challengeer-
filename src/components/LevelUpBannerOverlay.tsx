@@ -1,8 +1,10 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { cancelHaptic, getLevelUpVibrationPattern, triggerLevelUpHaptic } from '../game/haptics';
 import type { LevelUpAccentTheme, LevelUpNotificationEvent } from '../game/runnerRanks';
 
 interface LevelUpBannerOverlayProps {
   notification: LevelUpNotificationEvent | null;
+  hapticsEnabled?: boolean;
 }
 
 const THEME_STYLES: Record<
@@ -116,10 +118,34 @@ function RankCrestEmblem({
   );
 }
 
-export function LevelUpBannerOverlay({ notification }: LevelUpBannerOverlayProps) {
+export function LevelUpBannerOverlay({
+  notification,
+  hapticsEnabled = true,
+}: LevelUpBannerOverlayProps) {
+  const notificationId = notification?.id ?? null;
+  const notificationKind = notification?.kind ?? 'rank';
+  const notificationTier = notification?.tierIndex ?? 2;
+  const notificationAccent = notification?.accentTheme ?? 'cyan';
+
+  useEffect(() => {
+    if (!notificationId || !hapticsEnabled) return undefined;
+    triggerLevelUpHaptic(
+      {
+        kind: notificationKind,
+        tierIndex: notificationTier,
+        accentTheme: notificationAccent,
+      },
+      { enabled: hapticsEnabled },
+    );
+    return () => {
+      cancelHaptic();
+    };
+  }, [notificationId, notificationKind, notificationTier, notificationAccent, hapticsEnabled]);
+
   if (!notification) return null;
 
   const theme = THEME_STYLES[notification.accentTheme];
+  const hapticPattern = getLevelUpVibrationPattern(notification);
   const headerKicker =
     notification.kind === 'level' ? 'Level Up · Career Milestone' : 'Level Up · New Runner Rank';
 
@@ -132,6 +158,7 @@ export function LevelUpBannerOverlay({ notification }: LevelUpBannerOverlayProps
       data-testid="level-up-banner"
       data-rank-title={notification.newTitle}
       data-rank-kind={notification.kind}
+      data-haptic-pattern={hapticPattern.join(',')}
       className="fixed inset-x-0 top-[158px] sm:top-[172px] z-30 pointer-events-none flex justify-center px-3"
     >
       <div

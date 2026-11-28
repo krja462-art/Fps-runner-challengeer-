@@ -395,7 +395,7 @@ export function SplashScreen({
         <div className="pt-1 text-[10px] sm:text-[11px] leading-snug text-slate-400">
           <p>{t.terms}</p>
           <p className="mt-0.5 font-bold tracking-wider uppercase text-slate-500">
-            v1.0.4 - RGM STUDIO
+            v1.2.0 - RGM STUDIO
           </p>
         </div>
       </footer>

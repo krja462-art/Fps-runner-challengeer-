@@ -917,6 +917,7 @@ export function SettingsModal({
   const [musicEnabled, setMusicEnabled] = useState(save.musicEnabled);
   const [sfxEnabled, setSfxEnabled] = useState(save.sfxEnabled);
   const [showHelp, setShowHelp] = useState(false);
+  const [showPrivacy, setShowPrivacy] = useState(false);
 
   const levelProgress = computeLevelProgress(save.totalDistance);
   const diffConfig = resolveDifficultyForLevel(levelProgress.level);
@@ -1163,7 +1164,7 @@ export function SettingsModal({
               </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5">
+            <div className="grid grid-cols-3 gap-2">
               <button
                 type="button"
                 data-testid="settings-logout-btn"
@@ -1171,7 +1172,7 @@ export function SettingsModal({
                   onClose();
                   onLogOut();
                 }}
-                className="py-2.5 rounded-xl bg-gradient-to-b from-rose-900/80 to-red-950/95 hover:from-rose-800/85 hover:to-red-900 border-2 border-rose-500/75 text-white text-xs sm:text-sm font-black uppercase tracking-wider shadow-[0_0_14px_rgba(244,63,94,0.28)] cursor-pointer transition-all"
+                className="py-2.5 px-2 rounded-xl bg-gradient-to-b from-rose-900/80 to-red-950/95 hover:from-rose-800/85 hover:to-red-900 border-2 border-rose-500/75 text-white text-[11px] sm:text-xs font-black uppercase tracking-wider shadow-[0_0_14px_rgba(244,63,94,0.28)] cursor-pointer transition-all whitespace-nowrap"
               >
                 LOG OUT
               </button>
@@ -1179,9 +1180,17 @@ export function SettingsModal({
                 type="button"
                 data-testid="settings-help-btn"
                 onClick={() => setShowHelp((v) => !v)}
-                className="py-2.5 rounded-xl bg-gradient-to-b from-slate-500/55 to-slate-700/80 hover:from-slate-400/65 hover:to-slate-600/85 border-2 border-slate-300/70 text-white text-xs sm:text-sm font-black uppercase tracking-wider shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] cursor-pointer transition-all"
+                className="py-2.5 px-2 rounded-xl bg-gradient-to-b from-slate-500/55 to-slate-700/80 hover:from-slate-400/65 hover:to-slate-600/85 border-2 border-slate-300/70 text-white text-[11px] sm:text-xs font-black uppercase tracking-wider shadow-[inset_0_1px_0_rgba(255,255,255,0.35)] cursor-pointer transition-all whitespace-nowrap"
               >
                 HELP
+              </button>
+              <button
+                type="button"
+                data-testid="settings-privacy-btn"
+                onClick={() => setShowPrivacy((v) => !v)}
+                className="py-2.5 px-2 rounded-xl bg-gradient-to-b from-cyan-800/70 to-blue-950/90 hover:from-cyan-700/75 hover:to-blue-900 border-2 border-cyan-400/70 text-cyan-100 text-[11px] sm:text-xs font-black uppercase tracking-wider cursor-pointer transition-all whitespace-nowrap"
+              >
+                PRIVACY
               </button>
             </div>
 
@@ -1202,6 +1211,29 @@ export function SettingsModal({
                     Auto Systems: Difficulty LVL {levelProgress.level} ({diffConfig.label}) · Sky{' '}
                     {liveTimeOfDay.toUpperCase()} (Real Time) · Dynamic Weather.
                   </span>
+                </p>
+              </div>
+            )}
+
+            {/* In-App Privacy Policy & Store Compliance Notice */}
+            {showPrivacy && (
+              <div
+                data-testid="settings-privacy-panel"
+                className="mt-1 p-3 rounded-xl bg-[#050d20] border border-emerald-400/50 text-xs text-slate-200 flex flex-col gap-1.5"
+              >
+                <div className="flex items-center gap-1.5 font-black uppercase text-emerald-300">
+                  <Shield className="w-3.5 h-3.5" />
+                  <span>Privacy Policy &amp; Data Safety</span>
+                </div>
+                <p>
+                  RGM - Runner Ground Mobile stores game progress locally on your device. Optional
+                  Google Sign-In syncs only your runner nickname, avatar choice, and daily distance
+                  leaderboard stats over encrypted HTTPS.
+                </p>
+                <p className="text-slate-400">
+                  Permissions used: Internet access (online 1v1 duels &amp; leaderboard) and Vibration
+                  (rank-up tactile feedback). No location, contacts, camera, or microphone access is
+                  requested.
                 </p>
               </div>
             )}
@@ -1235,7 +1267,7 @@ export function SettingsModal({
 
         {/* Clean Studio Footer */}
         <footer className="text-center text-[10px] font-bold tracking-[0.14em] uppercase text-slate-400/85 shrink-0">
-          &copy; 2026 RGM STUDIO. ALL RIGHTS RESERVED.
+          v1.2.0 · &copy; 2026 RGM STUDIO. ALL RIGHTS RESERVED.
         </footer>
       </div>
     </div>
