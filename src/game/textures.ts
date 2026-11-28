@@ -599,11 +599,12 @@ export function updateApexArenaBillboard(
 }
 
 export function createProceduralTextures(maxAnisotropy: number): ProceduralTextures {
-  // 1. Rain-Slicked 3-Lane Cyber-Metro Asphalt Road Albedo (512x1024 for crisp longitudinal detail)
+  // 1. Rain-Slicked 3-Lane Cyber-Metro Asphalt Road Albedo (1024x2048 HD for razor-sharp longitudinal detail)
   const roadCanvas = document.createElement('canvas');
-  roadCanvas.width = 512;
-  roadCanvas.height = 1024;
+  roadCanvas.width = 1024;
+  roadCanvas.height = 2048;
   const rctx = roadCanvas.getContext('2d')!;
+  rctx.scale(2, 2);
   rctx.fillStyle = '#151a24';
   rctx.fillRect(0, 0, 512, 1024);
 
@@ -826,11 +827,12 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   roadBump.repeat.set(4, 8);
   roadBump.anisotropy = maxAnisotropy;
 
-  // 4. Colorful Classic Architectural Running-Bond Stone Sidewalk Pavers (warm sandstone, terracotta, cream limestone & slate)
+  // 4. Colorful Classic Architectural Running-Bond Stone Sidewalk Pavers (512x512 HD)
   const swCanvas = document.createElement('canvas');
-  swCanvas.width = 256;
-  swCanvas.height = 256;
+  swCanvas.width = 512;
+  swCanvas.height = 512;
   const swctx = swCanvas.getContext('2d')!;
+  swctx.scale(2, 2);
   swctx.fillStyle = '#3c332d';
   swctx.fillRect(0, 0, 256, 256);
   const stonePalette: Array<[number, number, number]> = [
@@ -865,9 +867,10 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   sidewalkAlbedo.anisotropy = maxAnisotropy;
 
   const swBumpCanvas = document.createElement('canvas');
-  swBumpCanvas.width = 256;
-  swBumpCanvas.height = 256;
+  swBumpCanvas.width = 512;
+  swBumpCanvas.height = 512;
   const swb = swBumpCanvas.getContext('2d')!;
+  swb.scale(2, 2);
   swb.fillStyle = '#9e9e9e';
   swb.fillRect(0, 0, 256, 256);
   swb.fillStyle = '#2d2d2d';
@@ -885,11 +888,12 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   sidewalkBump.repeat.set(4, 12);
   sidewalkBump.anisotropy = maxAnisotropy;
 
-  // 5. Modern City Express Bus Side Livery
+  // 5. Modern City Express Bus Side Livery (1024x512 HD)
   const busCanvas = document.createElement('canvas');
-  busCanvas.width = 512;
-  busCanvas.height = 256;
+  busCanvas.width = 1024;
+  busCanvas.height = 512;
   const trctx = busCanvas.getContext('2d')!;
+  trctx.scale(2, 2);
   trctx.fillStyle = '#f1f5f9';
   trctx.fillRect(0, 0, 512, 256);
   trctx.fillStyle = '#1e293b';
@@ -908,11 +912,12 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   busSide.colorSpace = THREE.SRGBColorSpace;
   busSide.anisotropy = maxAnisotropy;
 
-  // 6. Hazard Stripe Texture (Barriers)
+  // 6. Hazard Stripe Texture (Barriers - 512x256 HD)
   const hazCanvas = document.createElement('canvas');
-  hazCanvas.width = 256;
-  hazCanvas.height = 128;
+  hazCanvas.width = 512;
+  hazCanvas.height = 256;
   const hctx = hazCanvas.getContext('2d')!;
+  hctx.scale(2, 2);
   hctx.fillStyle = '#f8fafc';
   hctx.fillRect(0, 0, 256, 128);
   hctx.fillStyle = '#ea580c';
@@ -931,11 +936,12 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   hazardStripe.wrapT = THREE.RepeatWrapping;
   hazardStripe.anisotropy = maxAnisotropy;
 
-  // 7. Futuristic Animated Glass Curtain-Wall Skyscraper Facade (512x512)
+  // 7. Futuristic Animated Glass Curtain-Wall Skyscraper Facade (1024x1024 HD)
   const glassCanvas = document.createElement('canvas');
-  glassCanvas.width = 512;
-  glassCanvas.height = 512;
+  glassCanvas.width = 1024;
+  glassCanvas.height = 1024;
   const gctx = glassCanvas.getContext('2d')!;
+  gctx.scale(2, 2);
   const baseGlassGrad = gctx.createLinearGradient(0, 0, 512, 512);
   baseGlassGrad.addColorStop(0, '#0f2744');
   baseGlassGrad.addColorStop(0.5, '#16385e');
@@ -1011,11 +1017,12 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   buildingGlass.wrapT = THREE.RepeatWrapping;
   buildingGlass.anisotropy = maxAnisotropy;
 
-  // 8. Classic Colorful Tintable Architectural Masonry & Ornate Window Facade (512x512)
+  // 8. Classic Colorful Tintable Architectural Masonry & Ornate Window Facade (1024x1024 HD)
   const concCanvas = document.createElement('canvas');
-  concCanvas.width = 512;
-  concCanvas.height = 512;
+  concCanvas.width = 1024;
+  concCanvas.height = 1024;
   const cctx = concCanvas.getContext('2d')!;
+  cctx.scale(2, 2);
   cctx.fillStyle = '#dedad2';
   cctx.fillRect(0, 0, 512, 512);
   // Subtle classic stone / brick masonry course lines
@@ -1086,9 +1093,10 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   ];
   const neonSigns = signSpecs.map((spec) => {
     const sc = document.createElement('canvas');
-    sc.width = 256;
-    sc.height = 128;
+    sc.width = 512;
+    sc.height = 256;
     const sctx = sc.getContext('2d')!;
+    sctx.scale(2, 2);
     sctx.fillStyle = spec.bg;
     sctx.fillRect(0, 0, 256, 128);
     sctx.strokeStyle = spec.border;
@@ -1357,11 +1365,12 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   foliageBump.wrapT = THREE.RepeatWrapping;
   foliageBump.repeat.set(3, 3);
 
-  // 15. HD 512x512 Procedural Aerospace Brushed-Titanium & Carbon-Hex Cybernetic Robot Armor Maps
+  // 15. Ultra-HD 1024x1024 Procedural Aerospace Brushed-Titanium & Carbon-Hex Cybernetic Robot Armor Maps
   const robCanvas = document.createElement('canvas');
-  robCanvas.width = 512;
-  robCanvas.height = 512;
+  robCanvas.width = 1024;
+  robCanvas.height = 1024;
   const rbc = robCanvas.getContext('2d')!;
+  rbc.scale(2, 2);
   const robGrad = rbc.createLinearGradient(0, 0, 512, 512);
   robGrad.addColorStop(0, '#cfd8e4');
   robGrad.addColorStop(0.32, '#e6eef8');
@@ -1447,9 +1456,10 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   robotArmorAlbedo.anisotropy = maxAnisotropy;
 
   const robBumpCanvas = document.createElement('canvas');
-  robBumpCanvas.width = 512;
-  robBumpCanvas.height = 512;
+  robBumpCanvas.width = 1024;
+  robBumpCanvas.height = 1024;
   const rbb = robBumpCanvas.getContext('2d')!;
+  rbb.scale(2, 2);
   rbb.fillStyle = '#929292';
   rbb.fillRect(0, 0, 512, 512);
   // Brushed grain + recessed hex band in bump heightmap
@@ -2021,6 +2031,56 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   const monorailDigitalSide = new THREE.CanvasTexture(monoCanvas);
   monorailDigitalSide.colorSpace = THREE.SRGBColorSpace;
   monorailDigitalSide.anisotropy = maxAnisotropy;
+
+  const allTextures: THREE.CanvasTexture[] = [
+    roadAlbedo,
+    roadBump,
+    roadRoughness,
+    sidewalkAlbedo,
+    sidewalkBump,
+    busSide,
+    hazardStripe,
+    buildingGlass,
+    buildingConcrete,
+    ...neonSigns,
+    sectorBillboard,
+    skinAlbedo,
+    skinBump,
+    skinRoughness,
+    nailAlbedo,
+    sleeveAlbedo,
+    watchFace,
+    barkAlbedo,
+    barkBump,
+    foliageAlbedo,
+    foliageBump,
+    robotArmorAlbedo,
+    robotArmorBump,
+    moonAlbedo,
+    contactShadow,
+    lightPool,
+    lightBeam,
+    runicGlyph,
+    cafeUmbrella,
+    classicAwning,
+    celestialGlow,
+    starSprite,
+    holoKioskMap,
+    digitalBinMap,
+    lcdLoading,
+    lcdIntro,
+    lcdLeaderboard,
+    apexArenaBillboard,
+    holoStreetSign,
+    monorailDigitalSide,
+  ];
+  for (const tex of allTextures) {
+    tex.generateMipmaps = true;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.anisotropy = maxAnisotropy;
+    tex.needsUpdate = true;
+  }
 
   return {
     roadAlbedo,

@@ -203,6 +203,12 @@ export interface RunStats {
   deathReplay?: DeathReplayData;
 }
 
+export type SkyboxThemeId =
+  | 'morning_fog'
+  | 'azure_daylight'
+  | 'sunset_neon'
+  | 'cyber_midnight';
+
 export interface HUDState {
   score: number;
   distance: number;
@@ -228,6 +234,8 @@ export interface HUDState {
   zoneIndex: number;
   activeWeather: ActiveWeather;
   activeTimeOfDay: ActiveTimeOfDay;
+  skyThemeId: SkyboxThemeId;
+  skyThemeName: string;
   difficulty: DifficultyId;
 }
 

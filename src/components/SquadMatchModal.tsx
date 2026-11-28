@@ -12,7 +12,7 @@ import {
   type SquadTeamId,
 } from '../game/squadMatch';
 import type { DifficultyId, PersistentSaveData } from '../game/types';
-import { AVATAR_PORTRAITS, GoogleMarkSvg } from './GameIcons';
+import { AVATAR_PORTRAITS, GoogleMarkSvg, PlayerAvatarSvg } from './GameIcons';
 
 interface SquadMatchModalProps {
   save: PersistentSaveData;
@@ -77,35 +77,32 @@ function RunnerPortrait({
   mirrored: boolean;
   variantIndex: number;
 }) {
-  const [imgErr, setImgErr] = useState(false);
-  const googleSrc =
-    member.isLocalPlayer && save.avatarSource === 'google' && save.photoUrl ? save.photoUrl : '';
-  const src = googleSrc && !imgErr ? googleSrc : AVATAR_PORTRAITS[member.avatarId];
+  if (member.isLocalPlayer) {
+    return (
+      <div className="relative w-11 h-11 sm:w-14 sm:h-14 shrink-0">
+        <PlayerAvatarSvg
+          className={`w-full h-full rounded-lg ${mirrored ? '-scale-x-100' : ''}`}
+          avatarStyle={member.avatarId}
+          avatarId={save.equippedAvatarId}
+          frameId={save.equippedAvatarFrameId}
+          photoUrl={save.avatarSource === 'google' ? save.photoUrl : ''}
+        />
+      </div>
+    );
+  }
 
-  useEffect(() => {
-    setImgErr(false);
-  }, [googleSrc]);
-
-  const customFilter =
-    member.isLocalPlayer || googleSrc
-      ? undefined
-      : PORTRAIT_FILTERS[variantIndex % PORTRAIT_FILTERS.length];
+  const customFilter = PORTRAIT_FILTERS[variantIndex % PORTRAIT_FILTERS.length];
 
   return (
     <div
       className={`relative w-11 h-11 sm:w-14 sm:h-14 rounded-lg overflow-hidden border shrink-0 bg-[#081024] ${
-        member.isLocalPlayer
-          ? 'border-amber-300'
-          : mirrored
-            ? 'border-rose-400/75'
-            : 'border-cyan-400/75'
+        mirrored ? 'border-rose-400/75' : 'border-cyan-400/75'
       }`}
     >
       <img
-        src={src}
+        src={AVATAR_PORTRAITS[member.avatarId]}
         alt={member.playerName}
         referrerPolicy="no-referrer"
-        onError={() => setImgErr(true)}
         style={{ filter: customFilter }}
         className={`w-full h-full object-cover object-top select-none ${
           mirrored ? '-scale-x-100' : ''

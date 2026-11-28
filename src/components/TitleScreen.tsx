@@ -138,52 +138,84 @@ export function TitleScreen({
       data-testid="home-lobby-screen"
       className="fixed inset-0 z-20 flex flex-col justify-between px-2.5 pt-2.5 pb-2.5 sm:px-6 sm:pt-5 sm:pb-5 overflow-hidden bg-[#040814]"
     >
-      {/* Full-Screen Equipped Avatar Hero Background (Zero Video, Updates Live When Equipped Avatar Changes) */}
+      {/* Razor-Sharp HD Equipped Avatar Hero Stage (Zero Blur, Updates Live When Equipped Avatar Changes) */}
       <div
         aria-hidden="true"
         data-testid="home-bg-layer"
-        className="fixed inset-0 z-0 pointer-events-none overflow-hidden bg-[#050914]"
+        className="fixed inset-0 z-0 pointer-events-none overflow-hidden bg-[#040814]"
       >
+        {/* Subtle Unsharp-Mask HD Clarity Filter Definition for Crisp Portrait Edges */}
+        <svg className="absolute w-0 h-0" aria-hidden="true">
+          <defs>
+            <filter id="rgm-hd-clarity" colorInterpolationFilters="sRGB">
+              <feConvolveMatrix
+                order="3"
+                kernelMatrix="0 -0.22 0 -0.22 1.88 -0.22 0 -0.22 0"
+                preserveAlpha="true"
+              />
+            </filter>
+          </defs>
+        </svg>
+
+        {/* Crisp Architectural Dark Cyber-Studio Backdrop (Zero Blur) */}
+        <div
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            background: `radial-gradient(ellipse 64% 58% at 50% 44%, ${equippedAvatar.accentHex}34 0%, rgba(9,18,38,0.88) 54%, #030712 100%)`,
+          }}
+        />
+        <div
+          className="absolute inset-0 pointer-events-none opacity-30"
+          style={{
+            backgroundImage: `linear-gradient(${equippedAvatar.accentHex}24 1px, transparent 1px), linear-gradient(90deg, ${equippedAvatar.accentHex}24 1px, transparent 1px)`,
+            backgroundSize: '48px 48px',
+            maskImage: 'radial-gradient(ellipse 75% 70% at 50% 48%, black 15%, transparent 82%)',
+            WebkitMaskImage:
+              'radial-gradient(ellipse 75% 70% at 50% 48%, black 15%, transparent 82%)',
+          }}
+        />
+
+        {/* Crisp Luminous Studio Halo Ring Behind Avatar */}
+        <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+          <div
+            className="w-[340px] h-[340px] sm:w-[540px] sm:h-[540px] rounded-full opacity-55"
+            style={{
+              background: `radial-gradient(circle, ${equippedAvatar.accentHex}40 0%, ${equippedAvatar.accentHex}14 48%, transparent 72%)`,
+              boxShadow: `inset 0 0 0 1px ${equippedAvatar.accentHex}38`,
+            }}
+          />
+        </div>
+
         {!heroImgFailed ? (
-          <>
-            {/* Edge-to-Edge Atmospheric Blurred Backdrop Matching Equipped Avatar Palette */}
-            <img
-              key={`ambient-${heroAvatarImageUrl}`}
-              src={heroAvatarImageUrl}
-              alt=""
-              referrerPolicy="no-referrer"
-              className="absolute inset-0 w-full h-full object-cover object-center scale-110 blur-2xl opacity-55 saturate-125 select-none pointer-events-none transition-opacity duration-500"
-            />
-
-            {/* Dynamic Studio Accent Radial Rim Lighting */}
+          <div className="absolute inset-0 flex items-center justify-center px-3 pt-12 pb-24 sm:pt-14 sm:pb-24 overflow-hidden">
+            {/* Pro HD Framed Studio Hero Showcase — Preserves Native Pixel Sharpness Without Muddy Full-Width Stretching */}
             <div
-              className="absolute inset-0 pointer-events-none"
+              className="relative h-full max-h-[640px] aspect-square max-w-[92vw] rounded-[28px] overflow-hidden shadow-[0_24px_70px_rgba(0,0,0,0.88)]"
               style={{
-                background: `radial-gradient(ellipse 68% 62% at 50% 42%, ${equippedAvatar.accentHex}38 0%, rgba(7,14,28,0.52) 56%, rgba(4,7,15,0.92) 100%)`,
+                border: `2px solid ${equippedAvatar.accentHex}85`,
+                boxShadow: `0 0 42px ${equippedAvatar.accentHex}38, 0 28px 68px rgba(0,0,0,0.9), inset 0 1px 0 rgba(255,255,255,0.28)`,
+                background: '#060c1b',
               }}
-            />
-
-            {/* Full-Screen Crisp Focal Avatar Portrait (Fills Portrait Full-Bleed & Centers Sculpted Hero on Widescreen) */}
-            <div className="absolute inset-0 flex items-center justify-center overflow-hidden">
+            >
               <img
-                key={`hero-${heroAvatarImageUrl}`}
+                key={`hero-${save.equippedAvatarId}-${heroAvatarImageUrl}`}
                 data-testid="lobby-avatar-hero-img"
                 src={heroAvatarImageUrl}
                 alt={equippedAvatar.name}
                 referrerPolicy="no-referrer"
                 onError={() => setHeroImgFailed(true)}
-                className="w-full h-full object-cover object-top sm:w-auto sm:min-w-[min(92vh,100vw)] sm:max-w-none sm:h-full sm:object-cover sm:object-top select-none pointer-events-none transition-all duration-500 sm:[mask-image:linear-gradient(to_right,transparent_0%,black_14%,black_86%,transparent_100%)] sm:[-webkit-mask-image:linear-gradient(to_right,transparent_0%,black_14%,black_86%,transparent_100%)]"
+                style={{ filter: 'url(#rgm-hd-clarity) contrast(1.06) saturate(1.08)' }}
+                className="w-full h-full object-cover object-top select-none pointer-events-none transition-opacity duration-300"
+              />
+              {/* Crisp Studio Rim Sheen & Bottom Pedestal Vignette */}
+              <div
+                className="absolute inset-0 pointer-events-none"
+                style={{
+                  background: `linear-gradient(to top, rgba(4,8,18,0.82) 0%, rgba(4,8,18,0.18) 28%, transparent 55%, rgba(4,8,18,0.14) 100%)`,
+                }}
               />
             </div>
-
-            {/* Subtle Pro Scanline / Cyber Studio Rim Glow */}
-            <div
-              className="absolute inset-0 pointer-events-none"
-              style={{
-                background: `radial-gradient(circle at 50% 34%, transparent 32%, rgba(5,9,20,0.42) 78%, rgba(4,7,15,0.88) 100%)`,
-              }}
-            />
-          </>
+          </div>
         ) : (
           <div className="absolute inset-0 flex items-center justify-center bg-[#060d1f]">
             <TitleLockupSvg />
@@ -192,17 +224,17 @@ export function TitleScreen({
 
         {/* Top & Bottom Readability Scrims for Crisp Profile Card & Bottom Action Buttons */}
         <div
-          className="absolute inset-x-0 top-0 h-[24%] pointer-events-none"
+          className="absolute inset-x-0 top-0 h-[20%] pointer-events-none"
           style={{
             background:
-              'linear-gradient(to bottom, rgba(4,8,18,0.78) 0%, rgba(4,8,18,0.34) 55%, transparent 100%)',
+              'linear-gradient(to bottom, rgba(4,8,18,0.72) 0%, rgba(4,8,18,0.24) 60%, transparent 100%)',
           }}
         />
         <div
-          className="absolute inset-x-0 bottom-0 h-[36%] pointer-events-none"
+          className="absolute inset-x-0 bottom-0 h-[30%] pointer-events-none"
           style={{
             background:
-              'linear-gradient(to top, rgba(4,8,18,0.92) 0%, rgba(4,8,18,0.62) 48%, rgba(4,8,18,0.18) 78%, transparent 100%)',
+              'linear-gradient(to top, rgba(4,8,18,0.92) 0%, rgba(4,8,18,0.52) 52%, transparent 100%)',
           }}
         />
       </div>

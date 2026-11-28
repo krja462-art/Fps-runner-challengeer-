@@ -28,9 +28,42 @@ import {
   normalizeRoomCode,
   type InviteRoomRecord,
 } from '../game/inviteRooms';
+import { AVATAR_FRAMES, AVATAR_ITEMS } from '../game/avatarCatalog';
 import { computeLevelProgress } from '../game/squadMatch';
 import type { PersistentSaveData } from '../game/types';
 import { GoogleMarkSvg, PlayerAvatarSvg } from './GameIcons';
+
+function resolveCommunityAvatarAndFrame(
+  seedKey: string,
+  isLocal: boolean,
+  save: PersistentSaveData,
+  podiumRank?: 1 | 2 | 3,
+): { avatarId: string; frameId: string } {
+  if (isLocal) {
+    return {
+      avatarId: save.equippedAvatarId,
+      frameId: save.equippedAvatarFrameId,
+    };
+  }
+  let hash = 0;
+  for (let i = 0; i < seedKey.length; i++) {
+    hash = (hash * 31 + seedKey.charCodeAt(i)) >>> 0;
+  }
+  const avatarItem = AVATAR_ITEMS[hash % AVATAR_ITEMS.length];
+  const frameCount = AVATAR_FRAMES.length;
+  const frameItem =
+    podiumRank === 1
+      ? AVATAR_FRAMES[frameCount - 1]
+      : podiumRank === 2
+        ? AVATAR_FRAMES[Math.max(0, frameCount - 3)]
+        : podiumRank === 3
+          ? AVATAR_FRAMES[Math.max(0, frameCount - 5)]
+          : AVATAR_FRAMES[(hash >>> 3) % frameCount];
+  return {
+    avatarId: avatarItem.id,
+    frameId: frameItem.id,
+  };
+}
 
 export type ChatChannelTab = 'world' | 'team' | 'friends';
 
@@ -460,11 +493,28 @@ export function LobbyChatPanel({
                             <Crown className="w-4 h-4 text-amber-300 fill-amber-400 -rotate-12" />
                           </span>
                         )}
-                        <PlayerAvatarSvg
-                          className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl border-2 border-amber-300/90 shadow-[0_4px_12px_rgba(0,0,0,0.65)]"
-                          avatarStyle={msg.senderAvatarId}
-                          photoUrl={msg.senderPhotoUrl}
-                        />
+                        {(() => {
+                          const visual = resolveCommunityAvatarAndFrame(
+                            msg.uid || msg.senderName,
+                            isSelf,
+                            save,
+                          );
+                          return (
+                            <PlayerAvatarSvg
+                              className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl"
+                              avatarStyle={msg.senderAvatarId}
+                              avatarId={visual.avatarId}
+                              frameId={visual.frameId}
+                              photoUrl={
+                                isSelf
+                                  ? save.avatarSource === 'google'
+                                    ? save.photoUrl
+                                    : ''
+                                  : msg.senderPhotoUrl
+                              }
+                            />
+                          );
+                        })()}
                       </div>
 
                       <div className="min-w-0 flex-1 flex flex-col leading-tight">
@@ -560,11 +610,28 @@ export function LobbyChatPanel({
                         <Crown className="w-5 h-5 text-amber-300 fill-amber-400 -rotate-12" />
                       </span>
                     )}
-                    <PlayerAvatarSvg
-                      className={`w-12 h-12 sm:w-14 sm:h-14 rounded-xl border-2 ${avatarBorder} shadow-[0_4px_12px_rgba(0,0,0,0.65)]`}
-                      avatarStyle={msg.senderAvatarId}
-                      photoUrl={msg.senderPhotoUrl}
-                    />
+                    {(() => {
+                      const visual = resolveCommunityAvatarAndFrame(
+                        msg.uid || msg.senderName,
+                        isSelf,
+                        save,
+                      );
+                      return (
+                        <PlayerAvatarSvg
+                          className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl"
+                          avatarStyle={msg.senderAvatarId}
+                          avatarId={visual.avatarId}
+                          frameId={visual.frameId}
+                          photoUrl={
+                            isSelf
+                              ? save.avatarSource === 'google'
+                                ? save.photoUrl
+                                : ''
+                              : msg.senderPhotoUrl
+                          }
+                        />
+                      );
+                    })()}
                   </div>
 
                   {/* Sender Header Row + Crisp Message Text */}
@@ -976,11 +1043,29 @@ export function DailyLeaderboardModal({
             </div>
             {top2 ? (
               <>
-                <PlayerAvatarSvg
-                  className="w-14 h-14 sm:w-18 sm:h-18 rounded-xl border border-cyan-300/60 shadow-[0_4px_14px_rgba(0,0,0,0.65)]"
-                  avatarStyle={top2.avatarId}
-                  photoUrl={top2.photoUrl}
-                />
+                {(() => {
+                  const visual = resolveCommunityAvatarAndFrame(
+                    top2.entryId || top2.playerName,
+                    Boolean(top2.isLocal),
+                    save,
+                    2,
+                  );
+                  return (
+                    <PlayerAvatarSvg
+                      className="w-14 h-14 sm:w-[72px] sm:h-[72px] rounded-xl"
+                      avatarStyle={top2.avatarId}
+                      avatarId={visual.avatarId}
+                      frameId={visual.frameId}
+                      photoUrl={
+                        top2.isLocal
+                          ? save.avatarSource === 'google'
+                            ? save.photoUrl
+                            : ''
+                          : top2.photoUrl
+                      }
+                    />
+                  );
+                })()}
                 <span className="mt-1.5 text-[11px] sm:text-sm font-black uppercase tracking-wide text-white truncate w-full">
                   {top2.playerName}
                 </span>
@@ -1036,11 +1121,29 @@ export function DailyLeaderboardModal({
                     aria-hidden="true"
                     className="lb-avatar-ring-pulse pointer-events-none absolute -inset-1 rounded-2xl border border-amber-300/75"
                   />
-                  <PlayerAvatarSvg
-                    className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-xl border-2 border-amber-300/90 shadow-[0_6px_18px_rgba(0,0,0,0.75)]"
-                    avatarStyle={top1.avatarId}
-                    photoUrl={top1.photoUrl}
-                  />
+                  {(() => {
+                    const visual = resolveCommunityAvatarAndFrame(
+                      top1.entryId || top1.playerName,
+                      Boolean(top1.isLocal),
+                      save,
+                      1,
+                    );
+                    return (
+                      <PlayerAvatarSvg
+                        className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-xl"
+                        avatarStyle={top1.avatarId}
+                        avatarId={visual.avatarId}
+                        frameId={visual.frameId}
+                        photoUrl={
+                          top1.isLocal
+                            ? save.avatarSource === 'google'
+                              ? save.photoUrl
+                              : ''
+                            : top1.photoUrl
+                        }
+                      />
+                    );
+                  })()}
                 </div>
                 <span className="mt-1.5 text-xs sm:text-base font-black uppercase tracking-wide text-white truncate w-full">
                   {top1.playerName}
@@ -1079,11 +1182,29 @@ export function DailyLeaderboardModal({
             </div>
             {top3 ? (
               <>
-                <PlayerAvatarSvg
-                  className="w-14 h-14 sm:w-18 sm:h-18 rounded-xl border border-orange-300/65 shadow-[0_4px_14px_rgba(0,0,0,0.65)]"
-                  avatarStyle={top3.avatarId}
-                  photoUrl={top3.photoUrl}
-                />
+                {(() => {
+                  const visual = resolveCommunityAvatarAndFrame(
+                    top3.entryId || top3.playerName,
+                    Boolean(top3.isLocal),
+                    save,
+                    3,
+                  );
+                  return (
+                    <PlayerAvatarSvg
+                      className="w-14 h-14 sm:w-[72px] sm:h-[72px] rounded-xl"
+                      avatarStyle={top3.avatarId}
+                      avatarId={visual.avatarId}
+                      frameId={visual.frameId}
+                      photoUrl={
+                        top3.isLocal
+                          ? save.avatarSource === 'google'
+                            ? save.photoUrl
+                            : ''
+                          : top3.photoUrl
+                      }
+                    />
+                  );
+                })()}
                 <span className="mt-1.5 text-[11px] sm:text-sm font-black uppercase tracking-wide text-white truncate w-full">
                   {top3.playerName}
                 </span>
@@ -1127,11 +1248,28 @@ export function DailyLeaderboardModal({
                     #{rank}
                   </span>
 
-                  <PlayerAvatarSvg
-                    className="w-10 h-10 sm:w-11 sm:h-11 rounded-lg border border-cyan-400/55 shrink-0 shadow-[0_2px_8px_rgba(0,0,0,0.45)]"
-                    avatarStyle={row.avatarId}
-                    photoUrl={row.photoUrl}
-                  />
+                  {(() => {
+                    const visual = resolveCommunityAvatarAndFrame(
+                      row.entryId || row.playerName,
+                      isLocal,
+                      save,
+                    );
+                    return (
+                      <PlayerAvatarSvg
+                        className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl shrink-0"
+                        avatarStyle={row.avatarId}
+                        avatarId={visual.avatarId}
+                        frameId={visual.frameId}
+                        photoUrl={
+                          isLocal
+                            ? save.avatarSource === 'google'
+                              ? save.photoUrl
+                              : ''
+                            : row.photoUrl
+                        }
+                      />
+                    );
+                  })()}
 
                   <div className="min-w-0 flex-1 flex flex-col leading-tight">
                     <div className="flex items-center gap-1.5">

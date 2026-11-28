@@ -17,6 +17,7 @@ export interface ZoneAudioProfile {
 export const ZONE_AMBIENCE_CROSSFADE_SEC = 1.4;
 export const LOBBY_MUSIC_URL = '/assets/aistudio/Sector_Cleared_e8c1280c.mp3';
 export const GAMEPLAY_MUSIC_URL = '/assets/aistudio/Low_Light_in_Sector_Nine_298614ec.mp3';
+export const WIN_MUSIC_URL = '/assets/aistudio/Terminal_Overdrive_32be43ed.mp3';
 
 export const ZONE_AUDIO_PROFILES: Record<string, ZoneAudioProfile> = {
   'Cyber Downtown': {
@@ -153,6 +154,9 @@ export class SoundEngine {
   private gameplayAudio: HTMLAudioElement | null = null;
   private gameplayMusicRequested = false;
   private gameplayMusicPlaying = false;
+  private winAudio: HTMLAudioElement | null = null;
+  private winMusicRequested = false;
+  private winMusicPlaying = false;
 
   private attachAudioUnlockListeners(): void {
     if (this.audioUnlockAttached || typeof window === 'undefined') return;
@@ -497,6 +501,7 @@ export class SoundEngine {
   }
 
   public startLobbyMusic(): void {
+    this.stopWinMusic();
     this.lobbyMusicRequested = true;
     if (this.musicPlaying) return;
     if (this.muted || !this.musicEnabled) {
@@ -603,6 +608,108 @@ export class SoundEngine {
     };
   }
 
+  private ensureWinAudio(): HTMLAudioElement | null {
+    if (typeof window === 'undefined' || typeof Audio === 'undefined') return null;
+    if (!this.winAudio) {
+      const audio = new Audio(WIN_MUSIC_URL);
+      audio.loop = true;
+      audio.preload = 'auto';
+      audio.volume = 0.52;
+      audio.muted = this.muted || !this.musicEnabled;
+      audio.addEventListener?.('play', () => {
+        this.winMusicPlaying = true;
+      });
+      audio.addEventListener?.('pause', () => {
+        this.winMusicPlaying = false;
+      });
+      this.winAudio = audio;
+    }
+    return this.winAudio;
+  }
+
+  private tryPlayWinAudio(resetTime = false): void {
+    const audio = this.ensureWinAudio();
+    if (!audio || this.muted || !this.musicEnabled || !this.winMusicRequested) {
+      return;
+    }
+    audio.muted = false;
+    audio.volume = 0.52;
+    if (resetTime) {
+      try {
+        audio.currentTime = 0;
+      } catch {
+        // Ignore seek errors before metadata loads
+      }
+    }
+    try {
+      const playPromise = audio.play();
+      if (playPromise && typeof playPromise.then === 'function') {
+        playPromise
+          .then(() => {
+            if (!this.winMusicRequested || this.muted || !this.musicEnabled) {
+              try {
+                audio.pause();
+              } catch {
+                // Ignore pause errors
+              }
+              this.winMusicPlaying = false;
+              return;
+            }
+            this.winMusicPlaying = true;
+          })
+          .catch(() => {
+            this.winMusicPlaying = false;
+            this.attachAudioUnlockListeners();
+          });
+      } else {
+        this.winMusicPlaying = true;
+      }
+    } catch {
+      this.winMusicPlaying = false;
+      this.attachAudioUnlockListeners();
+    }
+  }
+
+  public startWinMusic(): void {
+    this.stopLobbyMusic();
+    this.stopGameplayAudio(false);
+    this.winMusicRequested = true;
+    if (this.muted || !this.musicEnabled) {
+      if (this.winAudio) {
+        this.winAudio.muted = true;
+      }
+      return;
+    }
+    this.tryPlayWinAudio(true);
+  }
+
+  public stopWinMusic(): void {
+    this.winMusicRequested = false;
+    if (this.winAudio) {
+      try {
+        this.winAudio.pause();
+        this.winAudio.currentTime = 0;
+      } catch {
+        // Ignore pause errors in non-DOM test shims
+      }
+    }
+    this.winMusicPlaying = false;
+  }
+
+  public getWinMusicState(): {
+    url: string;
+    isRequested: boolean;
+    isPlaying: boolean;
+    muted: boolean;
+  } {
+    return {
+      url: WIN_MUSIC_URL,
+      isRequested: this.winMusicRequested,
+      isPlaying: this.winMusicPlaying,
+      muted: this.muted || !this.musicEnabled,
+    };
+  }
+
   public getLobbyMusicState(): {
     url: string;
     isRequested: boolean;
@@ -645,6 +752,14 @@ export class SoundEngine {
       !this.lobbyMusicPlaying
     ) {
       this.tryPlayLobbyAudio();
+    }
+    if (
+      this.winMusicRequested &&
+      !this.muted &&
+      this.musicEnabled &&
+      !this.winMusicPlaying
+    ) {
+      this.tryPlayWinAudio(false);
     }
   }
 
@@ -699,6 +814,21 @@ export class SoundEngine {
       }
     } else if (musicActive && this.lobbyMusicRequested && !this.musicPlaying) {
       this.tryPlayLobbyAudio();
+    }
+    if (this.winAudio) {
+      this.winAudio.muted = !musicActive;
+      if (!musicActive) {
+        try {
+          this.winAudio.pause();
+        } catch {
+          // Ignore pause errors
+        }
+        this.winMusicPlaying = false;
+      } else if (this.winMusicRequested) {
+        this.tryPlayWinAudio(false);
+      }
+    } else if (musicActive && this.winMusicRequested) {
+      this.tryPlayWinAudio(false);
     }
   }
 
@@ -786,6 +916,7 @@ export class SoundEngine {
 
   public startMusic(): void {
     this.stopLobbyMusic();
+    this.stopWinMusic();
     this.gameplayMusicRequested = true;
     if (this.musicPlaying) {
       if (!this.muted && this.musicEnabled && !this.gameplayMusicPlaying) {

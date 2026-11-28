@@ -51,7 +51,6 @@ import {
 import {
   AdaptivePerformanceGovernor,
   resolveOptimalDpr,
-  shouldRunComposerPass,
   shouldUpdateShadowMapThisFrame,
 } from './performanceGovernor';
 import {
@@ -110,9 +109,11 @@ import {
   getZoneForDistance,
   getZoneIndexForDistance,
   resolveActiveWeather,
+  resolveSkyboxThemeForRun,
   shouldPlaceNeonGate,
   shouldPlaceTrafficSignal,
   type SceneLightingPreset,
+  type SkyboxThemeConfig,
   type SkyboxVisualPreset,
 } from './zones';
 
@@ -1638,6 +1639,7 @@ export class RunnerEngine {
       progressDist,
     );
     const tod = computeTimeOfDayState('auto', progressDist, weatherClockSec);
+    const skyTheme: SkyboxThemeConfig = resolveSkyboxThemeForRun(new Date(), progressDist);
 
     // 1. Lightning storm atmospheric pulse when activeWeather === 'storm'
     if (activeWeather === 'storm') {
@@ -1651,15 +1653,15 @@ export class RunnerEngine {
       this.lightningFlash = 0;
     }
 
-    const blendRate = 1.4;
+    const blendRate = 0.85;
     const blend = this.snapAtmosphere ? 1.0 : 1 - Math.exp(-blendRate * dt);
     this.snapAtmosphere = false;
 
-    // 2. Update Realistic Procedural GLSL Skybox, Sun/Moon/Stars, Clouds, Fog & Exposure from HUD timeOfDay + weather
-    this.currentSunElev += (tod.sunElevationDeg - this.currentSunElev) * blend;
-    this.currentSunAzimuth += (tod.sunAzimuthDeg - this.currentSunAzimuth) * blend;
-    this.currentMoonElev += (tod.moonElevationDeg - this.currentMoonElev) * blend;
-    this.currentMoonAzimuth += (tod.moonAzimuthDeg - this.currentMoonAzimuth) * blend;
+    // 2. Smoothly transition Celestial Arcs, Procedural GLSL Skybox Theme, Clouds, Fog & Exposure
+    this.currentSunElev += (skyTheme.sunElevationDeg - this.currentSunElev) * blend;
+    this.currentSunAzimuth += (skyTheme.sunAzimuthDeg - this.currentSunAzimuth) * blend;
+    this.currentMoonElev += (skyTheme.moonElevationDeg - this.currentMoonElev) * blend;
+    this.currentMoonAzimuth += (skyTheme.moonAzimuthDeg - this.currentMoonAzimuth) * blend;
 
     const sunPhi = THREE.MathUtils.degToRad(90 - this.currentSunElev);
     const sunTheta = THREE.MathUtils.degToRad(this.currentSunAzimuth);
@@ -1672,22 +1674,38 @@ export class RunnerEngine {
     this.skyDome.uniforms.uSunDir.value.copy(_sunVec);
     this.skyDome.uniforms.uMoonDir.value.copy(_moonVec);
 
-    const skyPreset = this.updateSkyboxForHUD(tod.activeTimeOfDay, activeWeather, blend, refZ, timeSec);
+    // Smoothly blend environmental skybox theme palette uniforms (Morning Fog / Azure Daylight / Sunset Neon / Cyber Midnight)
+    this.skyDome.uniforms.uThemeZenith.value.lerp(_targetColor.setHex(skyTheme.zenithHex), blend);
+    this.skyDome.uniforms.uThemeMid.value.lerp(_targetColor.setHex(skyTheme.midHex), blend);
+    this.skyDome.uniforms.uThemeHorizon.value.lerp(_targetColor.setHex(skyTheme.horizonHex), blend);
+    this.skyDome.uniforms.uThemeGlow.value.lerp(_targetColor.setHex(skyTheme.glowAccentHex), blend);
+    this.skyDome.uniforms.uFogMistBand.value +=
+      (skyTheme.fogMistBand - this.skyDome.uniforms.uFogMistBand.value) * blend;
+    this.skyDome.uniforms.uThemeBlend.value +=
+      (1.0 - this.skyDome.uniforms.uThemeBlend.value) * blend;
+
+    const skyPreset = this.updateSkyboxForHUD(
+      skyTheme.mappedTimeOfDay,
+      activeWeather,
+      blend,
+      refZ,
+      timeSec,
+      skyTheme,
+    );
 
     const fog = this.scene.fog as THREE.FogExp2;
-    const baseFogDensity =
+    const weatherFogFloor =
       activeWeather === 'fog'
-        ? 0.0042
+        ? 0.0028
         : activeWeather === 'storm'
-          ? Math.max(zone.fogDensity, 0.0028)
+          ? 0.0019
           : activeWeather === 'rain'
-            ? Math.max(zone.fogDensity, 0.0023)
+            ? 0.0015
             : activeWeather === 'snow'
-              ? Math.max(zone.fogDensity, 0.0022)
-              : activeWeather === 'clear'
-                ? Math.min(zone.fogDensity, 0.0014)
-                : zone.fogDensity;
-    const targetFogDensity = Math.min(0.0048, baseFogDensity * skyPreset.fogDensityMultiplier);
+              ? 0.0015
+              : 0;
+    const baseFogDensity = Math.max(skyTheme.fogDensity, weatherFogFloor);
+    const targetFogDensity = Math.min(0.0034, baseFogDensity * skyPreset.fogDensityMultiplier);
     // Compute proximity to the nearest metro Neon Gate / tunnel section for depth-based volumetric tunnel fog
     let nearestTunnelDist = Number.POSITIVE_INFINITY;
     for (let i = 0; i < this.trackSegments.length; i++) {
@@ -1704,7 +1722,7 @@ export class RunnerEngine {
       speedKmh,
       tunnelProximity,
     );
-    fog.density += (tunnelFogParams.sceneFogDensity - fog.density) * blend;
+    fog.density += (Math.min(0.0036, tunnelFogParams.sceneFogDensity) - fog.density) * blend;
 
     // Sync continuous Rain Sound FX cleanly with active weather during active gameplay
     this.currentActiveWeather = activeWeather;
@@ -1717,17 +1735,18 @@ export class RunnerEngine {
     }
 
     this.groundMat.color.lerp(_targetColor.setHex(zone.groundHex), blend);
-    if (tod.nightWeight > 0.25) {
-      this.groundMat.color.lerp(_todColor.setHex(0x0b1020), tod.nightWeight * 0.45);
+    if (skyTheme.mappedTimeOfDay === 'night' || tod.nightWeight > 0.25) {
+      this.groundMat.color.lerp(_todColor.setHex(0x0b1020), 0.45 * blend);
     }
 
     // Dynamically adjust all Three.js scene lighting intensities, color shifts, IBL, road lamps & emissives
     const lightingPreset = this.updateLightingForHUD(
-      tod.activeTimeOfDay,
+      skyTheme.mappedTimeOfDay,
       activeWeather,
       zoneIndex,
       blend,
       refZ,
+      skyTheme,
     );
 
     // Position 3D Sun, Cratered Moon & 260-Star Skyfield centered around runner
@@ -3514,24 +3533,15 @@ export class RunnerEngine {
           this.renderer.shadowMap.needsUpdate = true;
         }
 
-        // Engage offscreen EffectComposer on Desktop High quality when motion blur is active OR during the 0.62s death chromatic aberration impact
+        // Render directly to the native MSAA HD backbuffer during active gameplay (zero radial motion-blur smear!).
+        // Reserve the offscreen EffectComposer strictly for the 0.62s death chromatic-aberration shockwave on desktop.
         const forceDeathChromaticComposer =
           !this.isMobileDevice &&
           this.composer !== null &&
           this.gameState === 'gameover' &&
-          this.deathChromaticTimer > 0;
-        const useCinematicComposer =
-          forceDeathChromaticComposer ||
-          shouldRunComposerPass({
-            hasComposer: this.composer !== null,
-            isPlaying: this.gameState === 'playing',
-            isSoftwareGl: false,
-            isMobileOrCapacitor: this.isMobileDevice,
-            quality: this.graphicsQuality,
-            motionBlurStrength: this.motionBlurStrength,
-            degraded: govSnap.degraded,
-          });
-        if (useCinematicComposer && this.composer) {
+          this.deathChromaticTimer > 0 &&
+          !govSnap.degraded;
+        if (forceDeathChromaticComposer && this.composer) {
           this.composer.render();
         } else {
           this.renderer.render(this.scene, this.camera);
@@ -3644,6 +3654,7 @@ export class RunnerEngine {
       this.graphicsQuality,
       window.devicePixelRatio || 1,
       this.isSoftwareGl,
+      this.isMobileDevice,
     );
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
@@ -3694,6 +3705,7 @@ export class RunnerEngine {
     blend = 1.0,
     refZ = this.world.player.z,
     timeSec = this.elapsedSec,
+    skyTheme?: SkyboxThemeConfig,
   ): SkyboxVisualPreset {
     const preset = computeSkyboxVisualPreset(timeOfDay, weather);
     this.currentActiveTimeOfDay = timeOfDay;
@@ -3701,7 +3713,7 @@ export class RunnerEngine {
 
     const alpha = THREE.MathUtils.clamp(blend, 0, 1);
     const bgColor = this.scene.background as THREE.Color;
-    _targetColor.setHex(preset.horizonHex);
+    _targetColor.setHex(skyTheme ? skyTheme.fogHex : preset.horizonHex);
     if (weather === 'storm' && this.lightningFlash > 0.05) {
       _targetColor.lerp(_color.setHex(0x818cf8), this.lightningFlash * 0.55);
     }
@@ -3728,25 +3740,32 @@ export class RunnerEngine {
     this.skyDome.uniforms.uLightning.value = this.lightningFlash;
 
     if (this.assets?.cloudMat) {
-      _targetColor.setHex(preset.cloudTintHex);
+      _targetColor.setHex(skyTheme ? skyTheme.cloudTintHex : preset.cloudTintHex);
       this.assets.cloudMat.color.lerp(_targetColor, alpha);
       this.assets.cloudMat.emissive.copy(_targetColor);
       this.assets.cloudMat.emissiveIntensity =
         0.08 + preset.eveningWeight * 0.14 - preset.rainWeight * 0.04;
     }
 
+    const targetSunOpacity = skyTheme ? skyTheme.sunOpacity : preset.sunOpacity;
+    const targetMoonOpacity = skyTheme ? skyTheme.moonOpacity : preset.moonOpacity;
+    const targetStarOpacity = skyTheme ? skyTheme.starOpacity : preset.starOpacity;
     if (this.celestialRig) {
-      this.celestialRig.sunGroup.visible = preset.sunOpacity > 0.02;
-      this.celestialRig.sunHaloMat.opacity = preset.sunOpacity * 0.78;
-      this.celestialRig.moonGroup.visible = preset.moonOpacity > 0.02;
-      this.celestialRig.moonHaloMat.opacity = preset.moonOpacity * 0.48;
-      this.celestialRig.starsMesh.visible = preset.starOpacity > 0.02;
-      this.celestialRig.starsMat.opacity = preset.starOpacity;
+      this.celestialRig.sunGroup.visible = targetSunOpacity > 0.02;
+      this.celestialRig.sunHaloMat.opacity +=
+        (targetSunOpacity * 0.78 - this.celestialRig.sunHaloMat.opacity) * alpha;
+      this.celestialRig.moonGroup.visible = targetMoonOpacity > 0.02;
+      this.celestialRig.moonHaloMat.opacity +=
+        (targetMoonOpacity * 0.48 - this.celestialRig.moonHaloMat.opacity) * alpha;
+      this.celestialRig.starsMesh.visible = targetStarOpacity > 0.02;
+      this.celestialRig.starsMat.opacity +=
+        (targetStarOpacity - this.celestialRig.starsMat.opacity) * alpha;
     }
 
     if (this.renderer) {
+      const targetExposure = skyTheme ? skyTheme.exposure : preset.exposure;
       this.renderer.toneMappingExposure +=
-        (preset.exposure - this.renderer.toneMappingExposure) * alpha;
+        (targetExposure - this.renderer.toneMappingExposure) * alpha;
     }
 
     return preset;
@@ -3755,7 +3774,7 @@ export class RunnerEngine {
   /**
    * Dynamically adjusts Three.js scene lighting intensities, color shifts, IBL environment intensity,
    * directional celestial angle, roadside lamp color/power, and tower/neon emissives from the active
-   * HUD timeOfDay, HUD weather, and current district zone.
+   * HUD timeOfDay, HUD weather, current district zone, and active environmental skybox theme.
    */
   public updateLightingForHUD(
     timeOfDay: ActiveTimeOfDay,
@@ -3763,6 +3782,7 @@ export class RunnerEngine {
     zoneIndex = getZoneIndexForDistance(Math.max(0, -this.world.player.z)),
     blend = 1.0,
     refZ = this.world.player.z,
+    skyTheme?: SkyboxThemeConfig,
   ): SceneLightingPreset {
     const safeIdx =
       ((zoneIndex % DISTRICT_ZONES.length) + DISTRICT_ZONES.length) % DISTRICT_ZONES.length;
@@ -3777,15 +3797,20 @@ export class RunnerEngine {
     const alpha = THREE.MathUtils.clamp(blend, 0, 1);
 
     // 1. Hemisphere Sky & Ground Albedo Fill
-    this.hemiLight.color.lerp(_targetColor.setHex(preset.hemiSkyHex), alpha);
-    this.hemiLight.groundColor.lerp(_todColor.setHex(preset.hemiGroundHex), alpha);
+    this.hemiLight.color.lerp(_targetColor.setHex(skyTheme ? skyTheme.hemiSkyHex : preset.hemiSkyHex), alpha);
+    this.hemiLight.groundColor.lerp(
+      _todColor.setHex(skyTheme ? skyTheme.hemiGroundHex : preset.hemiGroundHex),
+      alpha,
+    );
+    const targetHemiInt = skyTheme ? skyTheme.hemiIntensity : preset.hemiIntensity;
     this.hemiLight.intensity +=
-      (preset.hemiIntensity + this.lightningFlash * 1.45 - this.hemiLight.intensity) * alpha;
+      (targetHemiInt + this.lightningFlash * 1.45 - this.hemiLight.intensity) * alpha;
 
     // 2. Key Directional Sun / Moon Light (color, intensity & elevation-reactive angle tracking player Z)
-    this.dirLight.color.lerp(_targetColor.setHex(preset.dirColorHex), alpha);
+    this.dirLight.color.lerp(_targetColor.setHex(skyTheme ? skyTheme.dirColorHex : preset.dirColorHex), alpha);
+    const targetDirInt = skyTheme ? skyTheme.dirIntensity : preset.dirIntensity;
     this.dirLight.intensity +=
-      (preset.dirIntensity + this.lightningFlash * 2.4 - this.dirLight.intensity) * alpha;
+      (targetDirInt + this.lightningFlash * 2.4 - this.dirLight.intensity) * alpha;
 
     const celestialDir = timeOfDay === 'night' ? _moonVec : _sunVec;
     const keyX = THREE.MathUtils.clamp(celestialDir.x * 28 + 14, -24, 24);
@@ -3795,35 +3820,40 @@ export class RunnerEngine {
     this.dirLight.target.position.set(0, 0, refZ - 18);
     this.dirLight.target.updateMatrixWorld();
 
-    // 3. District-Reactive Rim Accent Light
-    this.rimLight.color.lerp(_targetColor.setHex(preset.rimColorHex), alpha);
+    // 3. Theme + District-Reactive Rim Accent Light
+    this.rimLight.color.lerp(_targetColor.setHex(skyTheme ? skyTheme.rimColorHex : preset.rimColorHex), alpha);
+    const targetRimInt = skyTheme ? skyTheme.rimIntensity : preset.rimIntensity;
     this.rimLight.intensity +=
-      (preset.rimIntensity + this.lightningFlash * 1.65 - this.rimLight.intensity) * alpha;
+      (targetRimInt + this.lightningFlash * 1.65 - this.rimLight.intensity) * alpha;
 
-    // 4. PBR Studio Environment Intensity (reacts cleanly to Day/Evening/Night + Rain/Storm/Snow/Fog)
+    // 4. PBR Studio Environment Intensity
     const currentEnvInt =
       typeof this.scene.environmentIntensity === 'number' ? this.scene.environmentIntensity : 1.0;
+    const targetEnvInt = skyTheme ? skyTheme.environmentIntensity : preset.environmentIntensity;
     this.scene.environmentIntensity =
-      currentEnvInt + (preset.environmentIntensity - currentEnvInt) * alpha;
+      currentEnvInt + (targetEnvInt - currentEnvInt) * alpha;
 
-    // 5. Roadside Streetlamps (zone-tinted warm/cool illumination activating in Evening, Night, Rain, Storm & Fog)
+    // 5. Roadside Streetlamps
     const roadBaseZ = Math.floor((refZ + 8) / 16) * 16 - 8;
+    const targetRoadHex = skyTheme ? skyTheme.roadLightHex : preset.roadLightHex;
+    const targetRoadInt = skyTheme ? skyTheme.roadLightIntensity : preset.roadLightIntensity;
     for (let i = 0; i < this.roadLights.length; i++) {
       const rl = this.roadLights[i];
       const sideX = i % 2 === 0 ? -4.7 : 4.7;
       const pairIdx = Math.floor(i / 2);
       rl.position.set(sideX, 5.4, roadBaseZ - pairIdx * 16);
-      rl.color.lerp(_targetColor.setHex(preset.roadLightHex), alpha);
-      rl.intensity += (preset.roadLightIntensity - rl.intensity) * alpha;
+      rl.color.lerp(_targetColor.setHex(targetRoadHex), alpha);
+      rl.intensity += (targetRoadInt - rl.intensity) * alpha;
     }
 
-    // 6. City Tower Windows & Neon Signs reactive to activeTimeOfDay + activeWeather
+    // 6. City Tower Windows & Neon Signs reactive to active Skybox Theme + Weather
+    const targetNeonScale = skyTheme ? skyTheme.neonEmissiveScale : preset.neonEmissiveScale;
     if (this.assets?.glassTowerMat) {
       this.assets.glassTowerMat.emissiveIntensity +=
-        (0.72 * preset.neonEmissiveScale - this.assets.glassTowerMat.emissiveIntensity) * alpha;
+        (0.72 * targetNeonScale - this.assets.glassTowerMat.emissiveIntensity) * alpha;
     }
     if (this.assets?.neonSignMats) {
-      const targetSignEmissive = 0.85 * preset.neonEmissiveScale;
+      const targetSignEmissive = 0.85 * targetNeonScale;
       for (let i = 0; i < this.assets.neonSignMats.length; i++) {
         this.assets.neonSignMats[i].emissiveIntensity +=
           (targetSignEmissive - this.assets.neonSignMats[i].emissiveIntensity) * alpha;

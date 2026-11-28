@@ -6,6 +6,7 @@ import {
   resolveZoneAudioProfile,
   SoundEngine,
   soundEngine,
+  WIN_MUSIC_URL,
   ZONE_AMBIENCE_CROSSFADE_SEC,
   ZONE_AUDIO_PROFILES,
 } from './audio';
@@ -637,6 +638,82 @@ test('playLevelUpFanfare synthesizes celebratory multi-layer fanfare and respect
     mock.restore();
   }
 });
+
+test('SoundManager plays uploaded Win Page victory anthem (Terminal Overdrive) and respects mute/music toggle', async () => {
+  assert.equal(WIN_MUSIC_URL, '/assets/aistudio/Terminal_Overdrive_32be43ed.mp3');
+
+  const createdAudios: Array<{
+    src: string;
+    loop: boolean;
+    volume: number;
+    muted: boolean;
+    paused: boolean;
+    currentTime: number;
+  }> = [];
+
+  class MockAudio {
+    public src: string;
+    public loop = false;
+    public preload = '';
+    public volume = 1;
+    public muted = false;
+    public paused = true;
+    public currentTime = 0;
+    constructor(src: string) {
+      this.src = src;
+      createdAudios.push(this);
+    }
+    play() {
+      this.paused = false;
+      return Promise.resolve();
+    }
+    pause() {
+      this.paused = true;
+    }
+  }
+
+  const prevAudio = (globalThis as { Audio?: unknown }).Audio;
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  (globalThis as { Audio?: unknown }).Audio = MockAudio;
+  (globalThis as { window?: unknown }).window = {
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    setTimeout: globalThis.setTimeout.bind(globalThis),
+    clearTimeout: globalThis.clearTimeout.bind(globalThis),
+  };
+
+  const sm = new SoundManager();
+  try {
+    sm.setAudioPreferences(true, true);
+    sm.startWinMusic();
+    await Promise.resolve();
+
+    const state = sm.getWinMusicState();
+    assert.equal(state.url, WIN_MUSIC_URL);
+    assert.equal(state.isRequested, true);
+    assert.equal(state.isPlaying, true);
+    assert.equal(createdAudios.length, 1);
+    assert.equal(createdAudios[0].src, WIN_MUSIC_URL);
+    assert.equal(createdAudios[0].loop, true);
+    assert.equal(createdAudios[0].paused, false);
+
+    sm.setMusicEnabled(false);
+    assert.equal(createdAudios[0].paused, true);
+
+    sm.setMusicEnabled(true);
+    await Promise.resolve();
+    assert.equal(createdAudios[0].paused, false);
+
+    sm.stopWinMusic();
+    assert.equal(sm.getWinMusicState().isRequested, false);
+    assert.equal(createdAudios[0].paused, true);
+  } finally {
+    sm.stopWinMusic();
+    (globalThis as { Audio?: unknown }).Audio = prevAudio;
+    (globalThis as { window?: unknown }).window = prevWindow;
+  }
+});
+
 
 
 

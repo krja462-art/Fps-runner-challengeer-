@@ -3264,6 +3264,12 @@ export interface RealisticSkyDome {
     uRainWeight: { value: number };
     uOvercastWeight: { value: number };
     uHorizonColor: { value: THREE.Color };
+    uThemeZenith: { value: THREE.Color };
+    uThemeMid: { value: THREE.Color };
+    uThemeHorizon: { value: THREE.Color };
+    uThemeGlow: { value: THREE.Color };
+    uFogMistBand: { value: number };
+    uThemeBlend: { value: number };
     uLightning: { value: number };
   };
 }
@@ -3287,6 +3293,12 @@ export function buildRealisticSkyDome(): RealisticSkyDome {
     uRainWeight: { value: 0.0 },
     uOvercastWeight: { value: 0.0 },
     uHorizonColor: { value: new THREE.Color(0x87cbff) },
+    uThemeZenith: { value: new THREE.Color(0x0b58dc) },
+    uThemeMid: { value: new THREE.Color(0x38a4ff) },
+    uThemeHorizon: { value: new THREE.Color(0xb5e2ff) },
+    uThemeGlow: { value: new THREE.Color(0xfff8dc) },
+    uFogMistBand: { value: 0.04 },
+    uThemeBlend: { value: 0.0 },
     uLightning: { value: 0.0 },
   };
 
@@ -3349,6 +3361,12 @@ export function buildRealisticSkyDome(): RealisticSkyDome {
       uniform float uRainWeight;
       uniform float uOvercastWeight;
       uniform vec3 uHorizonColor;
+      uniform vec3 uThemeZenith;
+      uniform vec3 uThemeMid;
+      uniform vec3 uThemeHorizon;
+      uniform vec3 uThemeGlow;
+      uniform float uFogMistBand;
+      uniform float uThemeBlend;
       uniform float uLightning;
       varying vec3 vLocalDir;
       varying vec3 vVertexSkyColor;
@@ -3385,13 +3403,26 @@ export function buildRealisticSkyDome(): RealisticSkyDome {
       void main() {
         vec3 dir = normalize(vLocalDir);
         float y = clamp(dir.y, 0.0, 1.0);
-        vec3 skyCol = vVertexSkyColor;
+
+        // Smooth Theme Palette Gradient (Morning Fog / Azure Daylight / Sunset Neon / Cyber Midnight)
+        vec3 themeGrad = mix(
+          uThemeHorizon,
+          mix(uThemeMid, uThemeZenith, smoothstep(0.14, 0.72, y)),
+          smoothstep(0.0, 0.42, y)
+        );
+        float horizonGlowBand = exp(-pow((y - 0.06) * 8.5, 2.0));
+        themeGrad += uThemeGlow * horizonGlowBand * 0.22;
+        // Soft atmospheric low-horizon mist layer for Morning Fog (never blurs foreground track)
+        float mistBand = exp(-pow(y * 5.8, 2.0)) * uFogMistBand;
+        themeGrad = mix(themeGrad, uThemeHorizon * 1.04, clamp(mistBand, 0.0, 0.62));
+
+        vec3 skyCol = mix(vVertexSkyColor, themeGrad, clamp(uThemeBlend, 0.0, 1.0));
 
         // Rain/Overcast crisp atmospheric steel-blue tint (preserves clarity without muddy washout)
         vec3 rainZenith = mix(vec3(0.14, 0.24, 0.38), vec3(0.024, 0.045, 0.105), uNightWeight);
         vec3 rainHorizon = mix(vec3(0.32, 0.44, 0.58), vec3(0.06, 0.11, 0.21), uNightWeight);
         vec3 rainSky = mix(rainHorizon, rainZenith, smoothstep(0.0, 0.68, y));
-        skyCol = mix(skyCol, rainSky, clamp(uRainWeight * 0.56 + uOvercastWeight * 0.18, 0.0, 0.72));
+        skyCol = mix(skyCol, rainSky, clamp(uRainWeight * 0.52 + uOvercastWeight * 0.16, 0.0, 0.68));
 
         float clearFactor = clamp(1.0 - uRainWeight * 0.55, 0.35, 1.0);
 

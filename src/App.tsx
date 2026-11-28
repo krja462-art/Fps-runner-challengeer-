@@ -100,7 +100,7 @@ import {
   type SquadSlot,
   type SquadTeamId,
 } from './game/squadMatch';
-import { resolveRealTimeTimeOfDay } from './game/zones';
+import { resolveRealTimeTimeOfDay, resolveSkyboxThemeForRun } from './game/zones';
 import type {
   AvatarSource,
   AvatarStyle,
@@ -110,6 +110,8 @@ import type {
   PersistentSaveData,
   RunStats,
 } from './game/types';
+
+const INITIAL_SKY_THEME = resolveSkyboxThemeForRun(new Date(), 0);
 
 const INITIAL_HUD: HUDState = {
   score: 0,
@@ -136,6 +138,8 @@ const INITIAL_HUD: HUDState = {
   zoneIndex: 0,
   activeWeather: 'rain',
   activeTimeOfDay: resolveRealTimeTimeOfDay(),
+  skyThemeId: INITIAL_SKY_THEME.id,
+  skyThemeName: INITIAL_SKY_THEME.name,
   difficulty: 'chill',
 };
 

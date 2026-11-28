@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Crown, Film, ShieldAlert, ShoppingBag, Skull, Trophy } from 'lucide-react';
+import { soundEngine } from '../game/audio';
 import { AD_REWARD_COINS } from '../game/economy';
 import {
   computeLevelProgress,
@@ -192,6 +193,18 @@ export function GameOverModal({
   });
   const isVictory = summary.outcome === 'victory';
   const levelProgress = computeLevelProgress(save.totalDistance);
+
+  // Play the uploaded RGM Victory Anthem on the Win Page and clean up when leaving
+  useEffect(() => {
+    if (isVictory) {
+      soundEngine.startWinMusic();
+    } else {
+      soundEngine.stopWinMusic();
+    }
+    return () => {
+      soundEngine.stopWinMusic();
+    };
+  }, [isVictory]);
 
   useEffect(() => {
     if (!adActive) return;

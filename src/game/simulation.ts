@@ -30,6 +30,7 @@ import {
   getZoneForDistance,
   getZoneIndexForDistance,
   resolveActiveWeather,
+  resolveSkyboxThemeForRun,
 } from './zones';
 
 export const LANE_WIDTH = 3.2;
@@ -1041,6 +1042,7 @@ export function extractHUDState(
   const zoneIndex = getZoneIndexForDistance(p.distance);
   const zone = getZoneForDistance(p.distance);
   const tod = computeTimeOfDayState(timeOfDayMode, p.distance, elapsedSec, now);
+  const skyTheme = resolveSkyboxThemeForRun(now, p.distance);
   const comboCount = Math.max(0, Math.floor(stuntCombo?.count ?? 0));
   const comboTimer = comboCount > 0 ? Math.max(0, Math.min(STUNT_COMBO_DECAY_SEC, stuntCombo?.timer ?? 0)) : 0;
   return {
@@ -1068,6 +1070,8 @@ export function extractHUDState(
     zoneIndex,
     activeWeather: resolveActiveWeather(weatherMode, zoneIndex, elapsedSec, p.distance),
     activeTimeOfDay: tod.activeTimeOfDay,
+    skyThemeId: skyTheme.id,
+    skyThemeName: skyTheme.name,
     difficulty: p.difficulty,
   };
 }

@@ -473,6 +473,8 @@ export function SplashScreen({
                       <PlayerAvatarSvg
                         className="w-9 h-9 shrink-0"
                         avatarStyle={draftAvatar}
+                        avatarId={save.equippedAvatarId}
+                        frameId={save.equippedAvatarFrameId}
                         photoUrl={googlePhotoUrl}
                       />
                       <span className="text-[11px] font-bold uppercase text-left">Google</span>

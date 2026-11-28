@@ -90,7 +90,7 @@ function SquadMemberCard({
         className={`w-1 self-stretch rounded-full shrink-0 ${accentBar}`}
       />
 
-      {/* Sharp Framed Runner Avatar */}
+      {/* Sharp Framed Runner Avatar (Clean Frame — No Slot Number Badge) */}
       <div className="relative shrink-0">
         <PlayerAvatarSvg
           className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg ${runner.isLocalPlayer && localFrameId ? '' : `border-2 ${avatarBorder}`} shadow-[0_2px_8px_rgba(0,0,0,0.65)]`}
@@ -99,19 +99,6 @@ function SquadMemberCard({
           frameId={runner.isLocalPlayer ? localFrameId : undefined}
           photoUrl={runner.isLocalPlayer ? localPhotoUrl : ''}
         />
-        <span
-          className={`absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded text-[8px] font-black flex items-center justify-center tabular-nums shadow ${
-            !runner.alive
-              ? 'bg-slate-700 text-slate-300'
-              : runner.isLocalPlayer
-                ? 'bg-amber-400 text-slate-950'
-                : isAlly
-                  ? 'bg-cyan-400 text-slate-950'
-                  : 'bg-rose-500 text-white'
-          }`}
-        >
-          {runner.slot}
-        </span>
       </div>
 
       {/* High-Contrast Player Name, Status Badge & Live Distance */}
@@ -533,9 +520,9 @@ export function GameHUD({
           <div className="w-fit px-2.5 py-1 rounded-lg bg-[#061024]/92 border border-cyan-400/45 shadow-[0_4px_14px_rgba(0,0,0,0.68)] text-[10px] sm:text-xs font-extrabold uppercase tracking-wide text-slate-100 whitespace-nowrap drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
             <span className="text-cyan-300" data-testid="hud-zone">{hud.zoneName}</span>
             <span className="mx-1.5 text-slate-400">·</span>
-            <span className="text-white" data-testid="hud-weather">{hud.activeWeather}</span>
+            <span className="text-amber-300" data-testid="hud-sky-theme">{hud.skyThemeName}</span>
             <span className="mx-1.5 text-slate-400">·</span>
-            <span className="text-amber-300" data-testid="hud-tod">{hud.activeTimeOfDay}</span>
+            <span className="text-white" data-testid="hud-weather">{hud.activeWeather}</span>
           </div>
 
           {hud.magnetRemaining > 0 && (

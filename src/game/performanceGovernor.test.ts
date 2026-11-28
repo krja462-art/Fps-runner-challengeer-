@@ -7,16 +7,16 @@ import {
   shouldUpdateShadowMapThisFrame,
 } from './performanceGovernor';
 
-test('resolveOptimalDpr enforces sharp yet GPU-safe DPR caps per quality tier', () => {
-  assert.equal(resolveOptimalDpr('high', 3.0, false), 1.5);
-  assert.equal(resolveOptimalDpr('medium', 2.0, false), 1.25);
-  assert.equal(resolveOptimalDpr('low', 2.0, false), 1.0);
+test('resolveOptimalDpr enforces crisp HD yet GPU-safe DPR caps per quality tier', () => {
+  assert.equal(resolveOptimalDpr('high', 3.0, false), 2.0);
+  assert.equal(resolveOptimalDpr('medium', 2.0, false), 1.5);
+  assert.equal(resolveOptimalDpr('low', 2.0, false), 1.15);
   assert.equal(resolveOptimalDpr('high', 1.25, false), 1.25);
   assert.equal(resolveOptimalDpr('high', 2.0, true), 1);
 
-  // Mobile / Android Capacitor APK tight fill-rate caps for locked 60 FPS
-  assert.equal(resolveOptimalDpr('high', 3.0, false, true), 1.2);
-  assert.equal(resolveOptimalDpr('medium', 3.0, false, true), 1.1);
+  // Mobile / Android Capacitor APK HD-crisp yet fill-rate-safe caps
+  assert.equal(resolveOptimalDpr('high', 3.0, false, true), 1.45);
+  assert.equal(resolveOptimalDpr('medium', 3.0, false, true), 1.25);
   assert.equal(resolveOptimalDpr('low', 3.0, false, true), 1.0);
 });
 

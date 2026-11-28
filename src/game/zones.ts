@@ -1,4 +1,10 @@
-import type { ActiveTimeOfDay, ActiveWeather, TimeOfDayMode, WeatherMode } from './types';
+import type {
+  ActiveTimeOfDay,
+  ActiveWeather,
+  SkyboxThemeId,
+  TimeOfDayMode,
+  WeatherMode,
+} from './types';
 
 export interface DistrictZoneConfig {
   id: string;
@@ -763,6 +769,212 @@ export function computeHazardWarningActive(
   }
   return false;
 }
+
+export interface SkyboxThemeConfig {
+  id: SkyboxThemeId;
+  name: string;
+  mappedTimeOfDay: ActiveTimeOfDay;
+  zenithHex: number;
+  midHex: number;
+  horizonHex: number;
+  glowAccentHex: number;
+  cloudTintHex: number;
+  fogHex: number;
+  fogDensity: number;
+  fogMistBand: number;
+  sunElevationDeg: number;
+  sunAzimuthDeg: number;
+  moonElevationDeg: number;
+  moonAzimuthDeg: number;
+  sunOpacity: number;
+  moonOpacity: number;
+  starOpacity: number;
+  exposure: number;
+  hemiSkyHex: number;
+  hemiGroundHex: number;
+  hemiIntensity: number;
+  dirColorHex: number;
+  dirIntensity: number;
+  rimColorHex: number;
+  rimIntensity: number;
+  roadLightHex: number;
+  roadLightIntensity: number;
+  neonEmissiveScale: number;
+  environmentIntensity: number;
+}
+
+export const SKYBOX_THEME_ORDER: readonly SkyboxThemeId[] = [
+  'morning_fog',
+  'azure_daylight',
+  'sunset_neon',
+  'cyber_midnight',
+];
+
+/** Distance interval (in meters) between smooth environmental skybox theme shifts during a long run */
+export const SKYBOX_THEME_DISTANCE_METERS = 380;
+
+export const SKYBOX_THEMES: Record<SkyboxThemeId, SkyboxThemeConfig> = {
+  morning_fog: {
+    id: 'morning_fog',
+    name: 'Morning Fog',
+    mappedTimeOfDay: 'day',
+    zenithHex: 0x3b6ea5,
+    midHex: 0x9fc2de,
+    horizonHex: 0xe6ddd4,
+    glowAccentHex: 0xffd79e,
+    cloudTintHex: 0xf7efe6,
+    fogHex: 0xd9d4cf,
+    fogDensity: 0.00215,
+    fogMistBand: 0.42,
+    sunElevationDeg: 18,
+    sunAzimuthDeg: 28,
+    moonElevationDeg: -26,
+    moonAzimuthDeg: -152,
+    sunOpacity: 0.88,
+    moonOpacity: 0.0,
+    starOpacity: 0.0,
+    exposure: 1.04,
+    hemiSkyHex: 0xdce9f7,
+    hemiGroundHex: 0x4b5563,
+    hemiIntensity: 1.18,
+    dirColorHex: 0xffe4bc,
+    dirIntensity: 2.35,
+    rimColorHex: 0x93c5fd,
+    rimIntensity: 0.92,
+    roadLightHex: 0xfde68a,
+    roadLightIntensity: 2.4,
+    neonEmissiveScale: 0.72,
+    environmentIntensity: 1.02,
+  },
+  azure_daylight: {
+    id: 'azure_daylight',
+    name: 'Azure Daylight',
+    mappedTimeOfDay: 'day',
+    zenithHex: 0x0b58dc,
+    midHex: 0x38a4ff,
+    horizonHex: 0xb5e2ff,
+    glowAccentHex: 0xfff8dc,
+    cloudTintHex: 0xffffff,
+    fogHex: 0xaad9ff,
+    fogDensity: 0.00072,
+    fogMistBand: 0.04,
+    sunElevationDeg: 48,
+    sunAzimuthDeg: 12,
+    moonElevationDeg: -38,
+    moonAzimuthDeg: -168,
+    sunOpacity: 1.0,
+    moonOpacity: 0.0,
+    starOpacity: 0.0,
+    exposure: 1.1,
+    hemiSkyHex: 0xc2e6ff,
+    hemiGroundHex: 0x3b4859,
+    hemiIntensity: 1.24,
+    dirColorHex: 0xfff6e0,
+    dirIntensity: 2.85,
+    rimColorHex: 0x38bdf8,
+    rimIntensity: 0.86,
+    roadLightHex: 0xfef08a,
+    roadLightIntensity: 0.35,
+    neonEmissiveScale: 0.56,
+    environmentIntensity: 1.18,
+  },
+  sunset_neon: {
+    id: 'sunset_neon',
+    name: 'Sunset Neon',
+    mappedTimeOfDay: 'evening',
+    zenithHex: 0x181042,
+    midHex: 0xb82468,
+    horizonHex: 0xff6b2b,
+    glowAccentHex: 0xff3b9a,
+    cloudTintHex: 0xffa676,
+    fogHex: 0xd45b58,
+    fogDensity: 0.00105,
+    fogMistBand: 0.14,
+    sunElevationDeg: 11,
+    sunAzimuthDeg: -22,
+    moonElevationDeg: 16,
+    moonAzimuthDeg: 42,
+    sunOpacity: 0.96,
+    moonOpacity: 0.34,
+    starOpacity: 0.42,
+    exposure: 1.03,
+    hemiSkyHex: 0xfb7185,
+    hemiGroundHex: 0x1e1b4b,
+    hemiIntensity: 0.94,
+    dirColorHex: 0xff9248,
+    dirIntensity: 2.25,
+    rimColorHex: 0x22d3ee,
+    rimIntensity: 1.48,
+    roadLightHex: 0xfb923c,
+    roadLightIntensity: 5.2,
+    neonEmissiveScale: 1.48,
+    environmentIntensity: 0.88,
+  },
+  cyber_midnight: {
+    id: 'cyber_midnight',
+    name: 'Cyber Midnight',
+    mappedTimeOfDay: 'night',
+    zenithHex: 0x020512,
+    midHex: 0x071333,
+    horizonHex: 0x0d2858,
+    glowAccentHex: 0x00f0ff,
+    cloudTintHex: 0x1e3a6d,
+    fogHex: 0x091a38,
+    fogDensity: 0.00108,
+    fogMistBand: 0.12,
+    sunElevationDeg: -34,
+    sunAzimuthDeg: 165,
+    moonElevationDeg: 35,
+    moonAzimuthDeg: -16,
+    sunOpacity: 0.0,
+    moonOpacity: 1.0,
+    starOpacity: 1.0,
+    exposure: 0.96,
+    hemiSkyHex: 0x1d4ed8,
+    hemiGroundHex: 0x050918,
+    hemiIntensity: 0.68,
+    dirColorHex: 0x93c5fd,
+    dirIntensity: 1.42,
+    rimColorHex: 0x00f0ff,
+    rimIntensity: 1.88,
+    roadLightHex: 0x38bdf8,
+    roadLightIntensity: 7.4,
+    neonEmissiveScale: 1.95,
+    environmentIntensity: 0.72,
+  },
+};
+
+/**
+ * Maps the user's local clock hour to the starting environmental skybox theme:
+ * - 05:00–10:59 -> Morning Fog
+ * - 11:00–16:59 -> Azure Daylight
+ * - 17:00–20:59 -> Sunset Neon
+ * - 21:00–04:59 -> Cyber Midnight
+ */
+export function resolveBaseSkyboxThemeForClock(now: Date = new Date()): SkyboxThemeId {
+  const hour = now.getHours();
+  if (hour >= 5 && hour < 11) return 'morning_fog';
+  if (hour >= 11 && hour < 17) return 'azure_daylight';
+  if (hour >= 17 && hour < 21) return 'sunset_neon';
+  return 'cyber_midnight';
+}
+
+/**
+ * Resolves the active environmental skybox theme combining the user's local clock time
+ * with long-run distance progression (shifting cleanly every 380m through all 4 themes).
+ */
+export function resolveSkyboxThemeForRun(
+  now: Date = new Date(),
+  distanceMeters = 0,
+): SkyboxThemeConfig {
+  const baseId = resolveBaseSkyboxThemeForClock(now);
+  const baseIdx = Math.max(0, SKYBOX_THEME_ORDER.indexOf(baseId));
+  const safeDistance = Math.max(0, Number.isFinite(distanceMeters) ? distanceMeters : 0);
+  const stageOffset = Math.floor(safeDistance / SKYBOX_THEME_DISTANCE_METERS);
+  const nextId = SKYBOX_THEME_ORDER[(baseIdx + stageOffset) % SKYBOX_THEME_ORDER.length];
+  return SKYBOX_THEMES[nextId];
+}
+
 
 
 

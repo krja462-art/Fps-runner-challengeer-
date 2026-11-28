@@ -14,5 +14,6 @@ export {
   soundEngine,
   GAMEPLAY_MUSIC_URL,
   LOBBY_MUSIC_URL,
+  WIN_MUSIC_URL,
   triggerHaptic,
 } from './audio';
