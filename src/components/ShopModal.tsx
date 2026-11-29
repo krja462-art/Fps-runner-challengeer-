@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   Check,
   Frame,
+  Gauge,
   Lock,
   UserCircle2,
   X,
@@ -15,11 +16,13 @@ import {
 } from '../game/avatarCatalog';
 import {
   getHoverboardDuration,
+  getHoverboardSpeedBoostPct,
   getMagnetDuration,
   getMultiplierDuration,
   getStartingHoverboardCharges,
   getUpgradeCost,
   MAX_UPGRADE_LEVEL,
+  type UpgradeKind,
 } from '../game/economy';
 import { SHOP_RARITY_META, type ShopSkinRarity } from '../game/shopCatalog';
 import type { PersistentSaveData } from '../game/types';
@@ -34,7 +37,7 @@ import {
 
 interface ShopModalProps {
   save: PersistentSaveData;
-  onUpgrade: (kind: 'magnet' | 'multiplier' | 'hoverboard') => void;
+  onUpgrade: (kind: UpgradeKind) => void;
   onBuyOrEquipAvatar: (avatarId: string) => { success: boolean; purchased: boolean };
   onBuyOrEquipAvatarFrame: (frameId: string) => { success: boolean; purchased: boolean };
   onClose: () => void;
@@ -135,6 +138,14 @@ export function ShopModal({
       stat: `${getHoverboardDuration(save.hoverboardLevel)}s · ${getStartingHoverboardCharges(save.hoverboardLevel)} start`,
       icon: <HoverboardSvgIcon className="w-7 h-7 shrink-0" />,
     },
+    {
+      kind: 'boardSpeed' as const,
+      title: 'Board Turbo Speed',
+      desc: 'Surges run speed immediately while riding the Hoverboard.',
+      level: save.boardSpeedLevel ?? 1,
+      stat: `+${getHoverboardSpeedBoostPct(save.boardSpeedLevel ?? 1)}% board speed`,
+      icon: <Gauge className="w-7 h-7 shrink-0 text-cyan-300" />,
+    },
   ];
 
   const showcaseItem = activeTab === 'avatars' ? activeAvatar : activeFrame;
@@ -207,7 +218,7 @@ export function ShopModal({
                 {
                   id: 'boosters' as ShopTab,
                   label: 'Boosters',
-                  count: '3',
+                  count: '4',
                   icon: <Zap className="w-4 h-4 shrink-0" />,
                 },
               ] as const
@@ -550,6 +561,7 @@ export function ShopModal({
 
                     <button
                       type="button"
+                      data-testid={`shop-upgrade-${u.kind}`}
                       disabled={isMax || !canAfford}
                       onClick={() => onUpgrade(u.kind)}
                       className={`shrink-0 px-4 py-2 rounded-xl text-xs font-extrabold transition-colors whitespace-nowrap ${

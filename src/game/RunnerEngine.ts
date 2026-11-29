@@ -4,6 +4,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { soundEngine, triggerHaptic } from './audio';
 import {
   buildBillboardAdPool,
@@ -11,8 +12,8 @@ import {
   pickRandomizedBillboardAd,
   type LocalizedRegionProfile,
 } from './billboardAds';
-import { getTrailConfig } from './economy';
-import { computeDeathChromaticShake } from './vfxEffects';
+import { getHoverboardSpeedMultiplier, getTrailConfig } from './economy';
+import { computeCyberBloomParams, computeDeathChromaticShake } from './vfxEffects';
 import {
   getBoardSkinConfig,
   getHandsSkinConfig,
@@ -27,7 +28,6 @@ import {
   buildCelestialRig,
   buildClassicDroneGroup,
   buildCloudCluster,
-  buildCoinGroup,
   buildCyberBikeGroup,
   buildFlyingCarGroup,
   buildHazardWarningLightGroup,
@@ -216,16 +216,17 @@ interface ScrapMetalParticle {
 }
 
 const SEGMENT_LENGTH = 32;
-const SEGMENT_COUNT = 8;
+const SEGMENT_COUNT = 7;
 const PARTICLE_POOL_SIZE = 140;
 const AFTERBURNER_POOL_SIZE = 96;
 const SCRAP_POOL_SIZE = 110;
 const DEATH_BLAST_POOL_SIZE = 72;
 const STEAM_POOL_SIZE = 44;
-const WEATHER_POOL_SIZE = 280;
+const WEATHER_POOL_SIZE = 180;
 const SPEED_STREAK_COUNT = 32;
-const SKY_CAR_COUNT = 14;
+const SKY_CAR_COUNT = 8;
 const SKY_AIRPLANE_COUNT = 3;
+const MAX_COIN_INSTANCES = 120;
 
 interface SpeedStreak {
   angle: number;
@@ -359,7 +360,10 @@ export class RunnerEngine {
   private renderer!: THREE.WebGLRenderer;
   private composer: EffectComposer | null = null;
   private composerTarget: THREE.WebGLRenderTarget | null = null;
+  private bloomPass: UnrealBloomPass | null = null;
   private motionBlurPass: ShaderPass | null = null;
+  private currentSkyThemeId: 'morning_fog' | 'azure_daylight' | 'sunset_neon' | 'cyber_midnight' =
+    'cyber_midnight';
   private scene!: THREE.Scene;
   private camera!: THREE.PerspectiveCamera;
   private skyDome!: RealisticSkyDome;
@@ -393,9 +397,12 @@ export class RunnerEngine {
 
   private obstacleMeshes = new Map<number, THREE.Group>();
   private obstacleMeshTypes = new Map<number, ObstacleType>();
-  private coinMeshes = new Map<number, THREE.Group>();
   private powerUpMeshes = new Map<number, THREE.Group>();
   private powerUpMeshTypes = new Map<number, PowerUpType>();
+  private coinMetalInstanced!: THREE.InstancedMesh;
+  private coinDiscInstanced!: THREE.InstancedMesh;
+  private coinShadowInstanced!: THREE.InstancedMesh;
+  private lastCoinInstanceCount = 0;
 
   // Pre-warmed entity mesh pools for zero mid-run GC / geometry buffer spikes
   private freeObstaclePool: Record<ObstacleType, THREE.Group[]> = {
@@ -407,7 +414,6 @@ export class RunnerEngine {
     low_barrier: [],
     high_barrier: [],
   };
-  private freeCoinPool: THREE.Group[] = [];
   private freePowerUpPool: Record<PowerUpType, THREE.Group[]> = {
     magnet: [],
     multiplier: [],
@@ -415,7 +421,6 @@ export class RunnerEngine {
   };
   private nextPoolVariant = 0;
   private activeObstacleIds = new Set<number>();
-  private activeCoinIds = new Set<number>();
   private activePowerUpIds = new Set<number>();
 
   // Vehicle headlight flash, horn & Doppler pass-by tracking
@@ -741,12 +746,12 @@ export class RunnerEngine {
       this.trackSegments.push(seg);
     }
 
-    // Procedural 3D Sky Clouds drifting across upper city sky (scaled on mobile for locked 60 FPS)
-    const cloudCount = this.isMobileDevice ? 8 : 14;
+    // Procedural 3D Sky Clouds drifting across upper city sky (scaled for locked 60 FPS)
+    const cloudCount = this.isMobileDevice ? 6 : 10;
     for (let i = 0; i < cloudCount; i++) {
       const cloud = buildCloudCluster(this.assets, i);
       const sideX = (i % 2 === 0 ? -1 : 1) * (14 + ((i * 7) % 34));
-      cloud.position.set(sideX, 46 + ((i * 5) % 24), -i * 26);
+      cloud.position.set(sideX, 46 + ((i * 5) % 24), -i * 24);
       this.scene.add(cloud);
       this.clouds.push(cloud);
     }
@@ -755,8 +760,8 @@ export class RunnerEngine {
     this.celestialRig = buildCelestialRig(this.assets);
     this.scene.add(this.celestialRig.group);
 
-    // Colorful 3D Sky-Traffic Fleet: Flying Cars, Hover Cyber-Bikes & Classic Patrol Drones flying right alongside cars
-    const activeSkyCars = this.isMobileDevice ? 6 : SKY_CAR_COUNT;
+    // Sleek 3D Sky-Traffic Fleet: Flying Cars, Hover Cyber-Bikes & Patrol Drones (batched for minimal draw calls)
+    const activeSkyCars = this.isMobileDevice ? 4 : SKY_CAR_COUNT;
     for (let i = 0; i < activeSkyCars; i++) {
       const isDrone = i % 2 === 0;
       const isSkyBike = !isDrone && i % 4 === 1;
@@ -1101,25 +1106,63 @@ export class RunnerEngine {
     }
     this.scene.add(this.scrapInstanced);
 
-    // Pre-warm reusable obstacle, coin & power-up pools before initial render/compile
+    // Instanced 3D Gold Coin Rendering (3 total draw calls for up to 120 coins instead of ~180 individual meshes)
+    const coinDiscFlatGeo = this.assets.coinDiscGeo.clone();
+    coinDiscFlatGeo.rotateX(Math.PI / 2);
+    const coinShadowFlatGeo = this.assets.shadowGeo.clone();
+    coinShadowFlatGeo.rotateX(-Math.PI / 2);
+    this.coinMetalInstanced = new THREE.InstancedMesh(
+      this.assets.coinMetalGeo,
+      this.assets.coinRimMat,
+      MAX_COIN_INSTANCES,
+    );
+    this.coinDiscInstanced = new THREE.InstancedMesh(
+      coinDiscFlatGeo,
+      this.assets.coinCoreMat,
+      MAX_COIN_INSTANCES,
+    );
+    this.coinShadowInstanced = new THREE.InstancedMesh(
+      coinShadowFlatGeo,
+      this.assets.shadowMat,
+      MAX_COIN_INSTANCES,
+    );
+    this.coinMetalInstanced.frustumCulled = false;
+    this.coinDiscInstanced.frustumCulled = false;
+    this.coinShadowInstanced.frustumCulled = false;
+    this.coinMetalInstanced.count = 0;
+    this.coinDiscInstanced.count = 0;
+    this.coinShadowInstanced.count = 0;
+    this.scene.add(this.coinMetalInstanced, this.coinDiscInstanced, this.coinShadowInstanced);
+
+    // Pre-warm reusable obstacle & power-up pools before initial render/compile
     this.prewarmEntityPools();
 
-    // Lightweight Hardware-MSAA Camera-Based Peripheral Motion Blur Composer (skipped on software WebGL & Mobile/Capacitor APK)
-    if (!this.isSoftwareGl && !this.isMobileDevice) {
+    // High-Quality Cyber-Glow EffectComposer with Half-Res UnrealBloomPass + OutputPass (skipped on software WebGL)
+    if (!this.isSoftwareGl) {
       const dpr = this.renderer.getPixelRatio();
       const isWebGL2 = this.renderer.capabilities.isWebGL2;
       this.composerTarget = new THREE.WebGLRenderTarget(
         Math.max(1, Math.floor(width * dpr)),
         Math.max(1, Math.floor(height * dpr)),
         {
-          samples: isWebGL2 ? 2 : 0,
-          type: THREE.UnsignedByteType,
+          samples: isWebGL2 && !this.isMobileDevice ? 2 : 0,
+          type: THREE.HalfFloatType,
         },
       );
       this.composer = new EffectComposer(this.renderer, this.composerTarget);
       this.composer.setPixelRatio(dpr);
       this.composer.setSize(width, height);
       this.composer.addPass(new RenderPass(this.scene, this.camera));
+      this.bloomPass = new UnrealBloomPass(
+        new THREE.Vector2(
+          Math.max(1, Math.floor(width * 0.5)),
+          Math.max(1, Math.floor(height * 0.5)),
+        ),
+        0.48,
+        0.44,
+        0.78,
+      );
+      this.composer.addPass(this.bloomPass);
       this.motionBlurPass = new ShaderPass(CameraMotionBlurShader);
       this.composer.addPass(this.motionBlurPass);
       this.composer.addPass(new OutputPass());
@@ -1148,12 +1191,6 @@ export class RunnerEngine {
         this.scene.add(mesh);
         this.freeObstaclePool[t].push(mesh);
       }
-    }
-    for (let i = 0; i < 36; i++) {
-      const coin = buildCoinGroup(this.assets);
-      coin.visible = false;
-      this.scene.add(coin);
-      this.freeCoinPool.push(coin);
     }
     const powerTypes: PowerUpType[] = ['magnet', 'multiplier', 'hoverboard'];
     for (const pt of powerTypes) {
@@ -1653,6 +1690,7 @@ export class RunnerEngine {
     );
     const tod = computeTimeOfDayState('auto', progressDist, weatherClockSec);
     const skyTheme: SkyboxThemeConfig = resolveSkyboxThemeForRun(new Date(), progressDist);
+    this.currentSkyThemeId = skyTheme.id;
 
     // 1. Lightning storm atmospheric pulse when activeWeather === 'storm'
     if (activeWeather === 'storm') {
@@ -1803,12 +1841,12 @@ export class RunnerEngine {
     // Adjust road wetness sheen, district emissives, Neon Gates, Traffic Signals, Hazard Lights & Tunnel Fog
     const targetRoadRoughness =
       activeWeather === 'storm'
-        ? 0.34
+        ? 0.48
         : activeWeather === 'rain'
-          ? 0.44
+          ? 0.58
           : activeWeather === 'clear'
-            ? 0.68
-            : 0.56;
+            ? 0.9
+            : 0.78;
     for (const seg of this.trackSegments) {
       const roadMat = seg.userData.roadMat as THREE.MeshStandardMaterial | undefined;
       if (roadMat) {
@@ -2230,17 +2268,6 @@ export class RunnerEngine {
     return created;
   }
 
-  private acquireCoinMesh(): THREE.Group {
-    const pooled = this.freeCoinPool.pop();
-    if (pooled) {
-      pooled.visible = true;
-      return pooled;
-    }
-    const created = buildCoinGroup(this.assets);
-    this.scene.add(created);
-    return created;
-  }
-
   private acquirePowerUpMesh(type: PowerUpType): THREE.Group {
     const pool = this.freePowerUpPool[type];
     const pooled = pool.pop();
@@ -2325,7 +2352,7 @@ export class RunnerEngine {
     }
     for (const cloud of this.clouds) {
       if (cloud.position.z > refZ + 30) {
-        cloud.position.z -= 14 * 22;
+        cloud.position.z -= Math.max(6, this.clouds.length) * 24;
       }
     }
     this.groundPlane.position.z = refZ - 70;
@@ -2379,8 +2406,7 @@ export class RunnerEngine {
       }
     }
 
-    // 2. Sync obstacles using pre-warmed mesh pools (spinning wheels, car dipper flash + horn, drones, pass-by FX)
-    const roadSpinRate = (this.gameState === 'playing' ? 18 : 11) * dt;
+    // 2. Sync obstacles using pre-warmed mesh pools (physically accurate spinning wheels, car dipper flash + horn, drones, pass-by FX)
     const player = this.world.player;
     const speedRatio = THREE.MathUtils.clamp(
       (player.speed - player.baseSpeed) / Math.max(1, player.maxSpeed - player.baseSpeed),
@@ -2407,9 +2433,17 @@ export class RunnerEngine {
       mesh.position.set(laneX, 0, obs.z);
 
       const obsWheels = mesh.userData.wheels as THREE.Group[] | undefined;
-      if (obsWheels) {
+      if (obsWheels && obsWheels.length > 0) {
+        // Real rolling angular velocity omega = v / r (+X rotation rolls top of tire forward toward +Z player)
+        const wheelRadius =
+          obs.type === 'train' ? 0.44 : obs.type === 'cyber_bike' ? 0.34 : 0.37;
+        const linearSpeed =
+          this.gameState === 'playing'
+            ? Math.max(14, obs.speedZ > 0 ? obs.speedZ : player.speed * 0.65)
+            : Math.max(10, obs.speedZ);
+        const wheelSpin = (linearSpeed / wheelRadius) * dt;
         for (let i = 0; i < obsWheels.length; i++) {
-          obsWheels[i].rotation.x += roadSpinRate;
+          obsWheels[i].rotation.x += wheelSpin;
         }
       }
 
@@ -2588,31 +2622,34 @@ export class RunnerEngine {
       }
     }
 
-    // 3. Sync spinning 3D gold coins via pre-warmed pool
-    this.activeCoinIds.clear();
+    // 3. Sync spinning 3D gold coins via 3 InstancedMeshes (rim+emblem, core disc, grounded road shadow)
+    let visibleCoins = 0;
     for (const coin of this.world.coins) {
-      if (coin.collected) continue;
-      this.activeCoinIds.add(coin.id);
-      let mesh = this.coinMeshes.get(coin.id);
-      if (!mesh) {
-        mesh = this.acquireCoinMesh();
-        this.coinMeshes.set(coin.id, mesh);
-      }
+      if (coin.collected || visibleCoins >= MAX_COIN_INSTANCES) continue;
       const bobY = coin.y + Math.sin(timeSec * 4 + coin.id) * 0.08;
-      mesh.position.set(coin.x, bobY, coin.z);
-      mesh.rotation.y = timeSec * 3.4 + coin.id * 0.4;
-      const groundShadow = mesh.userData.groundShadow as THREE.Mesh | undefined;
-      if (groundShadow) {
-        groundShadow.position.y = -bobY + 0.024;
-      }
+      _dummy.position.set(coin.x, bobY, coin.z);
+      _dummy.rotation.set(0, timeSec * 3.4 + coin.id * 0.4, 0);
+      _dummy.scale.set(1, 1, 1);
+      _dummy.updateMatrix();
+      this.coinMetalInstanced.setMatrixAt(visibleCoins, _dummy.matrix);
+      this.coinDiscInstanced.setMatrixAt(visibleCoins, _dummy.matrix);
+
+      _dummy.position.set(coin.x, 0.024, coin.z);
+      _dummy.rotation.set(0, 0, 0);
+      _dummy.scale.set(1.05, 1, 1.05);
+      _dummy.updateMatrix();
+      this.coinShadowInstanced.setMatrixAt(visibleCoins, _dummy.matrix);
+      visibleCoins++;
     }
-    for (const [id, mesh] of this.coinMeshes.entries()) {
-      if (!this.activeCoinIds.has(id)) {
-        mesh.visible = false;
-        this.freeCoinPool.push(mesh);
-        this.coinMeshes.delete(id);
-      }
+    this.coinMetalInstanced.count = visibleCoins;
+    this.coinDiscInstanced.count = visibleCoins;
+    this.coinShadowInstanced.count = visibleCoins;
+    if (visibleCoins > 0 || this.lastCoinInstanceCount > 0) {
+      this.coinMetalInstanced.instanceMatrix.needsUpdate = true;
+      this.coinDiscInstanced.instanceMatrix.needsUpdate = true;
+      this.coinShadowInstanced.instanceMatrix.needsUpdate = true;
     }
+    this.lastCoinInstanceCount = visibleCoins;
 
     // 4. Sync 3D Skill Power-Ups via pre-warmed pool
     this.activePowerUpIds.clear();
@@ -2649,11 +2686,10 @@ export class RunnerEngine {
     this.obstacleMeshes.clear();
     this.obstacleMeshTypes.clear();
 
-    for (const m of this.coinMeshes.values()) {
-      m.visible = false;
-      this.freeCoinPool.push(m);
-    }
-    this.coinMeshes.clear();
+    this.coinMetalInstanced.count = 0;
+    this.coinDiscInstanced.count = 0;
+    this.coinShadowInstanced.count = 0;
+    this.lastCoinInstanceCount = 0;
 
     for (const [id, m] of this.powerUpMeshes.entries()) {
       m.visible = false;
@@ -2672,6 +2708,9 @@ export class RunnerEngine {
     };
     this.world.weatherMode = 'auto';
     this.world.timeOfDay = 'auto';
+    const nextBoardSpeedLevel = Math.max(1, Math.min(5, Math.round(save.boardSpeedLevel ?? 1)));
+    this.world.player.boardSpeedLevel = nextBoardSpeedLevel;
+    this.world.player.boardSpeedMultiplier = getHoverboardSpeedMultiplier(nextBoardSpeedLevel);
     this.controlSensitivity = save.controlSensitivity ?? 50;
     this.applyGraphicsSettings(save.graphicsQuality ?? 'high', save.targetFps ?? 60);
     this.syncActiveArmsRig();
@@ -2710,6 +2749,10 @@ export class RunnerEngine {
         const height = Math.max(1, this.container.clientHeight || window.innerHeight);
         this.composer.setPixelRatio(dpr);
         this.composer.setSize(width, height);
+        this.bloomPass?.setSize(
+          Math.max(1, Math.floor(width * 0.5)),
+          Math.max(1, Math.floor(height * 0.5)),
+        );
       }
     }
   }
@@ -3302,50 +3345,77 @@ export class RunnerEngine {
               targetArmGroupY = -0.065 * plantAmt;
             }
           } else if (p.isSliding) {
-            targetLShoulderX = -0.36;
-            targetRShoulderX = -0.36;
-            targetLShoulderZ = 0.50;
-            targetRShoulderZ = -0.50;
-            targetLForearmX = 0.24;
-            targetRForearmX = 0.24;
-          } else if (!p.isGrounded) {
-            // Natural real-life athletic human jump: upward sprinter arm drive -> apex balance -> landing brace
-            const velNorm = THREE.MathUtils.clamp(p.vy / 15.2, -1, 1);
-            if (velNorm > 0.15) {
-              // Take-off & ascent drive
-              targetLShoulderX = 0.18 + velNorm * 0.32;
-              targetRShoulderX = 0.04 + velNorm * 0.18;
-              targetLShoulderZ = 0.14;
-              targetRShoulderZ = -0.16;
-              targetLForearmX = 0.78 + velNorm * 0.18;
-              targetRForearmX = 0.56 + velNorm * 0.12;
-            } else if (velNorm > -0.2) {
-              // Mid-air apex athletic tuck
-              targetLShoulderX = 0.22;
-              targetRShoulderX = 0.16;
-              targetLShoulderZ = 0.22;
-              targetRShoulderZ = -0.22;
-              targetLForearmX = 0.66;
-              targetRForearmX = 0.62;
+            // Authentic athletic hip-slide: ground-side hand drops low to stabilize balance while trailing arm counter-balances
+            const slideRight = p.slideSide >= 0;
+            if (slideRight) {
+              targetRShoulderX = -0.46;
+              targetRShoulderZ = -0.62;
+              targetRForearmX = 0.16;
+              targetRHandX = -0.22;
+              targetLShoulderX = -0.18;
+              targetLShoulderZ = 0.48;
+              targetLForearmX = 0.44;
+              targetLHandX = 0.12;
             } else {
-              // Descent landing brace (arms slightly forward & down to absorb landing)
+              targetLShoulderX = -0.46;
+              targetLShoulderZ = 0.62;
+              targetLForearmX = 0.16;
+              targetLHandX = -0.22;
+              targetRShoulderX = -0.18;
+              targetRShoulderZ = -0.48;
+              targetRForearmX = 0.44;
+              targetRHandX = 0.12;
+            }
+            targetArmGroupY = -0.04;
+            targetArmGroupZ = -0.05;
+          } else if (!p.isGrounded) {
+            // Realistic athletic human jump: explosive asymmetric sprinter drive synced to jumpSide -> apex parkour tuck -> landing brace
+            const velNorm = THREE.MathUtils.clamp(p.vy / 15.2, -1, 1);
+            const leadLeft = p.jumpSide < 0;
+            if (velNorm > 0.12) {
+              // Explosive takeoff knee-drive & opposing arm pump
+              const leadSX = 0.34 + velNorm * 0.34;
+              const trailSX = -0.18 - velNorm * 0.22;
+              const leadFX = 0.84 + velNorm * 0.18;
+              const trailFX = 0.46 + velNorm * 0.10;
+              targetLShoulderX = leadLeft ? leadSX : trailSX;
+              targetRShoulderX = leadLeft ? trailSX : leadSX;
+              targetLShoulderZ = leadLeft ? 0.12 : 0.22;
+              targetRShoulderZ = leadLeft ? -0.22 : -0.12;
+              targetLForearmX = leadLeft ? leadFX : trailFX;
+              targetRForearmX = leadLeft ? trailFX : leadFX;
+              targetArmGroupY = 0.032 * velNorm;
+            } else if (velNorm > -0.2) {
+              // Mid-air apex athletic tuck & torso poise
+              targetLShoulderX = 0.20 + (leadLeft ? 0.05 : -0.04);
+              targetRShoulderX = 0.20 + (leadLeft ? -0.04 : 0.05);
+              targetLShoulderZ = 0.23;
+              targetRShoulderZ = -0.23;
+              targetLForearmX = 0.68;
+              targetRForearmX = 0.64;
+              targetArmGroupY = 0.014;
+            } else {
+              // Descent & pre-impact landing brace
               const dropAmt = Math.min(1, -velNorm);
-              targetLShoulderX = -0.14 * dropAmt;
-              targetRShoulderX = -0.18 * dropAmt;
-              targetLShoulderZ = 0.24 + dropAmt * 0.08;
-              targetRShoulderZ = -0.24 - dropAmt * 0.08;
-              targetLForearmX = 0.42;
-              targetRForearmX = 0.46;
+              targetLShoulderX = -0.18 * dropAmt;
+              targetRShoulderX = -0.20 * dropAmt;
+              targetLShoulderZ = 0.26 + dropAmt * 0.10;
+              targetRShoulderZ = -0.26 - dropAmt * 0.10;
+              targetLForearmX = 0.40;
+              targetRForearmX = 0.44;
+              targetArmGroupY = -0.024 * dropAmt;
             }
           } else {
             const stride = p.bobPhase * 0.5;
             const swing = Math.sin(stride);
-            targetLShoulderX = swing * 0.36;
-            targetRShoulderX = -swing * 0.36;
-            targetLShoulderZ = 0.08 - swing * 0.05;
-            targetRShoulderZ = -0.08 - swing * 0.05;
-            targetLForearmX = 0.56 + Math.max(0, swing) * 0.24;
-            targetRForearmX = 0.56 + Math.max(0, -swing) * 0.24;
+            const landBrace = Math.min(1, p.landingImpulse * 1.15);
+            targetLShoulderX = swing * 0.38 - landBrace * 0.22;
+            targetRShoulderX = -swing * 0.38 - landBrace * 0.22;
+            targetLShoulderZ = 0.08 - swing * 0.05 + landBrace * 0.14;
+            targetRShoulderZ = -0.08 - swing * 0.05 - landBrace * 0.14;
+            targetLForearmX = 0.58 + Math.max(0, swing) * 0.26 - landBrace * 0.12;
+            targetRForearmX = 0.58 + Math.max(0, -swing) * 0.26 - landBrace * 0.12;
+            targetArmGroupY = -landBrace * 0.055;
           }
 
           const armRig = this.playerArms;
@@ -3383,24 +3453,39 @@ export class RunnerEngine {
           }
         }
 
-        // First-Person Articulated Robot Sliding Legs & Boots (anchored cleanly along lower screen edge, never blocking forward eye view)
+        // First-Person Articulated Athletic Hip-Slide Legs & Boots (anchored cleanly along lower edge, synced to slideSide)
         this.playerLegs = this.robotLegs;
         const showSlidingLegs = p.alive && p.slideBlend > 0.05 && p.hoverboardTimer <= 0;
         this.playerLegs.group.visible = showSlidingLegs;
         if (showSlidingLegs) {
           const sb = p.slideBlend;
-          const skidVib = p.isGrounded ? Math.sin(timeSec * 38) * 0.005 * sb : 0;
-          this.playerLegs.group.position.set(0, (sb - 1) * 0.28 + skidVib, (1 - sb) * 0.26);
-          this.playerLegs.group.rotation.z = p.cameraRoll * 0.55 - 0.035 * sb;
+          const slideDir = p.slideSide >= 0 ? 1 : -1;
+          const skidVib = p.isGrounded ? Math.sin(timeSec * 44) * 0.006 * sb : 0;
+          this.playerLegs.group.position.set(
+            slideDir * 0.04 * sb,
+            (sb - 1) * 0.28 + skidVib,
+            (1 - sb) * 0.26,
+          );
+          this.playerLegs.group.rotation.z = p.cameraRoll * 0.55 - slideDir * 0.055 * sb;
 
-          // Negative X rotation angles the -Z legs slightly downward along the asphalt so forward view stays 100% clear
-          this.playerLegs.leftHip.rotation.x = -0.055 * sb + skidVib * 0.8;
-          this.playerLegs.leftHip.rotation.y = -0.07 * sb;
-          this.playerLegs.leftKnee.rotation.x = -0.06 * sb;
+          // Extended lead boot glides forward along asphalt while hip-side trailing knee tucks into a pro slide fold
+          if (slideDir >= 0) {
+            this.playerLegs.leftHip.rotation.x = -0.05 * sb + skidVib * 0.8;
+            this.playerLegs.leftHip.rotation.y = -0.06 * sb;
+            this.playerLegs.leftKnee.rotation.x = -0.05 * sb;
 
-          this.playerLegs.rightHip.rotation.x = -0.095 * sb - skidVib * 0.7;
-          this.playerLegs.rightHip.rotation.y = -0.22 * sb;
-          this.playerLegs.rightKnee.rotation.x = -0.38 * sb;
+            this.playerLegs.rightHip.rotation.x = -0.10 * sb - skidVib * 0.7;
+            this.playerLegs.rightHip.rotation.y = -0.25 * sb;
+            this.playerLegs.rightKnee.rotation.x = -0.44 * sb;
+          } else {
+            this.playerLegs.rightHip.rotation.x = -0.05 * sb + skidVib * 0.8;
+            this.playerLegs.rightHip.rotation.y = 0.06 * sb;
+            this.playerLegs.rightKnee.rotation.x = -0.05 * sb;
+
+            this.playerLegs.leftHip.rotation.x = -0.10 * sb - skidVib * 0.7;
+            this.playerLegs.leftHip.rotation.y = 0.25 * sb;
+            this.playerLegs.leftKnee.rotation.x = -0.44 * sb;
+          }
         }
 
         // First-Person Camera Position, Real Sprint Bounce/Sway, Tilt, FOV Kick & Collision Impact Shake
@@ -3460,28 +3545,29 @@ export class RunnerEngine {
         );
         this.motionBlurStrength +=
           (blurParams.strength - this.motionBlurStrength) * (1 - Math.exp(-10 * dt));
-        if (this.motionBlurPass) {
-          this.motionBlurPass.uniforms.uStrength.value = this.motionBlurStrength;
-          this.motionBlurPass.uniforms.uVelocity.value.set(blurParams.velX, blurParams.velY);
-          this.motionBlurPass.uniforms.uCenter.value.set(
-            0.5 - blurParams.velX * 2.2,
-            0.48 - blurParams.velY * 2.2,
+        if (this.bloomPass) {
+          const bloomTarget = computeCyberBloomParams(
+            this.currentSkyThemeId,
+            this.currentActiveTimeOfDay,
+            p.hoverboardTimer > 0,
+            this.graphicsQuality,
           );
+          const bloomBlend = 1 - Math.exp(-4.5 * dt);
+          this.bloomPass.strength += (bloomTarget.strength - this.bloomPass.strength) * bloomBlend;
+          this.bloomPass.radius += (bloomTarget.radius - this.bloomPass.radius) * bloomBlend;
+          this.bloomPass.threshold += (bloomTarget.threshold - this.bloomPass.threshold) * bloomBlend;
+        }
+        if (this.motionBlurPass) {
+          // Keep active gameplay razor-sharp HD (UnrealBloomPass handles genuine neon cyber-glow without blurring road/buildings)
+          this.motionBlurPass.uniforms.uStrength.value = 0;
+          this.motionBlurPass.uniforms.uVelocity.value.set(0, 0);
+          this.motionBlurPass.uniforms.uCenter.value.set(0.5, 0.48);
           this.motionBlurPass.uniforms.uFocalRadius.value = blurParams.focalRadius;
           const isNight = this.currentActiveTimeOfDay === 'night';
           const isEvening = this.currentActiveTimeOfDay === 'evening';
-          this.motionBlurPass.uniforms.uBloomStrength.value =
-            this.graphicsQuality === 'high'
-              ? isNight
-                ? 0.16
-                : isEvening
-                  ? 0.11
-                  : 0.08
-              : isNight
-                ? 0.11
-                : 0.06;
-          this.motionBlurPass.uniforms.uGradeWarmth.value = isEvening ? 0.52 : isNight ? 0.10 : 0.25;
-          this.motionBlurPass.uniforms.uGradeCyber.value = isNight ? 0.62 : isEvening ? 0.28 : 0.16;
+          this.motionBlurPass.uniforms.uBloomStrength.value = this.bloomPass ? 0 : 0.1;
+          this.motionBlurPass.uniforms.uGradeWarmth.value = isEvening ? 0.42 : isNight ? 0.08 : 0.18;
+          this.motionBlurPass.uniforms.uGradeCyber.value = isNight ? 0.54 : isEvening ? 0.24 : 0.12;
           this.motionBlurPass.uniforms.uChromaticAberration.value = 0;
           this.motionBlurPass.uniforms.uChromaticOffset.value.set(0, 0);
         }
@@ -3620,15 +3706,13 @@ export class RunnerEngine {
           this.renderer.shadowMap.needsUpdate = true;
         }
 
-        // Render directly to the native MSAA HD backbuffer during active gameplay (zero radial motion-blur smear!).
-        // Reserve the offscreen EffectComposer strictly for the 0.62s death chromatic-aberration shockwave on desktop.
-        const forceDeathChromaticComposer =
-          !this.isMobileDevice &&
+        // Render through EffectComposer (with UnrealBloomPass cyber-glow + crisp HD OutputPass) on GPU
+        // Automatically falls back to direct backbuffer render if frame governor degrades or on low-tier mobile
+        const useCyberBloomComposer =
           this.composer !== null &&
-          this.gameState === 'gameover' &&
-          this.deathChromaticTimer > 0 &&
-          !govSnap.degraded;
-        if (forceDeathChromaticComposer && this.composer) {
+          !govSnap.degraded &&
+          (!this.isMobileDevice || this.graphicsQuality === 'high');
+        if (useCyberBloomComposer && this.composer) {
           this.composer.render();
         } else {
           this.renderer.render(this.scene, this.camera);
@@ -3751,6 +3835,10 @@ export class RunnerEngine {
     if (this.composer) {
       this.composer.setPixelRatio(dpr);
       this.composer.setSize(width, height);
+      this.bloomPass?.setSize(
+        Math.max(1, Math.floor(width * 0.5)),
+        Math.max(1, Math.floor(height * 0.5)),
+      );
     }
     if (this.isSoftwareGl) {
       this.renderer.render(this.scene, this.camera);
@@ -3926,11 +4014,11 @@ export class RunnerEngine {
     const targetRoadInt = skyTheme ? skyTheme.roadLightIntensity : preset.roadLightIntensity;
     for (let i = 0; i < this.roadLights.length; i++) {
       const rl = this.roadLights[i];
-      const sideX = i % 2 === 0 ? -4.7 : 4.7;
+      const sideX = i % 2 === 0 ? -5.2 : 5.2;
       const pairIdx = Math.floor(i / 2);
-      rl.position.set(sideX, 5.4, roadBaseZ - pairIdx * 16);
+      rl.position.set(sideX, 7.2, roadBaseZ - pairIdx * 16);
       rl.color.lerp(_targetColor.setHex(targetRoadHex), alpha);
-      rl.intensity += (targetRoadInt - rl.intensity) * alpha;
+      rl.intensity += (targetRoadInt * 0.62 - rl.intensity) * alpha;
     }
 
     // 6. City Tower Windows & Neon Signs reactive to active Skybox Theme + Weather
@@ -3975,6 +4063,7 @@ export class RunnerEngine {
         else obj.material?.dispose();
       }
     });
+    this.bloomPass?.dispose();
     this.composer?.dispose();
     this.composerTarget?.dispose();
     this.renderer.dispose();

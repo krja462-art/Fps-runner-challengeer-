@@ -6,6 +6,8 @@ import {
   applyGoogleAuthToSave,
   clearGoogleAvatarOnSignOut,
   createDefaultSaveData,
+  getHoverboardSpeedBoostPct,
+  getHoverboardSpeedMultiplier,
   getMagnetDuration,
   getMultiplierDuration,
   getRunnerLevelFromSave,
@@ -146,3 +148,19 @@ test('applyGameSettings always enforces HD robot hands', () => {
   assert.equal(updated.handStyle, 'robot');
   assert.equal(updated.graphicsQuality, 'medium');
 });
+
+test('boardSpeed upgrade increases hoverboard speed multiplier and persists in shop purchases', () => {
+  assert.equal(getHoverboardSpeedMultiplier(1), 1.18);
+  assert.equal(getHoverboardSpeedMultiplier(5), 1.46);
+  assert.equal(getHoverboardSpeedBoostPct(1), 18);
+  assert.equal(getHoverboardSpeedBoostPct(5), 46);
+
+  const initial = { ...createDefaultSaveData(), coins: 600 };
+  const cost1 = getUpgradeCost('boardSpeed', 1);
+  const res1 = purchaseUpgrade(initial, 'boardSpeed');
+  assert.equal(res1.success, true);
+  assert.equal(res1.save.boardSpeedLevel, 2);
+  assert.equal(res1.save.coins, 600 - cost1);
+  assert.ok(getHoverboardSpeedMultiplier(res1.save.boardSpeedLevel) > getHoverboardSpeedMultiplier(1));
+});
+

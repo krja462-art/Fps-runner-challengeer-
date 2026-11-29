@@ -61,6 +61,7 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           KS_PATH="$GITHUB_WORKSPACE/rgm-release.jks"
+          rm -f "$KS_PATH"
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
             echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$KS_PATH"
             echo "RGM_KEYSTORE_PATH=$KS_PATH" >> "$GITHUB_ENV"
@@ -93,8 +94,18 @@ jobs:
       - name: Verify Release APK Signature & Alignment
         run: |
           APK_PATH="android/app/build/outputs/apk/release/app-release.apk"
-          BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
-          "$BUILD_TOOLS/apksigner" verify --verbose "$APK_PATH"
+          if [ ! -f "$APK_PATH" ]; then
+            echo "Expected signed release APK not found at $APK_PATH"
+            ls -la android/app/build/outputs/apk/release/ || true
+            exit 1
+          fi
+          SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          APKSIGNER_BIN=$(find "$SDK_DIR/build-tools" -maxdepth 2 -name apksigner | sort -V | tail -n 1)
+          if [ -z "$APKSIGNER_BIN" ]; then
+            echo "apksigner not found under $SDK_DIR/build-tools"
+            exit 1
+          fi
+          "$APKSIGNER_BIN" verify --verbose "$APK_PATH"
           cp "$APK_PATH" "RGM-Runner-Ground-Mobile-v1.2.0-release.apk"
 
       - name: Upload Uptodown-Ready Release APK artifact

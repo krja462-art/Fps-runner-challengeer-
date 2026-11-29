@@ -173,9 +173,22 @@ if (fs.existsSync(appGradlePath)) {
   gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${APP_VERSION_CODE}`);
   gradle = gradle.replace(/versionName\s+"[^"]*"/, `versionName "${APP_VERSION_NAME}"`);
 
-  if (!gradle.includes('signingConfigs')) {
-    const signingBlock = `
-    signingConfigs {
+  // Inject signingConfig & debuggable false strictly inside buildTypes -> release (BEFORE inserting signingConfigs.release!)
+  if (!gradle.includes('signingConfig signingConfigs.release')) {
+    const buildTypesIdx = gradle.search(/buildTypes\s*\{/);
+    if (buildTypesIdx !== -1) {
+      const before = gradle.slice(0, buildTypesIdx);
+      const after = gradle.slice(buildTypesIdx);
+      const patchedAfter = after.replace(
+        /(release\s*\{)/,
+        `$1\n            debuggable false\n            def ksPath = System.getenv("RGM_KEYSTORE_PATH")\n            if (ksPath != null && file(ksPath).exists()) {\n                signingConfig signingConfigs.release\n            }`,
+      );
+      gradle = before + patchedAfter;
+    }
+  }
+
+  if (!/signingConfigs\s*\{/.test(gradle)) {
+    const signingBlock = `signingConfigs {
         release {
             def ksPath = System.getenv("RGM_KEYSTORE_PATH")
             if (ksPath != null && file(ksPath).exists()) {
@@ -185,19 +198,11 @@ if (fs.existsSync(appGradlePath)) {
                 keyPassword System.getenv("RGM_KEY_PASSWORD")
                 enableV1Signing true
                 enableV2Signing true
-                enableV3Signing true
             }
         }
     }
     buildTypes {`;
     gradle = gradle.replace(/buildTypes\s*\{/, signingBlock);
-  }
-
-  if (!gradle.includes('signingConfig signingConfigs.release')) {
-    gradle = gradle.replace(
-      /(release\s*\{)/,
-      `$1\n            debuggable false\n            def ksPath = System.getenv("RGM_KEYSTORE_PATH")\n            if (ksPath != null && file(ksPath).exists()) {\n                signingConfig signingConfigs.release\n            }`,
-    );
   }
 
   fs.writeFileSync(appGradlePath, gradle, 'utf8');

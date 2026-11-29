@@ -896,6 +896,74 @@ test('jumping over a low road barrier triggers difficulty-adaptive parkour hand-
   assert.equal(sawVaultCameraDip, true, 'vaulting should impart realistic parkour pitch/push-off camera feel');
 });
 
+test('riding hoverboard visibly increases runner speed and scales with shop boardSpeedLevel upgrade', () => {
+  const lv1Save = { ...createDefaultSaveData(), boardSpeedLevel: 1 };
+  const lv5Save = { ...createDefaultSaveData(), boardSpeedLevel: 5 };
+
+  const footWorld = createRunnerWorld(lv1Save, 404);
+  const boardLv1World = createRunnerWorld(lv1Save, 404);
+  const boardLv5World = createRunnerWorld(lv5Save, 404);
+  footWorld.obstacles = [];
+  boardLv1World.obstacles = [];
+  boardLv5World.obstacles = [];
+
+  queueHoverboard(boardLv1World);
+  queueHoverboard(boardLv5World);
+
+  for (let i = 0; i < 60; i++) {
+    stepRunnerSimulation(footWorld, 1 / 60);
+    stepRunnerSimulation(boardLv1World, 1 / 60);
+    stepRunnerSimulation(boardLv5World, 1 / 60);
+  }
+
+  assert.ok(
+    boardLv1World.player.speed > footWorld.player.speed * 1.12,
+    `Lv1 hoverboard speed (${boardLv1World.player.speed.toFixed(2)}) should significantly exceed on-foot speed (${footWorld.player.speed.toFixed(2)})`,
+  );
+  assert.ok(
+    boardLv5World.player.speed > boardLv1World.player.speed * 1.16,
+    `Lv5 upgraded hoverboard speed (${boardLv5World.player.speed.toFixed(2)}) should exceed Lv1 hoverboard speed (${boardLv1World.player.speed.toFixed(2)})`,
+  );
+});
+
+test('human jump, athletic hip-slide, and high-speed sprint camera shake deliver realistic biomechanical motion', () => {
+  const world = createRunnerWorld(createDefaultSaveData(), 909);
+  world.obstacles = [];
+
+  // 1. High-speed sprint produces realistic micro-shake & biomechanical stride bounce
+  world.player.speed = 36;
+  const sprintCam = getSprintCameraMotion(world.player, 1.25, 1.0);
+  assert.ok(Math.abs(sprintCam.shakeX) > 0 || Math.abs(sprintCam.shakeY) > 0);
+  assert.ok(Math.abs(sprintCam.shakeRoll) > 0);
+
+  // 2. Athletic hip-slide imparts hip-side roll & forward sightline pitch
+  queueSlide(world);
+  for (let i = 0; i < 8; i++) {
+    stepRunnerSimulation(world, 1 / 60);
+  }
+  const slideCam = getSprintCameraMotion(world.player, 1.5, 1.0);
+  assert.ok(Math.abs(slideCam.rollOffset) > 0.04, 'athletic hip-slide should roll camera naturally');
+  assert.ok(slideCam.pitchOffset > 0.02, 'athletic slide should keep forward sightline chin-up pitch');
+
+  // 3. Human jump takeoff -> landing produces alternating jumpSide and grounded landing compression pitch kick
+  const jumpWorld = createRunnerWorld(createDefaultSaveData(), 910);
+  jumpWorld.obstacles = [];
+  const firstJumpSide = jumpWorld.player.jumpSide;
+  queueJump(jumpWorld);
+  let sawLandingPitchKick = false;
+  for (let i = 0; i < 60; i++) {
+    const ev = stepRunnerSimulation(jumpWorld, 1 / 60);
+    if (ev.landed) {
+      assert.ok(jumpWorld.player.landingPitchKick > 0.02, 'touchdown should trigger realistic knee-absorption pitch kick');
+      sawLandingPitchKick = true;
+      break;
+    }
+  }
+  assert.equal(sawLandingPitchKick, true);
+  assert.notEqual(jumpWorld.player.jumpSide, firstJumpSide, 'consecutive jumps should alternate takeoff leg drive');
+});
+
+
 
 
 

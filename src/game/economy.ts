@@ -248,6 +248,7 @@ export function createDefaultSaveData(): PersistentSaveData {
     magnetLevel: 1,
     multiplierLevel: 1,
     hoverboardLevel: 1,
+    boardSpeedLevel: 1,
     unlockedTrails: ['cyan_pulse'],
     equippedTrail: 'cyan_pulse',
     unlockedHandsSkins: [DEFAULT_HANDS_SKIN_ID],
@@ -391,6 +392,7 @@ export function loadSaveData(): PersistentSaveData {
     const magnetLevel = clampLevel(parsed.magnetLevel, defaults.magnetLevel);
     const multiplierLevel = clampLevel(parsed.multiplierLevel, defaults.multiplierLevel);
     const hoverboardLevel = clampLevel(parsed.hoverboardLevel, defaults.hoverboardLevel);
+    const boardSpeedLevel = clampLevel(parsed.boardSpeedLevel, defaults.boardSpeedLevel);
     const autoLevel = computeRunnerLevel(totalDistance);
     const difficulty = resolveDifficultyForLevel(autoLevel).id;
 
@@ -454,6 +456,7 @@ export function loadSaveData(): PersistentSaveData {
       magnetLevel,
       multiplierLevel,
       hoverboardLevel,
+      boardSpeedLevel,
       unlockedTrails: validTrails,
       equippedTrail,
       unlockedHandsSkins: validHandsSkins,
@@ -514,22 +517,46 @@ export function getStartingHoverboardCharges(level: number): number {
   return 1 + Math.floor((clampLevel(level, 1) - 1) / 2);
 }
 
-export function getUpgradeCost(kind: 'magnet' | 'multiplier' | 'hoverboard', currentLevel: number): number {
+/**
+ * Hoverboard overdrive speed multiplier when riding the board:
+ * Lv.1 = 1.18x (+18%), Lv.2 = 1.25x (+25%), Lv.3 = 1.32x (+32%), Lv.4 = 1.39x (+39%), Lv.5 = 1.46x (+46%).
+ */
+export function getHoverboardSpeedMultiplier(level: number): number {
+  const safe = clampLevel(level, 1);
+  return +(1.18 + (safe - 1) * 0.07).toFixed(2);
+}
+
+export function getHoverboardSpeedBoostPct(level: number): number {
+  return Math.round((getHoverboardSpeedMultiplier(level) - 1) * 100);
+}
+
+export type UpgradeKind = 'magnet' | 'multiplier' | 'hoverboard' | 'boardSpeed';
+
+export function getUpgradeCost(kind: UpgradeKind, currentLevel: number): number {
   if (currentLevel >= MAX_UPGRADE_LEVEL) return 0;
-  const base = kind === 'magnet' ? 100 : kind === 'multiplier' ? 120 : 140;
+  const base =
+    kind === 'magnet'
+      ? 100
+      : kind === 'multiplier'
+        ? 120
+        : kind === 'hoverboard'
+          ? 140
+          : 150;
   return Math.round(base * Math.pow(1.65, currentLevel - 1));
 }
 
 export function purchaseUpgrade(
   save: PersistentSaveData,
-  kind: 'magnet' | 'multiplier' | 'hoverboard',
+  kind: UpgradeKind,
 ): { save: PersistentSaveData; success: boolean } {
   const currentLevel =
     kind === 'magnet'
       ? save.magnetLevel
       : kind === 'multiplier'
         ? save.multiplierLevel
-        : save.hoverboardLevel;
+        : kind === 'hoverboard'
+          ? save.hoverboardLevel
+          : save.boardSpeedLevel;
   if (currentLevel >= MAX_UPGRADE_LEVEL) {
     return { save, success: false };
   }
@@ -540,6 +567,7 @@ export function purchaseUpgrade(
   const nextMagnet = kind === 'magnet' ? currentLevel + 1 : save.magnetLevel;
   const nextMult = kind === 'multiplier' ? currentLevel + 1 : save.multiplierLevel;
   const nextBoard = kind === 'hoverboard' ? currentLevel + 1 : save.hoverboardLevel;
+  const nextBoardSpeed = kind === 'boardSpeed' ? currentLevel + 1 : save.boardSpeedLevel;
   const nextLevel = computeRunnerLevel(save.totalDistance);
   const next: PersistentSaveData = {
     ...save,
@@ -547,6 +575,7 @@ export function purchaseUpgrade(
     magnetLevel: nextMagnet,
     multiplierLevel: nextMult,
     hoverboardLevel: nextBoard,
+    boardSpeedLevel: nextBoardSpeed,
     difficulty: resolveDifficultyForLevel(nextLevel).id,
     weatherMode: 'auto',
     timeOfDay: 'auto',
@@ -950,7 +979,8 @@ export function computeRunnerAchievements(save: PersistentSaveData): RunnerAchie
   const upgradeSum =
     (save.magnetLevel ?? 0) +
     (save.multiplierLevel ?? 0) +
-    (save.hoverboardLevel ?? 0);
+    (save.hoverboardLevel ?? 0) +
+    (save.boardSpeedLevel ?? 1);
   const topSpeed = Math.round(save.bestTopSpeedKmh || 0);
 
   return [

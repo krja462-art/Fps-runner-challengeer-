@@ -95,3 +95,53 @@ export function computeDeathChromaticShake(
     ringOpacity: Number(ringOpacity.toFixed(4)),
   };
 }
+
+export interface CyberBloomParams {
+  strength: number;
+  radius: number;
+  threshold: number;
+}
+
+/**
+ * Pure calculator for UnrealBloomPass cyber-glow tuning across skybox themes, time-of-day,
+ * hoverboard turbo boost, and graphics quality — intensifies neon lights & emissives without washing out daylight skies.
+ */
+export function computeCyberBloomParams(
+  skyThemeId: 'morning_fog' | 'azure_daylight' | 'sunset_neon' | 'cyber_midnight',
+  activeTimeOfDay: 'day' | 'evening' | 'night',
+  hoverboardActive: boolean,
+  graphicsQuality: 'low' | 'medium' | 'high' = 'high',
+): CyberBloomParams {
+  let strength = 0.36;
+  let radius = 0.40;
+  let threshold = 0.84;
+
+  if (skyThemeId === 'cyber_midnight' || activeTimeOfDay === 'night') {
+    strength = 0.64;
+    radius = 0.50;
+    threshold = 0.72;
+  } else if (skyThemeId === 'sunset_neon' || activeTimeOfDay === 'evening') {
+    strength = 0.50;
+    radius = 0.44;
+    threshold = 0.78;
+  } else if (skyThemeId === 'morning_fog') {
+    strength = 0.38;
+    radius = 0.42;
+    threshold = 0.82;
+  }
+
+  if (hoverboardActive) {
+    strength += 0.14;
+    radius = Math.min(0.68, radius + 0.06);
+    threshold = Math.max(0.64, threshold - 0.05);
+  }
+
+  const qualityScale = graphicsQuality === 'high' ? 1.0 : graphicsQuality === 'medium' ? 0.82 : 0.65;
+
+  return {
+    strength: Number((strength * qualityScale).toFixed(3)),
+    radius: Number(radius.toFixed(3)),
+    threshold: Number(threshold.toFixed(3)),
+  };
+}
+

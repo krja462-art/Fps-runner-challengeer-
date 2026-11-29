@@ -5,6 +5,7 @@ import {
 } from './collision';
 import {
   getHoverboardDuration,
+  getHoverboardSpeedMultiplier,
   getMagnetDuration,
   getMultiplierDuration,
   getRunnerLevelFromSave,
@@ -177,12 +178,18 @@ export function createInitialPlayerState(save: PersistentSaveData): PlayerSimSta
     hoverboardCharges: getStartingHoverboardCharges(save.hoverboardLevel),
     hoverboardTimer: 0,
     hoverboardMaxDuration: getHoverboardDuration(save.hoverboardLevel),
+    boardSpeedLevel: save.boardSpeedLevel ?? 1,
+    boardSpeedMultiplier: getHoverboardSpeedMultiplier(save.boardSpeedLevel ?? 1),
+    boardSpeedBlend: 0,
     invulnTimer: 0,
     hitstopTimer: 0,
     trauma: 0,
     landingImpulse: 0,
+    landingPitchKick: 0,
     bobPhase: 0,
     cameraRoll: 0,
+    slideSide: -1,
+    jumpSide: 1,
     vaultTimer: 0,
     vaultDuration: 0.32,
     vaultStyle: 'none',
@@ -264,6 +271,8 @@ export function revivePlayer(world: RunnerWorld): void {
   p.invulnTimer = 2.6;
   p.trauma = 0;
   p.landingImpulse = 0;
+  p.landingPitchKick = 0;
+  p.boardSpeedBlend = 0;
   p.hitstopTimer = 0;
   p.y = 0;
   p.vy = 0;
@@ -623,9 +632,10 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
   const p = world.player;
   if (!p.alive) return events;
 
-  // Decay trauma and landing thud impulse even during hitstop
+  // Decay trauma, landing thud impulse, and knee-compression pitch kick even during hitstop
   p.trauma = Math.max(0, p.trauma - dt * 1.9);
-  p.landingImpulse = Math.max(0, p.landingImpulse - dt * 5.2);
+  p.landingImpulse = Math.max(0, p.landingImpulse - dt * 4.8);
+  p.landingPitchKick = Math.max(0, p.landingPitchKick - dt * 5.6);
 
   if (p.hitstopTimer > 0) {
     p.hitstopTimer = Math.max(0, p.hitstopTimer - dt);
@@ -658,7 +668,8 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     if (nextLane !== p.targetLane) {
       p.targetLane = nextLane;
       p.lane = nextLane;
-      p.cameraRoll += world.pendingLaneDelta * -0.14;
+      p.cameraRoll += world.pendingLaneDelta * -0.15;
+      p.slideSide = world.pendingLaneDelta > 0 ? 1 : -1;
       events.laneSwitched = true;
     }
     world.pendingLaneDelta = 0;
@@ -716,6 +727,11 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     p.coyoteTimer = 0;
     p.jumpBufferTimer = 0;
     p.jumpElapsed = 0;
+    // Alternate lead takeoff leg for authentic human jump asymmetry
+    p.jumpSide = p.jumpSide === 1 ? -1 : 1;
+    if (p.vaultTimer <= 0) {
+      p.cameraRoll += p.jumpSide * -0.024;
+    }
     events.jumped = true;
   } else if (!p.isGrounded && p.vaultTimer <= 0 && !p.isFastFalling && p.y > 0.12 && p.y < 1.55) {
     // Mid-air early-jump parkour grab: if player jumped slightly early before a low barrier, reach down and vault off its top rail!
@@ -737,12 +753,15 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
   }
   world.pendingJump = false;
 
-  // Slide execution (also acts as aerodynamic fast-fall dive in mid-air!)
+  // Slide execution (real athletic parkour hip-slide on ground, or aerodynamic fast-fall dive in mid-air!)
   if (world.pendingSlide || p.slideBufferTimer > 0) {
     if (p.isGrounded) {
       if (!p.isSliding) {
         p.isSliding = true;
         p.slideTimer = SLIDE_DURATION;
+        // Crisp athletic hip-drop camera roll impulse on slide entry
+        p.cameraRoll += p.slideSide * -0.085;
+        p.landingImpulse = Math.max(p.landingImpulse, 0.22);
         events.slid = true;
       } else {
         p.slideTimer = SLIDE_DURATION;
@@ -792,20 +811,31 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     p.y += p.vy * dt;
     p.vy -= GRAVITY * gravityScale * dt;
     if (p.y <= 0) {
-      const impactIntensity = Math.min(1, Math.abs(p.vy) / 22);
+      const impactIntensity = Math.min(1, Math.abs(p.vy) / 21);
       p.y = 0;
       p.vy = 0;
       p.isGrounded = true;
       p.isFastFalling = false;
       p.jumpElapsed = 0;
       p.coyoteTimer = 0.095;
-      p.landingImpulse = Math.max(p.landingImpulse, 0.34 + impactIntensity * 0.32);
-      p.trauma = Math.max(p.trauma, 0.08 + impactIntensity * 0.08);
+      // Authentic human knee-compression shock absorption + subtle forward head-nod on landing
+      p.landingImpulse = Math.max(p.landingImpulse, 0.46 + impactIntensity * 0.42);
+      p.landingPitchKick = Math.max(p.landingPitchKick, 0.42 + impactIntensity * 0.45);
+      p.trauma = Math.max(p.trauma, 0.11 + impactIntensity * 0.11);
       events.landed = true;
     }
   }
 
-  // Distance-driven progressive speed ramp: speed visibly increases as the player covers more distance
+  // Smooth Hoverboard Turbo Speed engagement (increases speed immediately when riding board, scaled by Shop Board Speed level!)
+  const targetBoardBlend = p.hoverboardTimer > 0 ? 1 : 0;
+  const boardBlendRate = targetBoardBlend > p.boardSpeedBlend ? 7.5 : 4.2;
+  p.boardSpeedBlend +=
+    (targetBoardBlend - p.boardSpeedBlend) * (1 - Math.exp(-boardBlendRate * dt));
+  if (p.boardSpeedBlend < 0.002 && targetBoardBlend === 0) {
+    p.boardSpeedBlend = 0;
+  }
+
+  // Distance-driven progressive speed ramp + Hoverboard Turbo Speed multiplier
   const accelScale = p.accelPerSec / 0.36;
   const distTargetSpeed = computeTargetSpeedForDistance(
     p.distance,
@@ -813,15 +843,29 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     p.maxSpeed,
     accelScale,
   );
-  const timeFloorSpeed = Math.min(p.maxSpeed, p.speed + p.accelPerSec * dt * 0.45);
-  p.speed = Math.min(p.maxSpeed, Math.max(timeFloorSpeed, distTargetSpeed));
+  const activeBoardMult = 1 + (Math.max(1.1, p.boardSpeedMultiplier || 1.18) - 1) * p.boardSpeedBlend;
+  const boostedTargetSpeed = distTargetSpeed * activeBoardMult;
+  const boostedMaxSpeed = p.maxSpeed * activeBoardMult;
+
+  if (p.hoverboardTimer > 0) {
+    // Surge smoothly up to the hoverboard boosted speed!
+    p.speed += (boostedTargetSpeed - p.speed) * (1 - Math.exp(-6.5 * dt));
+    p.speed = Math.min(boostedMaxSpeed, Math.max(p.speed, distTargetSpeed));
+  } else if (p.speed > distTargetSpeed + 0.25) {
+    // Ease smoothly back from board turbo speed after board ends
+    p.speed += (distTargetSpeed - p.speed) * (1 - Math.exp(-4.0 * dt));
+  } else {
+    const timeFloorSpeed = Math.min(p.maxSpeed, p.speed + p.accelPerSec * dt * 0.45);
+    p.speed = Math.min(p.maxSpeed, Math.max(timeFloorSpeed, distTargetSpeed));
+  }
+
   const dz = p.speed * dt;
   p.z -= dz;
   p.distance += dz;
 
   // Distance-synced FPS head-bobbing phase
   if (p.isGrounded && !p.isSliding && p.hoverboardTimer <= 0) {
-    p.bobPhase += dz * 1.45;
+    p.bobPhase += dz * 1.48;
   }
 
   // Score accumulation (with 2x multiplier & difficulty bonus)
@@ -1037,8 +1081,8 @@ export function computeScreenShakeIntensity(
   hoverboardActive = false,
 ): number {
   if (!alive) return 0;
-  const normalized = Math.max(0, Math.min(1, (speedKmh - 75) / 135));
-  const curved = Math.pow(normalized, 1.35);
+  const normalized = Math.max(0, Math.min(1, (speedKmh - 72) / 128));
+  const curved = Math.pow(normalized, 1.2);
   const hoverDamp = hoverboardActive ? 0.72 : 1.0;
   return Math.max(0, Math.min(1, curved * hoverDamp));
 }
@@ -1065,26 +1109,33 @@ export function computeAfterburnerIntensity(
 }
 
 /**
- * Balanced FPS sprinting camera motion: smooth footstrike bounce, lateral weight shift,
- * subtle head-nod, controlled landing dip, speed-scaled screen-shake intensity, and impact trauma.
+ * Realistic biomechanical FPS running, human jump, parkour slide & speed-scaled camera shake:
+ * - Asymmetric heel-strike footstep dip + spring push-off + figure-8 horizontal hip sway
+ * - Natural human jump takeoff chin-lift, apex tuck sway, landing knee-compression drop & head-nod
+ * - Authentic parkour hip-slide sideways roll, forward sightline chin-up pitch & asphalt micro-vibration
+ * - Multi-octave speed-scaled camera shake & wind buffet (damped smoothly on hoverboard)
  */
 export function getSprintCameraMotion(
   p: PlayerSimState,
   timeSec: number,
   screenShakeIntensity = 0,
 ): SprintCameraMotion {
-  const speedRatio = Math.max(0, Math.min(1, (p.speed - p.baseSpeed) / Math.max(1, p.maxSpeed - p.baseSpeed)));
+  const speedRatio = Math.max(0, Math.min(1.25, (p.speed - p.baseSpeed) / Math.max(1, p.maxSpeed - p.baseSpeed)));
   const sprinting = p.alive && p.isGrounded && !p.isSliding && p.hoverboardTimer <= 0;
-  const strideAmp = sprinting ? 0.72 + speedRatio * 0.35 : 0;
+  const strideAmp = sprinting ? 0.92 + Math.min(1, speedRatio) * 0.48 : 0;
 
-  // Dual-axis sprint stride cadence: smooth hip sway + controlled footstep bounce
+  // Authentic biomechanical figure-8 sprint stride cadence:
+  // Sharp heel-strike impact dip + elastic toe push-off lift + lateral hip weight shift + torso counter-roll
   const stride = p.bobPhase * 0.5;
-  const footImpactBounce = -Math.abs(Math.sin(stride)) * 0.036 * strideAmp;
-  const strideLift = Math.sin(p.bobPhase) * 0.018 * strideAmp;
-  const lateralSway = Math.cos(stride) * 0.022 * strideAmp;
-  const landingDip = -p.landingImpulse * 0.072;
+  const sinStride = Math.sin(stride);
+  const cosStride = Math.cos(stride);
+  const footImpactBounce = -Math.pow(Math.abs(sinStride), 1.65) * 0.058 * strideAmp;
+  const strideLift = Math.sin(p.bobPhase - 0.32) * 0.024 * strideAmp;
+  const lateralSway = cosStride * 0.036 * strideAmp;
+  // Grounded knee-compression shock absorption on jump landing
+  const landingDip = -p.landingImpulse * 0.115;
 
-  // Air arc pitch + realistic human parkour vault lean-in/push-off + slide lean-back pitch & hip angle roll
+  // Air arc pitch + realistic human parkour vault lean-in/push-off + real athletic hip-slide
   let vaultPitch = 0;
   let vaultRoll = 0;
   let vaultDipY = 0;
@@ -1092,49 +1143,93 @@ export function getSprintCameraMotion(
     const vp = Math.max(0, Math.min(1, 1 - p.vaultTimer / p.vaultDuration));
     const plantWave = Math.sin(vp * Math.PI);
     // Slight forward look-down as hand plants onto barrier, then athletic upward push-off lift
-    vaultPitch = vp < 0.45 ? -0.058 * Math.sin((vp / 0.45) * Math.PI) : 0.032 * Math.sin(((vp - 0.45) / 0.55) * Math.PI);
-    vaultDipY = vp < 0.4 ? -0.045 * Math.sin((vp / 0.4) * Math.PI) : 0.03 * Math.sin(((vp - 0.4) / 0.6) * Math.PI);
+    vaultPitch =
+      vp < 0.45
+        ? -0.064 * Math.sin((vp / 0.45) * Math.PI)
+        : 0.038 * Math.sin(((vp - 0.45) / 0.55) * Math.PI);
+    vaultDipY =
+      vp < 0.4
+        ? -0.052 * Math.sin((vp / 0.4) * Math.PI)
+        : 0.036 * Math.sin(((vp - 0.4) / 0.6) * Math.PI);
     if (p.vaultStyle === 'speed_left') {
-      vaultRoll = 0.072 * plantWave;
+      vaultRoll = 0.085 * plantWave;
     } else if (p.vaultStyle === 'speed_right') {
-      vaultRoll = -0.072 * plantWave;
+      vaultRoll = -0.085 * plantWave;
     } else if (p.vaultStyle === 'kong' || p.vaultStyle === 'dash_vault') {
-      vaultPitch -= 0.022 * plantWave;
+      vaultPitch -= 0.026 * plantWave;
     }
   }
 
-  const airPitch = !p.isGrounded ? Math.max(-0.028, Math.min(0.032, p.vy * 0.0022)) : 0;
-  const slidePitch = p.slideBlend * 0.032;
-  const slideRoll = p.slideBlend * -0.052;
+  // Real human jump arc camera feel:
+  // Explosive takeoff chin-lift -> subtle athletic knee-tuck sway at apex -> sightline glance toward landing spot
+  let airPitch = 0;
+  let airRoll = 0;
+  if (!p.isGrounded) {
+    const vyNorm = Math.max(-1, Math.min(1, p.vy / JUMP_VELOCITY));
+    const apexMask = 1 - Math.min(1, Math.abs(vyNorm) * 1.4);
+    airPitch = vyNorm > 0 ? vyNorm * 0.048 : vyNorm * 0.034;
+    airRoll = (p.jumpSide || 1) * (0.024 * apexMask + 0.012 * vyNorm);
+  }
 
+  // Real professional athletic hip-slide: lean back onto one hip with clear forward sightline + road skid vibration
+  const slideDir = p.slideSide || -1;
+  const slidePitch = p.slideBlend * 0.064;
+  const slideRoll = p.slideBlend * slideDir * -0.105;
+  const slideRumbleAmp = p.alive && p.isGrounded && p.slideBlend > 0.1 ? p.slideBlend : 0;
+  const slideSkidX =
+    slideRumbleAmp > 0 ? Math.sin(timeSec * 47.0) * 0.011 * slideRumbleAmp : 0;
+  const slideSkidY =
+    slideRumbleAmp > 0 ? Math.cos(timeSec * 63.0) * 0.0085 * slideRumbleAmp : 0;
+
+  // Hoverboard smooth magnetic floating sway
+  const boardFloatY =
+    p.alive && p.hoverboardTimer > 0 && p.isGrounded
+      ? Math.sin(timeSec * 4.8) * 0.024
+      : 0;
+
+  const landingNod = -(p.landingPitchKick || p.landingImpulse) * 0.044;
+  const sprintHeadNod = Math.sin(p.bobPhase - 0.15) * 0.0125 * strideAmp;
   const pitchOffset =
-    (Math.sin(p.bobPhase) * 0.0065 - p.landingImpulse * 0.02) * (sprinting ? 1 : 0.4) +
-    airPitch +
-    vaultPitch +
-    slidePitch;
-  const rollOffset = Math.cos(stride) * 0.007 * strideAmp + slideRoll + vaultRoll;
+    sprintHeadNod + landingNod + airPitch + vaultPitch + slidePitch;
+  const rollOffset =
+    cosStride * 0.0155 * strideAmp + airRoll + slideRoll + vaultRoll;
 
-  // Impact trauma + optional speed-scaled high-velocity camera vibration
+  // Real running camera shake: heel-strike coupled multi-octave road & wind buffet (strictly 0 when screenShakeIntensity === 0)
   const traumaSq = p.trauma * p.trauma;
   const clampedSpeedShake = p.alive ? Math.max(0, Math.min(1, screenShakeIntensity)) : 0;
+  const footStepPulse = sprinting ? 0.72 + Math.pow(Math.abs(sinStride), 2.1) * 0.58 : 0.88;
+  const totalShakeLevel = clampedSpeedShake * footStepPulse;
+
   const speedShakeX =
-    clampedSpeedShake > 0
-      ? (Math.sin(timeSec * 31.7) * 0.65 + Math.sin(timeSec * 53.3) * 0.35) * 0.022 * clampedSpeedShake
+    totalShakeLevel > 0
+      ? (Math.sin(timeSec * 27.4) * 0.52 +
+          Math.sin(timeSec * 49.7 + 1.2) * 0.31 +
+          Math.sin(timeSec * 78.3) * 0.17) *
+        0.032 *
+        totalShakeLevel
       : 0;
   const speedShakeY =
-    clampedSpeedShake > 0
-      ? (Math.cos(timeSec * 37.1) * 0.65 + Math.cos(timeSec * 61.9) * 0.35) * 0.018 * clampedSpeedShake
+    totalShakeLevel > 0
+      ? (Math.cos(timeSec * 33.1) * 0.55 +
+          Math.cos(timeSec * 59.3 + 0.7) * 0.29 +
+          Math.sin(timeSec * 84.7) * 0.16) *
+        0.028 *
+        totalShakeLevel
       : 0;
   const speedShakeRoll =
-    clampedSpeedShake > 0 ? Math.sin(timeSec * 29.3) * 0.0065 * clampedSpeedShake : 0;
+    totalShakeLevel > 0
+      ? (Math.sin(timeSec * 24.9) * 0.65 + Math.cos(timeSec * 44.1) * 0.35) *
+        0.0115 *
+        totalShakeLevel
+      : 0;
 
-  const traumaX = Math.sin(timeSec * 48) * 0.16 * traumaSq;
-  const traumaY = Math.cos(timeSec * 56) * 0.16 * traumaSq;
-  const traumaRoll = Math.sin(timeSec * 43) * 0.045 * traumaSq;
+  const traumaX = Math.sin(timeSec * 48) * 0.17 * traumaSq;
+  const traumaY = Math.cos(timeSec * 56) * 0.17 * traumaSq;
+  const traumaRoll = Math.sin(timeSec * 43) * 0.048 * traumaSq;
 
   return {
-    offsetX: lateralSway,
-    offsetY: footImpactBounce + strideLift + landingDip + vaultDipY,
+    offsetX: lateralSway + slideSkidX,
+    offsetY: footImpactBounce + strideLift + landingDip + vaultDipY + slideSkidY + boardFloatY,
     pitchOffset,
     rollOffset,
     shakeX: traumaX + speedShakeX,

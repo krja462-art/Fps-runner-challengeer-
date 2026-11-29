@@ -93,6 +93,7 @@ export interface PersistentSaveData {
   magnetLevel: number;
   multiplierLevel: number;
   hoverboardLevel: number;
+  boardSpeedLevel: number;
   unlockedTrails: HoverboardTrailId[];
   equippedTrail: HoverboardTrailId;
   unlockedHandsSkins: string[];
@@ -183,12 +184,18 @@ export interface PlayerSimState {
   hoverboardCharges: number;
   hoverboardTimer: number;
   hoverboardMaxDuration: number;
+  boardSpeedLevel: number;
+  boardSpeedMultiplier: number;
+  boardSpeedBlend: number;
   invulnTimer: number;
   hitstopTimer: number;
   trauma: number;
   landingImpulse: number;
+  landingPitchKick: number;
   bobPhase: number;
   cameraRoll: number;
+  slideSide: -1 | 1;
+  jumpSide: -1 | 1;
   vaultTimer: number;
   vaultDuration: number;
   vaultStyle: ParkourVaultStyle;

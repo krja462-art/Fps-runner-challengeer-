@@ -1112,7 +1112,7 @@ export default function App() {
   }, [finalizeCompletedMatch]);
 
   const handleUpgrade = useCallback(
-    (kind: 'magnet' | 'multiplier' | 'hoverboard') => {
+    (kind: 'magnet' | 'multiplier' | 'hoverboard' | 'boardSpeed') => {
       const res = purchaseUpgrade(saveRef.current, kind);
       if (res.success) {
         soundEngine.playPowerUp();

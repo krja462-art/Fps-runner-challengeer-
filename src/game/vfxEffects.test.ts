@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computeCoinBurstIntensity, computeDeathChromaticShake } from './vfxEffects';
+import {
+  computeCoinBurstIntensity,
+  computeCyberBloomParams,
+  computeDeathChromaticShake,
+} from './vfxEffects';
 
 test('computeCoinBurstIntensity scales gold burst and triggers screen-scale pulse on high-speed combos', () => {
   const singleLowSpeed = computeCoinBurstIntensity(1, 75, false);
@@ -36,3 +40,18 @@ test('computeDeathChromaticShake peaks at impact, expands shockwave ring, and ze
   assert.equal(expired.offsetY, 0);
   assert.equal(expired.ringOpacity, 0);
 });
+
+test('computeCyberBloomParams intensifies neon bloom at night/sunset and on hoverboard turbo while protecting daylight clarity', () => {
+  const daylight = computeCyberBloomParams('azure_daylight', 'day', false, 'high');
+  const sunset = computeCyberBloomParams('sunset_neon', 'evening', false, 'high');
+  const midnight = computeCyberBloomParams('cyber_midnight', 'night', false, 'high');
+  const midnightBoard = computeCyberBloomParams('cyber_midnight', 'night', true, 'high');
+  const lowQuality = computeCyberBloomParams('cyber_midnight', 'night', false, 'low');
+
+  assert.ok(midnight.strength > sunset.strength);
+  assert.ok(sunset.strength > daylight.strength);
+  assert.ok(daylight.threshold > midnight.threshold, 'daylight threshold should stay higher to avoid sky washout');
+  assert.ok(midnightBoard.strength > midnight.strength, 'hoverboard turbo should amplify cyber-glow bloom');
+  assert.ok(lowQuality.strength < midnight.strength);
+});
+
