@@ -124,7 +124,7 @@ export class AdaptivePerformanceGovernor {
       avgFrameMs,
       degraded: this.degraded,
       weatherParticleScale: this.degraded ? 0.55 : 1.0,
-      lcdUpdateIntervalSec: this.degraded ? 1.25 : 0.65,
+      lcdUpdateIntervalSec: this.degraded ? 2.4 : 1.2,
     };
   }
 

@@ -18,6 +18,7 @@ export const ZONE_AMBIENCE_CROSSFADE_SEC = 1.4;
 export const LOBBY_MUSIC_URL = '/assets/aistudio/Sector_Cleared_e8c1280c.mp3';
 export const GAMEPLAY_MUSIC_URL = '/assets/aistudio/Low_Light_in_Sector_Nine_298614ec.mp3';
 export const WIN_MUSIC_URL = '/assets/aistudio/Terminal_Overdrive_32be43ed.mp3';
+export const DEFEAT_MUSIC_URL = '/assets/aistudio/The_Last_Handshake_1d509164.mp3';
 
 export const ZONE_AUDIO_PROFILES: Record<string, ZoneAudioProfile> = {
   'Cyber Downtown': {
@@ -157,6 +158,9 @@ export class SoundEngine {
   private winAudio: HTMLAudioElement | null = null;
   private winMusicRequested = false;
   private winMusicPlaying = false;
+  private defeatAudio: HTMLAudioElement | null = null;
+  private defeatMusicRequested = false;
+  private defeatMusicPlaying = false;
 
   private attachAudioUnlockListeners(): void {
     if (this.audioUnlockAttached || typeof window === 'undefined') return;
@@ -502,6 +506,7 @@ export class SoundEngine {
 
   public startLobbyMusic(): void {
     this.stopWinMusic();
+    this.stopDefeatMusic();
     this.lobbyMusicRequested = true;
     if (this.musicPlaying) return;
     if (this.muted || !this.musicEnabled) {
@@ -673,6 +678,7 @@ export class SoundEngine {
   public startWinMusic(): void {
     this.stopLobbyMusic();
     this.stopGameplayAudio(false);
+    this.stopDefeatMusic();
     this.winMusicRequested = true;
     if (this.muted || !this.musicEnabled) {
       if (this.winAudio) {
@@ -706,6 +712,109 @@ export class SoundEngine {
       url: WIN_MUSIC_URL,
       isRequested: this.winMusicRequested,
       isPlaying: this.winMusicPlaying,
+      muted: this.muted || !this.musicEnabled,
+    };
+  }
+
+  private ensureDefeatAudio(): HTMLAudioElement | null {
+    if (typeof window === 'undefined' || typeof Audio === 'undefined') return null;
+    if (!this.defeatAudio) {
+      const audio = new Audio(DEFEAT_MUSIC_URL);
+      audio.loop = true;
+      audio.preload = 'auto';
+      audio.volume = 0.54;
+      audio.muted = this.muted || !this.musicEnabled;
+      audio.addEventListener?.('play', () => {
+        this.defeatMusicPlaying = true;
+      });
+      audio.addEventListener?.('pause', () => {
+        this.defeatMusicPlaying = false;
+      });
+      this.defeatAudio = audio;
+    }
+    return this.defeatAudio;
+  }
+
+  private tryPlayDefeatAudio(resetTime = false): void {
+    const audio = this.ensureDefeatAudio();
+    if (!audio || this.muted || !this.musicEnabled || !this.defeatMusicRequested) {
+      return;
+    }
+    audio.muted = false;
+    audio.volume = 0.54;
+    if (resetTime) {
+      try {
+        audio.currentTime = 0;
+      } catch {
+        // Ignore seek errors before metadata loads
+      }
+    }
+    try {
+      const playPromise = audio.play();
+      if (playPromise && typeof playPromise.then === 'function') {
+        playPromise
+          .then(() => {
+            if (!this.defeatMusicRequested || this.muted || !this.musicEnabled) {
+              try {
+                audio.pause();
+              } catch {
+                // Ignore pause errors
+              }
+              this.defeatMusicPlaying = false;
+              return;
+            }
+            this.defeatMusicPlaying = true;
+          })
+          .catch(() => {
+            this.defeatMusicPlaying = false;
+            this.attachAudioUnlockListeners();
+          });
+      } else {
+        this.defeatMusicPlaying = true;
+      }
+    } catch {
+      this.defeatMusicPlaying = false;
+      this.attachAudioUnlockListeners();
+    }
+  }
+
+  public startDefeatMusic(): void {
+    this.stopLobbyMusic();
+    this.stopGameplayAudio(false);
+    this.stopWinMusic();
+    this.defeatMusicRequested = true;
+    if (this.muted || !this.musicEnabled) {
+      if (this.defeatAudio) {
+        this.defeatAudio.muted = true;
+      }
+      return;
+    }
+    this.tryPlayDefeatAudio(true);
+  }
+
+  public stopDefeatMusic(): void {
+    this.defeatMusicRequested = false;
+    if (this.defeatAudio) {
+      try {
+        this.defeatAudio.pause();
+        this.defeatAudio.currentTime = 0;
+      } catch {
+        // Ignore pause errors in non-DOM test shims
+      }
+    }
+    this.defeatMusicPlaying = false;
+  }
+
+  public getDefeatMusicState(): {
+    url: string;
+    isRequested: boolean;
+    isPlaying: boolean;
+    muted: boolean;
+  } {
+    return {
+      url: DEFEAT_MUSIC_URL,
+      isRequested: this.defeatMusicRequested,
+      isPlaying: this.defeatMusicPlaying,
       muted: this.muted || !this.musicEnabled,
     };
   }
@@ -760,6 +869,14 @@ export class SoundEngine {
       !this.winMusicPlaying
     ) {
       this.tryPlayWinAudio(false);
+    }
+    if (
+      this.defeatMusicRequested &&
+      !this.muted &&
+      this.musicEnabled &&
+      !this.defeatMusicPlaying
+    ) {
+      this.tryPlayDefeatAudio(false);
     }
   }
 
@@ -829,6 +946,21 @@ export class SoundEngine {
       }
     } else if (musicActive && this.winMusicRequested) {
       this.tryPlayWinAudio(false);
+    }
+    if (this.defeatAudio) {
+      this.defeatAudio.muted = !musicActive;
+      if (!musicActive) {
+        try {
+          this.defeatAudio.pause();
+        } catch {
+          // Ignore pause errors
+        }
+        this.defeatMusicPlaying = false;
+      } else if (this.defeatMusicRequested) {
+        this.tryPlayDefeatAudio(false);
+      }
+    } else if (musicActive && this.defeatMusicRequested) {
+      this.tryPlayDefeatAudio(false);
     }
   }
 
@@ -917,6 +1049,7 @@ export class SoundEngine {
   public startMusic(): void {
     this.stopLobbyMusic();
     this.stopWinMusic();
+    this.stopDefeatMusic();
     this.gameplayMusicRequested = true;
     if (this.musicPlaying) {
       if (!this.muted && this.musicEnabled && !this.gameplayMusicPlaying) {
@@ -1818,6 +1951,58 @@ export class SoundEngine {
     aGain.connect(out);
     air.start(now);
     air.stop(now + 0.16);
+  }
+
+  /**
+   * Tactile parkour hand-grab palm slap on barrier steel rail + athletic spring push-off whoosh.
+   */
+  public playBarrierVault(isTwoHand = false): void {
+    const ctx = this.ensureContext();
+    const out = this.sfxGain ?? this.masterGain;
+    if (!ctx || !out || this.muted || !this.sfxEnabled) return;
+    const now = ctx.currentTime;
+
+    // 1. Crisp palm-on-metal grip contact slap
+    const slap = ctx.createBufferSource();
+    slap.buffer = this.getSfxNoiseBuffer(ctx);
+    const slapFilter = ctx.createBiquadFilter();
+    slapFilter.type = 'bandpass';
+    slapFilter.frequency.setValueAtTime(isTwoHand ? 1450 : 1750, now);
+    slapFilter.Q.setValueAtTime(1.8, now);
+    const slapGain = ctx.createGain();
+    slapGain.gain.setValueAtTime(isTwoHand ? 0.3 : 0.24, now);
+    slapGain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+    slap.connect(slapFilter);
+    slapFilter.connect(slapGain);
+    slapGain.connect(out);
+    slap.start(now);
+    slap.stop(now + 0.085);
+
+    // 2. Solid metallic rail resonance thump
+    const rail = ctx.createOscillator();
+    const railGain = ctx.createGain();
+    rail.type = 'triangle';
+    rail.frequency.setValueAtTime(isTwoHand ? 230 : 280, now);
+    rail.frequency.exponentialRampToValueAtTime(92, now + 0.08);
+    railGain.gain.setValueAtTime(0.24, now);
+    railGain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+    rail.connect(railGain);
+    railGain.connect(out);
+    rail.start(now);
+    rail.stop(now + 0.095);
+
+    // 3. Athletic upward vault push-off surge
+    const surge = ctx.createOscillator();
+    const surgeGain = ctx.createGain();
+    surge.type = 'sine';
+    surge.frequency.setValueAtTime(240, now + 0.03);
+    surge.frequency.exponentialRampToValueAtTime(isTwoHand ? 760 : 680, now + 0.17);
+    surgeGain.gain.setValueAtTime(0.2, now + 0.03);
+    surgeGain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+    surge.connect(surgeGain);
+    surgeGain.connect(out);
+    surge.start(now + 0.03);
+    surge.stop(now + 0.2);
   }
 
   /**

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  DEFEAT_MUSIC_URL,
   GAMEPLAY_MUSIC_URL,
   LOBBY_MUSIC_URL,
   resolveZoneAudioProfile,
@@ -708,6 +709,85 @@ test('SoundManager plays uploaded Win Page victory anthem (Terminal Overdrive) a
     assert.equal(sm.getWinMusicState().isRequested, false);
     assert.equal(createdAudios[0].paused, true);
   } finally {
+    sm.stopWinMusic();
+    (globalThis as { Audio?: unknown }).Audio = prevAudio;
+    (globalThis as { window?: unknown }).window = prevWindow;
+  }
+});
+
+test('SoundEngine plays uploaded Defeat music track, respects mute toggle, and stops cleanly on win/lobby', async () => {
+  const createdAudios: Array<{
+    src: string;
+    loop: boolean;
+    muted: boolean;
+    paused: boolean;
+    volume: number;
+    currentTime: number;
+  }> = [];
+
+  class MockAudio {
+    public src: string;
+    public loop = false;
+    public preload = 'none';
+    public volume = 1;
+    public muted = false;
+    public paused = true;
+    public currentTime = 0;
+
+    constructor(src: string) {
+      this.src = src;
+      createdAudios.push(this);
+    }
+    addEventListener() {}
+    play() {
+      this.paused = false;
+      return Promise.resolve();
+    }
+    pause() {
+      this.paused = true;
+    }
+  }
+
+  const prevAudio = (globalThis as { Audio?: unknown }).Audio;
+  const prevWindow = (globalThis as { window?: unknown }).window;
+  (globalThis as { Audio?: unknown }).Audio = MockAudio;
+  (globalThis as { window?: unknown }).window = {
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    setTimeout: globalThis.setTimeout.bind(globalThis),
+    clearTimeout: globalThis.clearTimeout.bind(globalThis),
+  };
+
+  const sm = new SoundManager();
+  try {
+    assert.equal(DEFEAT_MUSIC_URL, '/assets/aistudio/The_Last_Handshake_1d509164.mp3');
+    sm.setAudioPreferences(true, true);
+    sm.startDefeatMusic();
+    await Promise.resolve();
+
+    const state = sm.getDefeatMusicState();
+    assert.equal(state.url, DEFEAT_MUSIC_URL);
+    assert.equal(state.isRequested, true);
+    assert.equal(state.isPlaying, true);
+    assert.equal(createdAudios.length, 1);
+    assert.equal(createdAudios[0].src, DEFEAT_MUSIC_URL);
+    assert.equal(createdAudios[0].loop, true);
+    assert.equal(createdAudios[0].paused, false);
+
+    sm.setMusicEnabled(false);
+    assert.equal(createdAudios[0].paused, true);
+
+    sm.setMusicEnabled(true);
+    await Promise.resolve();
+    assert.equal(createdAudios[0].paused, false);
+
+    // Starting win music stops defeat music automatically
+    sm.startWinMusic();
+    await Promise.resolve();
+    assert.equal(sm.getDefeatMusicState().isRequested, false);
+    assert.equal(createdAudios[0].paused, true);
+  } finally {
+    sm.stopDefeatMusic();
     sm.stopWinMusic();
     (globalThis as { Audio?: unknown }).Audio = prevAudio;
     (globalThis as { window?: unknown }).window = prevWindow;

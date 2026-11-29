@@ -10,6 +10,8 @@ export type HoverboardTrailId = 'cyan_pulse' | 'solar_flare' | 'plasma_violet' |
 
 export type DifficultyId = 'chill' | 'classic' | 'turbo' | 'extreme';
 
+export type ParkourVaultStyle = 'none' | 'speed_left' | 'speed_right' | 'kong' | 'dash_vault';
+
 export type WeatherMode = 'auto' | 'clear' | 'rain' | 'storm' | 'snow' | 'fog';
 
 export type ActiveWeather = 'clear' | 'rain' | 'storm' | 'snow' | 'fog';
@@ -187,6 +189,11 @@ export interface PlayerSimState {
   landingImpulse: number;
   bobPhase: number;
   cameraRoll: number;
+  vaultTimer: number;
+  vaultDuration: number;
+  vaultStyle: ParkourVaultStyle;
+  vaultBarrierId: number;
+  jumpElapsed: number;
   revivedOnce: boolean;
   alive: boolean;
 }
@@ -240,6 +247,8 @@ export interface SimStepEvents {
   coinsCollected: number;
   powerUpsCollected: PowerUpType[];
   jumped: boolean;
+  vaulted: boolean;
+  vaultStyle: ParkourVaultStyle;
   slid: boolean;
   landed: boolean;
   laneSwitched: boolean;

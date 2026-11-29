@@ -25,18 +25,18 @@ export interface SharedAssets {
   neonMagentaMat: THREE.MeshStandardMaterial;
   neonEmeraldMat: THREE.MeshStandardMaterial;
   neonSignMats: THREE.MeshStandardMaterial[];
-  sectorBillboardMat: THREE.MeshStandardMaterial;
+  sectorBillboardMat: THREE.MeshBasicMaterial;
   lcdLoadingMat: THREE.MeshBasicMaterial;
   lcdIntroMat: THREE.MeshBasicMaterial;
   lcdLeaderboardMat: THREE.MeshBasicMaterial;
   apexArenaBillboardMat: THREE.MeshBasicMaterial;
   holoStreetSignMat: THREE.MeshBasicMaterial;
   monorailDigitalMat: THREE.MeshStandardMaterial;
-  monorailHullMat: THREE.MeshPhysicalMaterial;
+  monorailHullMat: THREE.MeshStandardMaterial;
   monorailMaglevMat: THREE.MeshStandardMaterial;
   coinRimMat: THREE.MeshStandardMaterial;
   coinCoreMat: THREE.MeshStandardMaterial;
-  glassTowerMat: THREE.MeshPhysicalMaterial;
+  glassTowerMat: THREE.MeshStandardMaterial;
   concreteTowerMat: THREE.MeshStandardMaterial;
   classicBuildingMats: THREE.MeshStandardMaterial[];
   classicAwningMats: THREE.MeshStandardMaterial[];
@@ -206,11 +206,15 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
       new THREE.MeshStandardMaterial({
         color: hex,
         map: textures.buildingConcrete,
+        bumpMap: textures.buildingConcreteBump,
+        bumpScale: 0.14,
+        roughnessMap: textures.buildingConcreteRoughness,
         emissive: 0xfff2cc,
         emissiveMap: textures.buildingConcrete,
-        emissiveIntensity: 0.18,
-        roughness: 0.62,
-        metalness: 0.08,
+        emissiveIntensity: 0.19,
+        roughness: 0.84,
+        metalness: 0.12,
+        envMapIntensity: 1.25,
       }),
   );
 
@@ -352,14 +356,9 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
           roughness: 0.28,
         }),
     ),
-    sectorBillboardMat: new THREE.MeshStandardMaterial({
-      color: 0x182032,
+    sectorBillboardMat: new THREE.MeshBasicMaterial({
       map: textures.sectorBillboard,
-      emissive: 0xffffff,
-      emissiveMap: textures.sectorBillboard,
-      emissiveIntensity: 1.12,
-      roughness: 0.45,
-      metalness: 0.1,
+      toneMapped: false,
     }),
     lcdLoadingMat: new THREE.MeshBasicMaterial({
       map: textures.lcdLoading,
@@ -398,26 +397,31 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
       roughness: 0.38,
       metalness: 0.85,
     }),
-    glassTowerMat: new THREE.MeshPhysicalMaterial({
+    glassTowerMat: new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: textures.buildingGlass,
+      bumpMap: textures.buildingGlassBump,
+      bumpScale: 0.13,
+      roughnessMap: textures.buildingGlassRoughness,
       emissive: 0xffffff,
       emissiveMap: textures.buildingGlass,
-      emissiveIntensity: 0.54,
-      roughness: 0.1,
-      metalness: 0.72,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.06,
-      envMapIntensity: 1.45,
+      emissiveIntensity: 0.66,
+      roughness: 0.72,
+      metalness: 0.84,
+      envMapIntensity: 1.85,
     }),
     concreteTowerMat: new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: textures.buildingConcrete,
+      bumpMap: textures.buildingConcreteBump,
+      bumpScale: 0.15,
+      roughnessMap: textures.buildingConcreteRoughness,
       emissive: 0xfff2cc,
       emissiveMap: textures.buildingConcrete,
-      emissiveIntensity: 0.2,
-      roughness: 0.64,
-      metalness: 0.1,
+      emissiveIntensity: 0.24,
+      roughness: 0.86,
+      metalness: 0.14,
+      envMapIntensity: 1.28,
     }),
     classicBuildingMats,
     classicAwningMats,
@@ -427,16 +431,15 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
       map: textures.monorailDigitalSide,
       emissive: 0xffffff,
       emissiveMap: textures.monorailDigitalSide,
-      emissiveIntensity: 0.78,
-      roughness: 0.24,
-      metalness: 0.58,
+      emissiveIntensity: 0.86,
+      roughness: 0.22,
+      metalness: 0.6,
     }),
-    monorailHullMat: new THREE.MeshPhysicalMaterial({
+    monorailHullMat: new THREE.MeshStandardMaterial({
       color: 0x16243b,
-      roughness: 0.2,
-      metalness: 0.84,
-      clearcoat: 0.82,
-      clearcoatRoughness: 0.14,
+      roughness: 0.18,
+      metalness: 0.86,
+      envMapIntensity: 1.55,
     }),
     monorailMaglevMat: new THREE.MeshStandardMaterial({
       color: 0x38bdf8,
@@ -740,6 +743,8 @@ export interface PlayerArmsRig {
   rightShoulder: THREE.Group;
   leftForearm: THREE.Group;
   rightForearm: THREE.Group;
+  leftHand?: THREE.Group;
+  rightHand?: THREE.Group;
   ledStatusMat?: THREE.MeshStandardMaterial;
 }
 
@@ -1509,7 +1514,7 @@ export function buildRobotArmsGroup(assets: SharedAssets): PlayerArmsRig {
     thumbSensor.position.set(0, 0.0062, -0.012);
     thumbDist.add(thumbTip, thumbPad, thumbSensor);
 
-    return { shoulderPivot, forearmPivot };
+    return { shoulderPivot, forearmPivot, handGroup };
   };
 
   const left = buildSideRobotArm(-1);
@@ -1537,6 +1542,8 @@ export function buildRobotArmsGroup(assets: SharedAssets): PlayerArmsRig {
     rightShoulder: right.shoulderPivot,
     leftForearm: left.forearmPivot,
     rightForearm: right.forearmPivot,
+    leftHand: left.handGroup,
+    rightHand: right.handGroup,
     ledStatusMat: subtleCyanLedMat,
   };
 }
@@ -3668,33 +3675,56 @@ export function buildMetroTrainGroup(assets: SharedAssets): THREE.Group {
 }
 
 /**
- * Composite 6-part Highway Workzone Low Barrier (Jumpable, Y: 0..1.05m)
+ * Composite 9-part Pro Parkour-Ready Highway Low Barrier (Hand-Vaultable & Jumpable, Y: 0..1.05m)
+ * Features weighted steel stanchion feet, ribbed top vault-grip handrail, and dual neon hand-target zones.
  */
 export function buildLowBarrierGroup(assets: SharedAssets): THREE.Group {
   const group = new THREE.Group();
 
-  const footGeo = new THREE.BoxGeometry(0.32, 0.16, 0.92);
+  const footGeo = new THREE.BoxGeometry(0.34, 0.14, 0.94);
   const footL = new THREE.Mesh(footGeo, assets.bogieMat);
-  footL.position.set(-0.92, 0.08, 0);
+  footL.position.set(-0.96, 0.07, 0);
   const footR = new THREE.Mesh(footGeo, assets.bogieMat);
-  footR.position.set(0.92, 0.08, 0);
+  footR.position.set(0.96, 0.07, 0);
   group.add(footL, footR);
 
-  const postGeo = new THREE.BoxGeometry(0.16, 0.86, 0.16);
+  const postGeo = new THREE.BoxGeometry(0.15, 0.88, 0.18);
   const postL = new THREE.Mesh(postGeo, assets.steelMat);
-  postL.position.set(-0.92, 0.52, 0);
+  postL.position.set(-0.96, 0.51, 0);
   const postR = new THREE.Mesh(postGeo, assets.steelMat);
-  postR.position.set(0.92, 0.52, 0);
+  postR.position.set(0.96, 0.51, 0);
   group.add(postL, postR);
 
-  const beam = new THREE.Mesh(new THREE.BoxGeometry(2.32, 0.44, 0.24), assets.hazardMat);
-  beam.position.set(0, 0.72, 0);
+  // Diagonal hazard banner plate recessed slightly under the grip rail
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(2.24, 0.42, 0.2), assets.hazardMat);
+  beam.position.set(0, 0.66, 0);
   beam.castShadow = true;
   group.add(beam);
 
-  const topBar = new THREE.Mesh(new THREE.BoxGeometry(2.26, 0.09, 0.28), assets.neonAmberMat);
-  topBar.position.set(0, 0.99, 0);
-  group.add(topBar);
+  // Dark steel frame collar cradling the top parkour rail
+  const railFrame = new THREE.Mesh(new THREE.BoxGeometry(2.34, 0.09, 0.24), assets.darkTrimMat);
+  railFrame.position.set(0, 0.91, 0);
+  group.add(railFrame);
+
+  // Rounded ergonomic cylindrical parkour hand-vault rail across the top edge (Y ~ 1.00m)
+  const gripRail = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.068, 0.068, 2.38, 12),
+    assets.steelMat,
+  );
+  gripRail.rotation.z = Math.PI / 2;
+  gripRail.position.set(0, 1.0, 0);
+  group.add(gripRail);
+
+  // Tactile illuminated palm-placement pads (left, center, right) guiding real parkour vaults
+  const padGeo = new THREE.CylinderGeometry(0.076, 0.076, 0.34, 12);
+  padGeo.rotateZ(Math.PI / 2);
+  const centerGrip = new THREE.Mesh(padGeo, assets.neonCyanMat);
+  centerGrip.position.set(0, 1.0, 0);
+  const leftEndCap = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.11, 0.26), assets.neonAmberMat);
+  leftEndCap.position.set(-1.02, 0.98, 0);
+  const rightEndCap = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.11, 0.26), assets.neonAmberMat);
+  rightEndCap.position.set(1.02, 0.98, 0);
+  group.add(centerGrip, leftEndCap, rightEndCap);
 
   const shadow = new THREE.Mesh(assets.shadowGeo, assets.shadowMat);
   shadow.rotation.x = -Math.PI / 2;
@@ -4855,7 +4885,7 @@ function buildRunicPylon(
  * Merges static child meshes sharing identical (material, castShadow, receiveShadow) into single
  * BufferGeometry batches so each 32m segment renders in ~10x fewer WebGL draw calls.
  */
-function batchStaticSegmentGroup(group: THREE.Group): void {
+export function batchStaticSegmentGroup(group: THREE.Group): void {
   group.updateMatrixWorld(true);
   const buckets = new Map<
     string,
@@ -4965,6 +4995,7 @@ export function buildCloudCluster(assets: SharedAssets, seed: number): THREE.Gro
     m.scale.set(pf.sx, pf.sy, pf.sz);
     cloud.add(m);
   }
+  batchStaticSegmentGroup(cloud);
   cloud.rotation.y = (seed * 0.9) % Math.PI;
   return cloud;
 }
@@ -5042,11 +5073,11 @@ export function buildTrackSegmentGroup(
     color: 0xffffff,
     map: textures.roadAlbedo,
     bumpMap: textures.roadBump,
-    bumpScale: 0.036,
+    bumpScale: 0.095,
     roughnessMap: textures.roadRoughness,
-    roughness: 0.56,
-    metalness: 0.22,
-    envMapIntensity: 1.55,
+    roughness: 0.48,
+    metalness: 0.26,
+    envMapIntensity: 1.95,
   });
   group.userData.roadMat = roadMat;
 
@@ -5715,6 +5746,7 @@ function buildMonorailTrainGroup(assets: SharedAssets): THREE.Group {
     rearAccent,
     tailBeam,
   );
+  batchStaticSegmentGroup(train);
   return train;
 }
 
@@ -5899,6 +5931,7 @@ export function buildNeonGateGroup(
     floorWash,
   );
 
+  batchStaticSegmentGroup(group);
   return group;
 }
 
@@ -6179,6 +6212,7 @@ export function buildTrafficSignalGroup(
   roadPoolAmber.position.set(dir * 1.55, 0.039, 0.35);
   group.add(roadPoolRed, roadPoolAmber);
 
+  batchStaticSegmentGroup(group);
   return group;
 }
 
@@ -6293,6 +6327,7 @@ export function buildHazardWarningLightGroup(
     group.add(beacon);
   }
 
+  batchStaticSegmentGroup(group);
   return group;
 }
 

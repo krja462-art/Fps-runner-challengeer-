@@ -13,10 +13,12 @@ import {
 } from './economy';
 import type {
   CoinEntity,
+  DifficultyId,
   HUDState,
   Lane,
   ObstacleEntity,
   ObstacleType,
+  ParkourVaultStyle,
   PersistentSaveData,
   PlayerSimState,
   PowerUpEntity,
@@ -49,12 +51,91 @@ const _powerUpPickupScratch: number[] = [];
 export const BASE_SPEED = 24;
 export const MAX_SPEED = 58;
 export const SPEED_ACCEL_PER_SEC = 0.36;
-export const JUMP_VELOCITY = 14.6;
-export const GRAVITY = 38.0;
-export const SLIDE_DURATION = 0.68;
+export const JUMP_VELOCITY = 15.2;
+export const GRAVITY = 50.0;
+export const SLIDE_DURATION = 0.50;
 export const LANE_SPRING_K = 18.5;
 export const MAGNET_RADIUS = 15.0;
 export const MAGNET_PULL_SPEED = 42.0;
+
+export interface ParkourVaultProfile {
+  style: Exclude<ParkourVaultStyle, 'none'>;
+  durationSec: number;
+  vaultVelocity: number;
+  speedBoost: number;
+  rollSign: -1 | 0 | 1;
+}
+
+/**
+ * Resolves the real-life parkour barrier-vault technique & feel based on active difficulty tier.
+ * Chill/Classic use crisp one-hand Speed Vaults; Turbo uses a two-hand Kong Vault;
+ * Extreme uses a pro high-speed Double-Palm Dash Vault.
+ */
+export function resolveVaultProfileForDifficulty(
+  difficulty: DifficultyId,
+  barrierId: number,
+): ParkourVaultProfile {
+  const handSide: -1 | 1 = Math.abs(barrierId) % 2 === 0 ? 1 : -1;
+  if (difficulty === 'extreme') {
+    return {
+      style: 'dash_vault',
+      durationSec: 0.26,
+      vaultVelocity: 15.6,
+      speedBoost: 3.2,
+      rollSign: 0,
+    };
+  }
+  if (difficulty === 'turbo') {
+    return {
+      style: 'kong',
+      durationSec: 0.29,
+      vaultVelocity: 15.1,
+      speedBoost: 2.4,
+      rollSign: 0,
+    };
+  }
+  if (difficulty === 'classic') {
+    return {
+      style: handSide > 0 ? 'speed_right' : 'speed_left',
+      durationSec: 0.32,
+      vaultVelocity: 14.6,
+      speedBoost: 1.8,
+      rollSign: handSide,
+    };
+  }
+  return {
+    style: handSide > 0 ? 'speed_right' : 'speed_left',
+    durationSec: 0.35,
+    vaultVelocity: 14.2,
+    speedBoost: 1.2,
+    rollSign: handSide,
+  };
+}
+
+/**
+ * Detects an approaching jumpable low road barrier in the player's lane suitable for a hand-grab parkour vault.
+ */
+export function findVaultableLowBarrier(
+  player: Pick<PlayerSimState, 'x' | 'z' | 'vaultBarrierId'>,
+  obstacles: ReadonlyArray<ObstacleEntity>,
+  maxAheadDist = 7.6,
+): ObstacleEntity | null {
+  let closest: ObstacleEntity | null = null;
+  let closestDist = Infinity;
+  for (let i = 0; i < obstacles.length; i++) {
+    const obs = obstacles[i];
+    if (obs.destroyed || obs.type !== 'low_barrier') continue;
+    if (obs.id === player.vaultBarrierId) continue;
+    const dx = Math.abs(laneToX(obs.lane) - player.x);
+    if (dx > 1.65) continue;
+    const distAhead = player.z - obs.z;
+    if (distAhead >= -0.45 && distAhead <= maxAheadDist && distAhead < closestDist) {
+      closestDist = distAhead;
+      closest = obs;
+    }
+  }
+  return closest;
+}
 
 export function laneToX(lane: Lane): number {
   return lane * LANE_WIDTH;
@@ -102,6 +183,11 @@ export function createInitialPlayerState(save: PersistentSaveData): PlayerSimSta
     landingImpulse: 0,
     bobPhase: 0,
     cameraRoll: 0,
+    vaultTimer: 0,
+    vaultDuration: 0.32,
+    vaultStyle: 'none',
+    vaultBarrierId: -1,
+    jumpElapsed: 0,
     revivedOnce: false,
     alive: true,
   };
@@ -187,6 +273,10 @@ export function revivePlayer(world: RunnerWorld): void {
   p.slideBlend = 0;
   p.coyoteTimer = 0.095;
   p.isFastFalling = false;
+  p.vaultTimer = 0;
+  p.vaultStyle = 'none';
+  p.vaultBarrierId = -1;
+  p.jumpElapsed = 0;
   // Clear nearby obstacles so revive never drops player inside an obstacle
   for (const obs of world.obstacles) {
     if (obs.z > p.z - 28 && obs.z < p.z + 12) {
@@ -520,6 +610,8 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     coinsCollected: 0,
     powerUpsCollected: [],
     jumped: false,
+    vaulted: false,
+    vaultStyle: 'none',
     slid: false,
     landed: false,
     laneSwitched: false,
@@ -579,16 +671,69 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     p.coyoteTimer = Math.max(0, p.coyoteTimer - dt);
   }
 
-  // Jump execution (buffered + coyote time)
+  // Advance active parkour barrier hand-vault timer
+  if (p.vaultTimer > 0) {
+    p.vaultTimer = Math.max(0, p.vaultTimer - dt);
+    if (p.vaultTimer <= 0) {
+      p.vaultStyle = 'none';
+    }
+  }
+
+  // Jump execution (buffered + coyote time + difficulty-adaptive real human parkour barrier vault!)
   if ((world.pendingJump || p.jumpBufferTimer > 0) && (p.isGrounded || p.coyoteTimer > 0)) {
-    p.vy = JUMP_VELOCITY;
+    const vaultBarrier = findVaultableLowBarrier(p, world.obstacles, 8.2);
+    if (vaultBarrier) {
+      const profile = resolveVaultProfileForDifficulty(p.difficulty, vaultBarrier.id);
+      p.vy = profile.vaultVelocity;
+      p.vaultDuration = profile.durationSec;
+      p.vaultTimer = profile.durationSec;
+      p.vaultStyle = profile.style;
+      p.vaultBarrierId = vaultBarrier.id;
+      p.speed = Math.min(p.maxSpeed, p.speed + profile.speedBoost);
+      if (profile.rollSign !== 0) {
+        p.cameraRoll += profile.rollSign * -0.095;
+      }
+      events.vaulted = true;
+      events.vaultStyle = profile.style;
+    } else {
+      // Difficulty-tuned athletic human jump pop (crisper at higher speeds/difficulties)
+      const diffPop =
+        p.difficulty === 'extreme'
+          ? 0.55
+          : p.difficulty === 'turbo'
+            ? 0.35
+            : p.difficulty === 'classic'
+              ? 0.15
+              : 0;
+      p.vy = JUMP_VELOCITY + diffPop;
+      p.vaultTimer = 0;
+      p.vaultStyle = 'none';
+    }
     p.isGrounded = false;
     p.isSliding = false;
     p.isFastFalling = false;
     p.slideTimer = 0;
     p.coyoteTimer = 0;
     p.jumpBufferTimer = 0;
+    p.jumpElapsed = 0;
     events.jumped = true;
+  } else if (!p.isGrounded && p.vaultTimer <= 0 && !p.isFastFalling && p.y > 0.12 && p.y < 1.55) {
+    // Mid-air early-jump parkour grab: if player jumped slightly early before a low barrier, reach down and vault off its top rail!
+    const midAirBarrier = findVaultableLowBarrier(p, world.obstacles, 3.8);
+    if (midAirBarrier) {
+      const profile = resolveVaultProfileForDifficulty(p.difficulty, midAirBarrier.id);
+      p.vy = Math.max(p.vy, profile.vaultVelocity * 0.68);
+      p.vaultDuration = profile.durationSec;
+      p.vaultTimer = profile.durationSec;
+      p.vaultStyle = profile.style;
+      p.vaultBarrierId = midAirBarrier.id;
+      p.speed = Math.min(p.maxSpeed, p.speed + profile.speedBoost * 0.75);
+      if (profile.rollSign !== 0) {
+        p.cameraRoll += profile.rollSign * -0.085;
+      }
+      events.vaulted = true;
+      events.vaultStyle = profile.style;
+    }
   }
   world.pendingJump = false;
 
@@ -622,9 +767,9 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     }
   }
 
-  // Smooth exponential crouch blend for physical camera drop & first-person sliding legs
+  // Smooth exponential crouch blend for snappier physical camera drop & quick stand-up recovery
   const targetSlideBlend = p.isSliding ? 1 : p.isFastFalling ? 0.32 : 0;
-  const slideRate = targetSlideBlend > p.slideBlend ? 22 : 15;
+  const slideRate = targetSlideBlend > p.slideBlend ? 26 : 20;
   p.slideBlend += (targetSlideBlend - p.slideBlend) * (1 - Math.exp(-slideRate * dt));
 
   // Lateral exponential damping & camera roll recovery
@@ -633,15 +778,16 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
   p.x += (targetX - p.x) * lateralBlend;
   p.cameraRoll += (0 - p.cameraRoll) * (1 - Math.exp(-12 * dt));
 
-  // Realistic ballistic jump arc: lighter gravity at apex hang-time, heavier descent, fast-fall slam
+  // Snappy realistic human ballistic jump arc: athletic takeoff, brief apex control, decisive landing
   if (!p.isGrounded) {
+    p.jumpElapsed += dt;
     let gravityScale = 1.0;
     if (p.isFastFalling) {
       gravityScale = 1.65;
-    } else if (Math.abs(p.vy) < 3.4) {
-      gravityScale = 0.72;
+    } else if (Math.abs(p.vy) < 3.0) {
+      gravityScale = 0.74;
     } else if (p.vy < 0) {
-      gravityScale = 1.22;
+      gravityScale = 1.28;
     }
     p.y += p.vy * dt;
     p.vy -= GRAVITY * gravityScale * dt;
@@ -651,6 +797,7 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
       p.vy = 0;
       p.isGrounded = true;
       p.isFastFalling = false;
+      p.jumpElapsed = 0;
       p.coyoteTimer = 0.095;
       p.landingImpulse = Math.max(p.landingImpulse, 0.34 + impactIntensity * 0.32);
       p.trauma = Math.max(p.trauma, 0.08 + impactIntensity * 0.08);
@@ -705,8 +852,8 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     obs.z = nextZ;
   }
 
-  // Magnet attraction & Three.js Box3 Coin collection
-  const playerCenterY = p.y + (p.isSliding ? 0.55 : 0.95);
+  // Magnet attraction & Three.js Box3 Coin collection (pull toward hip/waist height so coins NEVER block camera lens!)
+  const playerCenterY = p.y + (p.isSliding ? 0.38 : 0.52);
   for (const coin of world.coins) {
     if (coin.collected) continue;
 
@@ -937,16 +1084,35 @@ export function getSprintCameraMotion(
   const lateralSway = Math.cos(stride) * 0.022 * strideAmp;
   const landingDip = -p.landingImpulse * 0.072;
 
-  // Air arc pitch + parkour slide lean-back pitch & hip angle roll
-  const airPitch = !p.isGrounded ? Math.max(-0.024, Math.min(0.028, p.vy * 0.002)) : 0;
+  // Air arc pitch + realistic human parkour vault lean-in/push-off + slide lean-back pitch & hip angle roll
+  let vaultPitch = 0;
+  let vaultRoll = 0;
+  let vaultDipY = 0;
+  if (p.vaultTimer > 0 && p.vaultDuration > 0) {
+    const vp = Math.max(0, Math.min(1, 1 - p.vaultTimer / p.vaultDuration));
+    const plantWave = Math.sin(vp * Math.PI);
+    // Slight forward look-down as hand plants onto barrier, then athletic upward push-off lift
+    vaultPitch = vp < 0.45 ? -0.058 * Math.sin((vp / 0.45) * Math.PI) : 0.032 * Math.sin(((vp - 0.45) / 0.55) * Math.PI);
+    vaultDipY = vp < 0.4 ? -0.045 * Math.sin((vp / 0.4) * Math.PI) : 0.03 * Math.sin(((vp - 0.4) / 0.6) * Math.PI);
+    if (p.vaultStyle === 'speed_left') {
+      vaultRoll = 0.072 * plantWave;
+    } else if (p.vaultStyle === 'speed_right') {
+      vaultRoll = -0.072 * plantWave;
+    } else if (p.vaultStyle === 'kong' || p.vaultStyle === 'dash_vault') {
+      vaultPitch -= 0.022 * plantWave;
+    }
+  }
+
+  const airPitch = !p.isGrounded ? Math.max(-0.028, Math.min(0.032, p.vy * 0.0022)) : 0;
   const slidePitch = p.slideBlend * 0.032;
   const slideRoll = p.slideBlend * -0.052;
 
   const pitchOffset =
     (Math.sin(p.bobPhase) * 0.0065 - p.landingImpulse * 0.02) * (sprinting ? 1 : 0.4) +
     airPitch +
+    vaultPitch +
     slidePitch;
-  const rollOffset = Math.cos(stride) * 0.007 * strideAmp + slideRoll;
+  const rollOffset = Math.cos(stride) * 0.007 * strideAmp + slideRoll + vaultRoll;
 
   // Impact trauma + optional speed-scaled high-velocity camera vibration
   const traumaSq = p.trauma * p.trauma;
@@ -968,7 +1134,7 @@ export function getSprintCameraMotion(
 
   return {
     offsetX: lateralSway,
-    offsetY: footImpactBounce + strideLift + landingDip,
+    offsetY: footImpactBounce + strideLift + landingDip + vaultDipY,
     pitchOffset,
     rollOffset,
     shakeX: traumaX + speedShakeX,

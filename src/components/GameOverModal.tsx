@@ -194,15 +194,18 @@ export function GameOverModal({
   const isVictory = summary.outcome === 'victory';
   const levelProgress = computeLevelProgress(save.totalDistance);
 
-  // Play the uploaded RGM Victory Anthem on the Win Page and clean up when leaving
+  // Play the uploaded RGM Victory Anthem on Win screens and Defeat Anthem on Defeat screens
   useEffect(() => {
     if (isVictory) {
+      soundEngine.stopDefeatMusic();
       soundEngine.startWinMusic();
     } else {
       soundEngine.stopWinMusic();
+      soundEngine.startDefeatMusic();
     }
     return () => {
       soundEngine.stopWinMusic();
+      soundEngine.stopDefeatMusic();
     };
   }, [isVictory]);
 

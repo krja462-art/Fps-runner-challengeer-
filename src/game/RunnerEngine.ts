@@ -5,6 +5,12 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { soundEngine, triggerHaptic } from './audio';
+import {
+  buildBillboardAdPool,
+  detectRuntimeRegionProfile,
+  pickRandomizedBillboardAd,
+  type LocalizedRegionProfile,
+} from './billboardAds';
 import { getTrailConfig } from './economy';
 import { computeDeathChromaticShake } from './vfxEffects';
 import {
@@ -75,11 +81,9 @@ import {
 } from './simulation';
 import {
   createProceduralTextures,
-  updateApexArenaBillboard,
   updateArenaBillboardTexture,
-  updateBuildingLcdIntro,
+  updateBillboardAdTexture,
   updateBuildingLcdLeaderboard,
-  updateBuildingLcdLoading,
   type LiveLcdLeaderboardEntry,
   type ProceduralTextures,
 } from './textures';
@@ -518,10 +522,16 @@ export class RunnerEngine {
   private hudSyncTimer = 0;
   private lcdSyncTimer = 0;
   private lcdChannelCursor = 0;
+  private regionProfile: LocalizedRegionProfile = detectRuntimeRegionProfile();
+  private lastBuildingAdId: string | null = null;
+  private lastRoadAdId: string | null = null;
+  private lastTickerAdId: string | null = null;
   private trailEmitTimer = 0;
   private slideSparkTimer = 0;
   private snapAtmosphere = true;
   private disposed = false;
+  private cachedClockDate = new Date();
+  private lastClockRefreshSec = -60;
 
   // Live settings & giant building LCD broadcast data
   private controlSensitivity = 50;
@@ -680,6 +690,7 @@ export class RunnerEngine {
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
     this.textures = createProceduralTextures(maxAniso);
     this.assets = createSharedAssets(this.textures);
+    this.refreshRandomizedBillboards('all');
 
     // Urban ground base extending to horizon fog
     this.groundMat = new THREE.MeshStandardMaterial({
@@ -730,11 +741,12 @@ export class RunnerEngine {
       this.trackSegments.push(seg);
     }
 
-    // Procedural 3D Sky Clouds drifting across upper city sky
-    for (let i = 0; i < 14; i++) {
+    // Procedural 3D Sky Clouds drifting across upper city sky (scaled on mobile for locked 60 FPS)
+    const cloudCount = this.isMobileDevice ? 8 : 14;
+    for (let i = 0; i < cloudCount; i++) {
       const cloud = buildCloudCluster(this.assets, i);
       const sideX = (i % 2 === 0 ? -1 : 1) * (14 + ((i * 7) % 34));
-      cloud.position.set(sideX, 46 + ((i * 5) % 24), -i * 22);
+      cloud.position.set(sideX, 46 + ((i * 5) % 24), -i * 26);
       this.scene.add(cloud);
       this.clouds.push(cloud);
     }
@@ -744,7 +756,8 @@ export class RunnerEngine {
     this.scene.add(this.celestialRig.group);
 
     // Colorful 3D Sky-Traffic Fleet: Flying Cars, Hover Cyber-Bikes & Classic Patrol Drones flying right alongside cars
-    for (let i = 0; i < SKY_CAR_COUNT; i++) {
+    const activeSkyCars = this.isMobileDevice ? 6 : SKY_CAR_COUNT;
+    for (let i = 0; i < activeSkyCars; i++) {
       const isDrone = i % 2 === 0;
       const isSkyBike = !isDrone && i % 4 === 1;
       const skyCar = isDrone
@@ -762,7 +775,7 @@ export class RunnerEngine {
         ? (i % 4 < 2 ? -1 : 1) * (3.6 + ((i * 2.3) % 5.5))
         : (i % 2 === 0 ? -1 : 1) * (5.2 + ((i * 3.7) % 10.5));
       const tierY = isDrone ? 5.2 + ((i * 2.1) % 7.5) : 9.4 + ((i * 4.1) % 13.5);
-      const zOff = -14 - i * 13;
+      const zOff = -14 - i * (this.isMobileDevice ? 24 : 13);
       skyCar.position.set(laneX, tierY, zOff);
       this.scene.add(skyCar);
       this.skyCars.push({
@@ -2446,9 +2459,6 @@ export class RunnerEngine {
             this.lastNearMissTimeSec = timeSec;
             const stereoPan = THREE.MathUtils.clamp((laneX - player.x) / 4.2, -0.95, 0.95);
             soundEngine.playNearMissWhoosh(stereoPan, speedRatio);
-            const midX = (player.x + laneX) * 0.5;
-            this.spawnParticleBurst(midX, 1.05, player.z - 0.9, 9, 0x38bdf8, 7.2);
-            this.spawnParticleBurst(midX, 0.95, player.z - 0.8, 5, 0xfacc15, 6.2);
             this.recordStuntCombo('NEAR MISS');
             this.callbacks.onNearMiss?.();
           }
@@ -2461,8 +2471,6 @@ export class RunnerEngine {
         const dx = Math.abs(laneX - player.x);
         if (dz < 2.35 && dx < 1.35 && player.y > 0.55) {
           this.jumpedObstacleIds.add(obs.id);
-          this.spawnParticleBurst(player.x, Math.max(0.45, player.y - 0.25), player.z - 0.75, 10, 0xfacc15, 6.8);
-          this.spawnParticleBurst(player.x, Math.max(0.55, player.y - 0.15), player.z - 0.75, 6, 0x22d3ee, 6.0);
           this.recordStuntCombo('OBSTACLE JUMP');
           soundEngine.playCoin(Math.min(12, this.stuntComboCount + 1));
         }
@@ -2671,6 +2679,7 @@ export class RunnerEngine {
     this.hoverboardGlowMat.color.setHex(boardSkin.primaryHex);
     this.hoverboardGlowMat.emissive.setHex(boardSkin.primaryHex);
     soundEngine.setAudioPreferences(save.musicEnabled ?? !save.muted, save.sfxEnabled ?? !save.muted);
+    this.refreshRandomizedBillboards('all');
     if (this.gameState === 'playing') {
       this.callbacks.onHUDUpdate(
         extractHUDState(this.world.player, 'auto', 'auto', this.runElapsedSec),
@@ -2716,11 +2725,48 @@ export class RunnerEngine {
         this.elapsedSec,
       );
     }
+    this.refreshRandomizedBillboards('building');
   }
 
   public setArenaBillboardSubtitle(subtitle: string): void {
     if (this.textures?.sectorBillboard) {
       updateArenaBillboardTexture(this.textures.sectorBillboard, subtitle);
+    }
+  }
+
+  private refreshRandomizedBillboards(slot: 'building' | 'road' | 'ticker' | 'all' = 'all'): void {
+    if (!this.textures) return;
+    const activeZone = getZoneForDistance(this.world?.player?.distance ?? 0);
+    const pool = buildBillboardAdPool({
+      region: this.regionProfile,
+      recentMatches: this.saveData?.recentMatches ?? [],
+      leaderboard: this.liveLeaderboardEntries,
+      playerName: this.saveData?.playerName ?? 'RUNNER',
+      zoneName: activeZone.name,
+    });
+
+    if (slot === 'building' || slot === 'all') {
+      const buildingPool = pool.filter((item) => item.id !== this.lastRoadAdId);
+      const preferWinner = slot === 'all' ? 'winner_highlight' : Math.random() < 0.6 ? 'winner_highlight' : 'cyber_promo';
+      const ad = pickRandomizedBillboardAd(buildingPool.length > 0 ? buildingPool : pool, this.lastBuildingAdId, preferWinner);
+      this.lastBuildingAdId = ad.id;
+      updateBillboardAdTexture(this.textures.apexArenaBillboard, ad, this.runElapsedSec);
+    }
+    if (slot === 'road' || slot === 'all') {
+      const roadPool = pool.filter((item) => item.id !== this.lastBuildingAdId);
+      const preferRoad = slot === 'all' ? 'cyber_promo' : Math.random() < 0.68 ? 'cyber_promo' : 'winner_highlight';
+      const ad = pickRandomizedBillboardAd(roadPool.length > 0 ? roadPool : pool, this.lastRoadAdId, preferRoad);
+      this.lastRoadAdId = ad.id;
+      updateBillboardAdTexture(this.textures.sectorBillboard, ad, this.runElapsedSec);
+    }
+    if (slot === 'ticker' || slot === 'all') {
+      const tickerPool = pool.filter(
+        (item) => item.id !== this.lastBuildingAdId && item.id !== this.lastRoadAdId,
+      );
+      const preferTicker = Math.random() < 0.5 ? 'cyber_promo' : 'winner_highlight';
+      const ad = pickRandomizedBillboardAd(tickerPool.length > 0 ? tickerPool : pool, this.lastTickerAdId, preferTicker);
+      this.lastTickerAdId = ad.id;
+      updateBillboardAdTexture(this.textures.lcdLoading, ad, this.runElapsedSec);
     }
   }
 
@@ -2763,17 +2809,29 @@ export class RunnerEngine {
     if (this.dipperFlashLight) this.dipperFlashLight.intensity = 0;
     this.robotLegs.group.visible = false;
     this.camera.rotation.set(0, 0, 0);
+    this.refreshRandomizedBillboards('all');
     soundEngine.unlock();
     soundEngine.startMusic();
     this.callbacks.onHUDUpdate(this.buildCurrentHUDState());
   }
 
   private buildCurrentHUDState(): HUDState {
-    return extractHUDState(this.world.player, 'auto', 'auto', this.runElapsedSec, new Date(), {
-      count: this.stuntComboCount,
-      timer: this.stuntComboTimer,
-      reason: this.stuntComboReason,
-    });
+    if (this.elapsedSec - this.lastClockRefreshSec >= 30) {
+      this.lastClockRefreshSec = this.elapsedSec;
+      this.cachedClockDate = new Date();
+    }
+    return extractHUDState(
+      this.world.player,
+      'auto',
+      'auto',
+      this.runElapsedSec,
+      this.cachedClockDate,
+      {
+        count: this.stuntComboCount,
+        timer: this.stuntComboTimer,
+        reason: this.stuntComboReason,
+      },
+    );
   }
 
   private recordStuntCombo(reason: Exclude<StuntComboReason, ''>): void {
@@ -2919,19 +2977,19 @@ export class RunnerEngine {
       const timeSec = now / 1000;
       this.elapsedSec += dt;
 
-      // Round-robin live update for Giant Building LCD TVs (throttled via performance governor & mobile multiplier to prevent GPU texture upload stutters)
+      // Round-robin live update for Randomized In-Game City Billboards (localized cyber promos + recent match winner highlights)
       if (this.gameState === 'playing' && this.textures && this.graphicsQuality !== 'low') {
         this.lcdSyncTimer += dt;
-        const lcdInterval = govSnap.lcdUpdateIntervalSec * (this.isMobileDevice ? 2.4 : 1.0);
+        const lcdInterval = govSnap.lcdUpdateIntervalSec * (this.isMobileDevice ? 3.2 : 1.8);
         if (this.lcdSyncTimer >= lcdInterval) {
           this.lcdSyncTimer = 0;
           const ch = this.lcdChannelCursor++ % 4;
           if (ch === 0) {
-            updateBuildingLcdLoading(this.textures.lcdLoading, this.runElapsedSec, this.saveData.playerName);
+            this.refreshRandomizedBillboards('ticker');
           } else if (ch === 1) {
-            updateBuildingLcdIntro(this.textures.lcdIntro, this.runElapsedSec);
+            this.refreshRandomizedBillboards('road');
           } else if (ch === 2) {
-            updateApexArenaBillboard(this.textures.apexArenaBillboard, this.runElapsedSec);
+            this.refreshRandomizedBillboards('building');
           } else {
             updateBuildingLcdLeaderboard(
               this.textures.lcdLeaderboard,
@@ -2967,72 +3025,61 @@ export class RunnerEngine {
         const events = stepRunnerSimulation(this.world, dt);
         const p = this.world.player;
 
-        // Audio, Haptics & Particle Juice
+        // Audio, Haptics & Clean Unobstructed Gameplay Feedback (camera-front coin/pickup particle bursts removed)
         if (events.laneSwitched) {
           const pan = p.targetLane > this.prevTargetLane ? 0.55 : -0.55;
           this.prevTargetLane = p.targetLane;
           soundEngine.playLaneSwitch(pan);
           triggerHaptic(12);
         }
-        if (events.jumped) {
+        if (events.vaulted) {
+          const isTwoHand = events.vaultStyle === 'kong' || events.vaultStyle === 'dash_vault';
+          soundEngine.playBarrierVault(isTwoHand);
+          triggerHaptic(isTwoHand ? [16, 18, 16] : 16);
+          if (p.vaultBarrierId >= 0 && !this.jumpedObstacleIds.has(p.vaultBarrierId)) {
+            this.jumpedObstacleIds.add(p.vaultBarrierId);
+            this.recordStuntCombo('OBSTACLE JUMP');
+          }
+        } else if (events.jumped) {
           soundEngine.playJump();
-          this.spawnParticleBurst(p.x, 0.15, p.z - 0.5, 6, 0x38bdf8, 4.5);
         }
         if (events.slid) {
           soundEngine.playSlide();
-          this.spawnParticleBurst(p.x, 0.15, p.z - 0.6, 5, 0xf59e0b, 4.0);
         }
         if (events.landed) {
           soundEngine.playLandingThud(0.88);
-          this.spawnParticleBurst(p.x, 0.12, p.z - 0.5, 6, 0x94a3b8, 4.2);
           if (this.collisionShakeTimer <= 0.04) {
-            this.collisionShakeDuration = 0.16;
-            this.collisionShakeTimer = 0.16;
-            this.collisionShakeMagnitude = 0.062 * this.screenShakeScale;
+            this.collisionShakeDuration = 0.14;
+            this.collisionShakeTimer = 0.14;
+            this.collisionShakeMagnitude = 0.052 * this.screenShakeScale;
           }
         }
         if (events.coinsCollected > 0) {
           soundEngine.playCoin(p.comboCount);
           triggerHaptic(8);
           const isMultiplied = p.multiplierTimer > 0;
-          const isMilestone = p.comboCount > 0 && p.comboCount % 5 === 0;
-          // Multi-layered professional 24K gold coin earn burst (outer gold + starlight white-gold + streak halo)
-          this.spawnParticleBurst(p.x, p.y + 1.04, p.z - 1.22, isMultiplied ? 14 : 10, 0xffd700, 7.2);
-          this.spawnParticleBurst(p.x, p.y + 1.12, p.z - 1.15, 6, 0xfffbeb, 5.4);
-          if (isMultiplied || isMilestone) {
-            this.spawnParticleBurst(p.x, p.y + 1.08, p.z - 1.1, 7, isMultiplied ? 0x38bdf8 : 0xfbbf24, 8.6);
-            this.callbacks.onHitFlash('gold');
-          }
           this.callbacks.onCoinEarned?.(events.coinsCollected, p.comboCount, isMultiplied);
         }
         if (events.powerUpsCollected.length > 0) {
           soundEngine.playPowerUp();
           triggerHaptic([18, 25, 18]);
-          this.callbacks.onHitFlash('cyan');
-          this.spawnParticleBurst(p.x, p.y + 1.1, p.z - 1.4, 14, 0x00f0ff, 7.5);
         }
         if (events.hoverboardActivated) {
           soundEngine.playHoverboardActivate();
           triggerHaptic([20, 30, 20]);
-          this.callbacks.onHitFlash('cyan');
           if (this.collisionShakeTimer <= 0.06) {
-            this.collisionShakeDuration = 0.22;
-            this.collisionShakeTimer = 0.22;
-            this.collisionShakeMagnitude = 0.09 * this.screenShakeScale;
+            this.collisionShakeDuration = 0.20;
+            this.collisionShakeTimer = 0.20;
+            this.collisionShakeMagnitude = 0.075 * this.screenShakeScale;
           }
-          const boardSkin = getBoardSkinConfig(this.saveData.equippedBoardSkin);
-          this.spawnParticleBurst(p.x, p.y + 0.35, p.z - 0.9, 14, boardSkin.primaryHex, 6.5);
         }
         if (events.shieldSavedCrash) {
           this.resetStuntCombo();
           soundEngine.playShieldSave();
           triggerHaptic([40, 30, 60]);
-          this.callbacks.onHitFlash('cyan');
-          this.collisionShakeDuration = 0.36;
-          this.collisionShakeTimer = 0.36;
-          this.collisionShakeMagnitude = 0.24 * this.screenShakeScale;
-          const trail = getTrailConfig(this.saveData.equippedTrail);
-          this.spawnParticleBurst(p.x, p.y + 1.1, p.z - 2.0, 24, trail.primaryHex, 12.0);
+          this.collisionShakeDuration = 0.34;
+          this.collisionShakeTimer = 0.34;
+          this.collisionShakeMagnitude = 0.22 * this.screenShakeScale;
         }
 
         // Realistic Rhythmic Player Footstep Sound FX synced to sprint stride phase
@@ -3157,17 +3204,24 @@ export class RunnerEngine {
         const camMotion = getSprintCameraMotion(p, timeSec, this.screenShakeIntensity);
         const eyeY = getPlayerEyeHeight(p);
 
-        // First-Person HD Cybernetic Robot Arms synced to Stride, Jump, Slide & Hoverboard
+        // First-Person HD Cybernetic Robot Arms synced to Stride, Real Parkour Hand-Grab Vault, Athletic Jump, Slide & Hoverboard
         this.playerArms = this.robotArms;
         this.playerArms.group.visible = p.alive;
         if (p.alive) {
-          const armBlend = 1 - Math.exp(-16 * dt);
+          const isVaulting = p.vaultTimer > 0 && p.vaultStyle !== 'none';
+          const armBlend = 1 - Math.exp(-(isVaulting ? 26 : 18) * dt);
           let targetLShoulderX = 0;
           let targetRShoulderX = 0;
           let targetLShoulderZ = 0.08;
           let targetRShoulderZ = -0.08;
           let targetLForearmX = 0.72;
           let targetRForearmX = 0.72;
+          let targetLHandX = 0;
+          let targetRHandX = 0;
+          let targetLHandZ = 0.56;
+          let targetRHandZ = -0.56;
+          let targetArmGroupZ = 0;
+          let targetArmGroupY = 0;
 
           if (p.hoverboardTimer > 0) {
             targetLShoulderX = 0.08 + p.cameraRoll * 0.5;
@@ -3176,6 +3230,77 @@ export class RunnerEngine {
             targetRShoulderZ = -0.34;
             targetLForearmX = 0.35;
             targetRForearmX = 0.35;
+          } else if (isVaulting) {
+            // Real-life parkour barrier hand-grab vault: reach forward -> palm-flat grab top rail -> crisp push-off
+            const vaultProg = THREE.MathUtils.clamp(
+              1 - p.vaultTimer / Math.max(0.08, p.vaultDuration),
+              0,
+              1,
+            );
+            const plantAmt =
+              vaultProg < 0.28
+                ? vaultProg / 0.28
+                : vaultProg < 0.66
+                  ? 1.0
+                  : Math.max(0, (1 - vaultProg) / 0.34);
+            const pushSnap =
+              vaultProg > 0.54 ? Math.sin(((vaultProg - 0.54) / 0.46) * Math.PI) : 0;
+
+            if (p.vaultStyle === 'speed_left') {
+              // Left palm grabs barrier top rail while right arm drives up for natural human speed-vault balance
+              targetLShoulderX = -0.60 * plantAmt + 0.24 * pushSnap;
+              targetLShoulderZ = -0.16 * plantAmt;
+              targetLForearmX = 0.08 * plantAmt + 0.62 * (1 - plantAmt);
+              targetLHandZ = 0.56 * (1 - plantAmt);
+              targetLHandX = 0.52 * plantAmt;
+
+              targetRShoulderX = 0.42 * plantAmt;
+              targetRShoulderZ = -0.26;
+              targetRForearmX = 0.88;
+              targetArmGroupZ = -0.10 * plantAmt;
+              targetArmGroupY = -0.03 * plantAmt;
+            } else if (p.vaultStyle === 'speed_right') {
+              // Right palm grabs barrier top rail while left arm drives up for natural human speed-vault balance
+              targetRShoulderX = -0.60 * plantAmt + 0.24 * pushSnap;
+              targetRShoulderZ = 0.16 * plantAmt;
+              targetRForearmX = 0.08 * plantAmt + 0.62 * (1 - plantAmt);
+              targetRHandZ = -0.56 * (1 - plantAmt);
+              targetRHandX = 0.52 * plantAmt;
+
+              targetLShoulderX = 0.42 * plantAmt;
+              targetLShoulderZ = 0.26;
+              targetLForearmX = 0.88;
+              targetArmGroupZ = -0.10 * plantAmt;
+              targetArmGroupY = -0.03 * plantAmt;
+            } else if (p.vaultStyle === 'kong') {
+              // Two-hand Kong Vault (Turbo): both palms slap wide onto the rail and launch forward
+              targetLShoulderX = -0.66 * plantAmt + 0.28 * pushSnap;
+              targetRShoulderX = -0.66 * plantAmt + 0.28 * pushSnap;
+              targetLShoulderZ = 0.14 * plantAmt + 0.08 * (1 - plantAmt);
+              targetRShoulderZ = -0.14 * plantAmt - 0.08 * (1 - plantAmt);
+              targetLForearmX = 0.06 * plantAmt + 0.60 * (1 - plantAmt);
+              targetRForearmX = 0.06 * plantAmt + 0.60 * (1 - plantAmt);
+              targetLHandZ = 0.56 * (1 - plantAmt);
+              targetRHandZ = -0.56 * (1 - plantAmt);
+              targetLHandX = 0.55 * plantAmt;
+              targetRHandX = 0.55 * plantAmt;
+              targetArmGroupZ = -0.14 * plantAmt;
+              targetArmGroupY = -0.05 * plantAmt;
+            } else {
+              // Aggressive Dash Vault (Extreme): low dive-grab and explosive two-hand push-off
+              targetLShoulderX = -0.74 * plantAmt + 0.34 * pushSnap;
+              targetRShoulderX = -0.74 * plantAmt + 0.34 * pushSnap;
+              targetLShoulderZ = 0.22 * plantAmt + 0.08 * (1 - plantAmt);
+              targetRShoulderZ = -0.22 * plantAmt - 0.08 * (1 - plantAmt);
+              targetLForearmX = 0.04 * plantAmt + 0.56 * (1 - plantAmt);
+              targetRForearmX = 0.04 * plantAmt + 0.56 * (1 - plantAmt);
+              targetLHandZ = 0.56 * (1 - plantAmt);
+              targetRHandZ = -0.56 * (1 - plantAmt);
+              targetLHandX = 0.60 * plantAmt;
+              targetRHandX = 0.60 * plantAmt;
+              targetArmGroupZ = -0.17 * plantAmt;
+              targetArmGroupY = -0.065 * plantAmt;
+            }
           } else if (p.isSliding) {
             targetLShoulderX = -0.36;
             targetRShoulderX = -0.36;
@@ -3184,12 +3309,34 @@ export class RunnerEngine {
             targetLForearmX = 0.24;
             targetRForearmX = 0.24;
           } else if (!p.isGrounded) {
-            targetLShoulderX = 0.26;
-            targetRShoulderX = 0.18;
-            targetLShoulderZ = 0.2;
-            targetRShoulderZ = -0.2;
-            targetLForearmX = 0.45;
-            targetRForearmX = 0.54;
+            // Natural real-life athletic human jump: upward sprinter arm drive -> apex balance -> landing brace
+            const velNorm = THREE.MathUtils.clamp(p.vy / 15.2, -1, 1);
+            if (velNorm > 0.15) {
+              // Take-off & ascent drive
+              targetLShoulderX = 0.18 + velNorm * 0.32;
+              targetRShoulderX = 0.04 + velNorm * 0.18;
+              targetLShoulderZ = 0.14;
+              targetRShoulderZ = -0.16;
+              targetLForearmX = 0.78 + velNorm * 0.18;
+              targetRForearmX = 0.56 + velNorm * 0.12;
+            } else if (velNorm > -0.2) {
+              // Mid-air apex athletic tuck
+              targetLShoulderX = 0.22;
+              targetRShoulderX = 0.16;
+              targetLShoulderZ = 0.22;
+              targetRShoulderZ = -0.22;
+              targetLForearmX = 0.66;
+              targetRForearmX = 0.62;
+            } else {
+              // Descent landing brace (arms slightly forward & down to absorb landing)
+              const dropAmt = Math.min(1, -velNorm);
+              targetLShoulderX = -0.14 * dropAmt;
+              targetRShoulderX = -0.18 * dropAmt;
+              targetLShoulderZ = 0.24 + dropAmt * 0.08;
+              targetRShoulderZ = -0.24 - dropAmt * 0.08;
+              targetLForearmX = 0.42;
+              targetRForearmX = 0.46;
+            }
           } else {
             const stride = p.bobPhase * 0.5;
             const swing = Math.sin(stride);
@@ -3208,7 +3355,16 @@ export class RunnerEngine {
           armRig.rightShoulder.rotation.z += (targetRShoulderZ - armRig.rightShoulder.rotation.z) * armBlend;
           armRig.leftForearm.rotation.x += (targetLForearmX - armRig.leftForearm.rotation.x) * armBlend;
           armRig.rightForearm.rotation.x += (targetRForearmX - armRig.rightForearm.rotation.x) * armBlend;
-          armRig.group.position.y = camMotion.offsetY * 0.35;
+          if (armRig.leftHand) {
+            armRig.leftHand.rotation.x += (targetLHandX - armRig.leftHand.rotation.x) * armBlend;
+            armRig.leftHand.rotation.z += (targetLHandZ - armRig.leftHand.rotation.z) * armBlend;
+          }
+          if (armRig.rightHand) {
+            armRig.rightHand.rotation.x += (targetRHandX - armRig.rightHand.rotation.x) * armBlend;
+            armRig.rightHand.rotation.z += (targetRHandZ - armRig.rightHand.rotation.z) * armBlend;
+          }
+          armRig.group.position.y = camMotion.offsetY * 0.35 + targetArmGroupY;
+          armRig.group.position.z += (targetArmGroupZ - armRig.group.position.z) * armBlend;
           armRig.group.rotation.z = p.cameraRoll * 0.45 + camMotion.rollOffset * 0.6;
 
           // Dynamic Glowing LED Status Strips on First-Person Cybernetic Arm (shifts cyan -> gold -> hyper-magenta at top speed)
@@ -3245,14 +3401,6 @@ export class RunnerEngine {
           this.playerLegs.rightHip.rotation.x = -0.095 * sb - skidVib * 0.7;
           this.playerLegs.rightHip.rotation.y = -0.22 * sb;
           this.playerLegs.rightKnee.rotation.x = -0.38 * sb;
-
-          if (p.isSliding && p.isGrounded) {
-            this.slideSparkTimer += dt;
-            if (this.slideSparkTimer >= 0.04) {
-              this.slideSparkTimer = 0;
-              this.spawnParticleBurst(p.x - 0.14, 0.08, p.z - 0.85, 2, 0xfbbf24, 3.2);
-            }
-          }
         }
 
         // First-Person Camera Position, Real Sprint Bounce/Sway, Tilt, FOV Kick & Collision Impact Shake
@@ -3346,24 +3494,18 @@ export class RunnerEngine {
           }
         }
 
-        // Sparking 'Scrap Metal' Debris emitter when brushing outer track rails, power-sliding, or grazing obstacles
+        // Sparking 'Scrap Metal' Debris emitter when brushing outer track rails or grazing obstacles (skip front-of-lens slide sparks for clear sightline)
         const surfaceBrush = detectTrackSurfaceBrush(p, this.world.obstacles);
-        if (surfaceBrush.brushing) {
+        if (surfaceBrush.brushing && surfaceBrush.source !== 'slide') {
           this.scrapEmitTimer += dt;
-          const emitInterval =
-            surfaceBrush.source === 'graze'
-              ? 0.022
-              : surfaceBrush.source === 'slide'
-                ? 0.032
-                : 0.052;
+          const emitInterval = surfaceBrush.source === 'graze' ? 0.03 : 0.06;
           if (this.scrapEmitTimer >= emitInterval) {
             this.scrapEmitTimer = 0;
-            const sparkCount =
-              surfaceBrush.source === 'graze' ? 5 : surfaceBrush.source === 'slide' ? 4 : 3;
+            const sparkCount = surfaceBrush.source === 'graze' ? 4 : 3;
             this.spawnScrapMetalSparks(
               surfaceBrush.worldX,
               surfaceBrush.worldY,
-              surfaceBrush.worldZ,
+              Math.max(surfaceBrush.worldZ, p.z + 0.15),
               surfaceBrush.side,
               sparkCount,
               surfaceBrush.intensity,

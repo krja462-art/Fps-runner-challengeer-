@@ -8,7 +8,6 @@ import {
   type SquadRunner,
 } from '../game/squadMatch';
 import type { HoverboardTrailId, HUDState } from '../game/types';
-import { computeCoinBurstIntensity } from '../game/vfxEffects';
 import {
   CoinSvgIcon,
   HoverboardSvgIcon,
@@ -147,7 +146,7 @@ function SquadMemberCard({
   );
 }
 
-export function GameHUD({
+export const GameHUD = React.memo(function GameHUD({
   hud,
   squadMatch,
   equippedTrail,
@@ -166,46 +165,23 @@ export function GameHUD({
   const trail = getTrailConfig(equippedTrail);
   const yourSummary = computeTeamSummary(squadMatch.runners, squadMatch.userTeam);
   const oppSummary = computeTeamSummary(squadMatch.runners, getOpponentTeam(squadMatch.userTeam));
-  const coinBurst = coinEarnEvent
-    ? computeCoinBurstIntensity(coinEarnEvent.combo, hud.speedKmh, coinEarnEvent.multiplied)
-    : null;
-  const screenPulseActive = Boolean(coinEarnEvent && coinBurst?.triggerScreenPulse);
+  const speedPct = Math.max(8, Math.min(100, ((hud.speedKmh - 65) / 135) * 100));
+  const speedBarGradient =
+    hud.speedKmh >= 150
+      ? 'from-amber-400 via-rose-500 to-fuchsia-400'
+      : hud.speedKmh >= 112
+        ? 'from-cyan-400 via-sky-300 to-amber-300'
+        : 'from-sky-500 via-cyan-300 to-teal-200';
+  const showImpactFlash = hitFlash === 'death' || hitFlash === 'red';
 
   return (
     <div
       data-testid="game-hud-root"
-      data-coin-pulse={screenPulseActive ? coinBurst?.burstTier : 'idle'}
-      className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-2 sm:p-4 transition-transform duration-150 ease-out"
-      style={{
-        transform: screenPulseActive
-          ? `scale(${coinBurst?.pulseScale ?? 1.015})`
-          : 'scale(1)',
-      }}
+      data-coin-pulse="idle"
+      className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-2 sm:p-4"
     >
-      {/* Gold-Tinted Radial UI Burst Overlay on Coin Collection & High-Speed Combos */}
-      {coinEarnEvent && coinBurst && (
-        <div
-          key={`gold-burst-${coinEarnEvent.id}`}
-          data-testid="hud-coin-gold-burst"
-          className="fixed inset-0 pointer-events-none hud-coin-gold-burst"
-          style={
-            {
-              '--hud-gold-opacity': String(coinBurst.goldGlowOpacity),
-              background:
-                coinBurst.burstTier === 'overdrive'
-                  ? 'radial-gradient(circle at 50% 14%, rgba(254, 240, 138, 0.52) 0%, rgba(250, 204, 21, 0.24) 36%, rgba(245, 158, 11, 0.0) 74%)'
-                  : 'radial-gradient(circle at 50% 14%, rgba(253, 224, 71, 0.36) 0%, rgba(250, 204, 21, 0.14) 32%, rgba(245, 158, 11, 0.0) 68%)',
-              boxShadow:
-                coinBurst.triggerScreenPulse
-                  ? 'inset 0 0 85px rgba(250, 204, 21, 0.42), inset 0 0 26px rgba(254, 249, 195, 0.35)'
-                  : 'inset 0 0 42px rgba(250, 204, 21, 0.22)',
-            } as React.CSSProperties
-          }
-        />
-      )}
-
-      {/* Screen Hit / Shield / Coin Gold / Dramatic Chromatic Death Shatter Vignette */}
-      {hitFlash && (
+      {/* Dramatic Impact / Chromatic Death Vignette (non-fatal coin/pickup flashes removed to keep 3D road 100% clear) */}
+      {showImpactFlash && (
         <div
           data-testid={`hud-flash-${hitFlash}`}
           className={`fixed inset-0 pointer-events-none transition-opacity duration-150 ${
@@ -215,17 +191,11 @@ export function GameHUD({
             background:
               hitFlash === 'death'
                 ? 'radial-gradient(circle at center, rgba(244,63,94,0.12) 34%, rgba(225,29,72,0.58) 100%)'
-                : hitFlash === 'gold'
-                  ? 'radial-gradient(circle at center, rgba(250,204,21,0) 54%, rgba(250,204,21,0.28) 100%)'
-                  : undefined,
+                : undefined,
             boxShadow:
               hitFlash === 'death'
                 ? 'inset 10px 0 65px rgba(244, 63, 94, 0.92), inset -10px 0 65px rgba(34, 211, 238, 0.72), inset 0 0 120px rgba(251, 146, 60, 0.6)'
-                : hitFlash === 'red'
-                  ? 'inset 0 0 90px rgba(244, 63, 94, 0.78)'
-                  : hitFlash === 'gold'
-                    ? 'inset 0 0 70px rgba(250, 204, 21, 0.5)'
-                    : 'inset 0 0 90px rgba(0, 240, 255, 0.72)',
+                : 'inset 0 0 90px rgba(244, 63, 94, 0.78)',
           }}
         >
           {hitFlash === 'death' && (
@@ -282,24 +252,29 @@ export function GameHUD({
             </div>
           </div>
 
-          {/* Top-Center: Glassmorphic High-Contrast Live Scoreboard & Pause Button */}
+          {/* Top-Center: HD Esports Live Telemetry Scoreboard & Velocity Gauge */}
           <div className="flex flex-col items-center gap-1.5 min-w-0 w-full justify-self-center">
-            <div className="w-full max-w-[114px] sm:w-auto sm:max-w-none flex flex-col items-center px-2 py-1.5 sm:px-5 sm:py-2 rounded-xl bg-[#061024]/92 border-2 border-cyan-400/60 ring-1 ring-white/10 shadow-[0_8px_28px_rgba(0,0,0,0.8),0_0_20px_rgba(14,165,233,0.18),inset_0_1px_0_rgba(255,255,255,0.2)]">
+            <div className="relative w-full max-w-[126px] sm:w-auto sm:min-w-[236px] sm:max-w-none flex flex-col items-center px-2.5 py-1.5 sm:px-5 sm:py-2 rounded-2xl bg-gradient-to-b from-[#0a1936]/96 via-[#050d20]/96 to-[#040916]/98 border border-cyan-300/75 ring-1 ring-white/10 shadow-[0_12px_32px_rgba(0,0,0,0.82),0_0_24px_rgba(14,165,233,0.22),inset_0_1px_0_rgba(224,242,254,0.38)] overflow-hidden">
+              {/* Crisp top metallic highlight beam */}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-4 top-0 h-[2px] bg-gradient-to-r from-transparent via-cyan-300/90 to-transparent"
+              />
               <div className="flex items-center gap-1.5 sm:gap-3">
-                <span className="text-xs sm:text-lg font-black text-cyan-300 tabular-nums drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
+                <span className="text-xs sm:text-base font-black text-cyan-300 tabular-nums drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
                   {yourSummary.aliveCount}
                 </span>
-                <span className="text-[9px] sm:text-[11px] font-black uppercase tracking-widest text-slate-300">
+                <span className="px-1.5 py-0.5 rounded bg-white/8 text-[8px] sm:text-[10px] font-black uppercase tracking-[0.2em] text-slate-200 border border-white/10">
                   VS
                 </span>
-                <span className="text-xs sm:text-lg font-black text-rose-400 tabular-nums drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
+                <span className="text-xs sm:text-base font-black text-rose-400 tabular-nums drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
                   {oppSummary.aliveCount}
                 </span>
               </div>
 
               <div className="flex items-baseline gap-1 mt-0.5">
                 <span
-                  className="text-base sm:text-3xl font-black text-white tabular-nums tracking-tight leading-none drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)]"
+                  className="text-base sm:text-3xl font-black bg-gradient-to-b from-white via-slate-100 to-cyan-100 bg-clip-text text-transparent tabular-nums tracking-tight leading-none drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)]"
                   data-testid="hud-score"
                 >
                   {hud.score.toLocaleString()}
@@ -319,15 +294,15 @@ export function GameHUD({
                 )}
               </div>
 
-              <div className="flex flex-col sm:flex-row items-center sm:gap-2 text-[9px] sm:text-[11px] font-bold uppercase text-slate-100 tabular-nums whitespace-nowrap mt-0.5 leading-tight drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">
-                <span className="text-cyan-300 font-extrabold" data-testid="hud-distance">
+              <div className="flex flex-col sm:flex-row items-center sm:gap-2 text-[9px] sm:text-[11px] font-extrabold uppercase text-slate-100 tabular-nums whitespace-nowrap mt-0.5 leading-tight drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">
+                <span className="text-cyan-300" data-testid="hud-distance">
                   {hud.distance}m
                 </span>
-                <span className="hidden sm:inline text-slate-400">·</span>
+                <span className="hidden sm:inline text-slate-500">·</span>
                 <span className="text-white">{hud.speedKmh} km/h</span>
-                <span className="hidden sm:inline text-slate-400">·</span>
+                <span className="hidden sm:inline text-slate-500">·</span>
                 <span
-                  className={`hidden sm:inline font-extrabold transition-transform duration-150 ${
+                  className={`hidden sm:inline transition-transform duration-150 ${
                     coinEarnEvent ? 'text-yellow-200 scale-110' : 'text-amber-300'
                   }`}
                   data-testid="hud-coins"
@@ -335,32 +310,17 @@ export function GameHUD({
                   +{hud.runCoins}c
                 </span>
               </div>
+
+              {/* Integrated Live HD Velocity Telemetry Bar */}
+              <div className="w-full h-[3px] mt-1.5 rounded-full bg-slate-800/90 overflow-hidden">
+                <div
+                  className={`h-full rounded-full bg-gradient-to-r ${speedBarGradient} transition-[width] duration-150`}
+                  style={{ width: `${speedPct}%` }}
+                />
+              </div>
             </div>
 
-            {/* Professional Gold-Tinted Coin Earn Burst Popup + Expanding Ring */}
-            {coinEarnEvent && (
-              <div
-                key={coinEarnEvent.id}
-                data-testid="hud-coin-earn-popup"
-                className="relative flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-[#3a2505]/96 via-[#593808]/96 to-[#291a04]/96 border border-amber-300 shadow-[0_0_26px_rgba(250,204,21,0.75)] hud-coin-popup-pop"
-              >
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-1/2 top-1/2 w-16 h-16 rounded-full border-2 border-amber-300/90 hud-coin-gold-ring"
-                />
-                <CoinSvgIcon className="w-4 h-4 shrink-0 drop-shadow-[0_0_8px_rgba(250,204,21,0.95)]" />
-                <span className="text-[11px] sm:text-xs font-black text-amber-100 tabular-nums tracking-wide">
-                  +{coinEarnEvent.amount} {coinEarnEvent.multiplied ? '2X GOLD' : 'COIN'}
-                </span>
-                {coinEarnEvent.combo >= 2 && (
-                  <span className="px-1.5 py-0.5 rounded-full bg-gradient-to-r from-yellow-300 to-amber-400 text-slate-950 text-[9px] font-black uppercase tabular-nums shadow-[0_0_10px_rgba(250,204,21,0.85)]">
-                    x{coinEarnEvent.combo}
-                  </span>
-                )}
-              </div>
-            )}
-
-            {/* Only Pause Button on Gameplay HUD */}
+            {/* Only Pause Button on Gameplay HUD (center coin burst ring removed for clear forward sightline) */}
             <div className="flex items-center justify-center pointer-events-auto">
               <button
                 type="button"
@@ -605,5 +565,5 @@ export function GameHUD({
       </div>
     </div>
   );
-}
+});
 

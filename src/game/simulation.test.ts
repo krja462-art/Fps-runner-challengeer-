@@ -25,6 +25,7 @@ import {
   createRunnerWorld,
   detectTrackSurfaceBrush,
   extractHUDState,
+  findVaultableLowBarrier,
   getPlayerEyeHeight,
   getSprintCameraMotion,
   laneToX,
@@ -32,7 +33,9 @@ import {
   queueJump,
   queueLaneSwitch,
   queueSlide,
+  resolveVaultProfileForDifficulty,
   revivePlayer,
+  SLIDE_DURATION,
   stepRunnerSimulation,
 } from './simulation';
 import {
@@ -817,6 +820,80 @@ test('Three.js Box3 coin & power-up detectors trigger pickups, increment score/c
   assert.equal(crashed, true);
   assert.equal(world.player.alive, false);
   assert.ok(world.player.trauma >= 0.9, 'obstacle collision should trigger full impact trauma for screen shake');
+});
+
+test('jump and slide timings are snappy and responsive while preserving full obstacle clearance', () => {
+  assert.ok(SLIDE_DURATION <= 0.52, `SLIDE_DURATION (${SLIDE_DURATION}) should be snappy (<= 0.52s)`);
+
+  // Measure full jump airtime from takeoff to landing (should be under 0.65s)
+  const world = createRunnerWorld(createDefaultSaveData(), 777);
+  world.obstacles = [];
+  queueJump(world);
+  let airtime = 0;
+  let maxY = 0;
+  let landed = false;
+  for (let i = 0; i < 60; i++) {
+    const ev = stepRunnerSimulation(world, 1 / 60);
+    if (!world.player.isGrounded) {
+      airtime += 1 / 60;
+      maxY = Math.max(maxY, world.player.y);
+    }
+    if (ev.landed) {
+      landed = true;
+      break;
+    }
+  }
+  assert.equal(landed, true, 'snappy jump should land within 1 second');
+  assert.ok(airtime >= 0.44 && airtime <= 0.64, `jump airtime (${airtime.toFixed(3)}s) should feel snappy`);
+  assert.ok(maxY >= 1.9, `jump peak (${maxY.toFixed(2)}m) should still easily clear low barriers`);
+});
+
+test('jumping over a low road barrier triggers difficulty-adaptive parkour hand-grab vault with authentic camera motion', () => {
+  // Verify difficulty-based vault styles
+  const chillEven = resolveVaultProfileForDifficulty('chill', 2);
+  const classicOdd = resolveVaultProfileForDifficulty('classic', 3);
+  const turboVault = resolveVaultProfileForDifficulty('turbo', 4);
+  const extremeVault = resolveVaultProfileForDifficulty('extreme', 5);
+
+  assert.equal(chillEven.style, 'speed_right');
+  assert.equal(classicOdd.style, 'speed_left');
+  assert.equal(turboVault.style, 'kong');
+  assert.equal(extremeVault.style, 'dash_vault');
+  assert.ok(extremeVault.speedBoost > chillEven.speedBoost);
+
+  // Verify live simulation triggers a hand-grab barrier vault on low_barrier and clears it cleanly
+  const world = createRunnerWorld(createDefaultSaveData(), 808);
+  world.player.difficulty = 'turbo';
+  const barrier = createObstacle(9801, 'low_barrier', 0, -2.8, 1);
+  world.obstacles = [barrier];
+
+  const found = findVaultableLowBarrier(world.player, world.obstacles);
+  assert.equal(found?.id, 9801);
+
+  const speedBefore = world.player.speed;
+  queueJump(world);
+  let vaulted = false;
+  let vaultStyle = 'none';
+  let sawVaultCameraDip = false;
+  for (let i = 0; i < 36; i++) {
+    const ev = stepRunnerSimulation(world, 1 / 60);
+    if (ev.vaulted) {
+      vaulted = true;
+      vaultStyle = ev.vaultStyle;
+    }
+    if (world.player.vaultTimer > 0) {
+      const cam = getSprintCameraMotion(world.player, i / 60, 0);
+      if (Math.abs(cam.pitchOffset) > 0.005) {
+        sawVaultCameraDip = true;
+      }
+    }
+  }
+
+  assert.equal(vaulted, true, 'jumping near low_barrier should trigger parkour hand-grab vault');
+  assert.equal(vaultStyle, 'kong', 'turbo difficulty should perform two-hand kong vault');
+  assert.equal(world.player.alive, true, 'player should cleanly vault over the low barrier');
+  assert.ok(world.player.speed >= speedBefore + 0.5, 'vault push-off should provide forward momentum surge');
+  assert.equal(sawVaultCameraDip, true, 'vaulting should impart realistic parkour pitch/push-off camera feel');
 });
 
 
