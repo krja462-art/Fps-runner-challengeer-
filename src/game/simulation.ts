@@ -27,11 +27,15 @@ import type {
   SimStepEvents,
   TimeOfDayMode,
   WeatherMode,
+  ZoneEventId,
 } from './types';
 import {
+  buildActiveZoneEventState,
   computeTimeOfDayState,
+  getZoneEventConfig,
   getZoneForDistance,
   getZoneIndexForDistance,
+  pickRandomZoneEvent,
   resolveActiveWeather,
   resolveSkyboxThemeForRun,
 } from './zones';
@@ -195,9 +199,34 @@ export function createInitialPlayerState(save: PersistentSaveData): PlayerSimSta
     vaultStyle: 'none',
     vaultBarrierId: -1,
     jumpElapsed: 0,
+    jumpTakeoffImpulse: 0,
+    slideRecoveryTimer: 0,
+    activeZoneEvent: null,
+    zoneEventTimer: 0,
+    zoneEventDuration: 0,
+    zoneEventCooldown: 14.0,
+    lastZoneEventId: null,
+    zoneSpeedBlend: 0,
+    lastSpeedMilestoneKmh: Math.floor((diff.baseSpeed * 3.6) / 20) * 20,
     revivedOnce: false,
     alive: true,
   };
+}
+
+export type DroneLaserPhase = 'locking' | 'firing' | 'departing';
+
+export interface DroneLaserAttack {
+  id: number;
+  lane: Lane;
+  x: number;
+  y: number;
+  z: number;
+  phase: DroneLaserPhase;
+  phaseTimer: number;
+  lockDuration: number;
+  fireDuration: number;
+  beamLength: number;
+  hitConsumed: boolean;
 }
 
 export interface RunnerWorld {
@@ -207,6 +236,8 @@ export interface RunnerWorld {
   obstacles: ObstacleEntity[];
   coins: CoinEntity[];
   powerUps: PowerUpEntity[];
+  droneLasers: DroneLaserAttack[];
+  droneAttackCooldown: number;
   nextEntityId: number;
   nextSpawnZ: number;
   rngState: number;
@@ -224,6 +255,8 @@ export function createRunnerWorld(save: PersistentSaveData, seed = 1337): Runner
     obstacles: [],
     coins: [],
     powerUps: [],
+    droneLasers: [],
+    droneAttackCooldown: 9.5,
     nextEntityId: 1,
     nextSpawnZ: -44,
     rngState: seed >>> 0,
@@ -491,8 +524,45 @@ function spawnCoinLine(
   }
 }
 
+/**
+ * Activates a Zone Event (random if omitted) and immediately injects a bonus coin wave
+ * when Neon-Leak starts so the player experiences the environmental surge right away.
+ */
+export function triggerZoneEvent(world: RunnerWorld, forcedId?: ZoneEventId): ZoneEventId {
+  const p = world.player;
+  const nextId = forcedId ?? pickRandomZoneEvent(nextRandom(world), p.lastZoneEventId);
+  const cfg = getZoneEventConfig(nextId)!;
+  p.activeZoneEvent = nextId;
+  p.lastZoneEventId = nextId;
+  p.zoneEventDuration = cfg.durationSec;
+  p.zoneEventTimer = cfg.durationSec;
+  p.zoneEventCooldown = 16 + nextRandom(world) * 8;
+
+  if (nextId === 'neon_leak') {
+    // Immediate Neon-Leak hyper-coin surge directly ahead across safe lanes
+    const startZ = p.z - 16;
+    spawnCoinLine(world, p.targetLane, startZ, 8, 2.0, false);
+    const sideLane: Lane = p.targetLane === 0 ? 1 : 0;
+    spawnCoinLine(world, sideLane, startZ - 14, 7, 2.1, false);
+  }
+  return nextId;
+}
+
+/**
+ * Smoothly ramps road difficulty intensity (0..1) based on current run distance
+ * and career runner level so highway patterns escalate without unfair walls.
+ */
+export function computeRoadDifficultyIntensity(distance: number, runnerLevel: number): number {
+  const safeDist = Math.max(0, Number.isFinite(distance) ? distance : 0);
+  const safeLvl = Math.max(1, Number.isFinite(runnerLevel) ? runnerLevel : 1);
+  const distFactor = Math.min(1, safeDist / 950);
+  const levelBonus = Math.min(0.28, (safeLvl - 1) * 0.028);
+  return Math.max(0, Math.min(1, distFactor * 0.8 + levelBonus));
+}
+
 export function ensureSpawnedAhead(world: RunnerWorld): void {
   const diffCfg = resolveDifficultyForLevel(world.player.runnerLevel);
+  const roadIntensity = computeRoadDifficultyIntensity(world.player.distance, world.player.runnerLevel);
   const horizonZ = world.player.z - 165;
   while (world.nextSpawnZ > horizonZ) {
     spawnTrackPattern(world, world.nextSpawnZ);
@@ -501,7 +571,11 @@ export function ensureSpawnedAhead(world: RunnerWorld): void {
       Math.max(0, world.player.speed - world.player.baseSpeed) /
         Math.max(1, world.player.maxSpeed - world.player.baseSpeed),
     );
-    const gap = diffCfg.gapMin - progressRatio * 6 + nextRandom(world) * 6;
+    const tightenedGap = Math.max(
+      17.5,
+      diffCfg.gapMin - progressRatio * 5.2 - roadIntensity * 3.2,
+    );
+    const gap = tightenedGap + nextRandom(world) * (5.8 - roadIntensity * 1.6);
     world.nextSpawnZ -= gap;
   }
 
@@ -520,17 +594,17 @@ function pickSafeObstacleForLane(
   preferredRoll: number,
 ): { type: ObstacleType; spawnZ: number } | null {
   const preferred: ObstacleType =
-    preferredRoll < 0.22
+    preferredRoll < 0.24
       ? 'car'
-      : preferredRoll < 0.37
+      : preferredRoll < 0.39
         ? 'drone'
-        : preferredRoll < 0.51
+        : preferredRoll < 0.53
           ? 'hover_car'
-          : preferredRoll < 0.64
+          : preferredRoll < 0.66
             ? 'cyber_bike'
-            : preferredRoll < 0.76
+            : preferredRoll < 0.78
               ? 'train'
-              : preferredRoll < 0.88
+              : preferredRoll < 0.89
                 ? 'low_barrier'
                 : 'high_barrier';
 
@@ -546,17 +620,25 @@ function pickSafeObstacleForLane(
 
 function spawnTrackPattern(world: RunnerWorld, z: number): void {
   const diffCfg = resolveDifficultyForLevel(world.player.runnerLevel);
-  const progress = Math.min(1, world.player.distance / 1400);
-  const speedScale = (1 + progress * 0.35) * diffCfg.trafficSpeedScale;
+  const progress = Math.min(1, world.player.distance / 1200);
+  const roadIntensity = computeRoadDifficultyIntensity(world.player.distance, world.player.runnerLevel);
+  const speedScale = (1 + progress * 0.42 + roadIntensity * 0.14) * diffCfg.trafficSpeedScale;
   const roll = nextRandom(world);
 
-  // Pick a guaranteed safe lane that never gets blocked by an un-clearable vehicle wall
+  // Pick a guaranteed clearable lane that NEVER gets blocked by an un-clearable vehicle wall
   const safeLaneIdx = Math.floor(nextRandom(world) * 3);
   const safeLane = LANES[safeLaneIdx];
 
-  // Decide how many lanes have obstacles (1 or 2, never 3 full vehicle walls)
-  const twoLanes = roll < diffCfg.twoLaneBaseChance + progress * 0.3;
+  // Decide how many lanes have full obstacles (1 or 2, never 3 full vehicle walls at the same Z)
+  const twoLanes = roll < Math.min(0.88, diffCfg.twoLaneBaseChance + progress * 0.34 + roadIntensity * 0.18);
   const blockedLanes = LANES.filter((l) => l !== safeLane);
+
+  const activeEventCfg = getZoneEventConfig(world.player.activeZoneEvent);
+  const coinBoostMult = activeEventCfg?.coinSpawnMultiplier ?? 1;
+  const isCoinSurge = coinBoostMult > 1.25;
+  const baseCoinCount = isCoinSurge ? 9 : 5;
+  const safeLaneCoinCount = isCoinSurge ? 10 : 6;
+  const coinSpacing = isCoinSurge ? 1.85 : 2.55;
 
   if (!twoLanes) {
     const targetLane = LANES[Math.floor(nextRandom(world) * 3)];
@@ -566,39 +648,88 @@ function spawnTrackPattern(world: RunnerWorld, z: number): void {
       world.obstacles.push(
         createObstacle(world.nextEntityId++, chosen.type, targetLane, chosen.spawnZ, speedScale),
       );
+
+      // Staggered Split-Lane Weave Wave (after 135m): add an offset oncoming car/drone in an adjacent lane
+      if (world.player.distance > 135 && nextRandom(world) < 0.38 + roadIntensity * 0.34) {
+        const adjacentLanes = LANES.filter((l) => l !== targetLane);
+        const weaveLane = adjacentLanes[Math.floor(nextRandom(world) * adjacentLanes.length)];
+        const weaveZ = z - 12.8;
+        const weaveSpeed = speedScale * (1 + roadIntensity * 0.1);
+        const weavePick = pickSafeObstacleForLane(world, weaveLane, weaveZ, weaveSpeed, nextRandom(world) * 0.65);
+        if (weavePick) {
+          world.obstacles.push(
+            createObstacle(world.nextEntityId++, weavePick.type, weaveLane, weavePick.spawnZ, weaveSpeed),
+          );
+        }
+      }
+
       if (chosen.type === 'low_barrier') {
-        spawnCoinLine(world, targetLane, z + 4.5, 5, 2.2, true);
+        spawnCoinLine(world, targetLane, z + 4.5, baseCoinCount, isCoinSurge ? 1.9 : 2.2, true);
       } else {
         const coinLane = targetLane === 0 ? 1 : 0;
-        spawnCoinLine(world, coinLane as Lane, z + 3, 5, 2.6, false);
+        spawnCoinLine(world, coinLane as Lane, z + 3, baseCoinCount, coinSpacing, false);
+        if (isCoinSurge) {
+          const secondCoinLane = targetLane === -1 ? 1 : -1;
+          spawnCoinLine(world, secondCoinLane as Lane, z + 2, 7, 1.95, false);
+        }
       }
     }
   } else {
-    for (const lane of blockedLanes) {
+    // Express-lane boost on one of the two traffic lanes at higher road difficulty
+    const expressIdx = roadIntensity > 0.32 ? Math.floor(nextRandom(world) * blockedLanes.length) : -1;
+    blockedLanes.forEach((lane, idx) => {
+      const laneSpeedScale = idx === expressIdx ? speedScale * 1.12 : speedScale;
       const typeRoll = nextRandom(world);
-      const chosen = pickSafeObstacleForLane(world, lane, z, speedScale, typeRoll);
+      const chosen = pickSafeObstacleForLane(world, lane, z, laneSpeedScale, typeRoll);
       if (chosen) {
         world.obstacles.push(
-          createObstacle(world.nextEntityId++, chosen.type, lane, chosen.spawnZ, speedScale),
+          createObstacle(world.nextEntityId++, chosen.type, lane, chosen.spawnZ, laneSpeedScale),
         );
       }
-    }
-    // Optional hurdle on safe lane (only after 180m) if path is clear from moving cars
-    if (world.player.distance > 180 && nextRandom(world) < 0.35) {
-      const hurdleType: ObstacleType = nextRandom(world) < 0.5 ? 'low_barrier' : 'high_barrier';
-      if (canSpawnInLaneWithoutClipping(world, hurdleType, safeLane, z, speedScale)) {
+    });
+
+    // Triple-Lane Parkour Action Gate (unlocked after 95m): 3rd lane carries a jumpable low_barrier or slideable high_barrier
+    const actionGateChance = Math.min(0.72, 0.28 + roadIntensity * 0.44);
+    if (world.player.distance > 95 && nextRandom(world) < actionGateChance) {
+      const hurdleType: ObstacleType = nextRandom(world) < 0.54 ? 'low_barrier' : 'high_barrier';
+      if (canSpawnInLaneWithoutClipping(world, hurdleType, safeLane, z, 1)) {
         world.obstacles.push(createObstacle(world.nextEntityId++, hurdleType, safeLane, z, 1));
-        spawnCoinLine(world, safeLane, z + 4.5, 5, 2.2, hurdleType === 'low_barrier');
+        spawnCoinLine(world, safeLane, z + 4.5, baseCoinCount, isCoinSurge ? 1.9 : 2.2, hurdleType === 'low_barrier');
+
+        // Parkour Combo Hurdle Chain (unlocked after 200m): follow vault/jump with slide (or vice versa) ~13.5m later
+        if (world.player.distance > 200 && nextRandom(world) < 0.22 + roadIntensity * 0.32) {
+          const followUpType: ObstacleType = hurdleType === 'low_barrier' ? 'high_barrier' : 'low_barrier';
+          const followUpZ = z - 13.5;
+          if (canSpawnInLaneWithoutClipping(world, followUpType, safeLane, followUpZ, 1)) {
+            world.obstacles.push(createObstacle(world.nextEntityId++, followUpType, safeLane, followUpZ, 1));
+          }
+        }
       } else {
-        spawnCoinLine(world, safeLane, z + 4, 6, 2.6, false);
+        spawnCoinLine(world, safeLane, z + 4, safeLaneCoinCount, coinSpacing, false);
       }
     } else {
-      spawnCoinLine(world, safeLane, z + 4, 6, 2.6, false);
+      // Staggered Split-Lane Chicane in the open lane ~13m ahead after 155m for rhythmic S-curve dodging
+      if (world.player.distance > 155 && nextRandom(world) < 0.26 + roadIntensity * 0.28) {
+        const chicaneZ = z - 13.2;
+        const chicaneType: ObstacleType = nextRandom(world) < 0.55 ? 'car' : 'drone';
+        if (canSpawnInLaneWithoutClipping(world, chicaneType, safeLane, chicaneZ, speedScale)) {
+          world.obstacles.push(
+            createObstacle(world.nextEntityId++, chicaneType, safeLane, chicaneZ, speedScale),
+          );
+        }
+      }
+      spawnCoinLine(world, safeLane, z + 4, safeLaneCoinCount, coinSpacing, false);
+    }
+
+    // Neon-Leak bonus overhead arc coins along an alternate lane for risk/reward grabs
+    if (isCoinSurge && blockedLanes.length > 0) {
+      const bonusLane = blockedLanes[Math.floor(nextRandom(world) * blockedLanes.length)];
+      spawnCoinLine(world, bonusLane, z - 6, 5, 2.0, true);
     }
   }
 
-  // Power-up spawn chance (~16%)
-  if (nextRandom(world) < 0.16) {
+  // Power-up spawn chance (~16%, boosted slightly during Neon-Leak)
+  if (nextRandom(world) < (isCoinSurge ? 0.22 : 0.16)) {
     const pRoll = nextRandom(world);
     const pType: PowerUpType =
       pRoll < 0.38 ? 'magnet' : pRoll < 0.74 ? 'multiplier' : 'hoverboard';
@@ -625,6 +756,11 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     landed: false,
     laneSwitched: false,
     hoverboardActivated: false,
+    zoneEventStarted: null,
+    zoneEventEnded: null,
+    speedSurgeTriggered: false,
+    droneLaserWarning: false,
+    droneLaserFired: false,
     shieldSavedCrash: false,
     crashed: false,
   };
@@ -632,10 +768,12 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
   const p = world.player;
   if (!p.alive) return events;
 
-  // Decay trauma, landing thud impulse, and knee-compression pitch kick even during hitstop
+  // Decay trauma, landing thud impulse, takeoff spring impulse, slide recovery, and knee-compression pitch kick
   p.trauma = Math.max(0, p.trauma - dt * 1.9);
   p.landingImpulse = Math.max(0, p.landingImpulse - dt * 4.8);
   p.landingPitchKick = Math.max(0, p.landingPitchKick - dt * 5.6);
+  p.jumpTakeoffImpulse = Math.max(0, p.jumpTakeoffImpulse - dt * 7.2);
+  p.slideRecoveryTimer = Math.max(0, p.slideRecoveryTimer - dt);
 
   if (p.hitstopTimer > 0) {
     p.hitstopTimer = Math.max(0, p.hitstopTimer - dt);
@@ -647,6 +785,27 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
   if (p.magnetTimer > 0) p.magnetTimer = Math.max(0, p.magnetTimer - dt);
   if (p.multiplierTimer > 0) p.multiplierTimer = Math.max(0, p.multiplierTimer - dt);
   if (p.hoverboardTimer > 0) p.hoverboardTimer = Math.max(0, p.hoverboardTimer - dt);
+
+  // Dynamic Random Zone Event Scheduler (Cyber-Storm, Neon-Leak, Solar Overdrive)
+  if (p.activeZoneEvent) {
+    p.zoneEventTimer = Math.max(0, p.zoneEventTimer - dt);
+    if (p.zoneEventTimer <= 0) {
+      events.zoneEventEnded = p.activeZoneEvent;
+      p.activeZoneEvent = null;
+      p.zoneEventDuration = 0;
+      p.zoneEventCooldown = 16 + nextRandom(world) * 8;
+    }
+  } else if (p.distance >= 120) {
+    p.zoneEventCooldown = Math.max(0, p.zoneEventCooldown - dt);
+    if (p.zoneEventCooldown <= 0) {
+      const startedId = triggerZoneEvent(world);
+      events.zoneEventStarted = startedId;
+      const startedCfg = getZoneEventConfig(startedId);
+      if (startedCfg && startedCfg.speedMultiplier > 1.0) {
+        events.speedSurgeTriggered = true;
+      }
+    }
+  }
 
   // Input buffers
   if (p.jumpBufferTimer > 0) p.jumpBufferTimer = Math.max(0, p.jumpBufferTimer - dt);
@@ -727,6 +886,8 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     p.coyoteTimer = 0;
     p.jumpBufferTimer = 0;
     p.jumpElapsed = 0;
+    p.jumpTakeoffImpulse = 1.0;
+    p.slideRecoveryTimer = 0;
     // Alternate lead takeoff leg for authentic human jump asymmetry
     p.jumpSide = p.jumpSide === 1 ? -1 : 1;
     if (p.vaultTimer <= 0) {
@@ -777,12 +938,13 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
   }
   world.pendingSlide = false;
 
-  // Slide timer
+  // Slide timer with crisp athletic push-up stand recovery
   if (p.isSliding) {
     p.slideTimer -= dt;
     if (p.slideTimer <= 0) {
       p.isSliding = false;
       p.slideTimer = 0;
+      p.slideRecoveryTimer = 0.24;
     }
   }
 
@@ -826,7 +988,7 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     }
   }
 
-  // Smooth Hoverboard Turbo Speed engagement (increases speed immediately when riding board, scaled by Shop Board Speed level!)
+  // Smooth Hoverboard Turbo Speed engagement + Active Zone Event Speed Surge (e.g. Cyber-Storm +24%)
   const targetBoardBlend = p.hoverboardTimer > 0 ? 1 : 0;
   const boardBlendRate = targetBoardBlend > p.boardSpeedBlend ? 7.5 : 4.2;
   p.boardSpeedBlend +=
@@ -835,7 +997,15 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     p.boardSpeedBlend = 0;
   }
 
-  // Distance-driven progressive speed ramp + Hoverboard Turbo Speed multiplier
+  const activeZoneCfg = getZoneEventConfig(p.activeZoneEvent);
+  const targetZoneBlend = activeZoneCfg ? 1 : 0;
+  const zoneBlendRate = targetZoneBlend > p.zoneSpeedBlend ? 5.2 : 3.2;
+  p.zoneSpeedBlend += (targetZoneBlend - p.zoneSpeedBlend) * (1 - Math.exp(-zoneBlendRate * dt));
+  if (p.zoneSpeedBlend < 0.002 && targetZoneBlend === 0) {
+    p.zoneSpeedBlend = 0;
+  }
+
+  // Distance-driven progressive speed ramp + Hoverboard Turbo Speed + Zone Event Speed Surge
   const accelScale = p.accelPerSec / 0.36;
   const distTargetSpeed = computeTargetSpeedForDistance(
     p.distance,
@@ -844,19 +1014,30 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     accelScale,
   );
   const activeBoardMult = 1 + (Math.max(1.1, p.boardSpeedMultiplier || 1.18) - 1) * p.boardSpeedBlend;
-  const boostedTargetSpeed = distTargetSpeed * activeBoardMult;
-  const boostedMaxSpeed = p.maxSpeed * activeBoardMult;
+  const rawZoneSpeedMult = activeZoneCfg?.speedMultiplier ?? 1;
+  const activeZoneSpeedMult = 1 + (rawZoneSpeedMult - 1) * p.zoneSpeedBlend;
+  const totalSpeedMult = activeBoardMult * activeZoneSpeedMult;
+  const boostedTargetSpeed = distTargetSpeed * totalSpeedMult;
+  const boostedMaxSpeed = p.maxSpeed * totalSpeedMult;
 
-  if (p.hoverboardTimer > 0) {
-    // Surge smoothly up to the hoverboard boosted speed!
-    p.speed += (boostedTargetSpeed - p.speed) * (1 - Math.exp(-6.5 * dt));
+  if (p.hoverboardTimer > 0 || (activeZoneCfg && activeZoneCfg.speedMultiplier > 1)) {
+    // Surge smoothly up to the hoverboard / Zone Event boosted speed!
+    p.speed += (boostedTargetSpeed - p.speed) * (1 - Math.exp(-6.2 * dt));
     p.speed = Math.min(boostedMaxSpeed, Math.max(p.speed, distTargetSpeed));
   } else if (p.speed > distTargetSpeed + 0.25) {
-    // Ease smoothly back from board turbo speed after board ends
-    p.speed += (distTargetSpeed - p.speed) * (1 - Math.exp(-4.0 * dt));
+    // Ease smoothly back from turbo speed after board / Zone Event ends
+    p.speed += (distTargetSpeed - p.speed) * (1 - Math.exp(-3.8 * dt));
   } else {
     const timeFloorSpeed = Math.min(p.maxSpeed, p.speed + p.accelPerSec * dt * 0.45);
     p.speed = Math.min(p.maxSpeed, Math.max(timeFloorSpeed, distTargetSpeed));
+  }
+
+  // Detect natural high-speed tier crossings (every +20 km/h) so speed increase sound FX fire dynamically
+  const liveSpeedKmh = p.speed * 3.6;
+  const currentMilestone = Math.floor(liveSpeedKmh / 20) * 20;
+  if (currentMilestone >= p.lastSpeedMilestoneKmh + 20 && liveSpeedKmh >= 100) {
+    p.lastSpeedMilestoneKmh = currentMilestone;
+    events.speedSurgeTriggered = true;
   }
 
   const dz = p.speed * dt;
@@ -868,9 +1049,10 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     p.bobPhase += dz * 1.48;
   }
 
-  // Score accumulation (with 2x multiplier & difficulty bonus)
+  // Score accumulation (with 2x multiplier, Zone Event bonus & difficulty bonus)
   const mult = p.multiplierTimer > 0 ? 2 : 1;
-  p.score += dz * 2.5 * mult * p.difficultyScoreScale;
+  const zoneScoreMult = activeZoneCfg?.scoreMultiplier ?? 1;
+  p.score += dz * 2.5 * mult * zoneScoreMult * p.difficultyScoreScale;
 
   // Advance moving vehicles toward +Z while strictly preventing clipping through banners/barriers or slower cars
   for (const obs of world.obstacles) {
@@ -988,6 +1170,92 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     p.trauma = 1.0;
     events.crashed = true;
     break;
+  }
+
+  // Overhead Tactical Drone Laser Beam Attacks (escalating difficulty, always leaves safe escape lanes!)
+  if (p.alive) {
+    const roadIntensity = computeRoadDifficultyIntensity(p.distance, p.runnerLevel);
+    world.droneAttackCooldown = Math.max(0, world.droneAttackCooldown - dt);
+
+    if (
+      p.distance >= 120 &&
+      world.droneAttackCooldown <= 0 &&
+      world.droneLasers.length === 0
+    ) {
+      const dualStrike = roadIntensity >= 0.45 && nextRandom(world) < 0.42;
+      const targetLanes: Lane[] = [p.targetLane];
+      if (dualStrike) {
+        const otherLanes = ([-1, 0, 1] as Lane[]).filter((l) => l !== p.targetLane);
+        const secondLane = otherLanes[Math.floor(nextRandom(world) * otherLanes.length)] ?? 0;
+        targetLanes.push(secondLane);
+      }
+      const lockDur = Math.max(0.88, 1.32 - roadIntensity * 0.36);
+      const fireDur = 0.82;
+      targetLanes.forEach((lane, idx) => {
+        world.droneLasers.push({
+          id: world.nextEntityId++,
+          lane,
+          x: laneToX(lane),
+          y: 4.9,
+          z: p.z - (26 + idx * 6),
+          phase: 'locking',
+          phaseTimer: lockDur + idx * 0.16,
+          lockDuration: lockDur + idx * 0.16,
+          fireDuration: fireDur,
+          beamLength: 8.5,
+          hitConsumed: false,
+        });
+      });
+      world.droneAttackCooldown = Math.max(5.5, 11.5 - roadIntensity * 5.2) + nextRandom(world) * 2.5;
+      events.droneLaserWarning = true;
+    }
+
+    for (const strike of world.droneLasers) {
+      strike.phaseTimer -= dt;
+      if (strike.phase === 'locking') {
+        // Swoop overhead ahead of the runner while locking laser targeting reticle onto lane
+        const desiredZ = p.z - Math.max(13.5, p.speed * 0.56);
+        strike.z += (desiredZ - strike.z) * (1 - Math.exp(-7 * dt));
+        strike.y += (4.35 - strike.y) * (1 - Math.exp(-5 * dt));
+        if (strike.phaseTimer <= 0) {
+          strike.phase = 'firing';
+          strike.phaseTimer = strike.fireDuration;
+          events.droneLaserFired = true;
+        }
+      } else if (strike.phase === 'firing') {
+        // Hold beam position on the track so the player can dodge out of the lane!
+        if (!strike.hitConsumed && p.invulnTimer <= 0) {
+          const zDiff = Math.abs(p.z - strike.z);
+          const xDiff = Math.abs(p.x - strike.x);
+          if (zDiff <= strike.beamLength * 0.5 && xDiff <= 0.92) {
+            strike.hitConsumed = true;
+            if (p.hoverboardTimer > 0) {
+              p.hoverboardTimer = 0;
+              p.invulnTimer = 1.4;
+              p.hitstopTimer = 0.05;
+              p.trauma = 0.7;
+              events.shieldSavedCrash = true;
+            } else {
+              p.alive = false;
+              p.hitstopTimer = 0.095;
+              p.trauma = 1.0;
+              events.crashed = true;
+            }
+          }
+        }
+        if (strike.phaseTimer <= 0 || strike.z > p.z + 8) {
+          strike.phase = 'departing';
+          strike.phaseTimer = 0.65;
+        }
+      } else {
+        strike.y += dt * 7.5;
+        strike.z -= dt * 10;
+      }
+    }
+
+    world.droneLasers = world.droneLasers.filter(
+      (s) => !(s.phase === 'departing' && s.phaseTimer <= 0) && s.z <= p.z + 18,
+    );
   }
 
   ensureSpawnedAhead(world);
@@ -1187,10 +1455,24 @@ export function getSprintCameraMotion(
       ? Math.sin(timeSec * 4.8) * 0.024
       : 0;
 
+  // Real human jump takeoff knee-spring push-off + athletic slide stand-up push recovery
+  const takeoffSpringY =
+    p.jumpTakeoffImpulse > 0
+      ? Math.sin(p.jumpTakeoffImpulse * Math.PI) * -0.055 + (1 - p.jumpTakeoffImpulse) * 0.022
+      : 0;
+  const slideRecoveryLiftY =
+    p.slideRecoveryTimer > 0
+      ? Math.sin((p.slideRecoveryTimer / 0.24) * Math.PI) * 0.032
+      : 0;
+  const slideRecoveryPitch =
+    p.slideRecoveryTimer > 0
+      ? Math.sin((p.slideRecoveryTimer / 0.24) * Math.PI) * -0.024
+      : 0;
+
   const landingNod = -(p.landingPitchKick || p.landingImpulse) * 0.044;
   const sprintHeadNod = Math.sin(p.bobPhase - 0.15) * 0.0125 * strideAmp;
   const pitchOffset =
-    sprintHeadNod + landingNod + airPitch + vaultPitch + slidePitch;
+    sprintHeadNod + landingNod + airPitch + vaultPitch + slidePitch + slideRecoveryPitch;
   const rollOffset =
     cosStride * 0.0155 * strideAmp + airRoll + slideRoll + vaultRoll;
 
@@ -1229,7 +1511,15 @@ export function getSprintCameraMotion(
 
   return {
     offsetX: lateralSway + slideSkidX,
-    offsetY: footImpactBounce + strideLift + landingDip + vaultDipY + slideSkidY + boardFloatY,
+    offsetY:
+      footImpactBounce +
+      strideLift +
+      landingDip +
+      vaultDipY +
+      slideSkidY +
+      boardFloatY +
+      takeoffSpringY +
+      slideRecoveryLiftY,
     pitchOffset,
     rollOffset,
     shakeX: traumaX + speedShakeX,
@@ -1297,6 +1587,13 @@ export function extractHUDState(
   const zone = getZoneForDistance(p.distance);
   const tod = computeTimeOfDayState(timeOfDayMode, p.distance, elapsedSec, now);
   const skyTheme = resolveSkyboxThemeForRun(now, p.distance);
+  const activeZoneEvent = buildActiveZoneEventState(
+    p.activeZoneEvent,
+    p.zoneEventTimer,
+    p.zoneEventDuration,
+  );
+  const baseWeather = resolveActiveWeather(weatherMode, zoneIndex, elapsedSec, p.distance);
+  const effectiveWeather = activeZoneEvent?.weatherOverride ?? baseWeather;
   const comboCount = Math.max(0, Math.floor(stuntCombo?.count ?? 0));
   const comboTimer = comboCount > 0 ? Math.max(0, Math.min(STUNT_COMBO_DECAY_SEC, stuntCombo?.timer ?? 0)) : 0;
   return {
@@ -1322,10 +1619,11 @@ export function extractHUDState(
     zoneName: zone.name,
     zoneSubtitle: zone.subtitle,
     zoneIndex,
-    activeWeather: resolveActiveWeather(weatherMode, zoneIndex, elapsedSec, p.distance),
+    activeWeather: effectiveWeather,
     activeTimeOfDay: tod.activeTimeOfDay,
     skyThemeId: skyTheme.id,
     skyThemeName: skyTheme.name,
+    activeZoneEvent,
     difficulty: p.difficulty,
   };
 }

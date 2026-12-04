@@ -32,6 +32,7 @@ import { AVATAR_FRAMES, AVATAR_ITEMS } from '../game/avatarCatalog';
 import { computeLevelProgress } from '../game/squadMatch';
 import type { PersistentSaveData } from '../game/types';
 import { GoogleMarkSvg, PlayerAvatarSvg } from './GameIcons';
+import { HardAchievementBadgeStrip } from './HardAchievementBadgeStrip';
 
 function resolveCommunityAvatarAndFrame(
   seedKey: string,
@@ -270,7 +271,7 @@ export function LobbyChatPanel({
       </div>
 
       {/* Main Centered Chat Communications Container */}
-      <div className="relative z-10 w-full max-w-2xl h-full flex flex-col px-3 pt-3 pb-2.5 sm:px-5 sm:pt-4 sm:pb-3 gap-2.5 overflow-hidden">
+      <div className="relative z-10 w-full max-w-2xl h-full flex flex-col px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(2.75rem,calc(env(safe-area-inset-bottom)+1.25rem))] sm:px-5 sm:pt-4 sm:pb-3 gap-2.5 overflow-hidden">
         {/* Top Metallic Header + Right Stacked Close & Mute Buttons */}
         <header className="relative flex items-center justify-center pt-0.5 pb-1 shrink-0 min-h-[76px] sm:min-h-[84px]">
           <div className="flex flex-col items-center text-center leading-none px-12">
@@ -529,6 +530,22 @@ export function LobbyChatPanel({
                           <span className="text-[10px] sm:text-xs font-extrabold text-amber-300">
                             [LVL {displayLevel}]
                           </span>
+                          <HardAchievementBadgeStrip
+                            metrics={
+                              isSelf
+                                ? {
+                                    level: selfLevel,
+                                    bestDistance: save.bestDistance,
+                                    totalDistance: save.totalDistance,
+                                    matchesWon: save.matchesWon,
+                                  }
+                                : {
+                                    level: displayLevel,
+                                    bestDistance: displayLevel * 220,
+                                  }
+                            }
+                            size="xs"
+                          />
                           <span className="ml-auto text-[10px] sm:text-xs font-bold text-slate-300/80 tabular-nums shrink-0">
                             {formatChatTimestamp(msg.createdAtMs)}
                           </span>
@@ -652,6 +669,22 @@ export function LobbyChatPanel({
                       <span className="text-[11px] sm:text-xs font-extrabold uppercase tracking-wide text-amber-300/95">
                         [LVL {displayLevel}]
                       </span>
+                      <HardAchievementBadgeStrip
+                        metrics={
+                          isSelf
+                            ? {
+                                level: selfLevel,
+                                bestDistance: save.bestDistance,
+                                totalDistance: save.totalDistance,
+                                matchesWon: save.matchesWon,
+                              }
+                            : {
+                                level: displayLevel,
+                                bestDistance: displayLevel * 220,
+                              }
+                        }
+                        size="xs"
+                      />
                       <span className="ml-auto text-[11px] sm:text-xs font-bold text-slate-300/80 tabular-nums shrink-0">
                         {formatChatTimestamp(msg.createdAtMs)}
                       </span>
@@ -949,7 +982,7 @@ export function DailyLeaderboardModal({
       </div>
 
       {/* Main Centered Leaderboard Column */}
-      <div className="relative z-10 w-full max-w-2xl h-full flex flex-col px-3 pt-3 pb-2.5 sm:px-5 sm:pt-4 sm:pb-3 gap-2.5 overflow-hidden">
+      <div className="relative z-10 w-full max-w-2xl h-full flex flex-col px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(2.75rem,calc(env(safe-area-inset-bottom)+1.25rem))] sm:px-5 sm:pt-4 sm:pb-3 gap-2.5 overflow-hidden">
         {/* Top Header: RG Emblem | KING OF THE SECTOR / LEADERBOARD | Close X */}
         <header className="flex items-start justify-between gap-2 shrink-0">
           <div className="w-10 h-10 flex items-center justify-center shrink-0">
@@ -1069,6 +1102,24 @@ export function DailyLeaderboardModal({
                 <span className="mt-1.5 text-[11px] sm:text-sm font-black uppercase tracking-wide text-white truncate w-full">
                   {top2.playerName}
                 </span>
+                <HardAchievementBadgeStrip
+                  metrics={
+                    top2.isLocal
+                      ? {
+                          level: runnerLevel,
+                          bestDistance: save.bestDistance,
+                          totalDistance: save.totalDistance,
+                          matchesWon: save.matchesWon,
+                        }
+                      : {
+                          level: Math.max(1, 1 + Math.floor(top2.bestDistance / 600)),
+                          bestDistance: top2.bestDistance,
+                          matchesWon: top2.matchesWon,
+                        }
+                  }
+                  size="xs"
+                  className="mt-0.5"
+                />
                 <span className="text-xs sm:text-sm font-black text-cyan-300 tabular-nums">
                   {getMetric(top2).toLocaleString()} M
                 </span>
@@ -1148,6 +1199,24 @@ export function DailyLeaderboardModal({
                 <span className="mt-1.5 text-xs sm:text-base font-black uppercase tracking-wide text-white truncate w-full">
                   {top1.playerName}
                 </span>
+                <HardAchievementBadgeStrip
+                  metrics={
+                    top1.isLocal
+                      ? {
+                          level: runnerLevel,
+                          bestDistance: save.bestDistance,
+                          totalDistance: save.totalDistance,
+                          matchesWon: save.matchesWon,
+                        }
+                      : {
+                          level: Math.max(1, 1 + Math.floor(top1.bestDistance / 600)),
+                          bestDistance: top1.bestDistance,
+                          matchesWon: top1.matchesWon,
+                        }
+                  }
+                  size="xs"
+                  className="mt-0.5"
+                />
                 <span className="text-sm sm:text-lg font-black text-amber-300 tabular-nums leading-tight">
                   {getMetric(top1).toLocaleString()} M
                 </span>
@@ -1208,6 +1277,24 @@ export function DailyLeaderboardModal({
                 <span className="mt-1.5 text-[11px] sm:text-sm font-black uppercase tracking-wide text-white truncate w-full">
                   {top3.playerName}
                 </span>
+                <HardAchievementBadgeStrip
+                  metrics={
+                    top3.isLocal
+                      ? {
+                          level: runnerLevel,
+                          bestDistance: save.bestDistance,
+                          totalDistance: save.totalDistance,
+                          matchesWon: save.matchesWon,
+                        }
+                      : {
+                          level: Math.max(1, 1 + Math.floor(top3.bestDistance / 600)),
+                          bestDistance: top3.bestDistance,
+                          matchesWon: top3.matchesWon,
+                        }
+                  }
+                  size="xs"
+                  className="mt-0.5"
+                />
                 <span className="text-xs sm:text-sm font-black text-orange-300 tabular-nums">
                   {getMetric(top3).toLocaleString()} M
                 </span>
@@ -1281,6 +1368,23 @@ export function DailyLeaderboardModal({
                           YOU
                         </span>
                       )}
+                      <HardAchievementBadgeStrip
+                        metrics={
+                          isLocal
+                            ? {
+                                level: runnerLevel,
+                                bestDistance: save.bestDistance,
+                                totalDistance: save.totalDistance,
+                                matchesWon: save.matchesWon,
+                              }
+                            : {
+                                level: Math.max(1, 1 + Math.floor(row.bestDistance / 600)),
+                                bestDistance: row.bestDistance,
+                                matchesWon: row.matchesWon,
+                              }
+                        }
+                        size="xs"
+                      />
                     </div>
                     <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 truncate">
                       {row.title}
@@ -1331,9 +1435,20 @@ export function DailyLeaderboardModal({
             />
 
             <div className="min-w-0 flex-1 flex flex-col leading-tight">
-              <span className="text-xs sm:text-lg font-black uppercase tracking-wide text-amber-300 truncate">
-                YOU ({save.playerName})
-              </span>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="text-xs sm:text-lg font-black uppercase tracking-wide text-amber-300 truncate">
+                  YOU ({save.playerName})
+                </span>
+                <HardAchievementBadgeStrip
+                  metrics={{
+                    level: runnerLevel,
+                    bestDistance: save.bestDistance,
+                    totalDistance: save.totalDistance,
+                    matchesWon: save.matchesWon,
+                  }}
+                  size="xs"
+                />
+              </div>
               <div className="flex items-center gap-2 mt-0.5 flex-wrap">
                 <span className="text-[11px] sm:text-xs font-black uppercase tracking-wider text-cyan-300">
                   LEVEL <span className="text-amber-300">{runnerLevel}</span>

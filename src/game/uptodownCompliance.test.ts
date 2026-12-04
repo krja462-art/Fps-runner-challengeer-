@@ -36,7 +36,14 @@ test('configure-android.mjs injects debuggable false and signingConfig strictly 
   try {
     const appDir = path.join(tmpDir, 'android', 'app');
     const resValuesDir = path.join(appDir, 'src', 'main', 'res', 'values');
+    const javaPkgDir = path.join(appDir, 'src', 'main', 'java', 'com', 'rgmstudio', 'runnerground');
     fs.mkdirSync(resValuesDir, { recursive: true });
+    fs.mkdirSync(javaPkgDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(javaPkgDir, 'MainActivity.java'),
+      `package com.rgmstudio.runnerground;\nimport com.getcapacitor.BridgeActivity;\npublic class MainActivity extends BridgeActivity {}\n`,
+      'utf8',
+    );
     fs.writeFileSync(
       path.join(appDir, 'src', 'main', 'AndroidManifest.xml'),
       `<?xml version="1.0" encoding="utf-8"?>
@@ -89,6 +96,36 @@ test('configure-android.mjs injects debuggable false and signingConfig strictly 
     assert.ok(
       signingConfigUseIdx > buildTypesIdx,
       'signingConfig signingConfigs.release MUST be inside buildTypes.release',
+    );
+    assert.ok(patchedGradle.includes('versionCode 10300'));
+    assert.ok(patchedGradle.includes('versionName "1.3.0"'));
+
+    const patchedManifest = fs.readFileSync(path.join(appDir, 'src', 'main', 'AndroidManifest.xml'), 'utf8');
+    assert.ok(
+      patchedManifest.includes('com.google.android.gms.ads.APPLICATION_ID'),
+      'AndroidManifest.xml must declare com.google.android.gms.ads.APPLICATION_ID for AdMob SDK',
+    );
+    assert.ok(
+      patchedManifest.includes('ca-app-pub-5521483172705849~8738745039'),
+      'AndroidManifest.xml must default to live RGM AdMob App ID',
+    );
+    assert.ok(
+      patchedManifest.includes('android.permission.RECORD_AUDIO'),
+      'AndroidManifest.xml must declare RECORD_AUDIO for live gameplay voice chat',
+    );
+
+    const patchedMainActivity = fs.readFileSync(path.join(javaPkgDir, 'MainActivity.java'), 'utf8');
+    assert.ok(
+      patchedMainActivity.includes('WindowInsetsControllerCompat'),
+      'MainActivity.java must use WindowInsetsControllerCompat for Android 11+ Sticky Immersive mode',
+    );
+    assert.ok(
+      patchedMainActivity.includes('SYSTEM_UI_FLAG_HIDE_NAVIGATION'),
+      'MainActivity.java must include legacy SYSTEM_UI_FLAG_HIDE_NAVIGATION fallback',
+    );
+    assert.ok(
+      patchedMainActivity.includes('RESOURCE_AUDIO_CAPTURE'),
+      'MainActivity.java must forward WebView audio capture permissions for live voice chat',
     );
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });

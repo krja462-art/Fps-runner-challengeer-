@@ -1,9 +1,11 @@
 import type {
   ActiveTimeOfDay,
   ActiveWeather,
+  ActiveZoneEventState,
   SkyboxThemeId,
   TimeOfDayMode,
   WeatherMode,
+  ZoneEventId,
 } from './types';
 
 export interface DistrictZoneConfig {
@@ -974,6 +976,133 @@ export function resolveSkyboxThemeForRun(
   const nextId = SKYBOX_THEME_ORDER[(baseIdx + stageOffset) % SKYBOX_THEME_ORDER.length];
   return SKYBOX_THEMES[nextId];
 }
+
+export interface ZoneEventConfig {
+  id: ZoneEventId;
+  name: string;
+  subtitle: string;
+  buffLabel: string;
+  durationSec: number;
+  speedMultiplier: number;
+  coinSpawnMultiplier: number;
+  scoreMultiplier: number;
+  weatherOverride: ActiveWeather | null;
+  fogTintHex: number;
+  skyGlowHex: number;
+  accentHex: number;
+  secondaryHex: number;
+  bloomBoost: number;
+  fovBoostDeg: number;
+  cssAccent: string;
+}
+
+export const ZONE_EVENT_ORDER: readonly ZoneEventId[] = [
+  'cyber_storm',
+  'neon_leak',
+  'overdrive_surge',
+];
+
+export const ZONE_EVENTS: Record<ZoneEventId, ZoneEventConfig> = {
+  cyber_storm: {
+    id: 'cyber_storm',
+    name: 'CYBER-STORM',
+    subtitle: 'HIGH-VOLTAGE OVERDRIVE',
+    buffLabel: '+24% SPEED · STORM SURGE',
+    durationSec: 11.5,
+    speedMultiplier: 1.24,
+    coinSpawnMultiplier: 1.0,
+    scoreMultiplier: 1.25,
+    weatherOverride: 'storm',
+    fogTintHex: 0x1b1246,
+    skyGlowHex: 0x38bdf8,
+    accentHex: 0x38bdf8,
+    secondaryHex: 0xa855f7,
+    bloomBoost: 0.24,
+    fovBoostDeg: 6.0,
+    cssAccent: '#38bdf8',
+  },
+  neon_leak: {
+    id: 'neon_leak',
+    name: 'NEON-LEAK',
+    subtitle: 'HYPER-COIN SURGE',
+    buffLabel: '3X COINS · +10% SPEED',
+    durationSec: 12.0,
+    speedMultiplier: 1.1,
+    coinSpawnMultiplier: 2.6,
+    scoreMultiplier: 1.15,
+    weatherOverride: 'fog',
+    fogTintHex: 0x0a3834,
+    skyGlowHex: 0x34d399,
+    accentHex: 0x34d399,
+    secondaryHex: 0xfacc15,
+    bloomBoost: 0.26,
+    fovBoostDeg: 2.8,
+    cssAccent: '#34d399',
+  },
+  overdrive_surge: {
+    id: 'overdrive_surge',
+    name: 'SOLAR OVERDRIVE',
+    subtitle: 'HYPER-VELOCITY FLARE',
+    buffLabel: '+18% SPEED · 2X SCORE',
+    durationSec: 10.5,
+    speedMultiplier: 1.18,
+    coinSpawnMultiplier: 1.35,
+    scoreMultiplier: 2.0,
+    weatherOverride: null,
+    fogTintHex: 0x3b1710,
+    skyGlowHex: 0xfb923c,
+    accentHex: 0xfb923c,
+    secondaryHex: 0xf43f5e,
+    bloomBoost: 0.22,
+    fovBoostDeg: 4.5,
+    cssAccent: '#fb923c',
+  },
+};
+
+export function getZoneEventConfig(id: ZoneEventId | null): ZoneEventConfig | null {
+  if (!id) return null;
+  return ZONE_EVENTS[id] ?? null;
+}
+
+/**
+ * Picks a randomized Zone Event while avoiding back-to-back repeats for maximum replayability.
+ */
+export function pickRandomZoneEvent(
+  rand01: number,
+  previousId: ZoneEventId | null = null,
+): ZoneEventId {
+  const pool = previousId
+    ? ZONE_EVENT_ORDER.filter((id) => id !== previousId)
+    : [...ZONE_EVENT_ORDER];
+  const clamped = Math.max(0, Math.min(0.999999, Number.isFinite(rand01) ? rand01 : 0));
+  return pool[Math.floor(clamped * pool.length)] ?? 'cyber_storm';
+}
+
+export function buildActiveZoneEventState(
+  id: ZoneEventId | null,
+  remainingSec: number,
+  durationSec: number,
+): ActiveZoneEventState | null {
+  const cfg = getZoneEventConfig(id);
+  if (!cfg || remainingSec <= 0) return null;
+  const safeDuration = Math.max(0.1, durationSec || cfg.durationSec);
+  return {
+    id: cfg.id,
+    name: cfg.name,
+    subtitle: cfg.subtitle,
+    buffLabel: cfg.buffLabel,
+    remainingSec: Math.max(0, Math.min(safeDuration, remainingSec)),
+    durationSec: safeDuration,
+    speedMultiplier: cfg.speedMultiplier,
+    coinSpawnMultiplier: cfg.coinSpawnMultiplier,
+    scoreMultiplier: cfg.scoreMultiplier,
+    accentHex: cfg.accentHex,
+    secondaryHex: cfg.secondaryHex,
+    cssAccent: cfg.cssAccent,
+    weatherOverride: cfg.weatherOverride,
+  };
+}
+
 
 
 

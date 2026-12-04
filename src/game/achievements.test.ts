@@ -6,26 +6,26 @@ import {
   getFeaturedAchievements,
 } from './economy';
 
-test('computeRunnerAchievements returns 8 tiered badges with accurate unlock thresholds', () => {
+test('computeRunnerAchievements returns 14 tiered badges with accurate unlock thresholds', () => {
   const defaultSave = createDefaultSaveData();
   const base = computeRunnerAchievements(defaultSave);
-  assert.equal(base.length, 8);
+  assert.equal(base.length, 14);
   assert.equal(base.every((a) => !a.unlocked), true);
 
   const proSave = {
     ...defaultSave,
-    bestDistance: 1200,
+    bestDistance: 15000,
     bestTopSpeedKmh: 152,
     coins: 2000,
     highScore: 18500,
-    matchesWon: 6,
-    totalDistance: 12_000_000, // 12,000 km -> Level 2
+    matchesWon: 12,
+    totalDistance: 500_000, // Level 51
     magnetLevel: 2,
     multiplierLevel: 2,
     hoverboardLevel: 2,
   };
   const unlocked = computeRunnerAchievements(proSave);
-  assert.equal(unlocked.filter((a) => a.unlocked).length, 8);
+  assert.equal(unlocked.filter((a) => a.unlocked).length, 14);
   assert.equal(unlocked.find((a) => a.id === 'marathon_runner')?.rarity, 'mythic');
   assert.equal(unlocked.find((a) => a.id === 'king_sector')?.rarity, 'platinum');
 });

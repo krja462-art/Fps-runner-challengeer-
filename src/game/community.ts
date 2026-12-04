@@ -26,6 +26,7 @@ export interface DailyLeaderboardRow {
   bestDistance: number;
   title: string;
   updatedAtMs: number;
+  matchesWon?: number;
   isLocal?: boolean;
 }
 

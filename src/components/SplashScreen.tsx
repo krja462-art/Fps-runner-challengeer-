@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import type { RunnerStatsProfile } from '../firebase/squadMatchService';
+import { soundEngine } from '../game/audio';
 import { MAX_PLAYER_NAME_LENGTH, sanitizePhotoUrl } from '../game/economy';
 import type { AvatarSource, AvatarStyle, PersistentSaveData } from '../game/types';
 import { AVATAR_PORTRAITS, GoogleMarkSvg, PlayerAvatarSvg } from './GameIcons';
@@ -102,6 +103,7 @@ export function SplashScreen({
 
   useEffect(() => {
     const raf = window.requestAnimationFrame(() => setEntered(true));
+    soundEngine.startLobbyMusic();
     return () => window.cancelAnimationFrame(raf);
   }, []);
 
@@ -132,7 +134,11 @@ export function SplashScreen({
   return (
     <div
       data-testid="splash-screen"
-      className={`fixed inset-0 z-40 overflow-hidden bg-[#06080e] flex flex-col justify-between transition-all duration-500 ease-out ${
+      onPointerDown={() => {
+        soundEngine.unlock();
+        soundEngine.startLobbyMusic();
+      }}
+      className={`fixed inset-0 z-40 overflow-hidden bg-[#06080e] flex flex-col justify-between pb-[max(1.25rem,env(safe-area-inset-bottom))] transition-all duration-500 ease-out ${
         entered ? 'opacity-100 scale-100' : 'opacity-0 scale-[0.985]'
       }`}
     >
@@ -395,7 +401,7 @@ export function SplashScreen({
         <div className="pt-1 text-[10px] sm:text-[11px] leading-snug text-slate-400">
           <p>{t.terms}</p>
           <p className="mt-0.5 font-bold tracking-wider uppercase text-slate-500">
-            v1.2.0 - RGM STUDIO
+            v1.3.0 - RGM STUDIO
           </p>
         </div>
       </footer>

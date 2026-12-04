@@ -4,6 +4,8 @@ import {
   AVATAR_ITEMS,
   DEFAULT_AVATAR_FRAME_ID,
   DEFAULT_AVATAR_ID,
+  WELCOME_GIFT_AVATAR_ID,
+  WELCOME_GIFT_FRAME_ID,
 } from './avatarCatalog';
 import {
   BOARD_SKINS,
@@ -22,6 +24,7 @@ import type {
   GameSettingsPatch,
   GraphicsQuality,
   HandStyle,
+  HapticIntensity,
   HoverboardTrailConfig,
   HoverboardTrailId,
   MatchHistoryItem,
@@ -31,12 +34,20 @@ import type {
   WeatherMode,
 } from './types';
 
+export const HAPTIC_INTENSITY_OPTIONS: Array<{ id: HapticIntensity; label: string }> = [
+  { id: 'off', label: 'Off' },
+  { id: 'low', label: 'Low' },
+  { id: 'medium', label: 'Medium' },
+  { id: 'high', label: 'High' },
+];
+
 export const DEFAULT_GAME_SETTINGS: Required<GameSettingsPatch> = {
   controlSensitivity: 50,
   graphicsQuality: 'high',
   targetFps: 60,
   musicEnabled: true,
   sfxEnabled: true,
+  hapticIntensity: 'medium',
   handStyle: 'robot',
 };
 
@@ -68,6 +79,8 @@ export function sanitizePhotoUrl(raw: unknown): string {
 export const STORAGE_KEY = 'neon_rail_fps_save_v1';
 export const MAX_UPGRADE_LEVEL = 5;
 export const AD_REWARD_COINS = 100;
+export const DAILY_AD_REWARD_COINS = 200;
+export const WELCOME_GIFT_COINS = 200;
 
 export const DIFFICULTY_CONFIGS: DifficultyConfig[] = [
   {
@@ -270,8 +283,14 @@ export function createDefaultSaveData(): PersistentSaveData {
     targetFps: DEFAULT_GAME_SETTINGS.targetFps,
     musicEnabled: DEFAULT_GAME_SETTINGS.musicEnabled,
     sfxEnabled: DEFAULT_GAME_SETTINGS.sfxEnabled,
+    hapticIntensity: DEFAULT_GAME_SETTINGS.hapticIntensity,
     muted: false,
     hasEnteredLobby: false,
+    dailyAdRewardDateKey: '',
+    dailyRewardStreak: 0,
+    welcomeCoinClaimed: false,
+    welcomeBundleClaimed: false,
+    welcomeRewardDismissed: false,
   };
 }
 
@@ -415,6 +434,13 @@ export function loadSaveData(): PersistentSaveData {
       typeof parsed.musicEnabled === 'boolean' ? parsed.musicEnabled : !legacyMuted;
     const sfxEnabled =
       typeof parsed.sfxEnabled === 'boolean' ? parsed.sfxEnabled : !legacyMuted;
+    const hapticIntensity: HapticIntensity =
+      parsed.hapticIntensity === 'off' ||
+      parsed.hapticIntensity === 'low' ||
+      parsed.hapticIntensity === 'medium' ||
+      parsed.hapticIntensity === 'high'
+        ? parsed.hapticIntensity
+        : defaults.hapticIntensity;
     const muted = !musicEnabled && !sfxEnabled;
     const bestTopSpeedKmh =
       typeof parsed.bestTopSpeedKmh === 'number' && Number.isFinite(parsed.bestTopSpeedKmh)
@@ -478,8 +504,20 @@ export function loadSaveData(): PersistentSaveData {
       targetFps,
       musicEnabled,
       sfxEnabled,
+      hapticIntensity,
       muted,
       hasEnteredLobby: Boolean(parsed.hasEnteredLobby),
+      dailyAdRewardDateKey:
+        typeof parsed.dailyAdRewardDateKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.dailyAdRewardDateKey)
+          ? parsed.dailyAdRewardDateKey
+          : '',
+      dailyRewardStreak:
+        typeof parsed.dailyRewardStreak === 'number' && Number.isFinite(parsed.dailyRewardStreak)
+          ? Math.max(0, Math.min(365, Math.floor(parsed.dailyRewardStreak)))
+          : 0,
+      welcomeCoinClaimed: Boolean(parsed.welcomeCoinClaimed),
+      welcomeBundleClaimed: Boolean(parsed.welcomeBundleClaimed),
+      welcomeRewardDismissed: Boolean(parsed.welcomeRewardDismissed),
     };
   } catch {
     return defaults;
@@ -787,6 +825,136 @@ export function grantAdReward(save: PersistentSaveData, amount = AD_REWARD_COINS
   };
 }
 
+function getPreviousDateKey(dateKey: string): string {
+  const parsed = new Date(`${dateKey}T00:00:00.000Z`);
+  if (Number.isNaN(parsed.getTime())) return '';
+  parsed.setUTCDate(parsed.getUTCDate() - 1);
+  return parsed.toISOString().slice(0, 10);
+}
+
+/**
+ * Checks whether the daily 200-coin Watch-Ad reward is available to claim today.
+ */
+export function canClaimDailyAdReward(
+  save: Pick<PersistentSaveData, 'dailyAdRewardDateKey'>,
+  todayKey = getTodayDateKey(),
+): boolean {
+  return save.dailyAdRewardDateKey !== todayKey;
+}
+
+/**
+ * Claims the Daily 200-Coin Watch-Ad Reward once per calendar day and tracks consecutive streak.
+ */
+export function claimDailyAdReward(
+  save: PersistentSaveData,
+  todayKey = getTodayDateKey(),
+): { save: PersistentSaveData; claimed: boolean; rewardCoins: number; streak: number } {
+  if (!canClaimDailyAdReward(save, todayKey)) {
+    return {
+      save,
+      claimed: false,
+      rewardCoins: 0,
+      streak: save.dailyRewardStreak,
+    };
+  }
+  const yesterdayKey = getPreviousDateKey(todayKey);
+  const nextStreak =
+    save.dailyAdRewardDateKey && save.dailyAdRewardDateKey === yesterdayKey
+      ? Math.min(365, save.dailyRewardStreak + 1)
+      : 1;
+  return {
+    save: {
+      ...save,
+      coins: save.coins + DAILY_AD_REWARD_COINS,
+      dailyAdRewardDateKey: todayKey,
+      dailyRewardStreak: nextStreak,
+    },
+    claimed: true,
+    rewardCoins: DAILY_AD_REWARD_COINS,
+    streak: nextStreak,
+  };
+}
+
+/**
+ * Returns true when a first-time logged-in user still has unclaimed Welcome Starter gifts
+ * and has not dismissed the onboarding Welcome modal.
+ */
+export function shouldShowWelcomeGiftModal(
+  save: Pick<
+    PersistentSaveData,
+    'welcomeRewardDismissed' | 'welcomeCoinClaimed' | 'welcomeBundleClaimed'
+  >,
+): boolean {
+  if (save.welcomeRewardDismissed) return false;
+  return !save.welcomeCoinClaimed || !save.welcomeBundleClaimed;
+}
+
+/**
+ * Claims the First-Time Starter +200 Coins Welcome Bonus (one-time per profile).
+ */
+export function claimWelcomeCoinBonus(
+  save: PersistentSaveData,
+): { save: PersistentSaveData; claimed: boolean; rewardCoins: number } {
+  if (save.welcomeCoinClaimed) {
+    return { save, claimed: false, rewardCoins: 0 };
+  }
+  return {
+    save: {
+      ...save,
+      coins: save.coins + WELCOME_GIFT_COINS,
+      welcomeCoinClaimed: true,
+    },
+    claimed: true,
+    rewardCoins: WELCOME_GIFT_COINS,
+  };
+}
+
+/**
+ * Claims the First-Time Watch-Ad Exclusive Avatar + Matching Frame Bundle
+ * and immediately equips both so the player sees their new HD avatar live in the Lobby.
+ */
+export function claimWelcomeAvatarBundle(
+  save: PersistentSaveData,
+): { save: PersistentSaveData; claimed: boolean; avatarId: string; frameId: string } {
+  if (save.welcomeBundleClaimed) {
+    return {
+      save,
+      claimed: false,
+      avatarId: WELCOME_GIFT_AVATAR_ID,
+      frameId: WELCOME_GIFT_FRAME_ID,
+    };
+  }
+  const nextUnlockedAvatars = save.unlockedAvatars.includes(WELCOME_GIFT_AVATAR_ID)
+    ? save.unlockedAvatars
+    : [...save.unlockedAvatars, WELCOME_GIFT_AVATAR_ID];
+  const nextUnlockedFrames = save.unlockedAvatarFrames.includes(WELCOME_GIFT_FRAME_ID)
+    ? save.unlockedAvatarFrames
+    : [...save.unlockedAvatarFrames, WELCOME_GIFT_FRAME_ID];
+
+  return {
+    save: {
+      ...save,
+      unlockedAvatars: nextUnlockedAvatars,
+      equippedAvatarId: WELCOME_GIFT_AVATAR_ID,
+      unlockedAvatarFrames: nextUnlockedFrames,
+      equippedAvatarFrameId: WELCOME_GIFT_FRAME_ID,
+      avatarSource: 'preset',
+      welcomeBundleClaimed: true,
+    },
+    claimed: true,
+    avatarId: WELCOME_GIFT_AVATAR_ID,
+    frameId: WELCOME_GIFT_FRAME_ID,
+  };
+}
+
+export function dismissWelcomeGiftModal(save: PersistentSaveData): PersistentSaveData {
+  if (save.welcomeRewardDismissed) return save;
+  return {
+    ...save,
+    welcomeRewardDismissed: true,
+  };
+}
+
 export function recordSquadMatchResult(
   save: PersistentSaveData,
   won: boolean,
@@ -893,6 +1061,13 @@ export function applyGameSettings(
     typeof patch.musicEnabled === 'boolean' ? patch.musicEnabled : save.musicEnabled;
   const sfxEnabled =
     typeof patch.sfxEnabled === 'boolean' ? patch.sfxEnabled : save.sfxEnabled;
+  const hapticIntensity: HapticIntensity =
+    patch.hapticIntensity === 'off' ||
+    patch.hapticIntensity === 'low' ||
+    patch.hapticIntensity === 'medium' ||
+    patch.hapticIntensity === 'high'
+      ? patch.hapticIntensity
+      : save.hapticIntensity ?? DEFAULT_GAME_SETTINGS.hapticIntensity;
   const handStyle: HandStyle = 'robot';
   return {
     ...save,
@@ -901,6 +1076,7 @@ export function applyGameSettings(
     targetFps,
     musicEnabled,
     sfxEnabled,
+    hapticIntensity,
     muted: !musicEnabled && !sfxEnabled,
     handStyle,
   };
@@ -1096,7 +1272,154 @@ export function computeRunnerAchievements(save: PersistentSaveData): RunnerAchie
       unlocked: level >= 2,
       tier: 'emerald',
     },
+    {
+      id: 'iron_marathon',
+      title: 'IRON MARATHON',
+      subtitle: 'Survive 3,000 m in a single high-speed run',
+      category: 'SPRINT',
+      rarity: 'gold',
+      icon: 'flame',
+      code: 'BDG-09',
+      current: Math.min(3000, Math.round(save.bestDistance)),
+      target: 3000,
+      unit: 'm',
+      unlocked: save.bestDistance >= 3000,
+      tier: 'gold',
+    },
+    {
+      id: 'cyber_veteran',
+      title: 'CYBER VETERAN',
+      subtitle: 'Reach Runner Level 5 across career runs',
+      category: 'MASTERY',
+      rarity: 'platinum',
+      icon: 'shield',
+      code: 'BDG-10',
+      current: Math.min(5, level),
+      target: 5,
+      unit: 'lvl',
+      unlocked: level >= 5,
+      tier: 'cyan',
+    },
+    {
+      id: 'hyper_odyssey',
+      title: 'HYPER ODYSSEY',
+      subtitle: 'Sprint 8,000 m in one run through lethal laser zones',
+      category: 'SPRINT',
+      rarity: 'platinum',
+      icon: 'bolt',
+      code: 'BDG-11',
+      current: Math.min(8000, Math.round(save.bestDistance)),
+      target: 8000,
+      unit: 'm',
+      unlocked: save.bestDistance >= 8000,
+      tier: 'gold',
+    },
+    {
+      id: 'apex_phantom',
+      title: 'APEX PHANTOM',
+      subtitle: 'Ascend to Runner Level 15 elite mastery',
+      category: 'MASTERY',
+      rarity: 'mythic',
+      icon: 'crown',
+      code: 'BDG-12',
+      current: Math.min(15, level),
+      target: 15,
+      unit: 'lvl',
+      unlocked: level >= 15,
+      tier: 'gold',
+    },
+    {
+      id: 'quantum_legend',
+      title: 'QUANTUM LEGEND',
+      subtitle: 'Ascend to Runner Level 30 supreme tier',
+      category: 'MASTERY',
+      rarity: 'mythic',
+      icon: 'speed',
+      code: 'BDG-13',
+      current: Math.min(30, level),
+      target: 30,
+      unit: 'lvl',
+      unlocked: level >= 30,
+      tier: 'emerald',
+    },
+    {
+      id: 'cyber_immortal',
+      title: 'CYBER IMMORTAL',
+      subtitle: 'Reach Runner Level 50 or 15,000 m single-run distance',
+      category: 'COMBAT',
+      rarity: 'mythic',
+      icon: 'trophy',
+      code: 'BDG-14',
+      current: Math.min(50, level),
+      target: 50,
+      unit: 'lvl',
+      unlocked: level >= 50 || save.bestDistance >= 15000,
+      tier: 'emerald',
+    },
   ];
+}
+
+export interface ProfileBadgeMetrics {
+  level: number;
+  bestDistance?: number;
+  totalDistance?: number;
+  matchesWon?: number;
+  highScore?: number;
+  topSpeedKmh?: number;
+  coins?: number;
+}
+
+/**
+ * Selects up to 3 hardest achievement badges earned by any runner based on their level & distance
+ * for display alongside their Avatar + Frame on Leaderboard, Chat, Matchmaking, and Profile cards.
+ */
+export function computeTopHardBadgesForProfile(
+  metrics: ProfileBadgeMetrics,
+  limit = 3,
+): RunnerAchievement[] {
+  const safeLevel = Math.max(1, Math.min(100, Math.floor(metrics.level || 1)));
+  const bestDist = Math.max(0, Math.round(metrics.bestDistance ?? 0));
+  const totalDist = Math.max(
+    bestDist,
+    Math.round(metrics.totalDistance ?? Math.max(0, (safeLevel - 1) * 10_000_000)),
+  );
+  const wins = Math.max(0, Math.floor(metrics.matchesWon ?? (safeLevel >= 4 ? 5 : 0)));
+  const score = Math.max(0, Math.round(metrics.highScore ?? bestDist * 3.8));
+  const topSpeed = Math.max(0, Math.round(metrics.topSpeedKmh ?? (bestDist >= 1000 ? 148 : bestDist >= 400 ? 115 : 85)));
+
+  const syntheticSave: PersistentSaveData = {
+    ...createDefaultSaveData(),
+    totalDistance: totalDist,
+    bestDistance: bestDist,
+    matchesWon: wins,
+    highScore: score,
+    bestTopSpeedKmh: topSpeed,
+    coins: Math.max(0, Math.floor(metrics.coins ?? (safeLevel >= 3 ? 1600 : 120))),
+  };
+
+  const all = computeRunnerAchievements(syntheticSave);
+  const unlocked = all
+    .filter((a) => a.unlocked)
+    .sort((a, b) => {
+      const rarityDiff = RARITY_WEIGHT[b.rarity] - RARITY_WEIGHT[a.rarity];
+      if (rarityDiff !== 0) return rarityDiff;
+      return b.target - a.target;
+    });
+
+  if (unlocked.length >= limit) {
+    return unlocked.slice(0, limit);
+  }
+
+  // Fill remaining slots with highest-tier milestone badges closest to unlocking so 3 badges always render
+  const remaining = all
+    .filter((a) => !a.unlocked)
+    .sort((a, b) => {
+      const rarityDiff = RARITY_WEIGHT[b.rarity] - RARITY_WEIGHT[a.rarity];
+      if (rarityDiff !== 0) return rarityDiff;
+      return b.current / Math.max(1, b.target) - a.current / Math.max(1, a.target);
+    });
+
+  return [...unlocked, ...remaining].slice(0, limit);
 }
 
 /**

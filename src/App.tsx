@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
+import { DailyRewardModal, WelcomeGiftModal } from './components/DailyAndWelcomeRewardsModal';
 import { GameHUD, type CoinEarnPopupEvent } from './components/GameHUD';
 import { GameOverModal } from './components/GameOverModal';
 import { IntroSplashScreen } from './components/IntroSplashScreen';
@@ -40,7 +41,9 @@ import {
   updateRunnerCloudProfile,
   type RunnerStatsProfile,
 } from './firebase/squadMatchService';
+import { initializeAdMob, maybeShowPostMatchInterstitial } from './game/admobService';
 import { soundEngine } from './game/audio';
+import { setGlobalHapticIntensity } from './game/haptics';
 import {
   buildDisplayLeaderboard,
   sanitizeChatText,
@@ -61,7 +64,11 @@ import {
   appendMatchHistory,
   applyGameSettings,
   applyGoogleAuthToSave,
+  claimDailyAdReward,
+  claimWelcomeAvatarBundle,
+  claimWelcomeCoinBonus,
   clearGoogleAvatarOnSignOut,
+  dismissWelcomeGiftModal,
   getRunnerLevelFromSave,
   getTodayDateKey,
   grantAdReward,
@@ -75,9 +82,16 @@ import {
   recordSquadMatchResult,
   resetGameSettings,
   resolveDifficultyForLevel,
+  shouldShowWelcomeGiftModal,
   updatePlayerProfile,
 } from './game/economy';
 import { RunnerEngine } from './game/RunnerEngine';
+import { GameStateManager } from './game/stateManager';
+import {
+  INITIAL_VOICE_CHAT_STATE,
+  LiveVoiceChatController,
+  type VoiceChatState,
+} from './game/voiceChatService';
 import {
   createRankUpPreviewEvent,
   detectRunnerRankUp,
@@ -138,18 +152,25 @@ const INITIAL_HUD: HUDState = {
   activeTimeOfDay: resolveRealTimeTimeOfDay(),
   skyThemeId: INITIAL_SKY_THEME.id,
   skyThemeName: INITIAL_SKY_THEME.name,
+  activeZoneEvent: null,
   difficulty: 'chill',
 };
 
 export default function App() {
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<RunnerEngine | null>(null);
+  const stateManagerRef = useRef<GameStateManager>(new GameStateManager('intro'));
+  const voiceChatRef = useRef<LiveVoiceChatController | null>(null);
+  const [voiceState, setVoiceState] = useState<VoiceChatState>(INITIAL_VOICE_CHAT_STATE);
 
   const [save, setSave] = useState<PersistentSaveData>(() => loadSaveData());
   const [gameState, setGameState] = useState<GameState>('intro');
   const [hud, setHud] = useState<HUDState>(INITIAL_HUD);
   const [runStats, setRunStats] = useState<RunStats | null>(null);
   const [showShop, setShowShop] = useState(false);
+  const [showDailyReward, setShowDailyReward] = useState(false);
+  const [showWelcomeGift, setShowWelcomeGift] = useState(false);
+  const welcomeAutoShownRef = useRef(false);
   const [showExitConfirm, setShowExitConfirm] = useState(false);
   const [hitFlash, setHitFlash] = useState<'red' | 'cyan' | 'gold' | 'death' | null>(null);
   const [coinEarnEvent, setCoinEarnEvent] = useState<CoinEarnPopupEvent | null>(null);
@@ -220,6 +241,10 @@ export default function App() {
   gameStateRef.current = gameState;
   const showShopRef = useRef(showShop);
   showShopRef.current = showShop;
+  const showDailyRewardRef = useRef(showDailyReward);
+  showDailyRewardRef.current = showDailyReward;
+  const showWelcomeGiftRef = useRef(showWelcomeGift);
+  showWelcomeGiftRef.current = showWelcomeGift;
   const hudRef = useRef(hud);
   hudRef.current = hud;
   const squadMatchRef = useRef(squadMatch);
@@ -250,9 +275,57 @@ export default function App() {
       timeOfDay: 'auto',
     };
     saveRef.current = normalized;
+    setGlobalHapticIntensity(normalized.hapticIntensity ?? 'medium');
     setSave(normalized);
     persistSaveData(normalized);
     engineRef.current?.updateSaveData(normalized);
+  }, []);
+
+  useEffect(() => {
+    setGlobalHapticIntensity(save.hapticIntensity ?? 'medium');
+  }, [save.hapticIntensity]);
+
+  // Initialize & dispose Live 1v1 Gameplay Voice Chat Controller (WebRTC + Firestore signaling)
+  useEffect(() => {
+    const controller = new LiveVoiceChatController();
+    voiceChatRef.current = controller;
+    const unsub = controller.subscribe((next) => {
+      setVoiceState(next);
+    });
+    return () => {
+      unsub();
+      controller.dispose();
+      voiceChatRef.current = null;
+    };
+  }, []);
+
+  // Automatically start/refresh live voice session during active gameplay or pause, and close cleanly outside matches
+  useEffect(() => {
+    const controller = voiceChatRef.current;
+    if (!controller) return;
+    if (gameState !== 'playing' && gameState !== 'paused') {
+      controller.endSession();
+      return;
+    }
+    const localUid = authUser?.emailVerified ? authUser.uid : null;
+    const onlineOpponent = localUid
+      ? remoteMembers.find((m) => m.uid && m.uid !== localUid) ?? null
+      : null;
+    controller.startSession({
+      matchId: activeRoomId && onlineOpponent ? activeRoomId : null,
+      localUid,
+      peerUid: onlineOpponent?.uid ?? null,
+    });
+  }, [gameState, activeRoomId, authUser, remoteMembers]);
+
+  const handleToggleVoiceMic = useCallback(() => {
+    soundEngine.unlock();
+    void voiceChatRef.current?.toggleMic();
+  }, []);
+
+  const handleToggleVoiceSpeaker = useCallback(() => {
+    soundEngine.unlock();
+    voiceChatRef.current?.toggleSpeaker();
   }, []);
 
   const triggerHitFlash = useCallback((color: 'red' | 'cyan' | 'gold' | 'death') => {
@@ -388,6 +461,7 @@ export default function App() {
       setRunStats(fallbackStats);
       gameStateRef.current = 'gameover';
       setGameState('gameover');
+      void maybeShowPostMatchInterstitial();
     },
     [updateSave],
   );
@@ -1081,6 +1155,42 @@ export default function App() {
     updateSave(next);
   }, [updateSave]);
 
+  const handleClaimDailyAdCoins = useCallback(() => {
+    const res = claimDailyAdReward(saveRef.current);
+    if (res.claimed) {
+      soundEngine.playPowerUp();
+      updateSave(res.save);
+    }
+    return {
+      claimed: res.claimed,
+      rewardCoins: res.rewardCoins,
+      streak: res.streak,
+    };
+  }, [updateSave]);
+
+  const handleClaimWelcomeCoins = useCallback((): boolean => {
+    const res = claimWelcomeCoinBonus(saveRef.current);
+    if (res.claimed) {
+      soundEngine.playCoin(3);
+      updateSave(res.save);
+    }
+    return res.claimed;
+  }, [updateSave]);
+
+  const handleClaimWelcomeAvatarBundle = useCallback((): boolean => {
+    const res = claimWelcomeAvatarBundle(saveRef.current);
+    if (res.claimed) {
+      soundEngine.playPowerUp();
+      updateSave(res.save);
+    }
+    return res.claimed;
+  }, [updateSave]);
+
+  const handleDismissWelcomeGift = useCallback(() => {
+    setShowWelcomeGift(false);
+    updateSave(dismissWelcomeGiftModal(saveRef.current));
+  }, [updateSave]);
+
   const handleReviveInMatch = useCallback(() => {
     if (localRevivedOnce || matchFinalizedRef.current) return;
     setLocalEliminated(false);
@@ -1335,9 +1445,30 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [finalizeCompletedMatch, gameState]);
 
-  // Sync game state to document.body.dataset.state
+  // Sync game state to document.body.dataset.state, central GameStateManager & Android 3D WebGL loop gate
   useEffect(() => {
-    document.body.dataset.state = gameState;
+    const managedScreen = showShop ? 'shop' : gameState;
+    stateManagerRef.current.transitionTo(managedScreen, true);
+    document.body.dataset.state = managedScreen;
+    engineRef.current?.setRenderActive(stateManagerRef.current.isRender3DActive());
+  }, [gameState, showShop]);
+
+  // First-time user login Welcome Gift Modal (triggers once on entering Lobby)
+  useEffect(() => {
+    if (gameState !== 'title') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('autostart') === '1') return;
+    if (params.get('daily') === '1') {
+      setShowDailyReward(true);
+      return;
+    }
+    if (
+      !welcomeAutoShownRef.current &&
+      (params.get('welcome') === '1' || shouldShowWelcomeGiftModal(saveRef.current))
+    ) {
+      welcomeAutoShownRef.current = true;
+      setShowWelcomeGift(true);
+    }
   }, [gameState]);
 
   // Crossfade ambient zone-specific audio loop whenever HUD zoneName changes during active gameplay
@@ -1409,10 +1540,13 @@ export default function App() {
     return () => window.removeEventListener('rgm:rank-up-preview', onPreviewRankUp);
   }, []);
 
-  // Play uploaded MP3 lobby track (Terminal Overdrive) across lobby states; stop when entering gameplay
+  // Play uploaded MP3 lobby track across Login (splash), Loading, Lobby (title) & Matchmaking; stop when entering gameplay
   useEffect(() => {
     const inLobbyAudioState =
-      gameState === 'loading' || gameState === 'title' || gameState === 'matchmaking';
+      gameState === 'splash' ||
+      gameState === 'loading' ||
+      gameState === 'title' ||
+      gameState === 'matchmaking';
     if (inLobbyAudioState) {
       soundEngine.startLobbyMusic();
     } else {
@@ -1421,6 +1555,7 @@ export default function App() {
   }, [gameState]);
 
   useEffect(() => {
+    void initializeAdMob();
     return () => {
       soundEngine.stopLobbyMusic();
     };
@@ -1513,6 +1648,7 @@ export default function App() {
       },
     });
     engine.setArenaBillboardSubtitle('1V1 HEAD-TO-HEAD DUEL · LIVE');
+    engine.setRenderActive(stateManagerRef.current.isRender3DActive());
     engineRef.current = engine;
 
     // Support ?autostart=1 for automated testing and quick launch directly into active 4v4 gameplay
@@ -1537,6 +1673,14 @@ export default function App() {
       gameStateRef.current = 'playing';
       setGameState('playing');
       engine.startNewRun();
+      const forcedZoneEvent = params.get('zoneEvent');
+      if (
+        forcedZoneEvent === 'cyber_storm' ||
+        forcedZoneEvent === 'neon_leak' ||
+        forcedZoneEvent === 'overdrive_surge'
+      ) {
+        engine.triggerZoneEventNow(forcedZoneEvent);
+      }
     } else if (params.get('loading') === '1') {
       setLoadingMode('startup');
       gameStateRef.current = 'loading';
@@ -1586,6 +1730,17 @@ export default function App() {
         if (e.code === 'Escape' || e.key === 'Escape') setShowShop(false);
         return;
       }
+      if (showDailyRewardRef.current) {
+        if (e.code === 'Escape' || e.key === 'Escape') setShowDailyReward(false);
+        return;
+      }
+      if (showWelcomeGiftRef.current) {
+        if (e.code === 'Escape' || e.key === 'Escape') {
+          setShowWelcomeGift(false);
+          updateSave(dismissWelcomeGiftModal(saveRef.current));
+        }
+        return;
+      }
       if (gameStateRef.current === 'intro') {
         if (e.code === 'Enter' || e.code === 'Space' || e.code === 'Escape' || e.key === 'Escape') {
           e.preventDefault();
@@ -1615,7 +1770,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleCancelMatchmaking, handleIntroComplete, handleOpenMatchmaking, handlePause, handleResume]);
+  }, [handleCancelMatchmaking, handleIntroComplete, handleOpenMatchmaking, handlePause, handleResume, updateSave]);
 
   const activeChatMessages = authUser?.emailVerified
     ? remoteChatMessages
@@ -1737,6 +1892,7 @@ export default function App() {
           onReturnToLogin={() => void handleReturnToLogin()}
           onStart={handleOpenMatchmaking}
           onOpenShop={() => setShowShop(true)}
+          onOpenDailyReward={() => setShowDailyReward(true)}
           onToggleMute={handleToggleMute}
           onApplySettings={handleApplySettings}
           onResetSettings={handleResetSettings}
@@ -1776,6 +1932,9 @@ export default function App() {
           nearMissAlert={nearMissAlert}
           localEliminatedWhileTeamAlive={localEliminatedWhileTeamAlive}
           revivedOnce={localRevivedOnce}
+          voiceState={voiceState}
+          onToggleVoiceMic={handleToggleVoiceMic}
+          onToggleVoiceSpeaker={handleToggleVoiceSpeaker}
           onPause={handlePause}
           onReviveInMatch={handleReviveInMatch}
           onFastForwardMatch={handleFastForwardMatch}
@@ -1784,7 +1943,8 @@ export default function App() {
 
       <LevelUpBannerOverlay
         notification={activeLevelUp}
-        hapticsEnabled={!save.muted && save.sfxEnabled}
+        hapticsEnabled={!save.muted && save.sfxEnabled && save.hapticIntensity !== 'off'}
+        hapticIntensity={save.hapticIntensity}
       />
 
       {/* Synchronized 3-2-1-GO 1v1 Duel Launch Countdown Overlay */}
@@ -1846,6 +2006,27 @@ export default function App() {
           onBuyOrEquipAvatar={handleBuyOrEquipAvatar}
           onBuyOrEquipAvatarFrame={handleBuyOrEquipAvatarFrame}
           onClose={() => setShowShop(false)}
+        />
+      )}
+
+      {gameState === 'title' && showDailyReward && (
+        <DailyRewardModal
+          save={save}
+          onClaimDailyAdCoins={handleClaimDailyAdCoins}
+          onOpenWelcomeGifts={() => {
+            setShowDailyReward(false);
+            setShowWelcomeGift(true);
+          }}
+          onClose={() => setShowDailyReward(false)}
+        />
+      )}
+
+      {gameState === 'title' && showWelcomeGift && !showShop && !showDailyReward && (
+        <WelcomeGiftModal
+          save={save}
+          onClaimCoins={handleClaimWelcomeCoins}
+          onClaimAvatarBundle={handleClaimWelcomeAvatarBundle}
+          onClose={handleDismissWelcomeGift}
         />
       )}
     </main>

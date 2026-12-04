@@ -377,6 +377,61 @@
         "ready",
         "updatedAt"
       ]
+    },
+    "VoiceSignal": {
+      "title": "VoiceSignal",
+      "description": "Append-only WebRTC SDP/ICE signaling packet exchanged between live 1v1 gameplay voice chat peers inside an active squadMatch room.",
+      "type": "object",
+      "properties": {
+        "signalId": {
+          "type": "string",
+          "maxLength": 140,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "matchId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "targetUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "type": {
+          "type": "string",
+          "enum": ["offer", "answer", "ice", "mute_state"]
+        },
+        "sdp": {
+          "type": "string",
+          "maxLength": 12000
+        },
+        "candidate": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "micEnabled": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "signalId",
+        "matchId",
+        "senderUid",
+        "targetUid",
+        "type",
+        "sdp",
+        "candidate",
+        "micEnabled",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -394,11 +449,15 @@
     },
     "/squadMatches/{matchId}": {
       "schema": { "$ref": "#/entities/SquadMatchRoom" },
-      "description": "Real-time 4v4 squad matchmaking room state."
+      "description": "Real-time 1v1 squad matchmaking room state."
     },
     "/squadMatches/{matchId}/members/{memberId}": {
       "schema": { "$ref": "#/entities/SquadMatchMember" },
       "description": "Squad member slot state (team, slot 1-4, name, title, live distance, alive)."
+    },
+    "/squadMatches/{matchId}/voiceSignals/{signalId}": {
+      "schema": { "$ref": "#/entities/VoiceSignal" },
+      "description": "Peer-to-peer WebRTC SDP offer/answer and ICE signaling packets for live 1v1 gameplay voice chat."
     },
     "/rooms/{roomCode}": {
       "schema": { "$ref": "#/entities/DuelInviteRoom" },

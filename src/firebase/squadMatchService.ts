@@ -1279,3 +1279,107 @@ export function subscribeActiveInviteRooms(
   );
 }
 
+export type VoiceSignalType = 'offer' | 'answer' | 'ice' | 'mute_state';
+
+export interface VoiceSignalRecord {
+  signalId: string;
+  matchId: string;
+  senderUid: string;
+  targetUid: string;
+  type: VoiceSignalType;
+  sdp: string;
+  candidate: string;
+  micEnabled: boolean;
+  createdAtMs: number;
+}
+
+/**
+ * Sends a WebRTC SDP offer/answer, ICE candidate, or mic-state packet to the live 1v1 match opponent
+ * via Firestore `/squadMatches/{matchId}/voiceSignals/{signalId}`.
+ */
+export async function sendVoiceSignal(params: {
+  matchId: string;
+  targetUid: string;
+  type: VoiceSignalType;
+  sdp?: string;
+  candidate?: string;
+  micEnabled?: boolean;
+}): Promise<string | null> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified || !params.matchId || !params.targetUid) return null;
+  if (params.targetUid === user.uid) return null;
+
+  const signalId = `sig_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}_${user.uid.slice(0, 6)}`;
+  const signalRef = doc(db, 'squadMatches', params.matchId, 'voiceSignals', signalId);
+  try {
+    await setDoc(signalRef, {
+      signalId,
+      matchId: params.matchId.slice(0, 128),
+      senderUid: user.uid,
+      targetUid: params.targetUid.slice(0, 128),
+      type: params.type,
+      sdp: (params.sdp ?? '').slice(0, 12000),
+      candidate: (params.candidate ?? '').slice(0, 2048),
+      micEnabled: Boolean(params.micEnabled),
+      createdAt: serverTimestamp(),
+    });
+    return signalId;
+  } catch (error) {
+    console.warn('Voice signaling write skipped:', error);
+    return null;
+  }
+}
+
+/**
+ * Subscribes to incoming WebRTC voice signaling packets targeted at the current user inside an active 1v1 match.
+ */
+export function subscribeVoiceSignals(
+  matchId: string,
+  onSignals: (signals: VoiceSignalRecord[]) => void,
+  onError?: (err: Error) => void,
+): () => void {
+  const user = auth.currentUser;
+  if (!user || !matchId) return () => {};
+
+  const q = query(
+    collection(db, 'squadMatches', matchId, 'voiceSignals'),
+    where('targetUid', '==', user.uid),
+    limit(60),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list: VoiceSignalRecord[] = snap.docs
+        .map((docSnap) => {
+          const d = docSnap.data();
+          const rawType = d.type;
+          const type: VoiceSignalType =
+            rawType === 'offer' || rawType === 'answer' || rawType === 'ice' || rawType === 'mute_state'
+              ? rawType
+              : 'mute_state';
+          return {
+            signalId: docSnap.id,
+            matchId: typeof d.matchId === 'string' ? d.matchId : matchId,
+            senderUid: typeof d.senderUid === 'string' ? d.senderUid : '',
+            targetUid: typeof d.targetUid === 'string' ? d.targetUid : user.uid,
+            type,
+            sdp: typeof d.sdp === 'string' ? d.sdp : '',
+            candidate: typeof d.candidate === 'string' ? d.candidate : '',
+            micEnabled: Boolean(d.micEnabled),
+            createdAtMs: tsToMs(d.createdAt),
+          };
+        })
+        .sort((a, b) => a.createdAtMs - b.createdAtMs);
+      onSignals(list);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, `squadMatches/${matchId}/voiceSignals`);
+      } catch (wrapped) {
+        onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+      }
+    },
+  );
+}
+
+

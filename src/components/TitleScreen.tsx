@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   Award,
+  Gift,
   MessageSquare,
   Pencil,
   Settings,
@@ -13,7 +14,11 @@ import {
 import { getAvatarFrameConfig, getAvatarItemConfig } from '../game/avatarCatalog';
 import { computeLevelProgress } from '../game/squadMatch';
 import type { DailyLeaderboardRow, LobbyChatMessage } from '../game/community';
-import { computeRunnerAchievements, sanitizePhotoUrl } from '../game/economy';
+import {
+  canClaimDailyAdReward,
+  computeRunnerAchievements,
+  sanitizePhotoUrl,
+} from '../game/economy';
 import { filterVisibleChatMessages, type InviteRoomRecord } from '../game/inviteRooms';
 import { SHOP_RARITY_META } from '../game/shopCatalog';
 import type {
@@ -27,6 +32,7 @@ import {
   PlayerAvatarSvg,
   TitleLockupSvg,
 } from './GameIcons';
+import { HardAchievementBadgeStrip } from './HardAchievementBadgeStrip';
 import { DailyLeaderboardModal, LobbyChatPanel, type ChatChannelTab } from './LobbyCommunityDrawer';
 import { ProfileModal, SettingsModal, type ProfileTab } from './ProfileSettingsModals';
 
@@ -46,6 +52,7 @@ interface TitleScreenProps {
   onReturnToLogin?: () => void;
   onStart: () => void;
   onOpenShop: () => void;
+  onOpenDailyReward: () => void;
   onToggleMute: () => void;
   onApplySettings: (patch: GameSettingsPatch) => void;
   onResetSettings: () => void;
@@ -78,6 +85,7 @@ export function TitleScreen({
   onReturnToLogin,
   onStart,
   onOpenShop,
+  onOpenDailyReward,
   onToggleMute,
   onApplySettings,
   onResetSettings,
@@ -133,12 +141,15 @@ export function TitleScreen({
     setActivePanel((prev) => (prev === panel ? null : panel));
   };
 
+  const hasDailyRewardAvailable =
+    canClaimDailyAdReward(save) || !save.welcomeCoinClaimed || !save.welcomeBundleClaimed;
+
   return (
     <div
       data-testid="home-lobby-screen"
-      className="fixed inset-0 z-20 flex flex-col justify-between px-2.5 pt-2.5 pb-2.5 sm:px-6 sm:pt-5 sm:pb-5 overflow-hidden bg-[#040814]"
+      className="fixed inset-0 z-20 flex flex-col justify-between px-2.5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(3.25rem,calc(env(safe-area-inset-bottom)+1.75rem))] sm:px-6 sm:pt-5 sm:pb-5 overflow-hidden bg-[#040814]"
     >
-      {/* Razor-Sharp HD Equipped Avatar Hero Stage (Zero Blur, Updates Live When Equipped Avatar Changes) */}
+      {/* Full-Screen Edge-to-Edge HD Equipped Avatar Hero Stage (Zero Blur, Crisp Studio Framing) */}
       <div
         aria-hidden="true"
         data-testid="home-bg-layer"
@@ -150,71 +161,35 @@ export function TitleScreen({
             <filter id="rgm-hd-clarity" colorInterpolationFilters="sRGB">
               <feConvolveMatrix
                 order="3"
-                kernelMatrix="0 -0.22 0 -0.22 1.88 -0.22 0 -0.22 0"
+                kernelMatrix="0 -0.18 0 -0.18 1.72 -0.18 0 -0.18 0"
                 preserveAlpha="true"
               />
             </filter>
           </defs>
         </svg>
 
-        {/* Crisp Architectural Dark Cyber-Studio Backdrop (Zero Blur) */}
-        <div
-          className="absolute inset-0 pointer-events-none"
-          style={{
-            background: `radial-gradient(ellipse 64% 58% at 50% 44%, ${equippedAvatar.accentHex}34 0%, rgba(9,18,38,0.88) 54%, #030712 100%)`,
-          }}
-        />
-        <div
-          className="absolute inset-0 pointer-events-none opacity-30"
-          style={{
-            backgroundImage: `linear-gradient(${equippedAvatar.accentHex}24 1px, transparent 1px), linear-gradient(90deg, ${equippedAvatar.accentHex}24 1px, transparent 1px)`,
-            backgroundSize: '48px 48px',
-            maskImage: 'radial-gradient(ellipse 75% 70% at 50% 48%, black 15%, transparent 82%)',
-            WebkitMaskImage:
-              'radial-gradient(ellipse 75% 70% at 50% 48%, black 15%, transparent 82%)',
-          }}
-        />
-
-        {/* Crisp Luminous Studio Halo Ring Behind Avatar */}
-        <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-          <div
-            className="w-[340px] h-[340px] sm:w-[540px] sm:h-[540px] rounded-full opacity-55"
-            style={{
-              background: `radial-gradient(circle, ${equippedAvatar.accentHex}40 0%, ${equippedAvatar.accentHex}14 48%, transparent 72%)`,
-              boxShadow: `inset 0 0 0 1px ${equippedAvatar.accentHex}38`,
-            }}
-          />
-        </div>
-
         {!heroImgFailed ? (
-          <div className="absolute inset-0 flex items-center justify-center px-3 pt-12 pb-24 sm:pt-14 sm:pb-24 overflow-hidden">
-            {/* Pro HD Framed Studio Hero Showcase — Preserves Native Pixel Sharpness Without Muddy Full-Width Stretching */}
-            <div
-              className="relative h-full max-h-[640px] aspect-square max-w-[92vw] rounded-[28px] overflow-hidden shadow-[0_24px_70px_rgba(0,0,0,0.88)]"
+          <div className="absolute inset-0 w-full h-full overflow-hidden">
+            <img
+              key={`hero-${save.equippedAvatarId}-${heroAvatarImageUrl}`}
+              data-testid="lobby-avatar-hero-img"
+              src={heroAvatarImageUrl}
+              alt={equippedAvatar.name}
+              referrerPolicy="no-referrer"
+              onError={() => setHeroImgFailed(true)}
               style={{
-                border: `2px solid ${equippedAvatar.accentHex}85`,
-                boxShadow: `0 0 42px ${equippedAvatar.accentHex}38, 0 28px 68px rgba(0,0,0,0.9), inset 0 1px 0 rgba(255,255,255,0.28)`,
-                background: '#060c1b',
+                filter: 'url(#rgm-hd-clarity) contrast(1.06) saturate(1.08)',
               }}
-            >
-              <img
-                key={`hero-${save.equippedAvatarId}-${heroAvatarImageUrl}`}
-                data-testid="lobby-avatar-hero-img"
-                src={heroAvatarImageUrl}
-                alt={equippedAvatar.name}
-                referrerPolicy="no-referrer"
-                onError={() => setHeroImgFailed(true)}
-                style={{ filter: 'url(#rgm-hd-clarity) contrast(1.06) saturate(1.08)' }}
-                className="w-full h-full object-cover object-top select-none pointer-events-none transition-opacity duration-300"
-              />
-              {/* Crisp Studio Rim Sheen & Bottom Pedestal Vignette */}
-              <div
-                className="absolute inset-0 pointer-events-none"
-                style={{
-                  background: `linear-gradient(to top, rgba(4,8,18,0.82) 0%, rgba(4,8,18,0.18) 28%, transparent 55%, rgba(4,8,18,0.14) 100%)`,
-                }}
-              />
-            </div>
+              className="w-full h-full object-cover object-[50%_18%] select-none pointer-events-none transition-opacity duration-300"
+            />
+            {/* Subtle Equipped-Avatar Studio Rim Glow & Cinematic Edge Vignette */}
+            <div
+              className="absolute inset-0 pointer-events-none"
+              style={{
+                background: `radial-gradient(ellipse 78% 72% at 50% 42%, transparent 46%, rgba(4,8,18,0.52) 84%, rgba(3,6,14,0.84) 100%)`,
+                boxShadow: `inset 0 0 90px ${equippedAvatar.accentHex}24`,
+              }}
+            />
           </div>
         ) : (
           <div className="absolute inset-0 flex items-center justify-center bg-[#060d1f]">
@@ -222,26 +197,26 @@ export function TitleScreen({
           </div>
         )}
 
-        {/* Top & Bottom Readability Scrims for Crisp Profile Card & Bottom Action Buttons */}
+        {/* Top & Bottom Readability Scrims for Crisp Profile Card, Currencies & Bottom Action Dock */}
         <div
-          className="absolute inset-x-0 top-0 h-[20%] pointer-events-none"
+          className="absolute inset-x-0 top-0 h-[22%] pointer-events-none"
           style={{
             background:
-              'linear-gradient(to bottom, rgba(4,8,18,0.72) 0%, rgba(4,8,18,0.24) 60%, transparent 100%)',
+              'linear-gradient(to bottom, rgba(3,7,16,0.82) 0%, rgba(3,7,16,0.34) 58%, transparent 100%)',
           }}
         />
         <div
-          className="absolute inset-x-0 bottom-0 h-[30%] pointer-events-none"
+          className="absolute inset-x-0 bottom-0 h-[34%] pointer-events-none"
           style={{
             background:
-              'linear-gradient(to top, rgba(4,8,18,0.92) 0%, rgba(4,8,18,0.52) 52%, transparent 100%)',
+              'linear-gradient(to top, rgba(3,7,16,0.92) 0%, rgba(3,7,16,0.56) 52%, transparent 100%)',
           }}
         />
       </div>
 
       {/* Top Bar */}
       <div className="relative z-10 flex flex-col items-center w-full">
-        <div className="w-full flex items-start justify-between gap-2">
+        <div className="w-full flex items-start justify-between gap-1.5 sm:gap-2">
           {/* Top-Left: Frosted White-Transparent Player Profile Card */}
           <button
             type="button"
@@ -251,17 +226,17 @@ export function TitleScreen({
               e.currentTarget.blur();
               togglePanel('profile');
             }}
-            className="pointer-events-auto flex items-center gap-2 sm:gap-2.5 px-2.5 py-1.5 sm:px-3 sm:py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/40 hover:border-white/75 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_8px_24px_rgba(0,0,0,0.52)] transition-colors text-left cursor-pointer group min-w-0"
+            className="pointer-events-auto flex items-center gap-1.5 sm:gap-2.5 px-2 py-1.5 sm:px-3 sm:py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/40 hover:border-white/75 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_8px_24px_rgba(0,0,0,0.52)] transition-colors text-left cursor-pointer group min-w-0"
           >
             <PlayerAvatarSvg
-              className="w-10 h-10 sm:w-12 sm:h-12 shrink-0"
+              className="w-9 h-9 sm:w-12 sm:h-12 shrink-0"
               avatarStyle={save.avatarStyle}
               avatarId={save.equippedAvatarId}
               frameId={save.equippedAvatarFrameId}
               photoUrl={displayAvatarPhoto}
             />
             <div className="flex flex-col leading-tight pr-0.5 min-w-0">
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1">
                 <span
                   data-testid="player-nickname"
                   className="text-xs sm:text-sm font-black tracking-wider uppercase text-white [text-shadow:0_1px_4px_rgba(0,0,0,0.9)] max-w-[115px] sm:max-w-[165px] truncate"
@@ -277,7 +252,7 @@ export function TitleScreen({
                 </span>
               </span>
               <div className="mt-1 flex items-center gap-1.5">
-                <div className="w-20 sm:w-28 h-1.5 rounded-full bg-black/55 border border-white/25 overflow-hidden">
+                <div className="w-14 sm:w-28 h-1.5 rounded-full bg-black/55 border border-white/25 overflow-hidden">
                   <div
                     className="h-full bg-gradient-to-r from-cyan-300 to-amber-300"
                     style={{ width: `${Math.max(4, levelProgress.progressRatio * 100)}%` }}
@@ -289,11 +264,42 @@ export function TitleScreen({
                     : `${levelProgress.totalDistanceKm.toLocaleString()}/${levelProgress.nextLevelTargetKm.toLocaleString()}km`}
                 </span>
               </div>
+              <HardAchievementBadgeStrip
+                metrics={{
+                  level: runnerLevel,
+                  bestDistance: save.bestDistance,
+                  totalDistance: save.totalDistance,
+                  matchesWon: save.matchesWon,
+                }}
+                size="xs"
+                className="mt-1"
+              />
             </div>
           </button>
 
-          {/* Top-Right: Frosted Coin Wallet, Settings Gear & Audio Mute */}
-          <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {/* Top-Right: Daily Reward (+200), Coin Wallet, Settings Gear & Audio Mute */}
+          <div className="pointer-events-auto flex items-center gap-1 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              data-testid="daily-reward-btn"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                onOpenDailyReward();
+              }}
+              aria-label="Open Daily Reward (+200 Coins)"
+              className="relative flex items-center gap-1 sm:gap-1.5 px-2 py-1.5 sm:px-3 sm:py-2 rounded-xl bg-amber-400/20 hover:bg-amber-400/30 border border-amber-300/70 hover:border-amber-200 text-amber-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_8px_24px_rgba(0,0,0,0.52)] transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <Gift className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-300 shrink-0" />
+              <span className="text-[10px] sm:text-xs font-black uppercase tracking-wide text-white [text-shadow:0_1px_4px_rgba(0,0,0,0.9)]">
+                DAILY
+              </span>
+              {hasDailyRewardAvailable && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-300 border border-slate-950 shadow-[0_0_8px_rgba(250,204,21,0.9)]"
+                />
+              )}
+            </button>
             <button
               type="button"
               onClick={(e) => {
@@ -301,7 +307,7 @@ export function TitleScreen({
                 onOpenShop();
               }}
               aria-label="Open Coin Shop"
-              className="flex items-center gap-1.5 sm:gap-2 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/40 hover:border-white/75 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_8px_24px_rgba(0,0,0,0.52)] transition-colors cursor-pointer"
+              className="flex items-center gap-1 sm:gap-2 px-2 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/40 hover:border-white/75 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_8px_24px_rgba(0,0,0,0.52)] transition-colors cursor-pointer"
             >
               <CoinSvgIcon className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
               <span
@@ -320,7 +326,7 @@ export function TitleScreen({
                 togglePanel('settings');
               }}
               aria-label="Open Settings"
-              className={`flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-xl border shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_8px_24px_rgba(0,0,0,0.52)] transition-colors cursor-pointer ${
+              className={`flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-xl border shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_8px_24px_rgba(0,0,0,0.52)] transition-colors cursor-pointer ${
                 activePanel === 'settings'
                   ? 'bg-white/30 border-white text-white'
                   : 'bg-white/15 hover:bg-white/25 border-white/40 hover:border-white/75 text-white'
@@ -336,7 +342,7 @@ export function TitleScreen({
                 onToggleMute();
               }}
               aria-label={save.muted ? 'Unmute Audio' : 'Mute Audio'}
-              className="flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-white/15 hover:bg-white/25 border border-white/40 hover:border-white/75 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_8px_24px_rgba(0,0,0,0.52)] transition-colors cursor-pointer"
+              className="flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-white/15 hover:bg-white/25 border border-white/40 hover:border-white/75 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_8px_24px_rgba(0,0,0,0.52)] transition-colors cursor-pointer"
             >
               {save.muted ? (
                 <VolumeX className="w-4 h-4 sm:w-5 sm:h-5 text-rose-300 drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]" />

@@ -313,6 +313,48 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
+    function isValidVoiceSignalType(signalType) {
+      return signalType is string
+        && signalType.size() <= 16
+        && (signalType == 'offer' || signalType == 'answer' || signalType == 'ice' || signalType == 'mute_state');
+    }
+
+    function isValidVoiceSignal(data, matchId, signalId) {
+      return data.keys().hasAll([
+          'signalId',
+          'matchId',
+          'senderUid',
+          'targetUid',
+          'type',
+          'sdp',
+          'candidate',
+          'micEnabled',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'signalId',
+          'matchId',
+          'senderUid',
+          'targetUid',
+          'type',
+          'sdp',
+          'candidate',
+          'micEnabled',
+          'createdAt'
+        ])
+        && data.signalId == signalId
+        && data.matchId == matchId
+        && data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128
+        && data.senderUid == request.auth.uid
+        && data.targetUid is string && data.targetUid.size() >= 1 && data.targetUid.size() <= 128
+        && data.targetUid != request.auth.uid
+        && isValidVoiceSignalType(data.type)
+        && data.sdp is string && data.sdp.size() <= 12000
+        && data.candidate is string && data.candidate.size() <= 2048
+        && data.micEnabled is bool
+        && data.createdAt == request.time;
+    }
+
     match /users/{userId} {
       allow get: if isOwner(userId) && isValidId(userId);
       allow list: if false;
@@ -542,6 +584,33 @@ service cloud.firestore {
           ]);
 
         allow delete: if false;
+      }
+
+      match /voiceSignals/{signalId} {
+        allow get: if isSignedIn()
+          && isValidId(matchId)
+          && isValidId(signalId)
+          && (existing().senderUid == request.auth.uid || existing().targetUid == request.auth.uid);
+
+        allow list: if isSignedIn()
+          && isValidId(matchId)
+          && request.query.limit <= 60
+          && (resource.data.targetUid == request.auth.uid || resource.data.senderUid == request.auth.uid);
+
+        allow create: if isVerifiedUser()
+          && isValidId(matchId)
+          && isValidId(signalId)
+          && isValidVoiceSignal(incoming(), matchId, signalId)
+          && exists(/databases/$(database)/documents/squadMatches/$(matchId)/members/$(request.auth.uid))
+          && exists(/databases/$(database)/documents/squadMatches/$(matchId))
+          && get(/databases/$(database)/documents/squadMatches/$(matchId)).data.status != 'finished';
+
+        allow update: if false;
+
+        allow delete: if isVerifiedUser()
+          && isValidId(matchId)
+          && isValidId(signalId)
+          && (existing().senderUid == request.auth.uid || existing().targetUid == request.auth.uid);
       }
     }
   }

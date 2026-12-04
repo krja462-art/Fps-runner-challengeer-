@@ -19,6 +19,7 @@ import {
   computeAfterburnerIntensity,
   computeCameraMotionBlurParams,
   computeMotionBlurStrength,
+  computeRoadDifficultyIntensity,
   computeScreenShakeIntensity,
   computeTargetSpeedForDistance,
   createObstacle,
@@ -37,6 +38,7 @@ import {
   revivePlayer,
   SLIDE_DURATION,
   stepRunnerSimulation,
+  triggerZoneEvent,
 } from './simulation';
 import {
   computeHazardWarningActive,
@@ -49,8 +51,10 @@ import {
   DISTRICT_DISTANCE_METERS,
   DISTRICT_ZONES,
   getTrafficSignalSide,
+  getZoneEventConfig,
   getZoneForDistance,
   getZoneIndexForDistance,
+  pickRandomZoneEvent,
   resolveActiveWeather,
   resolveRealTimeTimeOfDay,
   shouldPlaceNeonGate,
@@ -58,6 +62,7 @@ import {
   TUNNEL_RUSH_SPEED_KMH,
   WEATHER_CHANGE_DISTANCE_METERS,
   WEATHER_CHANGE_INTERVAL_SEC,
+  ZONE_EVENT_ORDER,
 } from './zones';
 
 test('runner survives first 1.5 seconds with zero input', () => {
@@ -961,6 +966,233 @@ test('human jump, athletic hip-slide, and high-speed sprint camera shake deliver
   }
   assert.equal(sawLandingPitchKick, true);
   assert.notEqual(jumpWorld.player.jumpSide, firstJumpSide, 'consecutive jumps should alternate takeoff leg drive');
+});
+
+test('road difficulty ramps across distance and level while always keeping a fair clearable path', () => {
+  const startIntensity = computeRoadDifficultyIntensity(0, 1);
+  const midIntensity = computeRoadDifficultyIntensity(400, 1);
+  const lateIntensity = computeRoadDifficultyIntensity(1000, 1);
+  const proIntensity = computeRoadDifficultyIntensity(400, 10);
+
+  assert.equal(startIntensity, 0);
+  assert.ok(midIntensity > startIntensity && lateIntensity > midIntensity);
+  assert.ok(proIntensity > midIntensity, 'higher runner level should ramp road difficulty intensity');
+  assert.ok(lateIntensity <= 1 && proIntensity <= 1);
+
+  // Run 1200 frames (~500m+) and verify we never spawn 3 full-height vehicles at the exact same Z slice
+  const world = createRunnerWorld({ ...createDefaultSaveData(), totalDistance: 60_000 }, 2026);
+  let sawTripleLaneActionGate = false;
+  for (let step = 0; step < 1200; step++) {
+    world.player.invulnTimer = 5;
+    stepRunnerSimulation(world, 1 / 60);
+
+    // Check every obstacle Z-slice (within 2.0m) has at most 2 non-hurdle full blockers
+    for (const obs of world.obstacles) {
+      if (obs.destroyed) continue;
+      const nearbyFullBlockers = new Set<number>();
+      const nearbyAllLanes = new Set<number>();
+      for (const other of world.obstacles) {
+        if (other.destroyed) continue;
+        if (Math.abs(other.z - obs.z) <= 2.0) {
+          nearbyAllLanes.add(other.lane);
+          if (other.type !== 'low_barrier' && other.type !== 'high_barrier') {
+            nearbyFullBlockers.add(other.lane);
+          }
+        }
+      }
+      assert.ok(
+        nearbyFullBlockers.size <= 2,
+        `Unfair 3-lane full vehicle wall detected at z=${obs.z.toFixed(1)}`,
+      );
+      if (nearbyAllLanes.size === 3 && nearbyFullBlockers.size <= 2) {
+        sawTripleLaneActionGate = true;
+      }
+    }
+  }
+  assert.equal(sawTripleLaneActionGate, true, 'road difficulty should spawn fair triple-lane parkour action gates');
+});
+
+test('random Zone Events trigger during runs, avoid back-to-back repeats, boost speed in Cyber-Storm, and flood coins in Neon-Leak', () => {
+  // 1. Random picker never repeats previous event and covers all Zone Event types
+  for (const prev of ZONE_EVENT_ORDER) {
+    for (const r of [0, 0.25, 0.5, 0.75, 0.99]) {
+      const picked = pickRandomZoneEvent(r, prev);
+      assert.notEqual(picked, prev, `pickRandomZoneEvent should not immediately repeat ${prev}`);
+      assert.ok(getZoneEventConfig(picked), 'picked event should have valid config');
+    }
+  }
+
+  // 2. Natural random trigger & clean expiration during a sustained run
+  const runWorld = createRunnerWorld(createDefaultSaveData(), 777);
+  let startedCount = 0;
+  let endedCount = 0;
+  let sawSpeedSurge = false;
+  for (let i = 0; i < 2400; i++) {
+    runWorld.player.invulnTimer = 5;
+    const ev = stepRunnerSimulation(runWorld, 1 / 60);
+    if (ev.zoneEventStarted) startedCount += 1;
+    if (ev.zoneEventEnded) endedCount += 1;
+    if (ev.speedSurgeTriggered) sawSpeedSurge = true;
+  }
+  assert.ok(startedCount >= 1, 'a random Zone Event should automatically trigger during a run');
+  assert.ok(endedCount >= 1, 'an active Zone Event should cleanly expire after its duration');
+  assert.equal(sawSpeedSurge, true, 'speed surge audio/effect flag should fire on Zone Event or speed tier increase');
+
+  // 3. Cyber-Storm boosts player speed significantly and overrides activeWeather to storm
+  const baseWorld = createRunnerWorld(createDefaultSaveData(), 512);
+  const stormWorld = createRunnerWorld(createDefaultSaveData(), 512);
+  baseWorld.obstacles = [];
+  stormWorld.obstacles = [];
+  baseWorld.player.zoneEventCooldown = 999;
+  triggerZoneEvent(stormWorld, 'cyber_storm');
+
+  for (let i = 0; i < 90; i++) {
+    stepRunnerSimulation(baseWorld, 1 / 60);
+    stepRunnerSimulation(stormWorld, 1 / 60);
+  }
+  assert.ok(
+    stormWorld.player.speed > baseWorld.player.speed * 1.16,
+    `Cyber-Storm speed (${stormWorld.player.speed.toFixed(2)}) should significantly exceed baseline (${baseWorld.player.speed.toFixed(2)})`,
+  );
+  const stormHud = extractHUDState(stormWorld.player);
+  assert.equal(stormHud.activeZoneEvent?.id, 'cyber_storm');
+  assert.equal(stormHud.activeWeather, 'storm');
+
+  // 4. Neon-Leak spawns dramatically more coins than normal baseline
+  const normalCoinWorld = createRunnerWorld(createDefaultSaveData(), 808);
+  const neonLeakWorld = createRunnerWorld(createDefaultSaveData(), 808);
+  normalCoinWorld.player.zoneEventCooldown = 999;
+  triggerZoneEvent(neonLeakWorld, 'neon_leak');
+
+  const normalCoinIds = new Set<number>();
+  const neonCoinIds = new Set<number>();
+  for (let i = 0; i < 300; i++) {
+    normalCoinWorld.player.invulnTimer = 5;
+    neonLeakWorld.player.invulnTimer = 5;
+    stepRunnerSimulation(normalCoinWorld, 1 / 60);
+    stepRunnerSimulation(neonLeakWorld, 1 / 60);
+    for (const c of normalCoinWorld.coins) normalCoinIds.add(c.id);
+    for (const c of neonLeakWorld.coins) neonCoinIds.add(c.id);
+  }
+  assert.ok(
+    neonCoinIds.size > normalCoinIds.size * 1.6,
+    `Neon-Leak spawned coins (${neonCoinIds.size}) should far exceed normal baseline (${normalCoinIds.size})`,
+  );
+  const neonHud = extractHUDState(neonLeakWorld.player);
+  assert.equal(neonHud.activeZoneEvent?.id, 'neon_leak');
+});
+
+test('overhead tactical drone lasers spawn at distance, lock on, fire, always leave a safe lane, and interact with hoverboard shield', () => {
+  // 1. Natural drone laser spawning & safe-lane guarantee
+  const runWorld = createRunnerWorld({ ...createDefaultSaveData(), totalDistance: 80_000 }, 2027);
+  let sawLaserWarning = false;
+  let sawLaserFired = false;
+  for (let i = 0; i < 900; i++) {
+    runWorld.player.invulnTimer = 5;
+    const ev = stepRunnerSimulation(runWorld, 1 / 60);
+    if (ev.droneLaserWarning) sawLaserWarning = true;
+    if (ev.droneLaserFired) sawLaserFired = true;
+    const activeLanes = new Set(
+      runWorld.droneLasers
+        .filter((d) => d.phase === 'locking' || d.phase === 'firing')
+        .map((d) => d.lane),
+    );
+    assert.ok(activeLanes.size <= 2, 'overhead drone lasers must always leave at least one safe escape lane');
+  }
+  assert.equal(sawLaserWarning, true, 'overhead tactical drones should trigger warning lock-on during runs');
+  assert.equal(sawLaserFired, true, 'locked-on overhead drones should transition into firing laser beam');
+
+  // 2. Dodging to an adjacent lane survives a firing drone laser beam cleanly
+  const dodgeWorld = createRunnerWorld(createDefaultSaveData(), 707);
+  dodgeWorld.obstacles = [];
+  dodgeWorld.droneLasers = [
+    {
+      id: 9901,
+      lane: 0,
+      x: laneToX(0),
+      y: 4.35,
+      z: dodgeWorld.player.z - 12,
+      phase: 'firing',
+      phaseTimer: 0.65,
+      lockDuration: 0.9,
+      fireDuration: 0.65,
+      beamLength: 8.5,
+      hitConsumed: false,
+    },
+  ];
+  queueLaneSwitch(dodgeWorld, 1);
+  for (let i = 0; i < 35; i++) {
+    stepRunnerSimulation(dodgeWorld, 1 / 60);
+  }
+  assert.equal(dodgeWorld.player.alive, true, 'switching out of laser lane should dodge the beam');
+
+  // 3. Standing directly in an active firing laser beam triggers shield save or lethal crash
+  const shieldWorld = createRunnerWorld(createDefaultSaveData(), 708);
+  shieldWorld.obstacles = [];
+  queueHoverboard(shieldWorld);
+  shieldWorld.droneLasers = [
+    {
+      id: 9902,
+      lane: 0,
+      x: laneToX(0),
+      y: 4.35,
+      z: shieldWorld.player.z - 0.5,
+      phase: 'firing',
+      phaseTimer: 0.5,
+      lockDuration: 0.9,
+      fireDuration: 0.65,
+      beamLength: 8.5,
+      hitConsumed: false,
+    },
+  ];
+  const shieldEv = stepRunnerSimulation(shieldWorld, 1 / 60);
+  assert.equal(shieldEv.shieldSavedCrash, true, 'hoverboard shield should absorb an overhead drone laser strike');
+  assert.equal(shieldWorld.player.alive, true);
+
+  const lethalWorld = createRunnerWorld(createDefaultSaveData(), 709);
+  lethalWorld.obstacles = [];
+  lethalWorld.droneLasers = [
+    {
+      id: 9903,
+      lane: 0,
+      x: laneToX(0),
+      y: 4.35,
+      z: lethalWorld.player.z - 0.5,
+      phase: 'firing',
+      phaseTimer: 0.5,
+      lockDuration: 0.9,
+      fireDuration: 0.65,
+      beamLength: 8.5,
+      hitConsumed: false,
+    },
+  ];
+  const lethalEv = stepRunnerSimulation(lethalWorld, 1 / 60);
+  assert.equal(lethalEv.crashed, true, 'unshielded runner hit by firing drone laser should crash');
+  assert.equal(lethalWorld.player.alive, false);
+});
+
+test('real athletic jump triggers takeoff spring impulse and slide exit triggers push-up recovery timer', () => {
+  const world = createRunnerWorld(createDefaultSaveData(), 412);
+  world.obstacles = [];
+  queueJump(world);
+  stepRunnerSimulation(world, 1 / 60);
+  assert.ok(world.player.jumpTakeoffImpulse > 0.5, 'jump takeoff should populate jumpTakeoffImpulse');
+
+  // Land and perform slide, verify slideRecoveryTimer engages on slide exit
+  for (let i = 0; i < 45; i++) {
+    stepRunnerSimulation(world, 1 / 60);
+  }
+  assert.equal(world.player.isGrounded, true);
+  queueSlide(world);
+  let sawSlideRecovery = false;
+  for (let i = 0; i < 50; i++) {
+    stepRunnerSimulation(world, 1 / 60);
+    if (!world.player.isSliding && world.player.slideRecoveryTimer > 0.05) {
+      sawSlideRecovery = true;
+      break;
+    }
+  }
+  assert.equal(sawSlideRecovery, true, 'exiting a slide should trigger athletic push-up slideRecoveryTimer');
 });
 
 

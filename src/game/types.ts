@@ -30,6 +30,26 @@ export type GraphicsQuality = 'low' | 'medium' | 'high';
 
 export type TargetFps = 30 | 60 | 90;
 
+export type HapticIntensity = 'off' | 'low' | 'medium' | 'high';
+
+export type ZoneEventId = 'cyber_storm' | 'neon_leak' | 'overdrive_surge';
+
+export interface ActiveZoneEventState {
+  id: ZoneEventId;
+  name: string;
+  subtitle: string;
+  buffLabel: string;
+  remainingSec: number;
+  durationSec: number;
+  speedMultiplier: number;
+  coinSpawnMultiplier: number;
+  scoreMultiplier: number;
+  accentHex: number;
+  secondaryHex: number;
+  cssAccent: string;
+  weatherOverride: ActiveWeather | null;
+}
+
 export interface MatchHistoryItem {
   id: string;
   result: 'WIN' | 'DEFEAT' | 'SOLO';
@@ -47,6 +67,7 @@ export interface GameSettingsPatch {
   targetFps?: TargetFps;
   musicEnabled?: boolean;
   sfxEnabled?: boolean;
+  hapticIntensity?: HapticIntensity;
   handStyle?: HandStyle;
 }
 
@@ -115,8 +136,14 @@ export interface PersistentSaveData {
   targetFps: TargetFps;
   musicEnabled: boolean;
   sfxEnabled: boolean;
+  hapticIntensity: HapticIntensity;
   muted: boolean;
   hasEnteredLobby: boolean;
+  dailyAdRewardDateKey: string;
+  dailyRewardStreak: number;
+  welcomeCoinClaimed: boolean;
+  welcomeBundleClaimed: boolean;
+  welcomeRewardDismissed: boolean;
 }
 
 export interface ObstacleEntity {
@@ -201,6 +228,15 @@ export interface PlayerSimState {
   vaultStyle: ParkourVaultStyle;
   vaultBarrierId: number;
   jumpElapsed: number;
+  jumpTakeoffImpulse: number;
+  slideRecoveryTimer: number;
+  activeZoneEvent: ZoneEventId | null;
+  zoneEventTimer: number;
+  zoneEventDuration: number;
+  zoneEventCooldown: number;
+  lastZoneEventId: ZoneEventId | null;
+  zoneSpeedBlend: number;
+  lastSpeedMilestoneKmh: number;
   revivedOnce: boolean;
   alive: boolean;
 }
@@ -247,6 +283,7 @@ export interface HUDState {
   activeTimeOfDay: ActiveTimeOfDay;
   skyThemeId: SkyboxThemeId;
   skyThemeName: string;
+  activeZoneEvent: ActiveZoneEventState | null;
   difficulty: DifficultyId;
 }
 
@@ -260,6 +297,11 @@ export interface SimStepEvents {
   landed: boolean;
   laneSwitched: boolean;
   hoverboardActivated: boolean;
+  zoneEventStarted: ZoneEventId | null;
+  zoneEventEnded: ZoneEventId | null;
+  speedSurgeTriggered: boolean;
+  droneLaserWarning: boolean;
+  droneLaserFired: boolean;
   shieldSavedCrash: boolean;
   crashed: boolean;
 }

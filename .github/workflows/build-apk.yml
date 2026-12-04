@@ -9,7 +9,7 @@ on:
 
 jobs:
   build-android-release-apk:
-    name: Build Signed Uptodown Release APK (v1.2.0)
+    name: Build Signed Uptodown Release APK (v1.3.0)
     runs-on: ubuntu-latest
 
     steps:
@@ -39,6 +39,11 @@ jobs:
         run: npx --yes tsx --test src/game/*.test.ts
 
       - name: Build web bundle (dist)
+        env:
+          VITE_ADMOB_REWARDED_ID: ${{ secrets.VITE_ADMOB_REWARDED_ID }}
+          VITE_ADMOB_INTERSTITIAL_ID: ${{ secrets.VITE_ADMOB_INTERSTITIAL_ID }}
+          VITE_ADMOB_BANNER_ID: ${{ secrets.VITE_ADMOB_BANNER_ID }}
+          VITE_ADMOB_TEST_MODE: ${{ secrets.VITE_ADMOB_TEST_MODE }}
         run: npm run build
 
       - name: Add Capacitor Android platform (if missing)
@@ -47,7 +52,9 @@ jobs:
             npx cap add android
           fi
 
-      - name: Apply Uptodown Release Config, Icons & Manifest Hardening
+      - name: Apply Uptodown Release Config, Icons, AdMob & Manifest Hardening
+        env:
+          ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
         run: node scripts/configure-android.mjs
 
       - name: Sync web assets to Android project
@@ -106,12 +113,12 @@ jobs:
             exit 1
           fi
           "$APKSIGNER_BIN" verify --verbose "$APK_PATH"
-          cp "$APK_PATH" "RGM-Runner-Ground-Mobile-v1.2.0-release.apk"
+          cp "$APK_PATH" "RGM-Runner-Ground-Mobile-v1.3.0-release.apk"
 
       - name: Upload Uptodown-Ready Release APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: RGM-Uptodown-Release-APK-v1.2.0
-          path: RGM-Runner-Ground-Mobile-v1.2.0-release.apk
+          name: RGM-Uptodown-Release-APK-v1.3.0
+          path: RGM-Runner-Ground-Mobile-v1.3.0-release.apk
           if-no-files-found: error
           retention-days: 30

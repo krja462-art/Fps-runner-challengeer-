@@ -1,5 +1,16 @@
 import React from 'react';
-import { FastForward, HeartHandshake, Pause } from 'lucide-react';
+import {
+  FastForward,
+  Flame,
+  HeartHandshake,
+  Mic,
+  MicOff,
+  Pause,
+  Sparkles,
+  Volume2,
+  VolumeX,
+  Zap,
+} from 'lucide-react';
 import { getTrailConfig } from '../game/economy';
 import {
   computeTeamSummary,
@@ -8,6 +19,11 @@ import {
   type SquadRunner,
 } from '../game/squadMatch';
 import type { HoverboardTrailId, HUDState } from '../game/types';
+import {
+  getVoiceStatusLabel,
+  INITIAL_VOICE_CHAT_STATE,
+  type VoiceChatState,
+} from '../game/voiceChatService';
 import {
   CoinSvgIcon,
   HoverboardSvgIcon,
@@ -35,6 +51,9 @@ interface GameHUDProps {
   nearMissAlert?: boolean;
   localEliminatedWhileTeamAlive: boolean;
   revivedOnce: boolean;
+  voiceState?: VoiceChatState;
+  onToggleVoiceMic?: () => void;
+  onToggleVoiceSpeaker?: () => void;
   onPause: () => void;
   onReviveInMatch: () => void;
   onFastForwardMatch: () => void;
@@ -46,12 +65,14 @@ function SquadMemberCard({
   localPhotoUrl,
   localAvatarId,
   localFrameId,
+  speaking = false,
 }: {
   runner: SquadRunner;
   side: 'ally' | 'enemy';
   localPhotoUrl?: string;
   localAvatarId?: string;
   localFrameId?: string;
+  speaking?: boolean;
 }) {
   const isAlly = side === 'ally';
   const accentBar = !runner.alive
@@ -98,6 +119,14 @@ function SquadMemberCard({
           frameId={runner.isLocalPlayer ? localFrameId : undefined}
           photoUrl={runner.isLocalPlayer ? localPhotoUrl : ''}
         />
+        {speaking && (
+          <span
+            aria-label="Speaking"
+            className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-emerald-400 border border-slate-950 flex items-center justify-center shadow-[0_0_10px_rgba(52,211,153,0.9)] animate-pulse"
+          >
+            <Mic className="w-2 h-2 text-slate-950" />
+          </span>
+        )}
       </div>
 
       {/* High-Contrast Player Name, Status Badge & Live Distance */}
@@ -158,6 +187,9 @@ export const GameHUD = React.memo(function GameHUD({
   nearMissAlert = false,
   localEliminatedWhileTeamAlive,
   revivedOnce,
+  voiceState = INITIAL_VOICE_CHAT_STATE,
+  onToggleVoiceMic,
+  onToggleVoiceSpeaker,
   onPause,
   onReviveInMatch,
   onFastForwardMatch,
@@ -173,6 +205,7 @@ export const GameHUD = React.memo(function GameHUD({
         ? 'from-cyan-400 via-sky-300 to-amber-300'
         : 'from-sky-500 via-cyan-300 to-teal-200';
   const showImpactFlash = hitFlash === 'death' || hitFlash === 'red';
+  const voiceStatusLabel = getVoiceStatusLabel(voiceState);
 
   return (
     <div
@@ -247,6 +280,7 @@ export const GameHUD = React.memo(function GameHUD({
                   localPhotoUrl={localPhotoUrl}
                   localAvatarId={localAvatarId}
                   localFrameId={localFrameId}
+                  speaking={member.isLocalPlayer && voiceState.localSpeaking}
                 />
               ))}
             </div>
@@ -299,7 +333,16 @@ export const GameHUD = React.memo(function GameHUD({
                   {hud.distance}m
                 </span>
                 <span className="hidden sm:inline text-slate-500">·</span>
-                <span className="text-white">{hud.speedKmh} km/h</span>
+                <span
+                  data-testid="hud-speed-value"
+                  className={
+                    hud.activeZoneEvent && hud.activeZoneEvent.speedMultiplier > 1
+                      ? 'text-cyan-200 font-black animate-pulse'
+                      : 'text-white'
+                  }
+                >
+                  {hud.speedKmh} km/h
+                </span>
                 <span className="hidden sm:inline text-slate-500">·</span>
                 <span
                   className={`hidden sm:inline transition-transform duration-150 ${
@@ -320,25 +363,198 @@ export const GameHUD = React.memo(function GameHUD({
               </div>
             </div>
 
-            {/* Only Pause Button on Gameplay HUD (center coin burst ring removed for clear forward sightline) */}
-            <div className="flex items-center justify-center pointer-events-auto">
-              <button
-                type="button"
-                tabIndex={-1}
-                onClick={(e) => {
-                  e.currentTarget.blur();
-                  onPause();
-                }}
-                aria-label="Pause Game"
-                data-testid="hud-pause-btn"
-                className="flex items-center justify-center gap-1.5 px-3.5 h-8 sm:h-9 rounded-xl bg-[#07132b]/94 hover:bg-[#13254c]/95 border border-cyan-300/80 hover:border-amber-300 text-white cursor-pointer shadow-[0_6px_18px_rgba(0,0,0,0.75)] transition-colors"
-              >
-                <Pause className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-cyan-300" />
-                <span className="hidden sm:inline text-[11px] font-black uppercase tracking-wider">
-                  Pause
-                </span>
-              </button>
+            {/* Live Voice Chat Controls (Left: Microphone, Center: Pause, Right: Speaker Volume) */}
+            <div
+              data-testid="hud-voice-pause-bar"
+              className="flex flex-col items-center gap-1 pointer-events-auto"
+              onPointerDown={(e) => e.stopPropagation()}
+              onTouchStart={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-center gap-1.5 sm:gap-2">
+                {/* Left of Pause: Live Microphone Toggle (ON / OFF) */}
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    e.currentTarget.blur();
+                    onToggleVoiceMic?.();
+                  }}
+                  aria-label={
+                    voiceState.micEnabled
+                      ? 'Turn Off Live Microphone'
+                      : 'Turn On Live Microphone'
+                  }
+                  aria-pressed={voiceState.micEnabled}
+                  data-testid="hud-voice-mic-btn"
+                  className={`relative flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-xl border cursor-pointer shadow-[0_6px_18px_rgba(0,0,0,0.75)] transition-all ${
+                    voiceState.micEnabled
+                      ? 'bg-emerald-500/25 hover:bg-emerald-500/35 border-emerald-400 text-emerald-200 shadow-[0_0_16px_rgba(16,185,129,0.45)]'
+                      : 'bg-[#07132b]/94 hover:bg-[#13254c]/95 border-slate-500/80 hover:border-cyan-300 text-slate-300'
+                  }`}
+                >
+                  {voiceState.micEnabled ? (
+                    <Mic className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-300" />
+                  ) : (
+                    <MicOff className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-rose-400" />
+                  )}
+                  {voiceState.localSpeaking && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.95)] animate-ping"
+                    />
+                  )}
+                </button>
+
+                {/* Center: Pause Button */}
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    e.currentTarget.blur();
+                    onPause();
+                  }}
+                  aria-label="Pause Game"
+                  data-testid="hud-pause-btn"
+                  className="flex items-center justify-center gap-1.5 px-3 sm:px-3.5 h-8 sm:h-9 rounded-xl bg-[#07132b]/94 hover:bg-[#13254c]/95 border border-cyan-300/80 hover:border-amber-300 text-white cursor-pointer shadow-[0_6px_18px_rgba(0,0,0,0.75)] transition-colors"
+                >
+                  <Pause className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-cyan-300" />
+                  <span className="hidden sm:inline text-[11px] font-black uppercase tracking-wider">
+                    Pause
+                  </span>
+                </button>
+
+                {/* Right of Pause: Opponent Voice Speaker / Volume Toggle (ON / OFF) */}
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    e.currentTarget.blur();
+                    onToggleVoiceSpeaker?.();
+                  }}
+                  aria-label={
+                    voiceState.speakerEnabled
+                      ? 'Mute Live Voice Speaker'
+                      : 'Enable Live Voice Speaker'
+                  }
+                  aria-pressed={voiceState.speakerEnabled}
+                  data-testid="hud-voice-speaker-btn"
+                  className={`relative flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-xl border cursor-pointer shadow-[0_6px_18px_rgba(0,0,0,0.75)] transition-all ${
+                    voiceState.speakerEnabled
+                      ? 'bg-cyan-500/22 hover:bg-cyan-500/32 border-cyan-300/85 text-cyan-200 shadow-[0_0_14px_rgba(34,211,238,0.35)]'
+                      : 'bg-[#07132b]/94 hover:bg-[#13254c]/95 border-rose-400/75 text-rose-300'
+                  }`}
+                >
+                  {voiceState.speakerEnabled ? (
+                    <Volume2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-cyan-300" />
+                  ) : (
+                    <VolumeX className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-rose-400" />
+                  )}
+                  {voiceState.remoteSpeaking && voiceState.speakerEnabled && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-cyan-300 shadow-[0_0_8px_rgba(34,211,238,0.95)] animate-ping"
+                    />
+                  )}
+                </button>
+              </div>
+
+              {voiceStatusLabel && (
+                <div
+                  data-testid="hud-voice-status"
+                  className={`px-2 py-0.5 rounded-md text-[8px] sm:text-[9px] font-black uppercase tracking-[0.14em] border shadow-md whitespace-nowrap ${
+                    voiceState.status === 'permission_denied' || voiceState.status === 'error'
+                      ? 'bg-rose-950/90 border-rose-400/70 text-rose-200'
+                      : voiceState.micEnabled
+                        ? 'bg-emerald-950/90 border-emerald-400/70 text-emerald-200'
+                        : 'bg-[#061126]/90 border-slate-600/80 text-slate-300'
+                  }`}
+                >
+                  {voiceStatusLabel}
+                </div>
+              )}
             </div>
+
+            {/* Active Random Zone Event Banner (Cyber-Storm / Neon-Leak / Solar Overdrive) */}
+            {hud.activeZoneEvent && (
+              <div
+                data-testid="hud-zone-event"
+                data-zone-event-id={hud.activeZoneEvent.id}
+                className="flex flex-col gap-1 px-3 py-1.5 rounded-xl bg-[#050d20]/94 border-2 min-w-[172px] sm:min-w-[236px] shadow-[0_8px_26px_rgba(0,0,0,0.82)]"
+                style={{
+                  borderColor: hud.activeZoneEvent.cssAccent,
+                  boxShadow: `0 8px 24px rgba(0,0,0,0.82), 0 0 20px ${hud.activeZoneEvent.cssAccent}55`,
+                }}
+              >
+                <div className="flex items-center justify-between gap-2 leading-none">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    {hud.activeZoneEvent.id === 'cyber_storm' ? (
+                      <Zap
+                        className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0"
+                        style={{ color: hud.activeZoneEvent.cssAccent }}
+                      />
+                    ) : hud.activeZoneEvent.id === 'neon_leak' ? (
+                      <Sparkles
+                        className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0"
+                        style={{ color: hud.activeZoneEvent.cssAccent }}
+                      />
+                    ) : (
+                      <Flame
+                        className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0"
+                        style={{ color: hud.activeZoneEvent.cssAccent }}
+                      />
+                    )}
+                    <div className="flex flex-col text-left min-w-0">
+                      <span className="text-[8px] font-black uppercase tracking-[0.16em] text-slate-300 whitespace-nowrap truncate">
+                        <span className="hidden sm:inline">ZONE EVENT · </span>
+                        {hud.activeZoneEvent.subtitle}
+                      </span>
+                      <span
+                        data-testid="hud-zone-event-name"
+                        className="text-[11px] sm:text-xs font-black uppercase tracking-wider text-white truncate"
+                      >
+                        {hud.activeZoneEvent.name}
+                      </span>
+                    </div>
+                  </div>
+                  <span
+                    data-testid="hud-zone-event-timer"
+                    className="text-[10px] sm:text-xs font-black tabular-nums shrink-0"
+                    style={{ color: hud.activeZoneEvent.cssAccent }}
+                  >
+                    {hud.activeZoneEvent.remainingSec.toFixed(1)}s
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    data-testid="hud-zone-event-buff"
+                    className="text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wider"
+                    style={{ color: hud.activeZoneEvent.cssAccent }}
+                  >
+                    {hud.activeZoneEvent.buffLabel}
+                  </span>
+                </div>
+                <div className="w-full h-1.5 rounded-full bg-slate-900/95 overflow-hidden">
+                  <div
+                    className="h-full rounded-full transition-[width] duration-100"
+                    style={{
+                      backgroundColor: hud.activeZoneEvent.cssAccent,
+                      width: `${Math.max(
+                        0,
+                        Math.min(
+                          100,
+                          (hud.activeZoneEvent.remainingSec /
+                            Math.max(0.1, hud.activeZoneEvent.durationSec)) *
+                            100,
+                        ),
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
 
             {/* Visual Stunt Combo Multiplier Badge (Consecutive Near-Misses & Obstacle Jumps) */}
             {hud.stuntComboCount > 0 && (
@@ -413,6 +629,7 @@ export const GameHUD = React.memo(function GameHUD({
                     key={`enemy_${member.slot}`}
                     runner={member}
                     side="enemy"
+                    speaking={voiceState.remoteSpeaking && voiceState.speakerEnabled}
                   />
                 ))
               ) : (

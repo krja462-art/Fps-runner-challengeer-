@@ -19,8 +19,8 @@ const fallbackIconPath = path.join(
 );
 const sourceIconPath = fs.existsSync(primaryIconPath) ? primaryIconPath : fallbackIconPath;
 
-const APP_VERSION_CODE = 10200;
-const APP_VERSION_NAME = '1.2.0';
+const APP_VERSION_CODE = 10300;
+const APP_VERSION_NAME = '1.3.0';
 
 if (!fs.existsSync(androidDir)) {
   console.error('Android directory not found. Run "npx cap add android" first.');
@@ -139,11 +139,28 @@ if (fs.existsSync(manifestPath)) {
     }
   }
 
-  // Ensure strictly minimal required permissions (INTERNET, ACCESS_NETWORK_STATE, VIBRATE)
+  // Ensure Google AdMob APPLICATION_ID meta-data is present inside <application> (defaults to live RGM AdMob App ID)
+  const admobAppId =
+    process.env.ADMOB_APP_ID && /^ca-app-pub-\d{16}~\d{10}$/.test(process.env.ADMOB_APP_ID.trim())
+      ? process.env.ADMOB_APP_ID.trim()
+      : 'ca-app-pub-5521483172705849~8738745039';
+  const admobMetaTag = `        <meta-data\n            android:name="com.google.android.gms.ads.APPLICATION_ID"\n            android:value="${admobAppId}" />`;
+  if (manifest.includes('com.google.android.gms.ads.APPLICATION_ID')) {
+    manifest = manifest.replace(
+      /<meta-data\s+android:name="com\.google\.android\.gms\.ads\.APPLICATION_ID"\s+android:value="[^"]*"\s*\/>/,
+      admobMetaTag.trim(),
+    );
+  } else {
+    manifest = manifest.replace(/<\/application>/, `${admobMetaTag}\n    </application>`);
+  }
+
+  // Ensure strictly minimal required permissions (INTERNET, ACCESS_NETWORK_STATE, VIBRATE, plus RECORD_AUDIO/MODIFY_AUDIO_SETTINGS for live gameplay voice chat)
   const requiredPermissions = [
     'android.permission.INTERNET',
     'android.permission.ACCESS_NETWORK_STATE',
     'android.permission.VIBRATE',
+    'android.permission.RECORD_AUDIO',
+    'android.permission.MODIFY_AUDIO_SETTINGS',
   ];
   for (const perm of requiredPermissions) {
     if (!manifest.includes(perm)) {
@@ -163,7 +180,7 @@ if (fs.existsSync(manifestPath)) {
   }
 
   fs.writeFileSync(manifestPath, manifest, 'utf8');
-  console.log('Hardened AndroidManifest.xml for Uptodown release compliance.');
+  console.log('Hardened AndroidManifest.xml for Uptodown release & AdMob compliance.');
 }
 
 // 4. Configure android/app/build.gradle with semantic versionCode/versionName & production release signing
@@ -251,5 +268,139 @@ const stylesV28Xml = `<?xml version="1.0" encoding="utf-8"?>
 `;
 fs.writeFileSync(path.join(valuesV28Dir, 'styles.xml'), stylesV28Xml, 'utf8');
 console.log('Configured API 28+ edge-to-edge display cutout mode in values-v28/styles.xml.');
+
+// 7. Patch MainActivity.java to enable Android Sticky Immersive Full-Screen mode AND native WebRTC microphone permission support for live gameplay voice chat
+const mainActivityPath = path.join(
+  appDir,
+  'src',
+  'main',
+  'java',
+  'com',
+  'rgmstudio',
+  'runnerground',
+  'MainActivity.java',
+);
+if (fs.existsSync(mainActivityPath)) {
+  const immersiveMainActivity = `package com.rgmstudio.runnerground;
+
+import android.Manifest;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.view.View;
+import android.webkit.PermissionRequest;
+import android.webkit.WebView;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
+import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.BridgeWebChromeClient;
+
+public class MainActivity extends BridgeActivity {
+    private static final int REQ_RECORD_AUDIO = 4091;
+    private PermissionRequest pendingAudioPermissionRequest = null;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        applyImmersiveSystemBars();
+        configureWebViewForSmoothAudioAndWebGL();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) {
+            applyImmersiveSystemBars();
+        }
+    }
+
+    private void configureWebViewForSmoothAudioAndWebGL() {
+        if (this.bridge == null || this.bridge.getWebView() == null) return;
+        WebView webView = this.bridge.getWebView();
+        webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        webView.getSettings().setMediaPlaybackRequiresUserGesture(false);
+        webView.setWebChromeClient(new BridgeWebChromeClient(this.bridge) {
+            @Override
+            public void onPermissionRequest(final PermissionRequest request) {
+                if (request == null) return;
+                String[] resources = request.getResources();
+                boolean wantsAudio = false;
+                for (String res : resources) {
+                    if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(res)) {
+                        wantsAudio = true;
+                        break;
+                    }
+                }
+                if (!wantsAudio) {
+                    super.onPermissionRequest(request);
+                    return;
+                }
+                runOnUiThread(() -> {
+                    if (ContextCompat.checkSelfPermission(
+                            MainActivity.this,
+                            Manifest.permission.RECORD_AUDIO
+                    ) == PackageManager.PERMISSION_GRANTED) {
+                        request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                    } else {
+                        pendingAudioPermissionRequest = request;
+                        ActivityCompat.requestPermissions(
+                                MainActivity.this,
+                                new String[]{Manifest.permission.RECORD_AUDIO},
+                                REQ_RECORD_AUDIO
+                        );
+                    }
+                });
+            }
+        });
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_RECORD_AUDIO && pendingAudioPermissionRequest != null) {
+            boolean granted = grantResults.length > 0
+                    && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            if (granted) {
+                pendingAudioPermissionRequest.grant(
+                        new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE}
+                );
+            } else {
+                pendingAudioPermissionRequest.deny();
+            }
+            pendingAudioPermissionRequest = null;
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void applyImmersiveSystemBars() {
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        View decorView = getWindow().getDecorView();
+        WindowInsetsControllerCompat controller =
+                WindowCompat.getInsetsController(getWindow(), decorView);
+        if (controller != null) {
+            controller.setSystemBarsBehavior(
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            );
+            controller.hide(WindowInsetsCompat.Type.systemBars());
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            decorView.setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                            | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                            | View.SYSTEM_UI_FLAG_FULLSCREEN
+            );
+        }
+    }
+}
+`;
+  fs.writeFileSync(mainActivityPath, immersiveMainActivity, 'utf8');
+  console.log('Enabled Sticky Immersive mode, WebGL hardware layer & live voice-chat mic permissions in MainActivity.java.');
+}
 
 console.log('Uptodown-compliant Android Capacitor configuration complete.');

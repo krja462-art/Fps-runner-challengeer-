@@ -1,10 +1,12 @@
 import React, { useEffect } from 'react';
 import { cancelHaptic, getLevelUpVibrationPattern, triggerLevelUpHaptic } from '../game/haptics';
 import type { LevelUpAccentTheme, LevelUpNotificationEvent } from '../game/runnerRanks';
+import type { HapticIntensity } from '../game/types';
 
 interface LevelUpBannerOverlayProps {
   notification: LevelUpNotificationEvent | null;
   hapticsEnabled?: boolean;
+  hapticIntensity?: HapticIntensity;
 }
 
 const THEME_STYLES: Record<
@@ -121,6 +123,7 @@ function RankCrestEmblem({
 export function LevelUpBannerOverlay({
   notification,
   hapticsEnabled = true,
+  hapticIntensity = 'medium',
 }: LevelUpBannerOverlayProps) {
   const notificationId = notification?.id ?? null;
   const notificationKind = notification?.kind ?? 'rank';
@@ -128,24 +131,31 @@ export function LevelUpBannerOverlay({
   const notificationAccent = notification?.accentTheme ?? 'cyan';
 
   useEffect(() => {
-    if (!notificationId || !hapticsEnabled) return undefined;
+    if (!notificationId || !hapticsEnabled || hapticIntensity === 'off') return undefined;
     triggerLevelUpHaptic(
       {
         kind: notificationKind,
         tierIndex: notificationTier,
         accentTheme: notificationAccent,
       },
-      { enabled: hapticsEnabled },
+      { enabled: hapticsEnabled, intensity: hapticIntensity },
     );
     return () => {
       cancelHaptic();
     };
-  }, [notificationId, notificationKind, notificationTier, notificationAccent, hapticsEnabled]);
+  }, [
+    notificationId,
+    notificationKind,
+    notificationTier,
+    notificationAccent,
+    hapticsEnabled,
+    hapticIntensity,
+  ]);
 
   if (!notification) return null;
 
   const theme = THEME_STYLES[notification.accentTheme];
-  const hapticPattern = getLevelUpVibrationPattern(notification);
+  const hapticPattern = getLevelUpVibrationPattern(notification, hapticIntensity);
   const headerKicker =
     notification.kind === 'level' ? 'Level Up · Career Milestone' : 'Level Up · New Runner Rank';
 

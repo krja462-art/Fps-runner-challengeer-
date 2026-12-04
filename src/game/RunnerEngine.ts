@@ -7,6 +7,12 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { soundEngine, triggerHaptic } from './audio';
 import {
+  RunnerAssetManager,
+  type AssetManagerStats,
+  type ManagedAssetKey,
+} from './assetManager';
+import { InfiniteTrackGenerator } from './infiniteTrackGenerator';
+import {
   buildBillboardAdPool,
   detectRuntimeRegionProfile,
   pickRandomizedBillboardAd,
@@ -76,6 +82,7 @@ import {
   revivePlayer,
   stepRunnerSimulation,
   STUNT_COMBO_DECAY_SEC,
+  triggerZoneEvent,
   type RunnerWorld,
   type StuntComboReason,
 } from './simulation';
@@ -98,6 +105,7 @@ import type {
   PowerUpType,
   RunStats,
   TargetFps,
+  ZoneEventId,
 } from './types';
 import {
   computeHazardWarningActive,
@@ -109,6 +117,7 @@ import {
   computeTunnelVolumetricFogParams,
   DISTRICT_ZONES,
   getTrafficSignalSide,
+  getZoneEventConfig,
   getZoneForDistance,
   getZoneIndexForDistance,
   resolveActiveWeather,
@@ -376,8 +385,14 @@ export class RunnerEngine {
   private groundMat!: THREE.MeshStandardMaterial;
   private textures!: ProceduralTextures;
   private assets!: SharedAssets;
+  private assetManager!: RunnerAssetManager;
+  private droneLaserVisualPool: THREE.Group[] = [];
+  private renderLoopActive = false;
+  private loopScheduled = false;
+  private tickRef: (() => void) | null = null;
   private isSoftwareGl = false;
   private perfGovernor = new AdaptivePerformanceGovernor(24);
+  private lastAdaptiveDegraded = false;
   private shadowFrameCounter = 0;
   private pendingDeathCrashTimer = 0;
   private pendingDeathRunStats: RunStats | null = null;
@@ -389,6 +404,7 @@ export class RunnerEngine {
   private deathShockwaveRing!: THREE.Mesh;
   private deathShockwaveMat!: THREE.MeshBasicMaterial;
 
+  private trackGenerator!: InfiniteTrackGenerator;
   private trackSegments: THREE.Group[] = [];
   private clouds: THREE.Group[] = [];
   private skyCars: SkyCarAgent[] = [];
@@ -681,20 +697,31 @@ export class RunnerEngine {
     this.rimLight.position.set(-18, 16, -24);
     this.scene.add(this.rimLight);
 
-    // Single reusable unshadowed roadside PointLight + 1 dipper flash light (halves PBR fragment shader loops across every mesh!)
-    const roadLight = new THREE.PointLight(0xffcf82, 0, 30, 1.45);
-    roadLight.castShadow = false;
-    this.scene.add(roadLight);
-    this.roadLights.push(roadLight);
-
-    // 1 reusable unshadowed high-beam dipper headlight flash PointLight illuminating asphalt ahead of oncoming cars
+    // Desktop keeps 1 roadside PointLight + 1 dipper flash PointLight; Mobile/Android APK skips scene PointLights
+    // completely (zero PBR PointLight fragment shader loops on Adreno/Mali GPUs; additive road glow/headlight cones handle lighting).
     this.dipperFlashLight = new THREE.PointLight(0xfff6d4, 0, 32, 1.35);
     this.dipperFlashLight.castShadow = false;
-    this.scene.add(this.dipperFlashLight);
+    if (!this.isMobileDevice) {
+      const roadLight = new THREE.PointLight(0xffcf82, 0, 30, 1.45);
+      roadLight.castShadow = false;
+      this.scene.add(roadLight);
+      this.roadLights.push(roadLight);
+      this.scene.add(this.dipperFlashLight);
+    }
 
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
     this.textures = createProceduralTextures(maxAniso);
     this.assets = createSharedAssets(this.textures);
+    this.assetManager = new RunnerAssetManager({ maxAnisotropy: Math.min(8, maxAniso) });
+    this.assetManager.registerFallback('train', () => buildMetroTrainGroup(this.assets));
+    this.assetManager.registerFallback('coin', () => {
+      const grp = new THREE.Group();
+      const rim = new THREE.Mesh(this.assets.coinMetalGeo, this.assets.coinRimMat);
+      const disc = new THREE.Mesh(this.assets.coinDiscGeo, this.assets.coinCoreMat);
+      disc.rotation.x = Math.PI / 2;
+      grp.add(rim, disc);
+      return grp;
+    });
     this.refreshRandomizedBillboards('all');
 
     // Urban ground base extending to horizon fog
@@ -708,43 +735,50 @@ export class RunnerEngine {
     this.groundPlane.position.y = -0.26;
     this.scene.add(this.groundPlane);
 
-    // Recycled track & multi-layered 3D city segments with district accents, periodic metro Neon Gates & Red Traffic Signals
-    for (let i = 0; i < SEGMENT_COUNT; i++) {
-      const seg = buildTrackSegmentGroup(SEGMENT_LENGTH, this.textures, this.assets, i);
+    // Three.js Infinite Track Generator: spawns road segments ahead of the camera and removes/pools segments behind the player
+    const activeSegmentCount = this.isMobileDevice ? 5 : SEGMENT_COUNT;
+    this.trackGenerator = new InfiniteTrackGenerator({
+      scene: this.scene,
+      segmentLength: SEGMENT_LENGTH,
+      spawnAheadDistance: (activeSegmentCount - 1) * SEGMENT_LENGTH,
+      despawnBehindDistance: SEGMENT_LENGTH * 1.5,
+      createSegment: (segIdx) => {
+        const seg = buildTrackSegmentGroup(SEGMENT_LENGTH, this.textures, this.assets, segIdx);
 
-      // Attach pre-built procedural Neon Gate & roadside Red Traffic Signal assemblies (zero mid-run GC)
-      const neonGate = buildNeonGateGroup(this.assets, this.textures);
-      neonGate.position.set(0, 0, 0);
-      seg.add(neonGate);
+        // Attach pre-built procedural Neon Gate & roadside Red Traffic Signal assemblies (zero mid-run GC)
+        const neonGate = buildNeonGateGroup(this.assets, this.textures);
+        neonGate.position.set(0, 0, 0);
+        seg.add(neonGate);
 
-      const trafficSignalRight = buildTrafficSignalGroup(this.assets, this.textures, 1);
-      trafficSignalRight.position.set(6.28, 0.16, 11.4);
-      seg.add(trafficSignalRight);
+        const trafficSignalRight = buildTrafficSignalGroup(this.assets, this.textures, 1);
+        trafficSignalRight.position.set(6.28, 0.16, 11.4);
+        seg.add(trafficSignalRight);
 
-      const trafficSignalLeft = buildTrafficSignalGroup(this.assets, this.textures, -1);
-      trafficSignalLeft.position.set(-6.28, 0.16, 11.4);
-      seg.add(trafficSignalLeft);
+        const trafficSignalLeft = buildTrafficSignalGroup(this.assets, this.textures, -1);
+        trafficSignalLeft.position.set(-6.28, 0.16, 11.4);
+        seg.add(trafficSignalLeft);
 
-      const hazardLights = buildHazardWarningLightGroup(this.assets, this.textures);
-      seg.add(hazardLights);
+        const hazardLights = buildHazardWarningLightGroup(this.assets, this.textures);
+        seg.add(hazardLights);
 
-      const tunnelFog = buildTunnelVolumetricFogGroup();
-      tunnelFog.visible = false;
-      seg.add(tunnelFog);
+        const tunnelFog = buildTunnelVolumetricFogGroup();
+        tunnelFog.visible = false;
+        seg.add(tunnelFog);
 
-      seg.userData.neonGate = neonGate;
-      seg.userData.trafficSignalRight = trafficSignalRight;
-      seg.userData.trafficSignalLeft = trafficSignalLeft;
-      seg.userData.hazardLights = hazardLights;
-      seg.userData.tunnelFog = tunnelFog;
-      seg.userData.gatePhase = i * 1.15;
-
-      const segZ = -i * SEGMENT_LENGTH;
-      seg.position.set(0, 0, segZ);
-      this.applyDistrictToSegment(seg, Math.max(0, -segZ));
-      this.scene.add(seg);
-      this.trackSegments.push(seg);
-    }
+        seg.userData.neonGate = neonGate;
+        seg.userData.trafficSignalRight = trafficSignalRight;
+        seg.userData.trafficSignalLeft = trafficSignalLeft;
+        seg.userData.hazardLights = hazardLights;
+        seg.userData.tunnelFog = tunnelFog;
+        seg.userData.gatePhase = segIdx * 1.15;
+        return seg;
+      },
+      onSegmentActivated: (seg, _segIdx, worldZ) => {
+        this.applyDistrictToSegment(seg, Math.max(0, -worldZ));
+      },
+    });
+    this.trackGenerator.reset(0);
+    this.trackSegments = this.trackGenerator.getActiveSegments();
 
     // Procedural 3D Sky Clouds drifting across upper city sky (scaled for locked 60 FPS)
     const cloudCount = this.isMobileDevice ? 6 : 10;
@@ -828,6 +862,7 @@ export class RunnerEngine {
     this.camera.add(this.robotArms.group, this.robotLegs.group);
     this.playerArms = this.robotArms;
     this.playerLegs = this.robotLegs;
+    this.assetManager.registerFallback('player', () => this.robotArms.group.clone(true));
     this.updateArmsFraming();
 
     // Player First-Person Hoverboard attachment
@@ -1134,18 +1169,20 @@ export class RunnerEngine {
     this.coinShadowInstanced.count = 0;
     this.scene.add(this.coinMetalInstanced, this.coinDiscInstanced, this.coinShadowInstanced);
 
-    // Pre-warm reusable obstacle & power-up pools before initial render/compile
+    // Pre-warm reusable obstacle, power-up & overhead tactical drone laser beam pools before initial render
     this.prewarmEntityPools();
+    this.initDroneLaserPool();
 
-    // High-Quality Cyber-Glow EffectComposer with Half-Res UnrealBloomPass + OutputPass (skipped on software WebGL)
-    if (!this.isSoftwareGl) {
+    // High-Quality Cyber-Glow EffectComposer with 0.35x-Res UnrealBloomPass + OutputPass
+    // Skipped on Software WebGL and Mobile/Android WebViews to guarantee lag-free locked 60 FPS
+    if (!this.isSoftwareGl && !this.isMobileDevice) {
       const dpr = this.renderer.getPixelRatio();
       const isWebGL2 = this.renderer.capabilities.isWebGL2;
       this.composerTarget = new THREE.WebGLRenderTarget(
         Math.max(1, Math.floor(width * dpr)),
         Math.max(1, Math.floor(height * dpr)),
         {
-          samples: isWebGL2 && !this.isMobileDevice ? 2 : 0,
+          samples: isWebGL2 ? 2 : 0,
           type: THREE.HalfFloatType,
         },
       );
@@ -1155,17 +1192,20 @@ export class RunnerEngine {
       this.composer.addPass(new RenderPass(this.scene, this.camera));
       this.bloomPass = new UnrealBloomPass(
         new THREE.Vector2(
-          Math.max(1, Math.floor(width * 0.5)),
-          Math.max(1, Math.floor(height * 0.5)),
+          Math.max(1, Math.floor(width * 0.35)),
+          Math.max(1, Math.floor(height * 0.35)),
         ),
-        0.48,
-        0.44,
-        0.78,
+        0.46,
+        0.42,
+        0.8,
       );
       this.composer.addPass(this.bloomPass);
       this.motionBlurPass = new ShaderPass(CameraMotionBlurShader);
       this.composer.addPass(this.motionBlurPass);
       this.composer.addPass(new OutputPass());
+      this.renderer.compile(this.scene, this.camera);
+    } else if (!this.isSoftwareGl) {
+      // Pre-warm shaders once on mobile GPUs to eliminate first-frame hitching
       this.renderer.compile(this.scene, this.camera);
     }
     this.syncWorldMeshes(0, 0.016);
@@ -1200,6 +1240,180 @@ export class RunnerEngine {
         this.scene.add(pu);
         this.freePowerUpPool[pt].push(pu);
       }
+    }
+  }
+
+  private initDroneLaserPool(): void {
+    const beamCoreGeo = new THREE.CylinderGeometry(0.11, 0.16, 1, 10, 1, true);
+    const beamHaloGeo = new THREE.CylinderGeometry(0.38, 0.56, 1, 12, 1, true);
+    const sightlineGeo = new THREE.CylinderGeometry(0.028, 0.028, 1, 6, 1, true);
+    const reticleOuterGeo = new THREE.RingGeometry(0.86, 1.14, 24);
+    reticleOuterGeo.rotateX(-Math.PI / 2);
+    const reticleInnerGeo = new THREE.RingGeometry(0.28, 0.44, 20);
+    reticleInnerGeo.rotateX(-Math.PI / 2);
+    const scorchGeo = new THREE.CircleGeometry(1.15, 20);
+    scorchGeo.rotateX(-Math.PI / 2);
+    const nozzleGeo = new THREE.CylinderGeometry(0.16, 0.24, 0.28, 10);
+
+    for (let i = 0; i < 4; i++) {
+      const root = new THREE.Group();
+      root.visible = false;
+
+      const droneMesh = buildClassicDroneGroup(this.assets, i + 10, true);
+      droneMesh.scale.setScalar(1.32);
+
+      const nozzleMat = new THREE.MeshStandardMaterial({
+        color: 0xff1e4d,
+        emissive: 0xff1e4d,
+        emissiveIntensity: 2.2,
+        roughness: 0.25,
+        metalness: 0.75,
+      });
+      const nozzle = new THREE.Mesh(nozzleGeo, nozzleMat);
+      nozzle.position.set(0, -0.32, 0);
+      droneMesh.add(nozzle);
+
+      const sightlineMat = new THREE.MeshBasicMaterial({
+        color: 0xff2a55,
+        transparent: true,
+        opacity: 0.65,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        toneMapped: false,
+      });
+      const sightline = new THREE.Mesh(sightlineGeo, sightlineMat);
+
+      const beamCoreMat = new THREE.MeshBasicMaterial({
+        color: 0xfff1f2,
+        transparent: true,
+        opacity: 0.96,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        toneMapped: false,
+      });
+      const beamCore = new THREE.Mesh(beamCoreGeo, beamCoreMat);
+
+      const beamHaloMat = new THREE.MeshBasicMaterial({
+        color: 0xff1744,
+        transparent: true,
+        opacity: 0.58,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        toneMapped: false,
+      });
+      const beamHalo = new THREE.Mesh(beamHaloGeo, beamHaloMat);
+
+      const reticleOuterMat = new THREE.MeshBasicMaterial({
+        color: 0xff2a55,
+        transparent: true,
+        opacity: 0.88,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        toneMapped: false,
+      });
+      const reticleOuter = new THREE.Mesh(reticleOuterGeo, reticleOuterMat);
+
+      const reticleInnerMat = new THREE.MeshBasicMaterial({
+        color: 0xfacc15,
+        transparent: true,
+        opacity: 0.9,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        toneMapped: false,
+      });
+      const reticleInner = new THREE.Mesh(reticleInnerGeo, reticleInnerMat);
+
+      const scorchMat = new THREE.MeshBasicMaterial({
+        color: 0xff2a55,
+        transparent: true,
+        opacity: 0.72,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        toneMapped: false,
+      });
+      const scorch = new THREE.Mesh(scorchGeo, scorchMat);
+
+      root.add(droneMesh, sightline, beamCore, beamHalo, reticleOuter, reticleInner, scorch);
+      root.userData = {
+        droneMesh,
+        nozzleMat,
+        sightline,
+        sightlineMat,
+        beamCore,
+        beamCoreMat,
+        beamHalo,
+        beamHaloMat,
+        reticleOuter,
+        reticleOuterMat,
+        reticleInner,
+        reticleInnerMat,
+        scorch,
+        scorchMat,
+      };
+      this.scene.add(root);
+      this.droneLaserVisualPool.push(root);
+    }
+  }
+
+  public registerGltfAssetUrl(
+    key: ManagedAssetKey,
+    url: string,
+    targetHeight?: number,
+  ): void {
+    this.assetManager?.registerAsset({ key, url, targetHeight });
+  }
+
+  public preloadGltfAssets(
+    keys?: readonly ManagedAssetKey[],
+  ): Promise<Partial<Record<ManagedAssetKey, boolean>>> {
+    if (!this.assetManager) return Promise.resolve({});
+    return this.assetManager.preloadRegisteredAssets(keys);
+  }
+
+  public getAssetManagerStats(): AssetManagerStats {
+    return (
+      this.assetManager?.getStats() ?? {
+        loadedGltfKeys: [],
+        registeredUrls: {},
+        fallbackKeys: [],
+        cloneCount: 0,
+      }
+    );
+  }
+
+  public setRenderActive(active: boolean): void {
+    const prev = this.renderLoopActive;
+    this.renderLoopActive = active;
+    if (active && !prev && !this.disposed) {
+      this.lastTime = performance.now();
+      this.scheduleNextTick(false);
+    } else if (!active && this.pendingDeathCrashTimer <= 0 && this.deathChromaticTimer <= 0) {
+      this.cancelScheduledTick();
+    }
+  }
+
+  private cancelScheduledTick(): void {
+    cancelAnimationFrame(this.frameId);
+    clearTimeout(this.frameId);
+    this.loopScheduled = false;
+  }
+
+  private scheduleNextTick(useSoftwareDelay: boolean): void {
+    if (this.disposed || this.loopScheduled || !this.tickRef) return;
+    this.loopScheduled = true;
+    if (useSoftwareDelay) {
+      this.frameId = window.setTimeout(() => {
+        this.loopScheduled = false;
+        this.tickRef?.();
+      }, 16);
+    } else {
+      this.frameId = requestAnimationFrame(() => {
+        this.loopScheduled = false;
+        this.tickRef?.();
+      });
     }
   }
 
@@ -1682,29 +1896,39 @@ export class RunnerEngine {
     const zoneIndex = getZoneIndexForDistance(progressDist);
     const zone = DISTRICT_ZONES[zoneIndex];
     const weatherClockSec = this.gameState === 'playing' ? this.runElapsedSec : this.elapsedSec;
-    const activeWeather: ActiveWeather = resolveActiveWeather(
+    const activeEventCfg =
+      this.gameState === 'playing'
+        ? getZoneEventConfig(this.world.player.activeZoneEvent)
+        : null;
+    const eventBlend =
+      this.gameState === 'playing' ? Math.max(0, Math.min(1, this.world.player.zoneSpeedBlend)) : 0;
+    const baseActiveWeather: ActiveWeather = resolveActiveWeather(
       'auto',
       zoneIndex,
       weatherClockSec,
       progressDist,
     );
+    const activeWeather: ActiveWeather = activeEventCfg?.weatherOverride ?? baseActiveWeather;
     const tod = computeTimeOfDayState('auto', progressDist, weatherClockSec);
     const skyTheme: SkyboxThemeConfig = resolveSkyboxThemeForRun(new Date(), progressDist);
     this.currentSkyThemeId = skyTheme.id;
 
-    // 1. Lightning storm atmospheric pulse when activeWeather === 'storm'
+    // 1. Lightning storm atmospheric pulse when activeWeather === 'storm' (intensified during Cyber-Storm Zone Event!)
     if (activeWeather === 'storm') {
-      this.lightningCooldown -= dt;
+      this.lightningCooldown -= dt * (activeEventCfg?.id === 'cyber_storm' ? 1.85 : 1.0);
       if (this.lightningCooldown <= 0) {
-        this.lightningFlash = 1.0;
-        this.lightningCooldown = 2.6 + Math.random() * 3.8;
+        this.lightningFlash = activeEventCfg?.id === 'cyber_storm' ? 1.25 : 1.0;
+        this.lightningCooldown =
+          activeEventCfg?.id === 'cyber_storm'
+            ? 1.4 + Math.random() * 1.9
+            : 2.6 + Math.random() * 3.8;
       }
       this.lightningFlash = Math.max(0, this.lightningFlash - dt * 5.2);
     } else {
       this.lightningFlash = 0;
     }
 
-    const blendRate = 0.85;
+    const blendRate = activeEventCfg ? 2.4 : 0.85;
     const blend = this.snapAtmosphere ? 1.0 : 1 - Math.exp(-blendRate * dt);
     this.snapAtmosphere = false;
 
@@ -1773,7 +1997,15 @@ export class RunnerEngine {
       speedKmh,
       tunnelProximity,
     );
-    fog.density += (Math.min(0.0036, tunnelFogParams.sceneFogDensity) - fog.density) * blend;
+    const eventFogExtra = activeEventCfg ? 0.00055 * eventBlend : 0;
+    fog.density += (Math.min(0.0038, tunnelFogParams.sceneFogDensity + eventFogExtra) - fog.density) * blend;
+    if (activeEventCfg && eventBlend > 0.02) {
+      fog.color.lerp(_targetColor.setHex(activeEventCfg.fogTintHex), 0.58 * eventBlend * Math.min(1, dt * 4.5));
+      this.skyDome.uniforms.uThemeGlow.value.lerp(
+        _todColor.setHex(activeEventCfg.skyGlowHex),
+        0.65 * eventBlend * Math.min(1, dt * 4.5),
+      );
+    }
 
     // Sync continuous Rain Sound FX cleanly with active weather during active gameplay
     this.currentActiveWeather = activeWeather;
@@ -2072,12 +2304,12 @@ export class RunnerEngine {
       zDrift = 2.2 + intensity * 3.0;
       swayAmp = 2.6;
     } else {
-      // 'fog': soft drifting mist motes near street level
-      this.weatherMat.color.setHex(0x99f6e4);
-      this.weatherMat.opacity = 0.24;
-      activeCount = Math.min(WEATHER_POOL_SIZE, 150);
+      // 'fog': soft drifting mist motes near street level (neon emerald/gold during Neon-Leak!)
+      this.weatherMat.color.setHex(activeEventCfg?.id === 'neon_leak' ? 0x34d399 : 0x99f6e4);
+      this.weatherMat.opacity = activeEventCfg?.id === 'neon_leak' ? 0.42 : 0.24;
+      activeCount = Math.min(WEATHER_POOL_SIZE, activeEventCfg?.id === 'neon_leak' ? 210 : 150);
       slantX = 0.05;
-      scaleX = 7.5;
+      scaleX = activeEventCfg?.id === 'neon_leak' ? 5.2 : 7.5;
       scaleY = 0.22;
       fallMult = 0.04;
       zDrift = 2.0 + intensity * 3.5;
@@ -2135,17 +2367,31 @@ export class RunnerEngine {
       }
     }
 
-    // 5. High-Speed Peripheral Wind Streaks (emerge cleanly above 70 km/h & hoverboard boost)
+    // 5. High-Speed Peripheral Wind Streaks (emerge cleanly above 70 km/h, hoverboard boost, or active Zone Event!)
     if (this.speedStreakInstanced) {
       const p = this.world.player;
-      const isBoost = this.gameState === 'playing' && p.alive && (speedKmh > 70 || p.hoverboardTimer > 0);
+      const zoneSpeedBoost = Boolean(activeEventCfg && activeEventCfg.speedMultiplier > 1);
+      const isBoost =
+        this.gameState === 'playing' && p.alive && (speedKmh > 70 || p.hoverboardTimer > 0 || zoneSpeedBoost);
       const streakRatio = isBoost
-        ? THREE.MathUtils.clamp((speedKmh - 70) / 100 + (p.hoverboardTimer > 0 ? 0.45 : 0), 0, 1)
+        ? THREE.MathUtils.clamp(
+            (speedKmh - 70) / 100 +
+              (p.hoverboardTimer > 0 ? 0.45 : 0) +
+              (zoneSpeedBoost ? 0.42 * eventBlend : 0),
+            0,
+            1,
+          )
         : 0;
       this.speedStreakInstanced.visible = streakRatio > 0.02;
       if (this.speedStreakInstanced.visible) {
-        this.speedStreakMat.opacity = streakRatio * 0.42;
-        this.speedStreakMat.color.setHex(p.hoverboardTimer > 0 ? 0x38bdf8 : 0xe0f2fe);
+        this.speedStreakMat.opacity = streakRatio * (zoneSpeedBoost ? 0.56 : 0.42);
+        this.speedStreakMat.color.setHex(
+          activeEventCfg
+            ? activeEventCfg.accentHex
+            : p.hoverboardTimer > 0
+              ? 0x38bdf8
+              : 0xe0f2fe,
+        );
         const camY = this.camera.position.y;
         const camX = this.camera.position.x;
         const streakVel = (26 + streakRatio * 42);
@@ -2250,7 +2496,10 @@ export class RunnerEngine {
     if (type === 'hover_car') return buildFlyingCarGroup(this.assets, id, true);
     if (type === 'cyber_bike') return buildCyberBikeGroup(this.assets, id, false);
     if (type === 'drone') return buildClassicDroneGroup(this.assets, id, true);
-    if (type === 'train') return buildMetroTrainGroup(this.assets);
+    if (type === 'train') {
+      const managed = this.assetManager?.instantiate('train');
+      return managed instanceof THREE.Group ? managed : buildMetroTrainGroup(this.assets);
+    }
     if (type === 'low_barrier') return buildLowBarrierGroup(this.assets);
     return buildHighBarrierGroup(this.assets, id);
   }
@@ -2290,12 +2539,10 @@ export class RunnerEngine {
         ? this.titleTourZ
         : this.world.player.z;
 
-    // 1. Recycle track segments seamlessly, update district accents & animate glass skyscrapers
+    // 1. Advance Three.js InfiniteTrackGenerator (spawns segments ahead of camera & removes segments behind player)
+    this.trackGenerator.update(refZ);
+    this.trackSegments = this.trackGenerator.getActiveSegments();
     for (const seg of this.trackSegments) {
-      if (seg.position.z > refZ + SEGMENT_LENGTH * 1.5) {
-        seg.position.z -= SEGMENT_COUNT * SEGMENT_LENGTH;
-        this.applyDistrictToSegment(seg, Math.max(0, -seg.position.z));
-      }
 
       const elevators = seg.userData.animatedElevators as THREE.Mesh[] | undefined;
       if (elevators) {
@@ -2675,6 +2922,108 @@ export class RunnerEngine {
         this.powerUpMeshTypes.delete(id);
       }
     }
+
+    // 5. Sync Overhead Tactical Drones & Plasma Laser Beam Attacks (pooled, zero mid-run allocation)
+    const activeAttacks = this.world.droneLasers;
+    for (let i = 0; i < this.droneLaserVisualPool.length; i++) {
+      const slot = this.droneLaserVisualPool[i];
+      const attack = i < activeAttacks.length ? activeAttacks[i] : null;
+      if (!attack) {
+        slot.visible = false;
+        continue;
+      }
+      slot.visible = true;
+      const droneMesh = slot.userData.droneMesh as THREE.Group;
+      const nozzleMat = slot.userData.nozzleMat as THREE.MeshStandardMaterial;
+      const sightline = slot.userData.sightline as THREE.Mesh;
+      const sightlineMat = slot.userData.sightlineMat as THREE.MeshBasicMaterial;
+      const beamCore = slot.userData.beamCore as THREE.Mesh;
+      const beamCoreMat = slot.userData.beamCoreMat as THREE.MeshBasicMaterial;
+      const beamHalo = slot.userData.beamHalo as THREE.Mesh;
+      const beamHaloMat = slot.userData.beamHaloMat as THREE.MeshBasicMaterial;
+      const reticleOuter = slot.userData.reticleOuter as THREE.Mesh;
+      const reticleOuterMat = slot.userData.reticleOuterMat as THREE.MeshBasicMaterial;
+      const reticleInner = slot.userData.reticleInner as THREE.Mesh;
+      const reticleInnerMat = slot.userData.reticleInnerMat as THREE.MeshBasicMaterial;
+      const scorch = slot.userData.scorch as THREE.Mesh;
+      const scorchMat = slot.userData.scorchMat as THREE.MeshBasicMaterial;
+
+      const hoverBob = Math.sin(timeSec * 8.5 + attack.id) * 0.14;
+      const droneY = Math.max(2.2, attack.y + hoverBob);
+      droneMesh.position.set(attack.x, droneY, attack.z);
+      droneMesh.rotation.x = attack.phase === 'departing' ? -0.35 : 0.22;
+      droneMesh.rotation.z = Math.sin(timeSec * 5.2 + attack.id) * 0.12;
+      const rotors = droneMesh.userData.rotors as THREE.Group[] | undefined;
+      if (rotors) {
+        for (let r = 0; r < rotors.length; r++) {
+          rotors[r].rotation.y += dt * 44;
+        }
+      }
+
+      const beamHeight = Math.max(1.0, droneY - 0.28);
+      if (attack.phase === 'locking') {
+        const lockProgress = 1 - Math.max(0, attack.phaseTimer) / Math.max(0.1, attack.lockDuration);
+        const pulse = 0.55 + 0.45 * Math.sin(timeSec * (14 + lockProgress * 18));
+        nozzleMat.emissiveIntensity = 2.0 + lockProgress * 4.5;
+
+        sightline.visible = true;
+        sightline.position.set(attack.x, beamHeight * 0.5, attack.z);
+        sightline.scale.set(1 + lockProgress * 0.9, beamHeight, 1 + lockProgress * 0.9);
+        sightlineMat.opacity = 0.35 + pulse * 0.55;
+
+        beamCore.visible = false;
+        beamHalo.visible = false;
+        scorch.visible = false;
+
+        reticleOuter.visible = true;
+        reticleOuter.position.set(attack.x, 0.055, attack.z);
+        reticleOuter.rotation.z = timeSec * (2.6 + lockProgress * 4.0);
+        const outerScale = 1.28 - lockProgress * 0.32;
+        reticleOuter.scale.setScalar(outerScale);
+        reticleOuterMat.opacity = 0.52 + pulse * 0.44;
+
+        reticleInner.visible = true;
+        reticleInner.position.set(attack.x, 0.06, attack.z);
+        reticleInner.rotation.z = -timeSec * 4.2;
+        reticleInner.scale.setScalar(1.45 - lockProgress * 0.72);
+        reticleInnerMat.opacity = 0.65 + lockProgress * 0.35;
+      } else if (attack.phase === 'firing') {
+        const firePulse = 0.84 + 0.16 * Math.sin(timeSec * 48 + attack.id);
+        nozzleMat.emissiveIntensity = 7.5;
+
+        sightline.visible = false;
+        reticleInner.visible = false;
+
+        beamCore.visible = true;
+        beamCore.position.set(attack.x, beamHeight * 0.5, attack.z);
+        beamCore.scale.set(firePulse * 1.15, beamHeight, firePulse * 1.15);
+        beamCoreMat.opacity = 0.98;
+
+        beamHalo.visible = true;
+        beamHalo.position.set(attack.x, beamHeight * 0.5, attack.z);
+        beamHalo.scale.set(firePulse * 1.25, beamHeight, firePulse * 1.25);
+        beamHaloMat.opacity = 0.64;
+
+        reticleOuter.visible = true;
+        reticleOuter.position.set(attack.x, 0.055, attack.z);
+        reticleOuter.scale.setScalar(1.12 * firePulse);
+        reticleOuterMat.opacity = 0.92;
+
+        scorch.visible = true;
+        scorch.position.set(attack.x, 0.048, attack.z);
+        scorch.scale.set(1.15 * firePulse, 1, Math.max(1.2, attack.beamLength * 0.26));
+        scorchMat.opacity = 0.78;
+      } else {
+        // 'departing': disengage beam cleanly as tactical hunter climbs away
+        nozzleMat.emissiveIntensity = 0.8;
+        sightline.visible = false;
+        beamCore.visible = false;
+        beamHalo.visible = false;
+        reticleOuter.visible = false;
+        reticleInner.visible = false;
+        scorch.visible = false;
+      }
+    }
   }
 
   private clearDynamicMeshes(): void {
@@ -2698,6 +3047,10 @@ export class RunnerEngine {
     }
     this.powerUpMeshes.clear();
     this.powerUpMeshTypes.clear();
+
+    for (let i = 0; i < this.droneLaserVisualPool.length; i++) {
+      this.droneLaserVisualPool[i].visible = false;
+    }
   }
 
   public updateSaveData(save: PersistentSaveData): void {
@@ -2735,6 +3088,7 @@ export class RunnerEngine {
     this.targetFps = targetFps;
     if (!this.renderer || this.disposed) return;
     if (!this.isSoftwareGl) {
+      this.lastAdaptiveDegraded = false;
       const dpr = resolveOptimalDpr(
         quality,
         window.devicePixelRatio || 1,
@@ -2749,10 +3103,14 @@ export class RunnerEngine {
         const height = Math.max(1, this.container.clientHeight || window.innerHeight);
         this.composer.setPixelRatio(dpr);
         this.composer.setSize(width, height);
-        this.bloomPass?.setSize(
-          Math.max(1, Math.floor(width * 0.5)),
-          Math.max(1, Math.floor(height * 0.5)),
-        );
+        if (this.bloomPass) {
+          this.bloomPass.enabled = quality === 'high';
+          this.bloomPass.strength = 0.46;
+          this.bloomPass.setSize(
+            Math.max(1, Math.floor(width * 0.35)),
+            Math.max(1, Math.floor(height * 0.35)),
+          );
+        }
       }
     }
   }
@@ -2815,18 +3173,17 @@ export class RunnerEngine {
 
   public startNewRun(): void {
     this.clearDynamicMeshes();
-    for (let i = 0; i < SEGMENT_COUNT; i++) {
-      const segZ = -i * SEGMENT_LENGTH;
-      this.trackSegments[i].position.set(0, 0, segZ);
-      this.applyDistrictToSegment(this.trackSegments[i], Math.max(0, -segZ));
-    }
+    this.trackGenerator.reset(0);
+    this.trackSegments = this.trackGenerator.getActiveSegments();
     this.world = createRunnerWorld(this.saveData, Math.floor(Math.random() * 999999) + 1);
     this.syncActiveArmsRig();
     this.snapAtmosphere = true;
     this.runElapsedSec = 0;
     this.peakSpeedKmh = Math.round(this.world.player.speed * 3.6);
     this.gameState = 'playing';
+    this.renderLoopActive = true;
     this.lastTime = performance.now();
+    this.scheduleNextTick(this.isSoftwareGl);
     this.keysDown.clear();
     this.hudSyncTimer = 0;
     this.slideSparkTimer = 0;
@@ -2855,6 +3212,14 @@ export class RunnerEngine {
     this.refreshRandomizedBillboards('all');
     soundEngine.unlock();
     soundEngine.startMusic();
+    this.callbacks.onHUDUpdate(this.buildCurrentHUDState());
+  }
+
+  public triggerZoneEventNow(eventId?: ZoneEventId): void {
+    if (this.gameState !== 'playing' || !this.world.player.alive) return;
+    const started = triggerZoneEvent(this.world, eventId);
+    soundEngine.playZoneEventStart(started);
+    triggerHaptic([24, 28, 42]);
     this.callbacks.onHUDUpdate(this.buildCurrentHUDState());
   }
 
@@ -2936,7 +3301,9 @@ export class RunnerEngine {
       soundEngine.stopMusic();
     } else {
       this.gameState = 'playing';
+      this.renderLoopActive = true;
       this.lastTime = performance.now();
+      this.scheduleNextTick(this.isSoftwareGl);
       soundEngine.startMusic();
     }
   }
@@ -2945,11 +3312,8 @@ export class RunnerEngine {
     this.clearDynamicMeshes();
     this.world = createRunnerWorld(this.saveData);
     this.titleTourZ = 0;
-    for (let i = 0; i < SEGMENT_COUNT; i++) {
-      const segZ = -i * SEGMENT_LENGTH;
-      this.trackSegments[i].position.set(0, 0, segZ);
-      this.applyDistrictToSegment(this.trackSegments[i], Math.max(0, -segZ));
-    }
+    this.trackGenerator.reset(0);
+    this.trackSegments = this.trackGenerator.getActiveSegments();
     this.hoverboardMesh.visible = false;
     this.robotArms.group.visible = false;
     this.robotLegs.group.visible = false;
@@ -2970,7 +3334,9 @@ export class RunnerEngine {
     this.resetDeathBlast();
     this.resetStuntCombo();
     this.gameState = 'playing';
+    this.renderLoopActive = true;
     this.lastTime = performance.now();
+    this.scheduleNextTick(this.isSoftwareGl);
     soundEngine.unlock();
     soundEngine.startMusic();
     soundEngine.playPowerUp();
@@ -3003,7 +3369,7 @@ export class RunnerEngine {
       if (!this.isSoftwareGl && this.gameState === 'playing' && this.targetFps < 90) {
         const minFrameIntervalMs = 1000 / this.targetFps - 1.5;
         if (now - this.lastRenderTimeMs < minFrameIntervalMs) {
-          this.frameId = requestAnimationFrame(tick);
+          this.scheduleNextTick(false);
           return;
         }
       }
@@ -3015,13 +3381,33 @@ export class RunnerEngine {
         this.perfGovernor.recordFrameMs(rawFrameMs);
       }
       const govSnap = this.perfGovernor.getSnapshot();
+      // Dynamic adaptive DPR scaling on sustained frame drops (keeps budget Android APKs locked at smooth FPS)
+      if (!this.isSoftwareGl && govSnap.degraded !== this.lastAdaptiveDegraded) {
+        this.lastAdaptiveDegraded = govSnap.degraded;
+        const baseDpr = resolveOptimalDpr(
+          this.graphicsQuality,
+          window.devicePixelRatio || 1,
+          false,
+          this.isMobileDevice,
+        );
+        const adaptedDpr = govSnap.degraded ? Math.max(0.85, baseDpr * 0.8) : baseDpr;
+        this.renderer.setPixelRatio(adaptedDpr);
+        if (this.composer) {
+          this.composer.setPixelRatio(adaptedDpr);
+        }
+      }
       // Smoothly clamp dt to prevent frame-spike teleports on mobile/laptops
       const dt = Math.min(Math.max(rawDt, 0.001), 0.033);
       const timeSec = now / 1000;
       this.elapsedSec += dt;
 
-      // Round-robin live update for Randomized In-Game City Billboards (localized cyber promos + recent match winner highlights)
-      if (this.gameState === 'playing' && this.textures && this.graphicsQuality !== 'low') {
+      // Round-robin live update for Randomized In-Game City Billboards (skipped on mobile while under GPU frame pressure)
+      if (
+        this.gameState === 'playing' &&
+        this.textures &&
+        this.graphicsQuality !== 'low' &&
+        !(this.isMobileDevice && govSnap.degraded)
+      ) {
         this.lcdSyncTimer += dt;
         const lcdInterval = govSnap.lcdUpdateIntervalSec * (this.isMobileDevice ? 3.2 : 1.8);
         if (this.lcdSyncTimer >= lcdInterval) {
@@ -3045,23 +3431,20 @@ export class RunnerEngine {
         }
       }
 
-      // Skip wasteful 60Hz 3D scene rendering while opaque menu/lobby/intro screens cover the canvas
-      if (
+      // Respect State Manager GPU gating: completely stop scheduling 3D renders behind opaque menus/shop/lobby
+      const inMenuState =
         this.gameState === 'intro' ||
         this.gameState === 'loading' ||
         this.gameState === 'title' ||
         this.gameState === 'splash' ||
-        this.gameState === 'matchmaking'
-      ) {
-        if (this.isSoftwareGl) {
-          this.frameId = window.setTimeout(tick, 180);
-        } else {
-          this.frameId = window.setTimeout(() => {
-            if (!this.disposed) {
-              this.frameId = requestAnimationFrame(tick);
-            }
-          }, 120);
-        }
+        this.gameState === 'matchmaking';
+      const hasPendingDeathFx =
+        this.gameState === 'gameover' &&
+        (this.collisionShakeTimer > 0 ||
+          this.pendingDeathCrashTimer > 0 ||
+          this.deathChromaticTimer > 0);
+      if (inMenuState || (!this.renderLoopActive && !hasPendingDeathFx)) {
+        this.loopScheduled = false;
         return;
       } else if (this.gameState === 'playing') {
         this.runElapsedSec += dt;
@@ -3114,6 +3497,44 @@ export class RunnerEngine {
             this.collisionShakeDuration = 0.20;
             this.collisionShakeTimer = 0.20;
             this.collisionShakeMagnitude = 0.075 * this.screenShakeScale;
+          }
+        }
+        if (events.zoneEventStarted) {
+          soundEngine.playZoneEventStart(events.zoneEventStarted);
+          triggerHaptic([24, 28, 42]);
+          if (this.collisionShakeTimer <= 0.06) {
+            this.collisionShakeDuration = 0.28;
+            this.collisionShakeTimer = 0.28;
+            this.collisionShakeMagnitude = 0.095 * this.screenShakeScale;
+          }
+          this.callbacks.onHUDUpdate(this.buildCurrentHUDState());
+        } else if (events.speedSurgeTriggered) {
+          soundEngine.playSpeedBoostSurge(1.0);
+          triggerHaptic(18);
+        }
+        if (events.zoneEventEnded) {
+          soundEngine.playZoneEventEnd();
+          this.callbacks.onHUDUpdate(this.buildCurrentHUDState());
+        }
+        if (events.droneLaserWarning) {
+          const nearestWarn = this.world.droneLasers[this.world.droneLasers.length - 1];
+          const warnPan = nearestWarn
+            ? THREE.MathUtils.clamp((nearestWarn.x - p.x) / 5.5, -0.85, 0.85)
+            : 0;
+          soundEngine.playDroneLaserCharge(warnPan);
+          triggerHaptic(10);
+        }
+        if (events.droneLaserFired) {
+          const firingDrone = this.world.droneLasers.find((d) => d.phase === 'firing');
+          const firePan = firingDrone
+            ? THREE.MathUtils.clamp((firingDrone.x - p.x) / 5.5, -0.85, 0.85)
+            : 0;
+          soundEngine.playDroneLaserFire(firePan);
+          triggerHaptic([16, 20]);
+          if (this.collisionShakeTimer <= 0.05) {
+            this.collisionShakeDuration = 0.22;
+            this.collisionShakeTimer = 0.22;
+            this.collisionShakeMagnitude = 0.085 * this.screenShakeScale;
           }
         }
         if (events.shieldSavedCrash) {
@@ -3373,18 +3794,19 @@ export class RunnerEngine {
             const velNorm = THREE.MathUtils.clamp(p.vy / 15.2, -1, 1);
             const leadLeft = p.jumpSide < 0;
             if (velNorm > 0.12) {
-              // Explosive takeoff knee-drive & opposing arm pump
-              const leadSX = 0.34 + velNorm * 0.34;
-              const trailSX = -0.18 - velNorm * 0.22;
-              const leadFX = 0.84 + velNorm * 0.18;
-              const trailFX = 0.46 + velNorm * 0.10;
+              // Explosive human takeoff knee-drive & opposing arm spring impulse
+              const springBoost = Math.min(1, p.jumpTakeoffImpulse);
+              const leadSX = 0.36 + velNorm * 0.36 + springBoost * 0.16;
+              const trailSX = -0.20 - velNorm * 0.24 - springBoost * 0.10;
+              const leadFX = 0.86 + velNorm * 0.18 + springBoost * 0.08;
+              const trailFX = 0.44 + velNorm * 0.10;
               targetLShoulderX = leadLeft ? leadSX : trailSX;
               targetRShoulderX = leadLeft ? trailSX : leadSX;
               targetLShoulderZ = leadLeft ? 0.12 : 0.22;
               targetRShoulderZ = leadLeft ? -0.22 : -0.12;
               targetLForearmX = leadLeft ? leadFX : trailFX;
               targetRForearmX = leadLeft ? trailFX : leadFX;
-              targetArmGroupY = 0.032 * velNorm;
+              targetArmGroupY = 0.036 * velNorm + springBoost * 0.018;
             } else if (velNorm > -0.2) {
               // Mid-air apex athletic tuck & torso poise
               targetLShoulderX = 0.20 + (leadLeft ? 0.05 : -0.04);
@@ -3409,13 +3831,14 @@ export class RunnerEngine {
             const stride = p.bobPhase * 0.5;
             const swing = Math.sin(stride);
             const landBrace = Math.min(1, p.landingImpulse * 1.15);
-            targetLShoulderX = swing * 0.38 - landBrace * 0.22;
-            targetRShoulderX = -swing * 0.38 - landBrace * 0.22;
-            targetLShoulderZ = 0.08 - swing * 0.05 + landBrace * 0.14;
-            targetRShoulderZ = -0.08 - swing * 0.05 - landBrace * 0.14;
-            targetLForearmX = 0.58 + Math.max(0, swing) * 0.26 - landBrace * 0.12;
-            targetRForearmX = 0.58 + Math.max(0, -swing) * 0.26 - landBrace * 0.12;
-            targetArmGroupY = -landBrace * 0.055;
+            const slidePush = Math.min(1, p.slideRecoveryTimer / 0.24);
+            targetLShoulderX = swing * 0.38 - landBrace * 0.22 + slidePush * 0.18;
+            targetRShoulderX = -swing * 0.38 - landBrace * 0.22 + slidePush * 0.18;
+            targetLShoulderZ = 0.08 - swing * 0.05 + landBrace * 0.14 + slidePush * 0.08;
+            targetRShoulderZ = -0.08 - swing * 0.05 - landBrace * 0.14 - slidePush * 0.08;
+            targetLForearmX = 0.58 + Math.max(0, swing) * 0.26 - landBrace * 0.12 + slidePush * 0.16;
+            targetRForearmX = 0.58 + Math.max(0, -swing) * 0.26 - landBrace * 0.12 + slidePush * 0.16;
+            targetArmGroupY = -landBrace * 0.055 - slidePush * 0.032;
           }
 
           const armRig = this.playerArms;
@@ -3437,19 +3860,21 @@ export class RunnerEngine {
           armRig.group.position.z += (targetArmGroupZ - armRig.group.position.z) * armBlend;
           armRig.group.rotation.z = p.cameraRoll * 0.45 + camMotion.rollOffset * 0.6;
 
-          // Dynamic Glowing LED Status Strips on First-Person Cybernetic Arm (shifts cyan -> gold -> hyper-magenta at top speed)
+          // Dynamic Glowing LED Status Strips on First-Person Cybernetic Arm (shifts cyan -> gold -> Zone Event accent -> hyper-magenta)
           if (armRig.ledStatusMat) {
-            const ledHex =
-              p.hoverboardTimer > 0 || speedKmh >= 148
+            const activeEvCfg = getZoneEventConfig(p.activeZoneEvent);
+            const ledHex = activeEvCfg
+              ? activeEvCfg.accentHex
+              : p.hoverboardTimer > 0 || speedKmh >= 148
                 ? 0xf43f5e
                 : speedKmh >= 112
                   ? 0xfacc15
                   : 0x22d3ee;
             armRig.ledStatusMat.color.lerp(_targetColor.setHex(ledHex), Math.min(1, dt * 6));
             armRig.ledStatusMat.emissive.lerp(_todColor.setHex(ledHex), Math.min(1, dt * 6));
-            const pulse = 0.18 * Math.sin(timeSec * (speedKmh >= 140 ? 12 : 5));
+            const pulse = 0.18 * Math.sin(timeSec * (speedKmh >= 140 || activeEvCfg ? 12 : 5));
             armRig.ledStatusMat.emissiveIntensity =
-              (p.hoverboardTimer > 0 || speedKmh >= 140 ? 1.85 : speedKmh >= 112 ? 1.45 : 1.05) + pulse;
+              (activeEvCfg || p.hoverboardTimer > 0 || speedKmh >= 140 ? 1.95 : speedKmh >= 112 ? 1.45 : 1.05) + pulse;
           }
         }
 
@@ -3514,9 +3939,11 @@ export class RunnerEngine {
 
         const speedRange = Math.max(1, p.maxSpeed - p.baseSpeed);
         const speedRatio = Math.max(0, (p.speed - p.baseSpeed) / speedRange);
-        // Dynamically widen Field of View (FOV) smoothly as player speed climbs above 70 KM/H
+        const activeEventCfg = getZoneEventConfig(p.activeZoneEvent);
+        // Dynamically widen Field of View (FOV) smoothly as player speed climbs or Zone Event surges
         const fovHighSpeedRatio = THREE.MathUtils.clamp((speedKmh - 70) / 115, 0, 1);
-        const targetFov = 72 + fovHighSpeedRatio * 14 + (p.hoverboardTimer > 0 ? 4 : 0);
+        const zoneEventFovKick = (activeEventCfg?.fovBoostDeg ?? 0) * p.zoneSpeedBlend;
+        const targetFov = 72 + fovHighSpeedRatio * 14 + (p.hoverboardTimer > 0 ? 4 : 0) + zoneEventFovKick;
         const nextFov = this.camera.fov + (targetFov - this.camera.fov) * (1 - Math.exp(-8 * dt));
         if (Math.abs(nextFov - this.camera.fov) > 0.01) {
           this.camera.fov = nextFov;
@@ -3524,7 +3951,11 @@ export class RunnerEngine {
         }
 
         // Dynamic Speed Wind + Futuristic City Hum & Hoverboard Magnetic Hum
-        soundEngine.updateSpeedAmbience(speedKmh, p.alive);
+        soundEngine.updateSpeedAmbience(
+          speedKmh,
+          p.alive,
+          Boolean(activeEventCfg && activeEventCfg.speedMultiplier > 1),
+        );
         soundEngine.setHoverboardHum(p.alive && p.hoverboardTimer > 0, speedRatio);
 
         // Camera-based peripheral motion blur velocity calculation (protects central focal clarity!)
@@ -3549,11 +3980,13 @@ export class RunnerEngine {
           const bloomTarget = computeCyberBloomParams(
             this.currentSkyThemeId,
             this.currentActiveTimeOfDay,
-            p.hoverboardTimer > 0,
+            p.hoverboardTimer > 0 || Boolean(activeEventCfg),
             this.graphicsQuality,
           );
+          const eventBloomExtra = (activeEventCfg?.bloomBoost ?? 0) * p.zoneSpeedBlend;
           const bloomBlend = 1 - Math.exp(-4.5 * dt);
-          this.bloomPass.strength += (bloomTarget.strength - this.bloomPass.strength) * bloomBlend;
+          this.bloomPass.strength +=
+            (bloomTarget.strength + eventBloomExtra - this.bloomPass.strength) * bloomBlend;
           this.bloomPass.radius += (bloomTarget.radius - this.bloomPass.radius) * bloomBlend;
           this.bloomPass.threshold += (bloomTarget.threshold - this.bloomPass.threshold) * bloomBlend;
         }
@@ -3613,7 +4046,8 @@ export class RunnerEngine {
         this.syncWorldMeshes(timeSec, dt);
 
         this.hudSyncTimer += dt;
-        if (this.hudSyncTimer >= 0.1) {
+        const hudSyncInterval = this.isMobileDevice ? 0.12 : 0.095;
+        if (this.hudSyncTimer >= hudSyncInterval) {
           this.hudSyncTimer = 0;
           this.callbacks.onHUDUpdate(this.buildCurrentHUDState());
         }
@@ -3706,25 +4140,31 @@ export class RunnerEngine {
           this.renderer.shadowMap.needsUpdate = true;
         }
 
-        // Render through EffectComposer (with UnrealBloomPass cyber-glow + crisp HD OutputPass) on GPU
-        // Automatically falls back to direct backbuffer render if frame governor degrades or on low-tier mobile
+        // Render directly to backbuffer on Mobile/Low/Medium or degraded frames for zero-lag 60 FPS;
+        // use EffectComposer (with UnrealBloomPass cyber-glow) on High-tier Desktop GPU.
         const useCyberBloomComposer =
           this.composer !== null &&
-          !govSnap.degraded &&
-          (!this.isMobileDevice || this.graphicsQuality === 'high');
+          !this.isMobileDevice &&
+          this.graphicsQuality === 'high' &&
+          !govSnap.degraded;
         if (useCyberBloomComposer && this.composer) {
+          if (this.motionBlurPass) {
+            const blurActive =
+              (this.motionBlurPass.uniforms.uStrength.value as number) > 0.0005 ||
+              (this.motionBlurPass.uniforms.uChromaticAberration.value as number) > 0.0005;
+            this.motionBlurPass.enabled = blurActive;
+          }
           this.composer.render();
         } else {
           this.renderer.render(this.scene, this.camera);
         }
-        this.frameId = requestAnimationFrame(tick);
+        this.scheduleNextTick(false);
       }
     };
 
-    if (this.isSoftwareGl) {
-      this.frameId = window.setTimeout(tick, 16);
-    } else {
-      this.frameId = requestAnimationFrame(tick);
+    this.tickRef = tick;
+    if (this.renderLoopActive) {
+      this.scheduleNextTick(this.isSoftwareGl);
     }
   }
 
@@ -4056,6 +4496,8 @@ export class RunnerEngine {
     this.renderer.domElement.removeEventListener('touchmove', this.handleTouchMove);
 
     this.clearDynamicMeshes();
+    this.trackGenerator?.dispose();
+    this.assetManager?.dispose();
     this.scene.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
         obj.geometry?.dispose();

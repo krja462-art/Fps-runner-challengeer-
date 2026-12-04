@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   AVATAR_FRAMES,
   AVATAR_ITEMS,
@@ -7,6 +9,8 @@ import {
   DEFAULT_AVATAR_ID,
   getAvatarFrameConfig,
   getAvatarItemConfig,
+  WELCOME_GIFT_AVATAR_ID,
+  WELCOME_GIFT_FRAME_ID,
 } from './avatarCatalog';
 import {
   createDefaultSaveData,
@@ -14,30 +18,35 @@ import {
   purchaseOrEquipAvatarFrame,
 } from './economy';
 
-test('avatar catalog defines exactly 20 unique professional avatars with valid paths and costs', () => {
-  assert.equal(AVATAR_ITEMS.length, 20);
+test('avatar catalog defines exactly 40 unique professional avatars with valid disk assets and costs', () => {
+  assert.equal(AVATAR_ITEMS.length, 40);
   const ids = new Set(AVATAR_ITEMS.map((a) => a.id));
-  assert.equal(ids.size, 20);
+  assert.equal(ids.size, 40);
   assert.equal(AVATAR_ITEMS[0].id, DEFAULT_AVATAR_ID);
   assert.equal(AVATAR_ITEMS[0].cost, 0);
+  assert.ok(ids.has(WELCOME_GIFT_AVATAR_ID), 'Welcome gift avatar must exist in catalog');
 
+  const publicDir = path.join(process.cwd(), 'public');
   for (const item of AVATAR_ITEMS) {
     assert.ok(item.imageUrl.startsWith('/assets/avatars/avatar_'));
     assert.ok(item.imageUrl.endsWith('.jpg'));
     assert.ok(item.name.length > 2);
     assert.ok(item.cost >= 0);
+    const absPath = path.join(publicDir, item.imageUrl.replace(/^\//, ''));
+    assert.ok(fs.existsSync(absPath), `Missing avatar portrait asset on disk: ${item.imageUrl}`);
   }
   assert.equal(getAvatarItemConfig('unknown_id').id, DEFAULT_AVATAR_ID);
 });
 
-test('avatar frame catalog defines exactly 20 unique bespoke vector frames with distinct motifs', () => {
-  assert.equal(AVATAR_FRAMES.length, 20);
+test('avatar frame catalog defines exactly 40 unique bespoke vector frames with distinct motifs', () => {
+  assert.equal(AVATAR_FRAMES.length, 40);
   const ids = new Set(AVATAR_FRAMES.map((f) => f.id));
   const motifs = new Set(AVATAR_FRAMES.map((f) => f.motif));
-  assert.equal(ids.size, 20);
-  assert.equal(motifs.size, 20);
+  assert.equal(ids.size, 40);
+  assert.equal(motifs.size, 40);
   assert.equal(AVATAR_FRAMES[0].id, DEFAULT_AVATAR_FRAME_ID);
   assert.equal(AVATAR_FRAMES[0].cost, 0);
+  assert.ok(ids.has(WELCOME_GIFT_FRAME_ID), 'Welcome gift frame must exist in catalog');
   assert.equal(getAvatarFrameConfig('unknown_frame').id, DEFAULT_AVATAR_FRAME_ID);
 });
 
@@ -57,7 +66,7 @@ test('purchaseOrEquipAvatar deducts coins, unlocks, equips, and blocks insuffici
   assert.ok(bought.save.unlockedAvatars.includes(target.id));
 
   // Cannot buy expensive mythic avatar with 0 coins
-  const mythic = AVATAR_ITEMS[19];
+  const mythic = AVATAR_ITEMS[39];
   const blocked = purchaseOrEquipAvatar(bought.save, mythic.id);
   assert.equal(blocked.success, false);
   assert.equal(blocked.purchased, false);
@@ -80,7 +89,7 @@ test('purchaseOrEquipAvatarFrame deducts coins, unlocks, equips, and blocks insu
   assert.equal(bought.save.equippedAvatarFrameId, frame.id);
   assert.ok(bought.save.unlockedAvatarFrames.includes(frame.id));
 
-  const blocked = purchaseOrEquipAvatarFrame(bought.save, AVATAR_FRAMES[19].id);
+  const blocked = purchaseOrEquipAvatarFrame(bought.save, AVATAR_FRAMES[39].id);
   assert.equal(blocked.success, false);
   assert.equal(blocked.purchased, false);
   assert.equal(blocked.save.equippedAvatarFrameId, frame.id);

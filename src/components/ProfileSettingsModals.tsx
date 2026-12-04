@@ -18,11 +18,13 @@ import {
   computeWinRatePct,
   DEFAULT_GAME_SETTINGS,
   getFeaturedAchievements,
+  HAPTIC_INTENSITY_OPTIONS,
   MAX_PLAYER_NAME_LENGTH,
   resolveDifficultyForLevel,
   sanitizePhotoUrl,
   type AchievementRarity,
 } from '../game/economy';
+import { triggerPreviewHaptic } from '../game/haptics';
 import { computeLevelProgress, getRunnerRankTitle } from '../game/squadMatch';
 import { resolveRealTimeTimeOfDay } from '../game/zones';
 import type {
@@ -30,6 +32,7 @@ import type {
   AvatarStyle,
   GameSettingsPatch,
   GraphicsQuality,
+  HapticIntensity,
   PersistentSaveData,
   TargetFps,
 } from '../game/types';
@@ -40,6 +43,7 @@ import {
   GoogleMarkSvg,
   PlayerAvatarSvg,
 } from './GameIcons';
+import { HardAchievementBadgeStrip } from './HardAchievementBadgeStrip';
 
 export type ProfileTab = 'stats' | 'history' | 'achievements';
 
@@ -195,7 +199,7 @@ export function ProfileModal({
       />
 
       {/* Responsive Centered Container */}
-      <div className="relative z-10 w-full max-w-[490px] h-full max-h-[960px] flex flex-col px-3.5 sm:px-5 pt-3.5 pb-3 gap-2.5 overflow-hidden">
+      <div className="relative z-10 w-full max-w-[490px] h-full max-h-[960px] flex flex-col px-3.5 sm:px-5 pt-3.5 pb-[max(3rem,calc(env(safe-area-inset-bottom)+1.5rem))] sm:pb-4 gap-2.5 overflow-hidden">
         {/* Header: Metallic PROFILE Title + Cyber Close [X] */}
         <div className="flex items-center justify-between shrink-0">
           <h2 className="text-3xl sm:text-4xl font-black uppercase tracking-[0.06em] bg-gradient-to-b from-white via-slate-100 to-slate-400 bg-clip-text text-transparent drop-shadow-[0_3px_14px_rgba(56,189,248,0.35)]">
@@ -288,11 +292,20 @@ export function ProfileModal({
                         [YOU]
                       </span>
                     </div>
-                    <div className="flex items-center gap-1.5 mt-0.5">
+                    <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
                       <Shield className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
                       <span className="text-[11px] sm:text-xs font-extrabold uppercase tracking-wider text-slate-200 truncate">
                         {rankTitle}
                       </span>
+                      <HardAchievementBadgeStrip
+                        metrics={{
+                          level: levelProgress.level,
+                          bestDistance: save.bestDistance,
+                          totalDistance: save.totalDistance,
+                          matchesWon: save.matchesWon,
+                        }}
+                        size="xs"
+                      />
                     </div>
                   </div>
 
@@ -916,6 +929,9 @@ export function SettingsModal({
   const [targetFps, setTargetFps] = useState<TargetFps>(save.targetFps);
   const [musicEnabled, setMusicEnabled] = useState(save.musicEnabled);
   const [sfxEnabled, setSfxEnabled] = useState(save.sfxEnabled);
+  const [hapticIntensity, setHapticIntensity] = useState<HapticIntensity>(
+    save.hapticIntensity ?? DEFAULT_GAME_SETTINGS.hapticIntensity,
+  );
   const [showHelp, setShowHelp] = useState(false);
   const [showPrivacy, setShowPrivacy] = useState(false);
 
@@ -929,6 +945,7 @@ export function SettingsModal({
     setTargetFps(DEFAULT_GAME_SETTINGS.targetFps);
     setMusicEnabled(DEFAULT_GAME_SETTINGS.musicEnabled);
     setSfxEnabled(DEFAULT_GAME_SETTINGS.sfxEnabled);
+    setHapticIntensity(DEFAULT_GAME_SETTINGS.hapticIntensity);
     onResetDefaults();
   };
 
@@ -939,6 +956,7 @@ export function SettingsModal({
       targetFps,
       musicEnabled,
       sfxEnabled,
+      hapticIntensity,
       handStyle: 'robot',
     });
     onClose();
@@ -968,7 +986,7 @@ export function SettingsModal({
         }}
       />
 
-      <div className="relative z-10 w-full max-w-[490px] h-full max-h-[940px] flex flex-col px-3.5 sm:px-5 pt-3.5 pb-3 gap-2.5 overflow-hidden">
+      <div className="relative z-10 w-full max-w-[490px] h-full max-h-[940px] flex flex-col px-3.5 sm:px-5 pt-[max(0.9rem,env(safe-area-inset-top))] pb-[max(2.75rem,calc(env(safe-area-inset-bottom)+1.25rem))] sm:pb-3 gap-2.5 overflow-hidden">
         {/* Top Header: Metallic SETTINGS + Close [X] */}
         <div className="flex items-center justify-between shrink-0">
           <h2 className="text-3xl sm:text-4xl font-black uppercase tracking-[0.06em] bg-gradient-to-b from-white via-slate-100 to-slate-400 bg-clip-text text-transparent drop-shadow-[0_3px_14px_rgba(56,189,248,0.35)]">
@@ -1032,6 +1050,44 @@ export function SettingsModal({
                   background: `linear-gradient(to right, #38bdf8 0%, #22d3ee ${((sensitivity - 10) / 90) * 100}%, #1e293b ${((sensitivity - 10) / 90) * 100}%, #1e293b 100%)`,
                 }}
               />
+            </div>
+
+            <div className="flex flex-col gap-2 pt-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs sm:text-sm font-extrabold uppercase tracking-wider text-slate-200">
+                  HAPTIC FEEDBACK
+                </span>
+                <span
+                  data-testid="settings-haptic-value"
+                  className="text-xs sm:text-sm font-black uppercase tracking-wider text-cyan-300"
+                >
+                  {hapticIntensity}
+                </span>
+              </div>
+              <div className="grid grid-cols-4 gap-1.5">
+                {HAPTIC_INTENSITY_OPTIONS.map((opt) => {
+                  const active = hapticIntensity === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      data-testid={`settings-haptic-${opt.id}`}
+                      aria-pressed={active}
+                      onClick={() => {
+                        setHapticIntensity(opt.id);
+                        triggerPreviewHaptic(opt.id);
+                      }}
+                      className={`py-2 px-1 rounded-lg text-[11px] sm:text-xs font-black uppercase tracking-wider border transition-all cursor-pointer whitespace-nowrap ${
+                        active
+                          ? 'bg-gradient-to-b from-sky-500/85 via-cyan-600/80 to-blue-900/90 border-cyan-300 text-white shadow-[0_0_14px_rgba(34,211,238,0.5)]'
+                          : 'bg-[#061126] border-cyan-500/40 text-slate-300 hover:text-white hover:border-cyan-400/75'
+                      }`}
+                    >
+                      {opt.label.toUpperCase()}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </div>
 
@@ -1267,7 +1323,7 @@ export function SettingsModal({
 
         {/* Clean Studio Footer */}
         <footer className="text-center text-[10px] font-bold tracking-[0.14em] uppercase text-slate-400/85 shrink-0">
-          v1.2.0 · &copy; 2026 RGM STUDIO. ALL RIGHTS RESERVED.
+          v1.3.0 · &copy; 2026 RGM STUDIO. ALL RIGHTS RESERVED.
         </footer>
       </div>
     </div>

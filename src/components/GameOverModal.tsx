@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Crown, Film, ShieldAlert, ShoppingBag, Skull, Trophy } from 'lucide-react';
+import { showNativeAdMobRewardedAd } from '../game/admobService';
 import { soundEngine } from '../game/audio';
 import { AD_REWARD_COINS } from '../game/economy';
 import {
@@ -223,21 +224,30 @@ export function GameOverModal({
     return () => window.clearTimeout(timer);
   }, [adActive, adSecondsLeft, onWatchAdCoins]);
 
-  const startCoinsAd = () => {
-    setAdSecondsLeft(2);
-    setAdActive(true);
+  const startCoinsAd = async () => {
+    if (coinsAdClaimed || adActive) return;
+    const outcome = await showNativeAdMobRewardedAd();
+    if (outcome.status === 'rewarded') {
+      setCoinsAdClaimed(true);
+      onWatchAdCoins();
+      return;
+    }
+    if (outcome.status === 'unavailable') {
+      setAdSecondsLeft(3);
+      setAdActive(true);
+    }
   };
 
   return (
     <section
       data-testid="match-result-screen"
       data-outcome={summary.outcome}
-      className="fixed inset-0 z-40 flex flex-col items-center justify-between bg-[#050a16] overflow-y-auto overflow-x-hidden"
+      className="fixed inset-0 z-40 flex flex-col items-center justify-between bg-[#050a16] overflow-y-auto overflow-x-hidden pb-[max(2.75rem,env(safe-area-inset-bottom))]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="gameover-title"
     >
-      {/* Rewarded Video Ad Simulation Overlay */}
+      {/* Rewarded Video Ad Preview Overlay (Web fallback; native Android APK launches Google AdMob SDK) */}
       {adActive && (
         <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-950 p-6 text-center">
           <div className="w-full max-w-sm rounded-xl bg-[#0b1328] border border-amber-400/50 p-6 flex flex-col items-center gap-4">
@@ -249,9 +259,13 @@ export function GameOverModal({
               Claiming +{AD_REWARD_COINS} Bonus Coins...
             </p>
             <div className="text-3xl font-black text-cyan-400 tabular-nums">{adSecondsLeft}s</div>
-            <p className="text-[11px] uppercase tracking-wider text-slate-500">
-              Capacitor AdMob Rewarded Hook Ready
-            </p>
+            <button
+              type="button"
+              onClick={() => setAdActive(false)}
+              className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-slate-300 hover:text-white cursor-pointer"
+            >
+              Cancel (No Reward)
+            </button>
           </div>
         </div>
       )}

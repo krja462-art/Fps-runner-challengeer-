@@ -1,3 +1,6 @@
+import { scaleVibrationPattern } from './haptics';
+import type { ZoneEventId } from './types';
+
 export interface ZoneAudioProfile {
   id: string;
   name: string;
@@ -1218,10 +1221,17 @@ export class SoundEngine {
    * Continuous futuristic city hum + aerodynamic speed wind ambience that scales smoothly
    * in pitch (filter cutoff + turbine city resonance) and volume as player speed rises above 70 KM/H.
    */
-  public updateSpeedAmbience(speedKmh: number, isPlaying: boolean): void {
+  public updateSpeedAmbience(
+    speedKmh: number,
+    isPlaying: boolean,
+    zoneBoostActive = false,
+  ): void {
     const clampedSpeed = Number.isFinite(speedKmh) ? Math.max(0, speedKmh) : 0;
-    const speedFactor = isPlaying ? Math.max(0, Math.min(1, (clampedSpeed - 70) / 115)) : 0;
-    this.speedWindLevel = speedFactor;
+    const baseFactor = isPlaying ? Math.max(0, Math.min(1, (clampedSpeed - 70) / 115)) : 0;
+    const speedFactor = isPlaying
+      ? Math.min(1.25, baseFactor + (zoneBoostActive ? 0.28 : 0))
+      : 0;
+    this.speedWindLevel = Math.min(1, speedFactor);
 
     if (!isPlaying || this.muted || !this.sfxEnabled) {
       this.stopSpeedWindChannel();
@@ -1875,6 +1885,189 @@ export class SoundEngine {
     airGain.connect(out);
     airSrc.start(now);
     airSrc.stop(now + 0.34);
+  }
+
+  /**
+   * Supersonic Speed-Increase Boost FX:
+   * Rising sub-turbine acceleration spool + swept bandpass aerodynamic jet whoosh + bright overdrive chime.
+   */
+  public playSpeedBoostSurge(intensity = 1.0): void {
+    const ctx = this.ensureContext();
+    const out = this.sfxGain ?? this.masterGain;
+    if (!ctx || !out || this.muted || !this.sfxEnabled) return;
+    const now = ctx.currentTime;
+    const power = Math.max(0.55, Math.min(1.35, intensity));
+
+    // 1. Sub-bass turbo kick + rising jet turbine spool
+    const turbine = ctx.createOscillator();
+    const tFilter = ctx.createBiquadFilter();
+    const tGain = ctx.createGain();
+    turbine.type = 'sawtooth';
+    turbine.frequency.setValueAtTime(115, now);
+    turbine.frequency.exponentialRampToValueAtTime(540 * power, now + 0.42);
+    tFilter.type = 'bandpass';
+    tFilter.frequency.setValueAtTime(360, now);
+    tFilter.frequency.exponentialRampToValueAtTime(2900, now + 0.44);
+    tFilter.Q.setValueAtTime(2.6, now);
+    tGain.gain.setValueAtTime(0.001, now);
+    tGain.gain.linearRampToValueAtTime(0.24 * power, now + 0.08);
+    tGain.gain.exponentialRampToValueAtTime(0.001, now + 0.52);
+    turbine.connect(tFilter);
+    tFilter.connect(tGain);
+    tGain.connect(out);
+    turbine.start(now);
+    turbine.stop(now + 0.54);
+
+    // 2. Aerodynamic velocity air-rush sweep
+    const rushSrc = ctx.createBufferSource();
+    rushSrc.buffer = this.getSfxNoiseBuffer(ctx);
+    const rushFilter = ctx.createBiquadFilter();
+    rushFilter.type = 'bandpass';
+    rushFilter.Q.setValueAtTime(1.5, now);
+    rushFilter.frequency.setValueAtTime(520, now);
+    rushFilter.frequency.exponentialRampToValueAtTime(4200, now + 0.38);
+    const rushGain = ctx.createGain();
+    rushGain.gain.setValueAtTime(0.001, now);
+    rushGain.gain.linearRampToValueAtTime(0.26 * power, now + 0.1);
+    rushGain.gain.exponentialRampToValueAtTime(0.001, now + 0.46);
+    rushSrc.connect(rushFilter);
+    rushFilter.connect(rushGain);
+    rushGain.connect(out);
+    rushSrc.start(now);
+    rushSrc.stop(now + 0.48);
+
+    // 3. Bright overdrive speed-tier harmonic triad (E5 -> B5 -> E6)
+    const notes = [659.25, 987.77, 1318.51];
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      const t = now + 0.03 + idx * 0.045;
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.03, t + 0.24);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.14 * power, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+      osc.connect(g);
+      g.connect(out);
+      osc.start(t);
+      osc.stop(t + 0.32);
+    });
+  }
+
+  /**
+   * Signature Procedural Audio Stinger for Random Zone Events:
+   * - Cyber-Storm: Electric lightning crack + sub thunder boom + high-velocity overdrive surge
+   * - Neon-Leak: Shimmering hyper-coin crystalline synth cascade + turbo flow whoosh
+   * - Solar Overdrive: Dual afterburner ignition + triumphant power sweep
+   */
+  public playZoneEventStart(eventId: ZoneEventId): void {
+    const ctx = this.ensureContext();
+    const out = this.sfxGain ?? this.masterGain;
+    if (!ctx || !out || this.muted || !this.sfxEnabled) return;
+    const now = ctx.currentTime;
+
+    if (eventId === 'cyber_storm') {
+      // Electric thunder crack + sub impact
+      const thunder = ctx.createOscillator();
+      const thGain = ctx.createGain();
+      thunder.type = 'sine';
+      thunder.frequency.setValueAtTime(118, now);
+      thunder.frequency.exponentialRampToValueAtTime(34, now + 0.55);
+      thGain.gain.setValueAtTime(0.38, now);
+      thGain.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
+      thunder.connect(thGain);
+      thGain.connect(out);
+      thunder.start(now);
+      thunder.stop(now + 0.6);
+
+      // Electric plasma crackle burst
+      const zapSrc = ctx.createBufferSource();
+      zapSrc.buffer = this.getSfxNoiseBuffer(ctx);
+      const zapFilter = ctx.createBiquadFilter();
+      zapFilter.type = 'highpass';
+      zapFilter.frequency.setValueAtTime(2200, now);
+      const zapGain = ctx.createGain();
+      zapGain.gain.setValueAtTime(0.001, now);
+      zapGain.gain.linearRampToValueAtTime(0.28, now + 0.025);
+      zapGain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+      zapSrc.connect(zapFilter);
+      zapFilter.connect(zapGain);
+      zapGain.connect(out);
+      zapSrc.start(now);
+      zapSrc.stop(now + 0.34);
+
+      // Layered supersonic speed-boost turbine surge!
+      this.playSpeedBoostSurge(1.22);
+      return;
+    }
+
+    if (eventId === 'neon_leak') {
+      // Liquid-neon shimmering pentatonic coin cascade + light speed whoosh
+      const cascade = [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98];
+      cascade.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        const t = now + idx * 0.048;
+        osc.type = idx % 2 === 0 ? 'sine' : 'triangle';
+        osc.frequency.setValueAtTime(freq, t);
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(0.16, t + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+        osc.connect(g);
+        g.connect(out);
+        osc.start(t);
+        osc.stop(t + 0.34);
+      });
+      this.playSpeedBoostSurge(0.85);
+      return;
+    }
+
+    // 'overdrive_surge': Solar flare ignition chord + speed surge
+    const flareNotes = [440, 659.25, 880, 1108.73];
+    flareNotes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      const t = now + idx * 0.04;
+      osc.type = 'sawtooth';
+      const flt = ctx.createBiquadFilter();
+      flt.type = 'lowpass';
+      flt.frequency.setValueAtTime(1600, t);
+      flt.frequency.exponentialRampToValueAtTime(4200, t + 0.25);
+      osc.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.12, t + 0.025);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+      osc.connect(flt);
+      flt.connect(g);
+      g.connect(out);
+      osc.start(t);
+      osc.stop(t + 0.45);
+    });
+    this.playSpeedBoostSurge(1.12);
+  }
+
+  /**
+   * Clean descending synth glide when a Zone Event expires and environment normalizes.
+   */
+  public playZoneEventEnd(): void {
+    const ctx = this.ensureContext();
+    const out = this.sfxGain ?? this.masterGain;
+    if (!ctx || !out || this.muted || !this.sfxEnabled) return;
+    const now = ctx.currentTime;
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(660, now);
+    osc.frequency.exponentialRampToValueAtTime(220, now + 0.32);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.14, now + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+    osc.connect(gain);
+    gain.connect(out);
+    osc.start(now);
+    osc.stop(now + 0.36);
   }
 
   public playLaneSwitch(pan = 0): void {
@@ -2624,14 +2817,115 @@ export class SoundEngine {
     ping.start(now);
     ping.stop(now + dur + 0.015);
   }
+
+  /**
+   * Tactical overhead drone laser lock-on telegraph whine (warns player to dodge lane).
+   */
+  public playDroneLaserCharge(pan = 0): void {
+    const ctx = this.ensureContext();
+    const out = this.sfxGain ?? this.masterGain;
+    if (!ctx || !out || this.muted || !this.sfxEnabled) return;
+    const now = ctx.currentTime;
+
+    const dest: AudioNode =
+      pan !== 0 && typeof ctx.createStereoPanner === 'function'
+        ? (() => {
+            const p = ctx.createStereoPanner();
+            p.pan.setValueAtTime(Math.max(-0.9, Math.min(0.9, pan)), now);
+            p.connect(out);
+            return p;
+          })()
+        : out;
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(340, now);
+    osc.frequency.exponentialRampToValueAtTime(1480, now + 0.42);
+
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(920, now);
+    bp.Q.setValueAtTime(3.2, now);
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.11, now + 0.14);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+
+    osc.connect(bp);
+    bp.connect(gain);
+    gain.connect(dest);
+    osc.start(now);
+    osc.stop(now + 0.46);
+  }
+
+  /**
+   * High-energy overhead drone plasma laser beam discharge SFX.
+   */
+  public playDroneLaserFire(pan = 0): void {
+    const ctx = this.ensureContext();
+    const out = this.sfxGain ?? this.masterGain;
+    if (!ctx || !out || this.muted || !this.sfxEnabled) return;
+    const now = ctx.currentTime;
+
+    const dest: AudioNode =
+      pan !== 0 && typeof ctx.createStereoPanner === 'function'
+        ? (() => {
+            const p = ctx.createStereoPanner();
+            p.pan.setValueAtTime(Math.max(-0.9, Math.min(0.9, pan)), now);
+            p.connect(out);
+            return p;
+          })()
+        : out;
+
+    // Piercing plasma beam sweep
+    const beam = ctx.createOscillator();
+    const beamGain = ctx.createGain();
+    beam.type = 'sawtooth';
+    beam.frequency.setValueAtTime(1180, now);
+    beam.frequency.exponentialRampToValueAtTime(195, now + 0.36);
+
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(3600, now);
+    lp.frequency.exponentialRampToValueAtTime(640, now + 0.36);
+
+    beamGain.gain.setValueAtTime(0.001, now);
+    beamGain.gain.linearRampToValueAtTime(0.18, now + 0.02);
+    beamGain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+
+    beam.connect(lp);
+    lp.connect(beamGain);
+    beamGain.connect(dest);
+    beam.start(now);
+    beam.stop(now + 0.4);
+
+    // Sub-bass energy thump
+    const sub = ctx.createOscillator();
+    const subGain = ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(145, now);
+    sub.frequency.exponentialRampToValueAtTime(42, now + 0.28);
+    subGain.gain.setValueAtTime(0.22, now);
+    subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+    sub.connect(subGain);
+    subGain.connect(dest);
+    sub.start(now);
+    sub.stop(now + 0.32);
+  }
 }
 
 export const soundEngine = new SoundEngine();
 
 export function triggerHaptic(pattern: number | number[]): void {
   try {
+    const scaled = scaleVibrationPattern(pattern);
+    if (!scaled || scaled.length === 0) return;
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-      navigator.vibrate(pattern);
+      const activation = (navigator as Navigator & { userActivation?: { hasBeenActive?: boolean } })
+        .userActivation;
+      if (activation && activation.hasBeenActive === false) return;
+      navigator.vibrate(scaled.length === 1 ? scaled[0] : scaled);
     }
   } catch {
     // Ignore on unsupported browsers

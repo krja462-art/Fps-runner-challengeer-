@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { RefreshCw, Wifi, X } from 'lucide-react';
 import { soundEngine } from '../game/audio';
+import { AVATAR_FRAMES, AVATAR_ITEMS } from '../game/avatarCatalog';
 import {
   computeRunnerLevel,
   computeTeamSummary,
@@ -12,7 +13,8 @@ import {
   type SquadTeamId,
 } from '../game/squadMatch';
 import type { DifficultyId, PersistentSaveData } from '../game/types';
-import { AVATAR_PORTRAITS, GoogleMarkSvg, PlayerAvatarSvg } from './GameIcons';
+import { GoogleMarkSvg, PlayerAvatarSvg } from './GameIcons';
+import { HardAchievementBadgeStrip } from './HardAchievementBadgeStrip';
 
 interface SquadMatchModalProps {
   save: PersistentSaveData;
@@ -55,16 +57,19 @@ function RgShieldCrestSvg({ className = 'w-10 h-10' }: { className?: string }) {
   );
 }
 
-const PORTRAIT_FILTERS = [
-  'none',
-  'hue-rotate(-14deg) saturate(1.15)',
-  'hue-rotate(18deg) saturate(1.18)',
-  'hue-rotate(150deg) saturate(1.1)',
-  'hue-rotate(-36deg) contrast(1.06)',
-  'hue-rotate(38deg) contrast(1.05)',
-  'hue-rotate(195deg) saturate(1.15)',
-  'hue-rotate(-55deg) saturate(1.15)',
-];
+function resolveRivalVisual(seedKey: string, variantIndex: number): {
+  avatarId: string;
+  frameId: string;
+} {
+  let hash = variantIndex * 17;
+  for (let i = 0; i < seedKey.length; i++) {
+    hash = (hash * 31 + seedKey.charCodeAt(i)) >>> 0;
+  }
+  return {
+    avatarId: AVATAR_ITEMS[hash % AVATAR_ITEMS.length].id,
+    frameId: AVATAR_FRAMES[(hash >>> 3) % AVATAR_FRAMES.length].id,
+  };
+}
 
 function RunnerPortrait({
   member,
@@ -91,22 +96,15 @@ function RunnerPortrait({
     );
   }
 
-  const customFilter = PORTRAIT_FILTERS[variantIndex % PORTRAIT_FILTERS.length];
+  const visual = resolveRivalVisual(member.id || member.playerName, variantIndex);
 
   return (
-    <div
-      className={`relative w-11 h-11 sm:w-14 sm:h-14 rounded-lg overflow-hidden border shrink-0 bg-[#081024] ${
-        mirrored ? 'border-rose-400/75' : 'border-cyan-400/75'
-      }`}
-    >
-      <img
-        src={AVATAR_PORTRAITS[member.avatarId]}
-        alt={member.playerName}
-        referrerPolicy="no-referrer"
-        style={{ filter: customFilter }}
-        className={`w-full h-full object-cover object-top select-none ${
-          mirrored ? '-scale-x-100' : ''
-        }`}
+    <div className="relative w-11 h-11 sm:w-14 sm:h-14 shrink-0">
+      <PlayerAvatarSvg
+        className={`w-full h-full rounded-lg ${mirrored ? '-scale-x-100' : ''}`}
+        avatarStyle={member.avatarId}
+        avatarId={visual.avatarId}
+        frameId={visual.frameId}
       />
     </div>
   );
@@ -267,13 +265,31 @@ export function SquadMatchModal({
               />
             </div>
 
-            <span
-              className={`mt-1 text-[9px] sm:text-[11px] font-black uppercase tracking-wider truncate ${
-                isGoldCard ? 'text-amber-300' : 'text-emerald-300'
-              }`}
-            >
-              {isGoldCard ? member.badgeLabel : 'ONLINE PLAYER'}
-            </span>
+            <div className="mt-1 flex items-center justify-between gap-1.5">
+              <span
+                className={`text-[9px] sm:text-[11px] font-black uppercase tracking-wider truncate ${
+                  isGoldCard ? 'text-amber-300' : 'text-emerald-300'
+                }`}
+              >
+                {isGoldCard ? member.badgeLabel : 'ONLINE PLAYER'}
+              </span>
+              <HardAchievementBadgeStrip
+                metrics={
+                  isGoldCard
+                    ? {
+                        level: member.level,
+                        bestDistance: save.bestDistance,
+                        totalDistance: save.totalDistance,
+                        matchesWon: save.matchesWon,
+                      }
+                    : {
+                        level: member.level,
+                        bestDistance: Math.max(member.distance, member.level * 220),
+                      }
+                }
+                size="xs"
+              />
+            </div>
           </div>
         </button>
 
@@ -322,9 +338,18 @@ export function SquadMatchModal({
               />
             </div>
 
-            <span className="mt-1 text-[9px] sm:text-[11px] font-black uppercase tracking-wider truncate text-emerald-300">
-              ONLINE RIVAL
-            </span>
+            <div className="mt-1 flex items-center justify-end gap-1.5">
+              <HardAchievementBadgeStrip
+                metrics={{
+                  level: member.level,
+                  bestDistance: Math.max(member.distance, member.level * 220),
+                }}
+                size="xs"
+              />
+              <span className="text-[9px] sm:text-[11px] font-black uppercase tracking-wider truncate text-emerald-300">
+                ONLINE RIVAL
+              </span>
+            </div>
           </div>
 
           <RunnerPortrait
@@ -346,7 +371,7 @@ export function SquadMatchModal({
 
   return (
     <div
-      className="fixed inset-0 z-30 flex flex-col justify-between bg-[#050816]/88 px-2.5 py-2.5 sm:px-6 sm:py-4 overflow-y-auto"
+      className="fixed inset-0 z-30 flex flex-col justify-between bg-[#050816]/88 px-2.5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(3rem,calc(env(safe-area-inset-bottom)+1.5rem))] sm:px-6 sm:py-4 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="squad-match-title"

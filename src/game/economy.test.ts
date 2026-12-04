@@ -4,8 +4,16 @@ import {
   AD_REWARD_COINS,
   applyGameSettings,
   applyGoogleAuthToSave,
+  canClaimDailyAdReward,
+  claimDailyAdReward,
+  claimWelcomeAvatarBundle,
+  claimWelcomeCoinBonus,
   clearGoogleAvatarOnSignOut,
+  computeTopHardBadgesForProfile,
   createDefaultSaveData,
+  DAILY_AD_REWARD_COINS,
+  DEFAULT_GAME_SETTINGS,
+  dismissWelcomeGiftModal,
   getHoverboardSpeedBoostPct,
   getHoverboardSpeedMultiplier,
   getMagnetDuration,
@@ -14,15 +22,20 @@ import {
   getTodayDateKey,
   getUpgradeCost,
   grantAdReward,
+  HAPTIC_INTENSITY_OPTIONS,
   purchaseOrEquipTrail,
   purchaseUpgrade,
   recordRunOutcome,
   recordSquadMatchResult,
+  resetGameSettings,
   resolveSignedInPlayerName,
   sanitizePhotoUrl,
   sanitizePlayerName,
+  shouldShowWelcomeGiftModal,
   updatePlayerProfile,
+  WELCOME_GIFT_COINS,
 } from './economy';
+import { WELCOME_GIFT_AVATAR_ID, WELCOME_GIFT_FRAME_ID } from './avatarCatalog';
 
 test('upgrade duration and cost scaling', () => {
   assert.equal(getMagnetDuration(1), 10);
@@ -162,5 +175,112 @@ test('boardSpeed upgrade increases hoverboard speed multiplier and persists in s
   assert.equal(res1.save.boardSpeedLevel, 2);
   assert.equal(res1.save.coins, 600 - cost1);
   assert.ok(getHoverboardSpeedMultiplier(res1.save.boardSpeedLevel) > getHoverboardSpeedMultiplier(1));
+});
+
+test('hapticIntensity defaults to medium, accepts off/low/medium/high, and resets cleanly', () => {
+  assert.equal(DEFAULT_GAME_SETTINGS.hapticIntensity, 'medium');
+  assert.deepEqual(
+    HAPTIC_INTENSITY_OPTIONS.map((o) => o.id),
+    ['off', 'low', 'medium', 'high'],
+  );
+
+  const base = createDefaultSaveData();
+  assert.equal(base.hapticIntensity, 'medium');
+
+  const highSave = applyGameSettings(base, { hapticIntensity: 'high' });
+  assert.equal(highSave.hapticIntensity, 'high');
+
+  const offSave = applyGameSettings(highSave, { hapticIntensity: 'off' });
+  assert.equal(offSave.hapticIntensity, 'off');
+
+  const reset = resetGameSettings(offSave);
+  assert.equal(reset.hapticIntensity, 'medium');
+});
+
+test('daily Watch Ad reward grants 200 coins once per day and tracks consecutive streak', () => {
+  const base = createDefaultSaveData();
+  const day1 = '2026-11-30';
+  const day2 = '2026-12-01';
+  const day5 = '2026-12-04';
+
+  assert.equal(DAILY_AD_REWARD_COINS, 200);
+  assert.equal(canClaimDailyAdReward(base, day1), true);
+
+  const claim1 = claimDailyAdReward(base, day1);
+  assert.equal(claim1.claimed, true);
+  assert.equal(claim1.rewardCoins, 200);
+  assert.equal(claim1.save.coins, base.coins + 200);
+  assert.equal(claim1.save.dailyRewardStreak, 1);
+  assert.equal(canClaimDailyAdReward(claim1.save, day1), false);
+
+  // Duplicate claim on the same day is blocked
+  const dup = claimDailyAdReward(claim1.save, day1);
+  assert.equal(dup.claimed, false);
+  assert.equal(dup.rewardCoins, 0);
+  assert.equal(dup.save.coins, claim1.save.coins);
+
+  // Consecutive next day increments streak
+  const claim2 = claimDailyAdReward(claim1.save, day2);
+  assert.equal(claim2.claimed, true);
+  assert.equal(claim2.save.dailyRewardStreak, 2);
+
+  // Skipping days resets streak to 1
+  const claimGap = claimDailyAdReward(claim2.save, day5);
+  assert.equal(claimGap.claimed, true);
+  assert.equal(claimGap.save.dailyRewardStreak, 1);
+});
+
+test('first-time login Welcome Gift claims 200 starter coins and unlocks+equips exclusive Avatar & Frame', () => {
+  const fresh = createDefaultSaveData();
+  assert.equal(WELCOME_GIFT_COINS, 200);
+  assert.equal(shouldShowWelcomeGiftModal(fresh), true);
+
+  const afterCoins = claimWelcomeCoinBonus(fresh);
+  assert.equal(afterCoins.claimed, true);
+  assert.equal(afterCoins.save.coins, fresh.coins + 200);
+  assert.equal(afterCoins.save.welcomeCoinClaimed, true);
+  // Still open until avatar bundle claimed or dismissed
+  assert.equal(shouldShowWelcomeGiftModal(afterCoins.save), true);
+
+  const afterBundle = claimWelcomeAvatarBundle(afterCoins.save);
+  assert.equal(afterBundle.claimed, true);
+  assert.equal(afterBundle.save.welcomeBundleClaimed, true);
+  assert.equal(afterBundle.save.equippedAvatarId, WELCOME_GIFT_AVATAR_ID);
+  assert.equal(afterBundle.save.equippedAvatarFrameId, WELCOME_GIFT_FRAME_ID);
+  assert.ok(afterBundle.save.unlockedAvatars.includes(WELCOME_GIFT_AVATAR_ID));
+  assert.ok(afterBundle.save.unlockedAvatarFrames.includes(WELCOME_GIFT_FRAME_ID));
+  assert.equal(shouldShowWelcomeGiftModal(afterBundle.save), false);
+
+  // Dismissing hides modal immediately even without claiming
+  const dismissed = dismissWelcomeGiftModal(fresh);
+  assert.equal(shouldShowWelcomeGiftModal(dismissed), false);
+});
+
+test('computeTopHardBadgesForProfile returns up to 3 hardest badges ordered by runner level and distance', () => {
+  const rookie = computeTopHardBadgesForProfile({
+    level: 1,
+    bestDistance: 120,
+    totalDistance: 250,
+    matchesWon: 0,
+  });
+  assert.equal(rookie.length, 3);
+
+  const legend = computeTopHardBadgesForProfile({
+    level: 25,
+    bestDistance: 3500,
+    totalDistance: 250_000,
+    matchesWon: 30,
+  });
+  assert.equal(legend.length, 3);
+  assert.ok(legend.every((b) => b.unlocked), 'legend runner should unlock all top 3 hard badges');
+  assert.ok(
+    legend.some((b) => b.rarity === 'mythic'),
+    'legend runner top 3 hard badges should include mythic tier badges',
+  );
+  assert.notDeepEqual(
+    rookie.map((b) => b.id),
+    legend.map((b) => b.id),
+    'hard badges should scale dynamically with user level and distance',
+  );
 });
 
