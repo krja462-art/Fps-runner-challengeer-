@@ -113,6 +113,20 @@ test('configure-android.mjs injects debuggable false and signingConfig strictly 
       patchedManifest.includes('android.permission.RECORD_AUDIO'),
       'AndroidManifest.xml must declare RECORD_AUDIO for live gameplay voice chat',
     );
+    assert.ok(
+      patchedManifest.includes('com.google.android.gms.permission.AD_ID'),
+      'AndroidManifest.xml must declare AD_ID for Android 13+ Google AdMob ad serving',
+    );
+
+    const patchedProguard = fs.readFileSync(path.join(appDir, 'proguard-rules.pro'), 'utf8');
+    assert.ok(
+      patchedProguard.includes('com.getcapacitor.community.admob.**'),
+      'proguard-rules.pro must preserve @capacitor-community/admob plugin classes',
+    );
+    assert.ok(
+      patchedProguard.includes('com.google.android.gms.ads.**'),
+      'proguard-rules.pro must preserve Google Mobile Ads SDK classes',
+    );
 
     const patchedMainActivity = fs.readFileSync(path.join(javaPkgDir, 'MainActivity.java'), 'utf8');
     assert.ok(
@@ -126,6 +140,14 @@ test('configure-android.mjs injects debuggable false and signingConfig strictly 
     assert.ok(
       patchedMainActivity.includes('RESOURCE_AUDIO_CAPTURE'),
       'MainActivity.java must forward WebView audio capture permissions for live voice chat',
+    );
+    assert.ok(
+      patchedMainActivity.includes('OVER_SCROLL_NEVER'),
+      'MainActivity.java must disable browser overscroll glow for native APK game feel',
+    );
+    assert.ok(
+      patchedMainActivity.includes('ua.replace("; wv", "")'),
+      'MainActivity.java must clean "; wv" from WebView User-Agent for Google OAuth compatibility',
     );
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });

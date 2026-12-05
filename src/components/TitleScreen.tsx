@@ -27,6 +27,7 @@ import type {
   GameSettingsPatch,
   PersistentSaveData,
 } from '../game/types';
+import { AvatarFrameSvg } from './AvatarFrameArt';
 import {
   CoinSvgIcon,
   PlayerAvatarSvg,
@@ -35,6 +36,7 @@ import {
 import { HardAchievementBadgeStrip } from './HardAchievementBadgeStrip';
 import { DailyLeaderboardModal, LobbyChatPanel, type ChatChannelTab } from './LobbyCommunityDrawer';
 import { ProfileModal, SettingsModal, type ProfileTab } from './ProfileSettingsModals';
+import lobbyMetroBackdropImg from '../assets/images/lobby_metro_backdrop_1796398259719.jpg';
 
 interface TitleScreenProps {
   save: PersistentSaveData;
@@ -147,69 +149,39 @@ export function TitleScreen({
   return (
     <div
       data-testid="home-lobby-screen"
-      className="fixed inset-0 z-20 flex flex-col justify-between px-2.5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(3.25rem,calc(env(safe-area-inset-bottom)+1.75rem))] sm:px-6 sm:pt-5 sm:pb-5 overflow-hidden bg-[#040814]"
+      className="fixed inset-0 z-20 flex flex-col justify-between px-2.5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(4.25rem,calc(env(safe-area-inset-bottom)+2.25rem))] sm:px-6 sm:pt-5 sm:pb-5 overflow-hidden bg-[#040814]"
     >
-      {/* Full-Screen Edge-to-Edge HD Equipped Avatar Hero Stage (Zero Blur, Crisp Studio Framing) */}
+      {/* Atmospheric Cyber-Metro Lobby Stage Backdrop (Zero Stretched Portrait Artifacts) */}
       <div
         aria-hidden="true"
         data-testid="home-bg-layer"
         className="fixed inset-0 z-0 pointer-events-none overflow-hidden bg-[#040814]"
       >
-        {/* Subtle Unsharp-Mask HD Clarity Filter Definition for Crisp Portrait Edges */}
-        <svg className="absolute w-0 h-0" aria-hidden="true">
-          <defs>
-            <filter id="rgm-hd-clarity" colorInterpolationFilters="sRGB">
-              <feConvolveMatrix
-                order="3"
-                kernelMatrix="0 -0.18 0 -0.18 1.72 -0.18 0 -0.18 0"
-                preserveAlpha="true"
-              />
-            </filter>
-          </defs>
-        </svg>
-
-        {!heroImgFailed ? (
-          <div className="absolute inset-0 w-full h-full overflow-hidden">
-            <img
-              key={`hero-${save.equippedAvatarId}-${heroAvatarImageUrl}`}
-              data-testid="lobby-avatar-hero-img"
-              src={heroAvatarImageUrl}
-              alt={equippedAvatar.name}
-              referrerPolicy="no-referrer"
-              onError={() => setHeroImgFailed(true)}
-              style={{
-                filter: 'url(#rgm-hd-clarity) contrast(1.06) saturate(1.08)',
-              }}
-              className="w-full h-full object-cover object-[50%_18%] select-none pointer-events-none transition-opacity duration-300"
-            />
-            {/* Subtle Equipped-Avatar Studio Rim Glow & Cinematic Edge Vignette */}
-            <div
-              className="absolute inset-0 pointer-events-none"
-              style={{
-                background: `radial-gradient(ellipse 78% 72% at 50% 42%, transparent 46%, rgba(4,8,18,0.52) 84%, rgba(3,6,14,0.84) 100%)`,
-                boxShadow: `inset 0 0 90px ${equippedAvatar.accentHex}24`,
-              }}
-            />
-          </div>
-        ) : (
-          <div className="absolute inset-0 flex items-center justify-center bg-[#060d1f]">
-            <TitleLockupSvg />
-          </div>
-        )}
-
-        {/* Top & Bottom Readability Scrims for Crisp Profile Card, Currencies & Bottom Action Dock */}
+        <img
+          src={lobbyMetroBackdropImg}
+          alt=""
+          className="w-full h-full object-cover object-center opacity-65 scale-[1.02] select-none pointer-events-none"
+        />
+        {/* Studio Spotlight & Equipped-Avatar Accent Atmosphere */}
         <div
-          className="absolute inset-x-0 top-0 h-[22%] pointer-events-none"
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            background: `radial-gradient(ellipse 68% 58% at 50% 45%, ${equippedAvatar.accentHex}34 0%, rgba(10,18,38,0.68) 48%, rgba(4,8,18,0.92) 86%, rgba(2,5,12,0.98) 100%)`,
+          }}
+        />
+        {/* Crisp Top & Bottom Readability Scrims */}
+        <div
+          className="absolute inset-x-0 top-0 h-[24%] pointer-events-none"
           style={{
             background:
-              'linear-gradient(to bottom, rgba(3,7,16,0.82) 0%, rgba(3,7,16,0.34) 58%, transparent 100%)',
+              'linear-gradient(to bottom, rgba(3,7,16,0.88) 0%, rgba(3,7,16,0.38) 60%, transparent 100%)',
           }}
         />
         <div
-          className="absolute inset-x-0 bottom-0 h-[34%] pointer-events-none"
+          className="absolute inset-x-0 bottom-0 h-[36%] pointer-events-none"
           style={{
             background:
-              'linear-gradient(to top, rgba(3,7,16,0.92) 0%, rgba(3,7,16,0.56) 52%, transparent 100%)',
+              'linear-gradient(to top, rgba(3,7,16,0.95) 0%, rgba(3,7,16,0.62) 55%, transparent 100%)',
           }}
         />
       </div>
@@ -355,16 +327,77 @@ export function TitleScreen({
 
       </div>
 
-      {/* Open Center Viewport Highlighting the Equipped Full-Screen Avatar + Subtle Hero Callsign */}
-      <div className="relative z-10 flex-1 flex flex-col items-center justify-end pb-3 sm:pb-4 pointer-events-none">
-        <div className="flex flex-col items-center text-center px-4 select-none">
+      {/* Center Studio-Lit Ultra-HD Character Showcase Pedestal */}
+      <div className="relative z-10 flex-1 flex flex-col items-center justify-center py-2 pointer-events-none">
+        {!heroImgFailed ? (
+          <div className="relative flex flex-col items-center">
+            {/* Soft Studio Rim Backlight Behind Framed Avatar */}
+            <div
+              aria-hidden="true"
+              className="absolute -inset-6 rounded-full opacity-65 blur-2xl pointer-events-none"
+              style={{
+                background: `radial-gradient(circle, ${equippedAvatar.accentHex}66 0%, ${equippedFrame.glowRgba} 45%, transparent 72%)`,
+              }}
+            />
+
+            {/* Crisp Native-Resolution Square HD Portrait Inside Equipped Avatar Frame */}
+            <div
+              data-testid="lobby-avatar-showcase"
+              className="relative w-[212px] h-[212px] sm:w-[272px] sm:h-[272px] rounded-2xl bg-[#071122] p-[6px] shadow-[0_24px_60px_rgba(0,0,0,0.85)]"
+              style={{
+                boxShadow: `0 22px 54px rgba(0,0,0,0.86), 0 0 36px ${equippedFrame.glowRgba}, 0 0 1px ${equippedAvatar.accentHex}`,
+              }}
+            >
+              <div className="relative w-full h-full rounded-[13px] overflow-hidden bg-[#060c1a] border border-white/15">
+                <img
+                  key={`hero-${save.equippedAvatarId}-${heroAvatarImageUrl}`}
+                  data-testid="lobby-avatar-hero-img"
+                  src={heroAvatarImageUrl}
+                  alt={equippedAvatar.name}
+                  referrerPolicy="no-referrer"
+                  onError={() => setHeroImgFailed(true)}
+                  className="w-full h-full object-cover object-top select-none pointer-events-none contrast-[1.04] saturate-[1.06]"
+                />
+                {/* Subtle Top-Edge Studio Rim Specular Gloss */}
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-0 pointer-events-none"
+                  style={{
+                    background:
+                      'linear-gradient(155deg, rgba(255,255,255,0.14) 0%, transparent 32%, transparent 76%, rgba(4,8,18,0.42) 100%)',
+                  }}
+                />
+              </div>
+
+              <AvatarFrameSvg
+                frame={equippedFrame}
+                className="absolute inset-0 w-full h-full z-10 pointer-events-none"
+              />
+            </div>
+
+            {/* Crisp Metallic Studio Floor Pedestal Reflection Line */}
+            <div
+              aria-hidden="true"
+              className="mt-2.5 h-[2px] w-44 sm:w-56 rounded-full"
+              style={{
+                background: `linear-gradient(90deg, transparent 0%, ${equippedAvatar.accentHex}cc 50%, transparent 100%)`,
+              }}
+            />
+          </div>
+        ) : (
+          <div className="flex items-center justify-center">
+            <TitleLockupSvg />
+          </div>
+        )}
+
+        <div className="mt-2.5 flex flex-col items-center text-center px-4 select-none">
           <span
             data-testid="lobby-equipped-avatar-name"
             className="text-lg sm:text-2xl font-black uppercase tracking-[0.14em] text-white [text-shadow:0_2px_14px_rgba(0,0,0,0.95)]"
           >
             {displayAvatarPhoto ? save.playerName : equippedAvatar.name}
           </span>
-          <span className="mt-0.5 text-[10px] sm:text-xs font-bold uppercase tracking-[0.2em] text-slate-200/90 [text-shadow:0_1px_8px_rgba(0,0,0,0.95)]">
+          <span className="mt-0.5 text-[10px] sm:text-xs font-bold uppercase tracking-[0.2em] text-cyan-200/90 [text-shadow:0_1px_8px_rgba(0,0,0,0.95)]">
             {SHOP_RARITY_META[equippedAvatar.rarity].label} · {equippedFrame.name}
           </span>
         </div>

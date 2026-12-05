@@ -177,9 +177,9 @@ export function ShopModal({
   return (
     <div
       data-testid="shop-modal"
-      className="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/88 p-2 sm:p-4"
+      className="fixed inset-0 z-[55] flex items-center justify-center bg-slate-950/90 px-2 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-4"
     >
-      <div className="relative w-full max-w-[840px] max-h-[94vh] flex flex-col rounded-2xl border border-slate-700/80 bg-[#08101f] shadow-[0_28px_80px_rgba(0,0,0,0.85)] text-white overflow-hidden">
+      <div className="relative w-full max-w-[840px] max-h-[92vh] flex flex-col rounded-2xl border border-slate-700/80 bg-[#08101f] shadow-[0_28px_80px_rgba(0,0,0,0.85)] text-white overflow-hidden">
         {/* Clean Top Header */}
         <header className="flex items-center justify-between gap-4 px-5 py-4 border-b border-slate-800/90 bg-[#0a1426] shrink-0">
           <div className="min-w-0">

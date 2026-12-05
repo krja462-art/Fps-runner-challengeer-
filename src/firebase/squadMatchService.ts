@@ -201,6 +201,12 @@ export type GoogleSignInOutcome =
   | { status: 'redirecting' };
 
 export async function signInWithGoogle(): Promise<GoogleSignInOutcome> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    const offlineErr = new Error('No internet connection') as Error & { code: string };
+    offlineErr.code = 'auth/network-request-failed';
+    throw offlineErr;
+  }
+
   try {
     await setPersistence(auth, browserLocalPersistence);
   } catch {
@@ -237,14 +243,18 @@ export function formatGoogleAuthError(err: unknown): string {
     typeof err === 'object' && err !== null && 'code' in err
       ? String((err as { code?: unknown }).code)
       : '';
+  const currentHost =
+    typeof window !== 'undefined' && window.location?.hostname
+      ? window.location.hostname
+      : 'localhost';
   if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-    return 'Google sign-in popup was closed. Tap Sign In with Google again or Play as Guest.';
+    return 'Google sign-in was cancelled. Tap Sign In with Google again or Play as Guest.';
   }
   if (code === 'auth/unauthorized-domain') {
-    return 'This app domain is not yet authorized in Firebase Auth. Add this domain/localhost in Firebase Console → Authentication → Authorized Domains, or Play as Guest.';
+    return `APK domain "${currentHost}" is not authorized yet in Firebase project "${firebaseConfig.projectId}". Add "${currentHost}" in Firebase Console → Authentication → Settings → Authorized Domains, or tap Guest Play below.`;
   }
   if (code === 'auth/network-request-failed') {
-    return 'Network error while connecting to Google. Check your internet connection or Play as Guest.';
+    return 'No internet connection. Reconnect to sign in with Google, or continue offline with Guest Play.';
   }
   return 'Google sign-in could not complete. Try again or continue with Guest Play.';
 }

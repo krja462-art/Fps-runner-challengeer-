@@ -774,7 +774,12 @@ export const GameHUD = React.memo(function GameHUD({
               />
               <div className="text-left leading-tight">
                 <div>Board [{hud.hoverboardCharges}]</div>
-                <div className="text-[10px] text-cyan-300/90 font-semibold">2x Tap / Space</div>
+                <div className="text-[10px] text-cyan-300/90 font-semibold">
+                  {typeof window !== 'undefined' &&
+                  window.matchMedia?.('(pointer: coarse)').matches
+                    ? '2x Tap Shield'
+                    : '2x Tap / Space'}
+                </div>
               </div>
             </div>
           )}

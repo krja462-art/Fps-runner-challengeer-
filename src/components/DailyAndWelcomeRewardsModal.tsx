@@ -130,17 +130,17 @@ export function WelcomeGiftModal({
 
   const handleStartBundleAd = async () => {
     if (save.welcomeBundleClaimed || loadingNativeAd) return;
+    setFeedback(null);
     setLoadingNativeAd(true);
     try {
       const outcome = await showNativeAdMobRewardedAd();
       if (outcome.status === 'rewarded') {
         handleCompleteBundleAd();
-      } else if (outcome.status === 'unavailable') {
-        setWatchingAd(true);
       } else if (outcome.status === 'dismissed') {
         setFeedback('Ad closed early — finish the ad to unlock your Avatar & Frame.');
       } else {
-        setFeedback('AdMob ad is loading — please try again in a moment.');
+        // Fallback cleanly to the optional 4s RewardedAdPreview when AdMob has no fill / offline / web mode
+        setWatchingAd(true);
       }
     } finally {
       setLoadingNativeAd(false);
@@ -340,17 +340,17 @@ export function DailyRewardModal({
 
   const handleStartDailyAd = async () => {
     if (!canClaimToday || loadingNativeAd) return;
+    setFeedback(null);
     setLoadingNativeAd(true);
     try {
       const outcome = await showNativeAdMobRewardedAd();
       if (outcome.status === 'rewarded') {
         handleCompleteDailyAd();
-      } else if (outcome.status === 'unavailable') {
-        setWatchingAd(true);
       } else if (outcome.status === 'dismissed') {
         setFeedback('Ad closed early — watch the full rewarded ad to claim +200 Coins.');
       } else {
-        setFeedback('AdMob ad is loading — please try again in a moment.');
+        // Fallback cleanly to the optional 4s RewardedAdPreview when AdMob has no fill / offline / web mode
+        setWatchingAd(true);
       }
     } finally {
       setLoadingNativeAd(false);

@@ -115,9 +115,9 @@ function createModernCarBodyGeometry(): THREE.ExtrudeGeometry {
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: 1.66,
     bevelEnabled: true,
-    bevelSize: 0.075,
-    bevelThickness: 0.075,
-    bevelSegments: 2,
+    bevelSize: 0.08,
+    bevelThickness: 0.08,
+    bevelSegments: 3,
   });
   // Center along Z then rotate +90 deg Y so aerodynamic hood/nose face oncoming +Z toward the runner
   geo.translate(0, 0, -0.83);
@@ -178,26 +178,26 @@ function createCyberBikeBodyGeometry(): THREE.ExtrudeGeometry {
 }
 
 export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
-  // Showroom Ultra-HD Luxury Metallic Clearcoat Automotive Finishes (Obsidian, Liquid Silver, Midnight Sapphire, Rosso Crimson, Pearl White, Racing Emerald, Titanium Grey, Bronze Graphite)
+  // Showroom Ultra-HD Luxury Metallic Clearcoat Automotive Finishes (balanced deep metallic tones so headlights & reflections stay razor-sharp without clipping)
   const carPaintColors = [
-    0x121822,
-    0x8c97a8,
-    0x163868,
-    0x991b2e,
-    0xe2e8f0,
-    0x134237,
-    0x5e6775,
-    0x5a463a,
+    0x121926,
+    0x7c8a9e,
+    0x153e75,
+    0xb81d33,
+    0x9aa8bc,
+    0x145042,
+    0x566173,
+    0x8e4a28,
   ];
   const carPaintMats = carPaintColors.map(
     (hex) =>
       new THREE.MeshPhysicalMaterial({
         color: hex,
-        roughness: 0.17,
-        metalness: 0.78,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.05,
-        envMapIntensity: 1.65,
+        roughness: 0.2,
+        metalness: 0.74,
+        clearcoat: 0.95,
+        clearcoatRoughness: 0.06,
+        envMapIntensity: 1.25,
       }),
   );
 
@@ -268,40 +268,40 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
     carPaintMats,
     hoverCarPaintMats,
     carGlassMat: new THREE.MeshPhysicalMaterial({
-      color: 0x0b1324,
-      roughness: 0.05,
-      metalness: 0.3,
+      color: 0x0a1326,
+      roughness: 0.04,
+      metalness: 0.34,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.04,
-      envMapIntensity: 1.75,
+      clearcoatRoughness: 0.03,
+      envMapIntensity: 1.55,
     }),
     carGrilleMat: new THREE.MeshStandardMaterial({
-      color: 0x0f172a,
-      roughness: 0.72,
-      metalness: 0.36,
+      color: 0x0c1322,
+      roughness: 0.62,
+      metalness: 0.44,
     }),
     tireRubberMat: new THREE.MeshStandardMaterial({
-      color: 0x15181e,
-      roughness: 0.88,
+      color: 0x13161c,
+      roughness: 0.86,
       metalness: 0.06,
     }),
     alloyRimMat: new THREE.MeshStandardMaterial({
-      color: 0xdbe4f0,
-      roughness: 0.16,
-      metalness: 0.94,
-      envMapIntensity: 1.55,
+      color: 0xe6eef8,
+      roughness: 0.13,
+      metalness: 0.96,
+      envMapIntensity: 1.85,
     }),
     headlightMat: new THREE.MeshStandardMaterial({
       color: 0xffffff,
-      emissive: 0xfff8dc,
-      emissiveIntensity: 3.0,
-      roughness: 0.1,
+      emissive: 0xfff8e1,
+      emissiveIntensity: 3.6,
+      roughness: 0.08,
     }),
     taillightMat: new THREE.MeshStandardMaterial({
-      color: 0xff2233,
-      emissive: 0xff1e38,
-      emissiveIntensity: 2.2,
-      roughness: 0.15,
+      color: 0xff2238,
+      emissive: 0xff1a35,
+      emissiveIntensity: 2.8,
+      roughness: 0.12,
     }),
     bogieMat: new THREE.MeshStandardMaterial({
       color: 0x1e293b,
@@ -2245,18 +2245,48 @@ export function buildModernCarGroup(assets: SharedAssets, variant: number): THRE
     chassis.add(sideSkirt, sideSkirtTrim, fenderVent, doorHandleF, doorHandleR, bPillar, roofRail);
   }
 
-  // 2. Front sloped tinted windshield, rear glass, panoramic sunroof, side cabin glass & subtle cabin silhouette
+  // 2. Front sloped tinted windshield, wipers, rear-view mirror, glowing cockpit HUD strip, rear glass & panoramic sunroof
   const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.56, 0.07), assets.carGlassMat);
   windshield.position.set(0, 1.22, 0.67);
   windshield.rotation.x = -0.88;
   const dashCowl = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.14, 0.42), assets.carGrilleMat);
   dashCowl.position.set(0, 1.03, 0.48);
+  const dashScreen = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.065, 0.04), assets.neonCyanMat);
+  dashScreen.position.set(0.08, 1.11, 0.58);
+  const rearViewMirror = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.055, 0.05), assets.carGrilleMat);
+  rearViewMirror.position.set(0, 1.37, 0.52);
+  // Dual windshield wiper blades & sculpted bonnet vent intakes (merged at zero extra draw calls)
+  const wiperGeo = new THREE.BoxGeometry(0.46, 0.022, 0.024);
+  const wiperL = new THREE.Mesh(wiperGeo, assets.darkTrimMat);
+  wiperL.position.set(-0.28, 1.02, 0.89);
+  wiperL.rotation.set(-0.32, 0.08, 0.16);
+  const wiperR = new THREE.Mesh(wiperGeo, assets.darkTrimMat);
+  wiperR.position.set(0.26, 1.02, 0.89);
+  wiperR.rotation.set(-0.32, -0.05, 0.14);
+  const hoodVentGeo = new THREE.BoxGeometry(0.26, 0.026, 0.24);
+  const hoodVentL = new THREE.Mesh(hoodVentGeo, assets.carGrilleMat);
+  hoodVentL.position.set(-0.42, 0.895, 1.54);
+  hoodVentL.rotation.x = 0.11;
+  const hoodVentR = new THREE.Mesh(hoodVentGeo, assets.carGrilleMat);
+  hoodVentR.position.set(0.42, 0.895, 1.54);
+  hoodVentR.rotation.x = 0.11;
   const headrestGeo = new THREE.BoxGeometry(0.22, 0.18, 0.11);
   const headrestL = new THREE.Mesh(headrestGeo, assets.darkTrimMat);
   headrestL.position.set(-0.36, 1.21, 0.02);
   const headrestR = new THREE.Mesh(headrestGeo, assets.darkTrimMat);
   headrestR.position.set(0.36, 1.21, 0.02);
-  chassis.add(windshield, dashCowl, headrestL, headrestR);
+  chassis.add(
+    windshield,
+    dashCowl,
+    dashScreen,
+    rearViewMirror,
+    wiperL,
+    wiperR,
+    hoodVentL,
+    hoodVentR,
+    headrestL,
+    headrestR,
+  );
 
   const rearGlass = new THREE.Mesh(
     new THREE.BoxGeometry(1.42, isBmwLook ? 0.50 : 0.42, 0.07),
@@ -2461,11 +2491,11 @@ export function buildModernCarGroup(assets: SharedAssets, variant: number): THRE
   shadow.position.set(0, 0.015, 0);
   group.add(shadow);
 
-  // Per-car high-beam dipper flash cones, road wash projection & intense star-glare flares
+  // Per-car high-beam dipper flash cones, road wash projection & crisp compact lens flares (never washes out car body!)
   const flashConeMat = new THREE.MeshBasicMaterial({
     color: 0xfff8d6,
     transparent: true,
-    opacity: 0.11,
+    opacity: 0.04,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
@@ -2473,9 +2503,9 @@ export function buildModernCarGroup(assets: SharedAssets, variant: number): THRE
   });
   const flashFlareMat = new THREE.MeshBasicMaterial({
     map: assets.celestialGlowTex,
-    color: 0xffffff,
+    color: 0xfff8e6,
     transparent: true,
-    opacity: 0.16,
+    opacity: 0.1,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     toneMapped: false,
@@ -2484,23 +2514,23 @@ export function buildModernCarGroup(assets: SharedAssets, variant: number): THRE
     map: assets.celestialGlowTex,
     color: 0xfff3c4,
     transparent: true,
-    opacity: 0.12,
+    opacity: 0.08,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     toneMapped: false,
   });
-  const beamConeGeo = new THREE.ConeGeometry(1.18, 7.6, 12, 1, true);
-  beamConeGeo.rotateX(-Math.PI / 2); // Tip at car headlight, wide dipper cone opening forward along +Z toward player
-  const flareGeo = new THREE.PlaneGeometry(1.15, 1.15);
+  const beamConeGeo = new THREE.ConeGeometry(0.68, 5.2, 12, 1, true);
+  beamConeGeo.rotateX(-Math.PI / 2); // Tip at car headlight, sleek headlight beam opening forward along +Z toward player
+  const flareGeo = new THREE.PlaneGeometry(0.62, 0.62);
   const flashFlares: THREE.Mesh[] = [];
 
   for (const side of [-1, 1] as const) {
     const beam = new THREE.Mesh(beamConeGeo, flashConeMat);
-    beam.position.set(side * 0.68, 0.58, 6.05);
+    beam.position.set(side * 0.68, 0.56, 4.86);
     chassis.add(beam);
 
     const flare = new THREE.Mesh(flareGeo, flashFlareMat);
-    flare.position.set(side * 0.68, 0.69, 2.40);
+    flare.position.set(side * 0.68, 0.69, 2.34);
     flare.userData.animated = true;
     chassis.add(flare);
     flashFlares.push(flare);
@@ -2539,17 +2569,20 @@ export function buildClassicDroneGroup(
   hoverRoot.position.y = includeGroundShadow ? 1.72 : 0;
   group.add(hoverRoot);
 
-  const cowlColors = [0x1e3a5f, 0x8f5d1a, 0x7a1e2e, 0x1d4d3e, 0x3b4757];
-  const cowlMat = new THREE.MeshStandardMaterial({
+  const cowlColors = [0x1b3c68, 0x9e671c, 0x8f1d32, 0x185846, 0x455468];
+  const cowlMat = new THREE.MeshPhysicalMaterial({
     color: cowlColors[Math.abs(variant) % cowlColors.length],
-    roughness: 0.26,
-    metalness: 0.72,
-    envMapIntensity: 1.35,
+    roughness: 0.18,
+    metalness: 0.78,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.06,
+    envMapIntensity: 1.75,
   });
   const carbonMat = new THREE.MeshStandardMaterial({
-    color: 0x1a2230,
-    roughness: 0.52,
-    metalness: 0.55,
+    color: 0x161e2c,
+    roughness: 0.42,
+    metalness: 0.64,
+    envMapIntensity: 1.35,
   });
   const rotorDiscMat = new THREE.MeshBasicMaterial({
     color: 0xbae6fd,
@@ -2680,6 +2713,185 @@ export function buildClassicDroneGroup(
 
   group.userData.hoverRoot = hoverRoot;
   group.userData.rotors = rotors;
+  return group;
+}
+
+/**
+ * Ultra-HD Tactical Hunter-Killer Laser Attack Drone (centered cleanly at local Y = 0 so it sits
+ * directly inside the player's upper-middle camera view and fires its plasma beam visibly straight
+ * from its ventral laser cannon barrel onto the asphalt reticle).
+ */
+export function buildAttackLaserDroneGroup(
+  assets: SharedAssets,
+  variant = 0,
+): THREE.Group {
+  const group = new THREE.Group();
+  const hullRoot = new THREE.Group();
+  group.add(hullRoot);
+
+  const armorPalette = [0x1c2536, 0x261a28, 0x172938, 0x2a1f1c];
+  const armorMat = new THREE.MeshPhysicalMaterial({
+    color: armorPalette[Math.abs(variant) % armorPalette.length],
+    roughness: 0.2,
+    metalness: 0.84,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.05,
+    envMapIntensity: 1.9,
+  });
+  const trimArmorMat = new THREE.MeshStandardMaterial({
+    color: 0xd9e3f0,
+    roughness: 0.22,
+    metalness: 0.92,
+    envMapIntensity: 1.75,
+  });
+  const carbonMat = new THREE.MeshStandardMaterial({
+    color: 0x0f1622,
+    roughness: 0.44,
+    metalness: 0.62,
+    envMapIntensity: 1.25,
+  });
+  const visorGlowMat = new THREE.MeshStandardMaterial({
+    color: 0xff2a55,
+    emissive: 0xff1e4d,
+    emissiveIntensity: 3.8,
+    roughness: 0.12,
+    metalness: 0.2,
+  });
+  const cyanCoreMat = new THREE.MeshStandardMaterial({
+    color: 0x38bdf8,
+    emissive: 0x0ea5e9,
+    emissiveIntensity: 2.8,
+    roughness: 0.15,
+    metalness: 0.25,
+  });
+  const rotorHaloMat = new THREE.MeshBasicMaterial({
+    color: 0xff3864,
+    transparent: true,
+    opacity: 0.52,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+  });
+
+  // 1. Sculpted Armored Hunter-Killer Fuselage + Beveled Dorsal Spine + Forward Sensor Chin
+  const mainHull = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.30, 1.38), armorMat);
+  const dorsalCowl = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.52, 0.22, 8), armorMat);
+  dorsalCowl.scale.set(1.05, 1.0, 1.42);
+  dorsalCowl.position.set(0, 0.22, -0.04);
+  const spinePlate = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.08, 1.18), trimArmorMat);
+  spinePlate.position.set(0, 0.34, -0.06);
+  const noseBeak = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.56, 6), armorMat);
+  noseBeak.rotation.x = Math.PI / 2;
+  noseBeak.scale.set(1.18, 1.0, 0.55);
+  noseBeak.position.set(0, 0.02, 0.86);
+  hullRoot.add(mainHull, dorsalCowl, spinePlate, noseBeak);
+
+  // Glowing menacing crimson Predator Eye Visor + twin side optics facing oncoming +Z toward the runner
+  const eyeVisor = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.11, 0.12), visorGlowMat);
+  eyeVisor.position.set(0, 0.06, 0.72);
+  const eyeBrow = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.055, 0.18), carbonMat);
+  eyeBrow.position.set(0, 0.14, 0.73);
+  const eyeCore = new THREE.Mesh(new THREE.SphereGeometry(0.085, 12, 10), visorGlowMat);
+  eyeCore.position.set(0, 0.06, 0.78);
+  hullRoot.add(eyeVisor, eyeBrow, eyeCore);
+
+  // 2. Twin Swept Armored Combat Wings with glowing energy strips & downward weapon pods
+  for (const side of [-1, 1] as const) {
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.085, 0.54), armorMat);
+    wing.position.set(side * 0.78, 0.04, 0.02);
+    wing.rotation.z = side * -0.14;
+    wing.rotation.y = side * -0.22;
+    const wingTrim = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.032, 0.09), visorGlowMat);
+    wingTrim.position.set(side * 0.78, 0.06, 0.27);
+    wingTrim.rotation.z = side * -0.14;
+    wingTrim.rotation.y = side * -0.22;
+    const flankVent = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.68), cyanCoreMat);
+    flankVent.position.set(side * 0.48, 0.02, -0.12);
+    const tailFin = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.30, 0.36), trimArmorMat);
+    tailFin.position.set(side * 0.34, 0.24, -0.58);
+    tailFin.rotation.z = side * 0.28;
+    hullRoot.add(wing, wingTrim, flankVent, tailFin);
+  }
+
+  // 3. Four Heavy Ducted Turbine Rotors with glowing crimson/cyan plasma rings
+  const turbineCoords: Array<{ x: number; z: number; angle: number }> = [
+    { x: -1.04, z: 0.56, angle: -0.52 },
+    { x: 1.04, z: 0.56, angle: 0.52 },
+    { x: -0.96, z: -0.62, angle: 0.58 },
+    { x: 0.96, z: -0.62, angle: -0.58 },
+  ];
+  const strutGeo = new THREE.BoxGeometry(0.11, 0.085, 0.92);
+  const shroudGeo = new THREE.TorusGeometry(0.39, 0.048, 8, 20);
+  shroudGeo.rotateX(Math.PI / 2);
+  const glowRingGeo = new THREE.TorusGeometry(0.35, 0.02, 6, 20);
+  glowRingGeo.rotateX(Math.PI / 2);
+  const motorHubGeo = new THREE.CylinderGeometry(0.11, 0.12, 0.16, 12);
+  const bladeGeo = new THREE.BoxGeometry(0.68, 0.018, 0.075);
+  const discGeo = new THREE.CircleGeometry(0.34, 18);
+  discGeo.rotateX(-Math.PI / 2);
+
+  const rotors: THREE.Group[] = [];
+  for (const t of turbineCoords) {
+    const strut = new THREE.Mesh(strutGeo, carbonMat);
+    strut.position.set(t.x * 0.52, 0.06, t.z * 0.52);
+    strut.rotation.y = t.angle;
+    const shroud = new THREE.Mesh(shroudGeo, armorMat);
+    shroud.position.set(t.x, 0.09, t.z);
+    const glowRing = new THREE.Mesh(glowRingGeo, t.z > 0 ? visorGlowMat : cyanCoreMat);
+    glowRing.position.set(t.x, 0.03, t.z);
+    const hub = new THREE.Mesh(motorHubGeo, trimArmorMat);
+    hub.position.set(t.x, 0.09, t.z);
+    hullRoot.add(strut, shroud, glowRing, hub);
+
+    const rotorGroup = new THREE.Group();
+    rotorGroup.position.set(t.x, 0.14, t.z);
+    rotorGroup.userData.animated = true;
+    const b1 = new THREE.Mesh(bladeGeo, carbonMat);
+    const b2 = new THREE.Mesh(bladeGeo, carbonMat);
+    b2.rotation.y = Math.PI / 2;
+    const disc = new THREE.Mesh(discGeo, rotorHaloMat);
+    disc.position.y = -0.01;
+    rotorGroup.add(b1, b2, disc);
+    batchStaticSegmentGroup(rotorGroup);
+    hullRoot.add(rotorGroup);
+    rotors.push(rotorGroup);
+  }
+
+  // 4. Articulated Ventral Plasma Laser Cannon Turret (muzzle tip directly at local Y = -0.44)
+  const turretBase = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.22, 0.18, 12), carbonMat);
+  turretBase.position.set(0, -0.20, 0.08);
+  const turretRing = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.035, 8, 16), trimArmorMat);
+  turretRing.rotation.x = Math.PI / 2;
+  turretRing.position.set(0, -0.26, 0.08);
+  const coilGeo = new THREE.CylinderGeometry(0.055, 0.055, 0.24, 8);
+  const coilL = new THREE.Mesh(coilGeo, trimArmorMat);
+  coilL.position.set(-0.22, -0.26, 0.08);
+  const coilR = new THREE.Mesh(coilGeo, trimArmorMat);
+  coilR.position.set(0.22, -0.26, 0.08);
+  hullRoot.add(turretBase, turretRing, coilL, coilR);
+
+  // Batch static armored fuselage & turbine shrouds while preserving dynamic spinning rotors
+  batchStaticSegmentGroup(hullRoot);
+
+  // Dedicated dynamic glowing emitter barrel + focusing crystal (kept unbatched so emissiveIntensity animates cleanly!)
+  const nozzleMat = new THREE.MeshStandardMaterial({
+    color: 0xff2255,
+    emissive: 0xff1e4d,
+    emissiveIntensity: 2.6,
+    roughness: 0.14,
+    metalness: 0.65,
+  });
+  const nozzleBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.19, 0.22, 12), nozzleMat);
+  nozzleBarrel.position.set(0, -0.35, 0.08);
+  const emitterCrystal = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), nozzleMat);
+  emitterCrystal.position.set(0, -0.44, 0.08);
+  group.add(nozzleBarrel, emitterCrystal);
+
+  group.userData.rotors = rotors;
+  group.userData.nozzleMat = nozzleMat;
+  group.userData.muzzleLocalY = -0.44;
+  group.userData.muzzleLocalZ = 0.08;
   return group;
 }
 
@@ -5310,14 +5522,14 @@ export function buildTrackSegmentGroup(
   group.userData.furnitureBinPoolMat = furnitureBinPoolMat;
 
   const roadMat = new THREE.MeshStandardMaterial({
-    color: 0x7a8594,
+    color: 0x828e9e,
     map: textures.roadAlbedo,
     bumpMap: textures.roadBump,
-    bumpScale: 0.14,
+    bumpScale: 0.18,
     roughnessMap: textures.roadRoughness,
-    roughness: 0.88,
-    metalness: 0.05,
-    envMapIntensity: 0.62,
+    roughness: 0.72,
+    metalness: 0.14,
+    envMapIntensity: 0.94,
   });
   group.userData.roadMat = roadMat;
 

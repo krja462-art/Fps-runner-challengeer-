@@ -180,8 +180,10 @@ export function GameOverModal({
   onMainMenu,
 }: GameOverModalProps) {
   const [adActive, setAdActive] = useState(false);
-  const [adSecondsLeft, setAdSecondsLeft] = useState(2);
+  const [adSecondsLeft, setAdSecondsLeft] = useState(3);
   const [coinsAdClaimed, setCoinsAdClaimed] = useState(false);
+  const [loadingAd, setLoadingAd] = useState(false);
+  const [adFeedback, setAdFeedback] = useState<string | null>(null);
 
   const localPhotoUrl = save.avatarSource === 'google' ? save.photoUrl : '';
   const summary = computeMatchEndSummary({
@@ -215,6 +217,7 @@ export function GameOverModal({
     if (adSecondsLeft <= 0) {
       setAdActive(false);
       setCoinsAdClaimed(true);
+      setAdFeedback(`+${AD_REWARD_COINS} Bonus Coins added!`);
       onWatchAdCoins();
       return;
     }
@@ -225,16 +228,29 @@ export function GameOverModal({
   }, [adActive, adSecondsLeft, onWatchAdCoins]);
 
   const startCoinsAd = async () => {
-    if (coinsAdClaimed || adActive) return;
-    const outcome = await showNativeAdMobRewardedAd();
-    if (outcome.status === 'rewarded') {
-      setCoinsAdClaimed(true);
-      onWatchAdCoins();
-      return;
-    }
-    if (outcome.status === 'unavailable') {
+    if (coinsAdClaimed || adActive || loadingAd) return;
+    setAdFeedback(null);
+    setLoadingAd(true);
+    try {
+      const outcome = await showNativeAdMobRewardedAd();
+      if (outcome.status === 'rewarded') {
+        setCoinsAdClaimed(true);
+        setAdFeedback(`+${AD_REWARD_COINS} Bonus Coins added!`);
+        onWatchAdCoins();
+        return;
+      }
+      if (outcome.status === 'dismissed') {
+        setAdFeedback('Watch the full ad to claim +100 Bonus Coins.');
+        return;
+      }
+      // Fallback cleanly to the 3s rewarded bonus countdown when AdMob has no fill / offline / web mode
       setAdSecondsLeft(3);
       setAdActive(true);
+    } catch {
+      setAdSecondsLeft(3);
+      setAdActive(true);
+    } finally {
+      setLoadingAd(false);
     }
   };
 
@@ -545,31 +561,54 @@ export function GameOverModal({
           </button>
         </div>
 
-        {/* Subtle Utility Actions (Bonus Ad Coins & Shop) + Clean Studio Footer */}
-        <div className="flex flex-col items-center gap-2 pt-0.5">
-          <div className="flex items-center justify-center gap-2">
+        {/* Utility Actions (+100 Bonus Ad Coins & Shop) + Clean Studio Footer */}
+        <div className="flex flex-col items-center gap-2 pt-1 pb-2">
+          <div className="w-full grid grid-cols-2 gap-2.5 sm:flex sm:items-center sm:justify-center sm:gap-3">
             <button
               type="button"
-              disabled={coinsAdClaimed}
-              onClick={startCoinsAd}
-              className={`px-3 py-1 rounded-lg border text-[10px] font-black uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors ${
+              data-testid="gameover-bonus-ad-btn"
+              disabled={coinsAdClaimed || loadingAd}
+              onClick={() => void startCoinsAd()}
+              className={`min-h-[44px] px-4 py-2 rounded-xl border text-xs font-black uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-all ${
                 coinsAdClaimed
-                  ? 'bg-slate-900/70 border-slate-700 text-slate-500 cursor-not-allowed'
-                  : 'bg-white/10 hover:bg-white/20 border-amber-300/50 text-amber-200 cursor-pointer'
+                  ? 'bg-emerald-950/70 border-emerald-400/50 text-emerald-300 cursor-default'
+                  : loadingAd
+                    ? 'bg-amber-500/20 border-amber-300/60 text-amber-200 cursor-wait'
+                    : 'bg-gradient-to-b from-amber-400/25 to-amber-500/15 hover:from-amber-400/35 hover:to-amber-500/25 active:scale-[0.98] border-amber-300/75 text-amber-200 shadow-[0_6px_18px_rgba(245,158,11,0.22)] cursor-pointer'
               }`}
             >
-              <Film className="w-3 h-3" />
-              <span>{coinsAdClaimed ? '+100 Claimed' : `+${AD_REWARD_COINS} Bonus Coins`}</span>
+              <Film className="w-4 h-4 shrink-0" />
+              <span>
+                {coinsAdClaimed
+                  ? `+${AD_REWARD_COINS} Claimed`
+                  : loadingAd
+                    ? 'Loading Ad...'
+                    : `+${AD_REWARD_COINS} Bonus Coins`}
+              </span>
             </button>
             <button
               type="button"
+              data-testid="gameover-shop-btn"
               onClick={onOpenShop}
-              className="px-3 py-1 rounded-lg bg-white/10 hover:bg-white/20 border border-white/30 text-white text-[10px] font-black uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+              className="min-h-[44px] px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 active:scale-[0.98] border border-cyan-300/60 text-white text-xs font-black uppercase tracking-wider inline-flex items-center justify-center gap-2 shadow-[0_6px_18px_rgba(0,0,0,0.45)] transition-all cursor-pointer"
             >
-              <ShoppingBag className="w-3 h-3" />
+              <ShoppingBag className="w-4 h-4 text-cyan-300 shrink-0" />
               <span>Shop</span>
             </button>
           </div>
+
+          {adFeedback && (
+            <div
+              data-testid="gameover-ad-feedback"
+              className={`text-[11px] font-bold tracking-wide px-3 py-1 rounded-lg border ${
+                coinsAdClaimed
+                  ? 'bg-emerald-950/70 border-emerald-400/50 text-emerald-200'
+                  : 'bg-amber-950/70 border-amber-400/50 text-amber-200'
+              }`}
+            >
+              {adFeedback}
+            </div>
+          )}
 
           <footer className="text-center text-[9px] sm:text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400/80">
             © 2026 RGM STUDIO. ALL RIGHTS RESERVED.

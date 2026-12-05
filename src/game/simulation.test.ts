@@ -1092,12 +1092,17 @@ test('overhead tactical drone lasers spawn at distance, lock on, fire, always le
     const ev = stepRunnerSimulation(runWorld, 1 / 60);
     if (ev.droneLaserWarning) sawLaserWarning = true;
     if (ev.droneLaserFired) sawLaserFired = true;
-    const activeLanes = new Set(
-      runWorld.droneLasers
-        .filter((d) => d.phase === 'locking' || d.phase === 'firing')
-        .map((d) => d.lane),
+    const activeDrones = runWorld.droneLasers.filter(
+      (d) => d.phase === 'locking' || d.phase === 'firing',
     );
+    const activeLanes = new Set(activeDrones.map((d) => d.lane));
     assert.ok(activeLanes.size <= 2, 'overhead drone lasers must always leave at least one safe escape lane');
+    for (const drone of activeDrones) {
+      assert.ok(
+        drone.y >= 2.5 && drone.y <= 4.1,
+        `overhead attack drone altitude (${drone.y}) must remain clearly visible below the top HUD`,
+      );
+    }
   }
   assert.equal(sawLaserWarning, true, 'overhead tactical drones should trigger warning lock-on during runs');
   assert.equal(sawLaserFired, true, 'locked-on overhead drones should transition into firing laser beam');

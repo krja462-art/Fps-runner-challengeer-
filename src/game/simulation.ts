@@ -1178,7 +1178,7 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     world.droneAttackCooldown = Math.max(0, world.droneAttackCooldown - dt);
 
     if (
-      p.distance >= 120 &&
+      p.distance >= 75 &&
       world.droneAttackCooldown <= 0 &&
       world.droneLasers.length === 0
     ) {
@@ -1196,8 +1196,8 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
           id: world.nextEntityId++,
           lane,
           x: laneToX(lane),
-          y: 4.9,
-          z: p.z - (26 + idx * 6),
+          y: 3.75,
+          z: p.z - (26 + idx * 5.5),
           phase: 'locking',
           phaseTimer: lockDur + idx * 0.16,
           lockDuration: lockDur + idx * 0.16,
@@ -1213,10 +1213,10 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     for (const strike of world.droneLasers) {
       strike.phaseTimer -= dt;
       if (strike.phase === 'locking') {
-        // Swoop overhead ahead of the runner while locking laser targeting reticle onto lane
-        const desiredZ = p.z - Math.max(13.5, p.speed * 0.56);
-        strike.z += (desiredZ - strike.z) * (1 - Math.exp(-7 * dt));
-        strike.y += (4.35 - strike.y) * (1 - Math.exp(-5 * dt));
+        // Swoop clearly into the player's upper-middle sightline below the top HUD while locking onto lane
+        const desiredZ = p.z - Math.max(16.0, p.speed * 0.68);
+        strike.z += (desiredZ - strike.z) * (1 - Math.exp(-7.5 * dt));
+        strike.y += (3.05 - strike.y) * (1 - Math.exp(-6.5 * dt));
         if (strike.phaseTimer <= 0) {
           strike.phase = 'firing';
           strike.phaseTimer = strike.fireDuration;

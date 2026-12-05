@@ -708,15 +708,35 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   rctx.fillStyle = 'rgba(20, 24, 30, 0.35)';
   rctx.fillRect(491, 0, 4, 1024);
 
-  // Crisp realistic weathered white highway dashed lane dividers
+  // Crisp realistic weathered white highway dashed lane dividers + cat's-eye reflective studs
   for (let y = 24; y < 1024; y += 128) {
-    rctx.fillStyle = 'rgba(226, 232, 240, 0.88)';
+    rctx.fillStyle = 'rgba(234, 240, 248, 0.92)';
     rctx.fillRect(181, y, 8, 72);
     rctx.fillRect(325, y, 8, 72);
+    // Crisp top-edge paint catchlight
+    rctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+    rctx.fillRect(181, y, 2, 72);
+    rctx.fillRect(325, y, 2, 72);
     // Subtle dark tire wear scuff over painted lane dashes
-    rctx.fillStyle = 'rgba(14, 18, 24, 0.28)';
+    rctx.fillStyle = 'rgba(14, 18, 24, 0.24)';
     rctx.fillRect(181, y + 18, 8, 12);
     rctx.fillRect(325, y + 44, 8, 14);
+
+    // Photorealistic raised Cat's-Eye highway reflector studs between lane dashes & shoulders
+    const studY = (y + 98) % 1024;
+    for (const sx of [185, 329]) {
+      rctx.fillStyle = '#0f172a';
+      rctx.fillRect(sx - 4, studY - 3, 8, 6);
+      rctx.fillStyle = '#e0f2fe';
+      rctx.fillRect(sx - 2.5, studY - 1.5, 5, 3);
+    }
+    // Amber outer shoulder studs
+    rctx.fillStyle = '#1e293b';
+    rctx.fillRect(19, studY - 3, 7, 6);
+    rctx.fillRect(486, studY - 3, 7, 6);
+    rctx.fillStyle = '#fbbf24';
+    rctx.fillRect(20.5, studY - 1.5, 4, 3);
+    rctx.fillRect(487.5, studY - 1.5, 4, 3);
   }
 
   // Subtle weathered urban lane-direction stencils
@@ -794,6 +814,8 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   roadAlbedo.wrapS = THREE.RepeatWrapping;
   roadAlbedo.wrapT = THREE.RepeatWrapping;
   roadAlbedo.repeat.set(1, 1);
+  roadAlbedo.minFilter = THREE.LinearMipmapLinearFilter;
+  roadAlbedo.magFilter = THREE.LinearFilter;
   roadAlbedo.anisotropy = maxAnisotropy;
 
   // 2. 3D HD Wet Rainwater Sheen & Glossy Paint Roughness Map (512x1024 aligned 1:1 with roadAlbedo)
@@ -914,20 +936,20 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   roadBump.repeat.set(1, 1);
   roadBump.anisotropy = maxAnisotropy;
 
-  // 4. Photorealistic Metropolitan Dark Basalt & Brushed Granite Sidewalk Slabs (512x512 HD)
+  // 4. Photorealistic Metropolitan Dark Basalt & Brushed Granite Sidewalk Slabs (1024x1024 HD)
   const swCanvas = document.createElement('canvas');
-  swCanvas.width = 512;
-  swCanvas.height = 512;
+  swCanvas.width = 1024;
+  swCanvas.height = 1024;
   const swctx = swCanvas.getContext('2d')!;
-  swctx.scale(2, 2);
-  swctx.fillStyle = '#1b1f27';
+  swctx.scale(4, 4);
+  swctx.fillStyle = '#181c24';
   swctx.fillRect(0, 0, 256, 256);
   const stonePalette: Array<[number, number, number]> = [
-    [72, 78, 88],   // wet metropolitan basalt
-    [82, 87, 96],   // brushed architectural granite
-    [64, 70, 79],   // deep slate paver
-    [78, 82, 88],   // weathered urban concrete tile
-    [68, 74, 84],   // dark charcoal paving stone
+    [76, 83, 94],   // wet metropolitan basalt
+    [88, 94, 104],  // brushed architectural granite
+    [66, 72, 82],   // deep slate paver
+    [82, 87, 94],   // weathered urban concrete tile
+    [72, 78, 89],   // dark charcoal paving stone
   ];
   for (let row = 0; row < 8; row++) {
     const y = row * 32;
@@ -936,28 +958,31 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
       const x = col * 32 + xOffset;
       const h = hashFloat((row + 1) * 37 + (col + 5) * 53);
       const base = stonePalette[Math.floor(h * 100) % stonePalette.length];
-      const delta = Math.floor((h - 0.5) * 14);
+      const delta = Math.floor((h - 0.5) * 16);
       swctx.fillStyle = `rgb(${Math.min(255, base[0] + delta)}, ${Math.min(255, base[1] + delta)}, ${Math.min(255, base[2] + delta)})`;
-      swctx.fillRect(x + 1.5, y + 1.5, 29, 29);
-      // Subtle top chamfer catchlight & dark mortar joint shadow
-      swctx.fillStyle = 'rgba(210,224,240,0.10)';
-      swctx.fillRect(x + 1.5, y + 1.5, 29, 2);
-      swctx.fillStyle = 'rgba(8,12,18,0.34)';
-      swctx.fillRect(x + 1.5, y + 28, 29, 2.5);
+      swctx.fillRect(x + 1.25, y + 1.25, 29.5, 29.5);
+      // Crisp top & left chamfer specular catchlights + deep recessed mortar joint shadow
+      swctx.fillStyle = 'rgba(226,238,252,0.14)';
+      swctx.fillRect(x + 1.25, y + 1.25, 29.5, 1.5);
+      swctx.fillRect(x + 1.25, y + 1.25, 1.2, 29.5);
+      swctx.fillStyle = 'rgba(6,10,16,0.42)';
+      swctx.fillRect(x + 1.25, y + 28.6, 29.5, 2.2);
     }
   }
-  // Fine granite mineral speckle across sidewalk slabs
-  for (let i = 0; i < 3200; i++) {
+  // High-frequency granite mineral crystal speckle across sidewalk slabs
+  for (let i = 0; i < 6400; i++) {
     const sx = Math.floor(hashFloat(i * 2 + 14001) * 256);
     const sy = Math.floor(hashFloat(i * 2 + 14002) * 256);
-    swctx.fillStyle = i % 2 === 0 ? 'rgba(220,232,245,0.06)' : 'rgba(8,10,16,0.16)';
-    swctx.fillRect(sx, sy, 1, 1);
+    swctx.fillStyle = i % 2 === 0 ? 'rgba(232,242,255,0.08)' : 'rgba(6,9,14,0.20)';
+    swctx.fillRect(sx, sy, 0.75, 0.75);
   }
   const sidewalkAlbedo = new THREE.CanvasTexture(swCanvas);
   sidewalkAlbedo.colorSpace = THREE.SRGBColorSpace;
   sidewalkAlbedo.wrapS = THREE.RepeatWrapping;
   sidewalkAlbedo.wrapT = THREE.RepeatWrapping;
   sidewalkAlbedo.repeat.set(4, 12);
+  sidewalkAlbedo.minFilter = THREE.LinearMipmapLinearFilter;
+  sidewalkAlbedo.magFilter = THREE.LinearFilter;
   sidewalkAlbedo.anisotropy = maxAnisotropy;
 
   const swBumpCanvas = document.createElement('canvas');
@@ -965,15 +990,15 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   swBumpCanvas.height = 512;
   const swb = swBumpCanvas.getContext('2d')!;
   swb.scale(2, 2);
-  swb.fillStyle = '#9e9e9e';
+  swb.fillStyle = '#a4a4a4';
   swb.fillRect(0, 0, 256, 256);
-  swb.fillStyle = '#2d2d2d';
+  swb.fillStyle = '#262626';
   for (let row = 0; row < 8; row++) {
     const y = row * 32;
     const xOffset = (row % 2) * 16;
-    swb.fillRect(0, y, 256, 3);
+    swb.fillRect(0, y, 256, 2.5);
     for (let col = -1; col < 8; col++) {
-      swb.fillRect(col * 32 + xOffset, y, 3, 32);
+      swb.fillRect(col * 32 + xOffset, y, 2.5, 32);
     }
   }
   const sidewalkBump = new THREE.CanvasTexture(swBumpCanvas);
@@ -1203,6 +1228,8 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   buildingGlass.colorSpace = THREE.SRGBColorSpace;
   buildingGlass.wrapS = THREE.RepeatWrapping;
   buildingGlass.wrapT = THREE.RepeatWrapping;
+  buildingGlass.minFilter = THREE.LinearMipmapLinearFilter;
+  buildingGlass.magFilter = THREE.LinearFilter;
   buildingGlass.anisotropy = maxAnisotropy;
 
   // 7b. 3D HD Glass Curtain-Wall Extruded Mullion Bump & Specular Roughness Maps (512x512)
@@ -1320,6 +1347,8 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   buildingConcrete.colorSpace = THREE.SRGBColorSpace;
   buildingConcrete.wrapS = THREE.RepeatWrapping;
   buildingConcrete.wrapT = THREE.RepeatWrapping;
+  buildingConcrete.minFilter = THREE.LinearMipmapLinearFilter;
+  buildingConcrete.magFilter = THREE.LinearFilter;
   buildingConcrete.anisotropy = maxAnisotropy;
 
   // 8b. 3D HD Architectural Masonry Relief Bump & Window-Glass Roughness Maps (512x512)

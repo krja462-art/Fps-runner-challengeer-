@@ -161,6 +161,7 @@ if (fs.existsSync(manifestPath)) {
     'android.permission.VIBRATE',
     'android.permission.RECORD_AUDIO',
     'android.permission.MODIFY_AUDIO_SETTINGS',
+    'com.google.android.gms.permission.AD_ID',
   ];
   for (const perm of requiredPermissions) {
     if (!manifest.includes(perm)) {
@@ -228,12 +229,15 @@ if (fs.existsSync(appGradlePath)) {
   );
 }
 
-// 5. Write clean ProGuard rules keeping Capacitor WebView & JS Bridge intact
-const proguardRules = `# Keep Capacitor Bridge & Plugin annotations intact for release builds
+// 5. Write clean ProGuard rules keeping Capacitor WebView, AdMob Plugin & JS Bridge intact
+const proguardRules = `# Keep Capacitor Bridge, AdMob Plugin & Plugin annotations intact for release builds
 -keep class com.getcapacitor.** { *; }
+-keep class com.getcapacitor.community.admob.** { *; }
+-keep class com.google.android.gms.ads.** { *; }
 -keep class com.rgmstudio.runnerground.** { *; }
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
 -dontwarn com.getcapacitor.**
+-dontwarn com.google.android.gms.ads.**
 `;
 fs.writeFileSync(proguardPath, proguardRules, 'utf8');
 
@@ -321,7 +325,18 @@ public class MainActivity extends BridgeActivity {
         if (this.bridge == null || this.bridge.getWebView() == null) return;
         WebView webView = this.bridge.getWebView();
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
-        webView.getSettings().setMediaPlaybackRequiresUserGesture(false);
+        webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        webView.setLongClickable(false);
+        webView.setOnLongClickListener(v -> true);
+        android.webkit.WebSettings settings = webView.getSettings();
+        settings.setMediaPlaybackRequiresUserGesture(false);
+        settings.setDomStorageEnabled(true);
+        settings.setJavaScriptCanOpenWindowsAutomatically(true);
+        // Strip "; wv" token so Google OAuth redirect flows are accepted cleanly inside Android APK
+        String ua = settings.getUserAgentString();
+        if (ua != null && ua.contains("; wv")) {
+            settings.setUserAgentString(ua.replace("; wv", ""));
+        }
         webView.setWebChromeClient(new BridgeWebChromeClient(this.bridge) {
             @Override
             public void onPermissionRequest(final PermissionRequest request) {

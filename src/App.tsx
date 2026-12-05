@@ -6,6 +6,7 @@ import { GameOverModal } from './components/GameOverModal';
 import { IntroSplashScreen } from './components/IntroSplashScreen';
 import { LevelUpBannerOverlay } from './components/LevelUpBannerOverlay';
 import { LoadingScreen } from './components/LoadingScreen';
+import { NetworkStatusBanner } from './components/NetworkStatusBanner';
 import { ExitConfirmModal, PauseModal } from './components/PauseModal';
 import { ShopModal } from './components/ShopModal';
 import { SplashScreen } from './components/SplashScreen';
@@ -1151,9 +1152,34 @@ export default function App() {
   }, []);
 
   const handleWatchAdCoins = useCallback(() => {
+    soundEngine.playCoin(4);
     const next = grantAdReward(saveRef.current);
     updateSave(next);
   }, [updateSave]);
+
+  const handleOpenShop = useCallback(() => {
+    setShowDailyReward(false);
+    setShowWelcomeGift(false);
+    setShowShop(true);
+  }, []);
+
+  // Remove browser right-click / image-drag behaviors so Android APK & desktop run like a native game
+  useEffect(() => {
+    const onContextMenu = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
+      e.preventDefault();
+    };
+    const onDragStart = (e: DragEvent) => {
+      e.preventDefault();
+    };
+    window.addEventListener('contextmenu', onContextMenu);
+    window.addEventListener('dragstart', onDragStart);
+    return () => {
+      window.removeEventListener('contextmenu', onContextMenu);
+      window.removeEventListener('dragstart', onDragStart);
+    };
+  }, []);
 
   const handleClaimDailyAdCoins = useCallback(() => {
     const res = claimDailyAdReward(saveRef.current);
@@ -1828,6 +1854,7 @@ export default function App() {
 
   return (
     <main className="relative w-screen h-screen overflow-hidden bg-[#060913]">
+      <NetworkStatusBanner />
       {/* Isolated WebGL Mount Container (hidden behind intro/splash/loading to prevent home-scene flash before lobby) */}
       <div
         ref={canvasMountRef}
@@ -1891,7 +1918,7 @@ export default function App() {
           onSignOut={() => void handleSignOut()}
           onReturnToLogin={() => void handleReturnToLogin()}
           onStart={handleOpenMatchmaking}
-          onOpenShop={() => setShowShop(true)}
+          onOpenShop={handleOpenShop}
           onOpenDailyReward={() => setShowDailyReward(true)}
           onToggleMute={handleToggleMute}
           onApplySettings={handleApplySettings}
@@ -1994,7 +2021,7 @@ export default function App() {
           squadMatch={squadMatch}
           onPlayAgain={handleOpenMatchmaking}
           onWatchAdCoins={handleWatchAdCoins}
-          onOpenShop={() => setShowShop(true)}
+          onOpenShop={handleOpenShop}
           onMainMenu={handleConfirmExit}
         />
       )}

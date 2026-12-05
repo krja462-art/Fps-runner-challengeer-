@@ -31,6 +31,7 @@ import {
   applyLegsSkinToGroup,
 } from './skinMaterials';
 import {
+  buildAttackLaserDroneGroup,
   buildCelestialRig,
   buildClassicDroneGroup,
   buildCloudCluster,
@@ -394,6 +395,7 @@ export class RunnerEngine {
   private perfGovernor = new AdaptivePerformanceGovernor(24);
   private lastAdaptiveDegraded = false;
   private shadowFrameCounter = 0;
+  private highSpeedFxFrame = 0;
   private pendingDeathCrashTimer = 0;
   private pendingDeathRunStats: RunStats | null = null;
   private deathSlumpProgress = 0;
@@ -628,7 +630,7 @@ export class RunnerEngine {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.06;
     this.renderer.setPixelRatio(
       resolveOptimalDpr(
         this.graphicsQuality,
@@ -662,10 +664,10 @@ export class RunnerEngine {
     this.camera.position.set(0, 2.2, 0);
     this.scene.add(this.camera);
 
-    // Mandatory studio PBR environment map (boosted intensity for crisp HD metallic robot hands & vehicles)
+    // Mandatory studio PBR environment map (balanced intensity for crisp HD metallic clearcoat cars, drones & robot hands without clipping)
     const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 1.22;
+    this.scene.environmentIntensity = 1.15;
     pmremGenerator.dispose();
 
     // Warm golden dusk sunlight key light + cool sky / urban ground HemisphereLight fill
@@ -1223,8 +1225,17 @@ export class RunnerEngine {
       'low_barrier',
       'high_barrier',
     ];
+    const prewarmCounts: Record<ObstacleType, number> = {
+      train: 5,
+      car: 8,
+      low_barrier: 8,
+      high_barrier: 7,
+      hover_car: 6,
+      cyber_bike: 6,
+      drone: 6,
+    };
     for (const t of obstacleTypes) {
-      const count = t === 'train' ? 3 : 5;
+      const count = prewarmCounts[t];
       for (let i = 0; i < count; i++) {
         const mesh = this.createObstacleMesh(t, i);
         mesh.visible = false;
@@ -1246,37 +1257,39 @@ export class RunnerEngine {
   private initDroneLaserPool(): void {
     const beamCoreGeo = new THREE.CylinderGeometry(0.11, 0.16, 1, 10, 1, true);
     const beamHaloGeo = new THREE.CylinderGeometry(0.38, 0.56, 1, 12, 1, true);
-    const sightlineGeo = new THREE.CylinderGeometry(0.028, 0.028, 1, 6, 1, true);
+    const sightlineGeo = new THREE.CylinderGeometry(0.032, 0.032, 1, 6, 1, true);
     const reticleOuterGeo = new THREE.RingGeometry(0.86, 1.14, 24);
     reticleOuterGeo.rotateX(-Math.PI / 2);
     const reticleInnerGeo = new THREE.RingGeometry(0.28, 0.44, 20);
     reticleInnerGeo.rotateX(-Math.PI / 2);
     const scorchGeo = new THREE.CircleGeometry(1.15, 20);
     scorchGeo.rotateX(-Math.PI / 2);
-    const nozzleGeo = new THREE.CylinderGeometry(0.16, 0.24, 0.28, 10);
+    const muzzleOrbGeo = new THREE.SphereGeometry(0.26, 12, 10);
 
     for (let i = 0; i < 4; i++) {
       const root = new THREE.Group();
       root.visible = false;
 
-      const droneMesh = buildClassicDroneGroup(this.assets, i + 10, true);
-      droneMesh.scale.setScalar(1.32);
+      // Ultra-HD Hunter-Killer Combat Drone centered cleanly at local Y = 0 (zero hidden offset above camera!)
+      const droneScale = 1.36;
+      const droneMesh = buildAttackLaserDroneGroup(this.assets, i);
+      droneMesh.scale.setScalar(droneScale);
+      const nozzleMat = droneMesh.userData.nozzleMat as THREE.MeshStandardMaterial;
 
-      const nozzleMat = new THREE.MeshStandardMaterial({
-        color: 0xff1e4d,
-        emissive: 0xff1e4d,
-        emissiveIntensity: 2.2,
-        roughness: 0.25,
-        metalness: 0.75,
+      const muzzleOrbMat = new THREE.MeshBasicMaterial({
+        color: 0xffe4e6,
+        transparent: true,
+        opacity: 0.92,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        toneMapped: false,
       });
-      const nozzle = new THREE.Mesh(nozzleGeo, nozzleMat);
-      nozzle.position.set(0, -0.32, 0);
-      droneMesh.add(nozzle);
+      const muzzleOrb = new THREE.Mesh(muzzleOrbGeo, muzzleOrbMat);
 
       const sightlineMat = new THREE.MeshBasicMaterial({
         color: 0xff2a55,
         transparent: true,
-        opacity: 0.65,
+        opacity: 0.72,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
         toneMapped: false,
@@ -1296,7 +1309,7 @@ export class RunnerEngine {
       const beamHaloMat = new THREE.MeshBasicMaterial({
         color: 0xff1744,
         transparent: true,
-        opacity: 0.58,
+        opacity: 0.62,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
         toneMapped: false,
@@ -1336,10 +1349,22 @@ export class RunnerEngine {
       });
       const scorch = new THREE.Mesh(scorchGeo, scorchMat);
 
-      root.add(droneMesh, sightline, beamCore, beamHalo, reticleOuter, reticleInner, scorch);
+      root.add(
+        droneMesh,
+        muzzleOrb,
+        sightline,
+        beamCore,
+        beamHalo,
+        reticleOuter,
+        reticleInner,
+        scorch,
+      );
       root.userData = {
         droneMesh,
+        droneScale,
         nozzleMat,
+        muzzleOrb,
+        muzzleOrbMat,
         sightline,
         sightlineMat,
         beamCore,
@@ -1910,7 +1935,7 @@ export class RunnerEngine {
     );
     const activeWeather: ActiveWeather = activeEventCfg?.weatherOverride ?? baseActiveWeather;
     const tod = computeTimeOfDayState('auto', progressDist, weatherClockSec);
-    const skyTheme: SkyboxThemeConfig = resolveSkyboxThemeForRun(new Date(), progressDist);
+    const skyTheme: SkyboxThemeConfig = resolveSkyboxThemeForRun(this.cachedClockDate, progressDist);
     this.currentSkyThemeId = skyTheme.id;
 
     // 1. Lightning storm atmospheric pulse when activeWeather === 'storm' (intensified during Cyber-Storm Zone Event!)
@@ -2317,40 +2342,46 @@ export class RunnerEngine {
     }
 
     // Scale weather particles smoothly for Mobile/Capacitor APK & adaptive frame governor
+    const govSnap = this.perfGovernor.getSnapshot();
     const weatherScale =
-      (this.isMobileDevice ? 0.45 : 1.0) * this.perfGovernor.getSnapshot().weatherParticleScale;
+      (this.isMobileDevice ? 0.45 : 1.0) * govSnap.weatherParticleScale;
     activeCount = Math.max(16, Math.min(WEATHER_POOL_SIZE, Math.round(activeCount * weatherScale)));
 
-    // Only simulate and draw active weather instances (zero wasted GPU draw or matrix math)
+    // Only simulate and draw active weather instances; at high speed on mobile, step every 2nd frame to halve GPU buffer uploads
+    const highSpeedMobileHalfRate = this.isMobileDevice && speedKmh > 95;
+    this.highSpeedFxFrame = (this.highSpeedFxFrame + 1) & 1;
     this.weatherInstanced.count = activeCount;
-    for (let i = 0; i < activeCount; i++) {
-      const drop = this.weatherDrops[i];
+    if (!highSpeedMobileHalfRate || this.highSpeedFxFrame === 0) {
+      const wDt = highSpeedMobileHalfRate ? dt * 2 : dt;
+      for (let i = 0; i < activeCount; i++) {
+        const drop = this.weatherDrops[i];
 
-      drop.y -= drop.fallSpeed * fallMult * dt;
-      drop.z += zDrift * dt;
-      if (swayAmp > 0) {
-        drop.x += Math.sin(timeSec * 1.6 + drop.phase) * swayAmp * dt;
+        drop.y -= drop.fallSpeed * fallMult * wDt;
+        drop.z += zDrift * wDt;
+        if (swayAmp > 0) {
+          drop.x += Math.sin(timeSec * 1.6 + drop.phase) * swayAmp * wDt;
+        }
+
+        const maxResetY = activeWeather === 'fog' ? 7.5 : 24;
+        if (drop.y < 0.08 || drop.z > refZ + 3 || drop.z < refZ - 68) {
+          drop.x = (Math.random() - 0.5) * 34;
+          drop.y = activeWeather === 'fog' ? 0.5 + Math.random() * 6.5 : 10 + Math.random() * 14;
+          drop.z = refZ - 5 - Math.random() * 62;
+        }
+
+        _dummy.position.set(drop.x, Math.min(maxResetY, drop.y), drop.z);
+        _dummy.rotation.set(
+          slantX,
+          activeWeather === 'snow' ? timeSec * 1.5 + drop.phase : 0,
+          slantZ,
+        );
+        _dummy.scale.set(scaleX, drop.len * scaleY, scaleX);
+        _dummy.updateMatrix();
+        this.weatherInstanced.setMatrixAt(i, _dummy.matrix);
       }
 
-      const maxResetY = activeWeather === 'fog' ? 7.5 : 24;
-      if (drop.y < 0.08 || drop.z > refZ + 3 || drop.z < refZ - 68) {
-        drop.x = (Math.random() - 0.5) * 34;
-        drop.y = activeWeather === 'fog' ? 0.5 + Math.random() * 6.5 : 10 + Math.random() * 14;
-        drop.z = refZ - 5 - Math.random() * 62;
-      }
-
-      _dummy.position.set(drop.x, Math.min(maxResetY, drop.y), drop.z);
-      _dummy.rotation.set(
-        slantX,
-        activeWeather === 'snow' ? timeSec * 1.5 + drop.phase : 0,
-        slantZ,
-      );
-      _dummy.scale.set(scaleX, drop.len * scaleY, scaleX);
-      _dummy.updateMatrix();
-      this.weatherInstanced.setMatrixAt(i, _dummy.matrix);
+      this.weatherInstanced.instanceMatrix.needsUpdate = true;
     }
-
-    this.weatherInstanced.instanceMatrix.needsUpdate = true;
 
     // 4. Rain Road-Splash Droplet Bursts on wet asphalt during rain/storm
     if (
@@ -2382,8 +2413,12 @@ export class RunnerEngine {
             1,
           )
         : 0;
-      this.speedStreakInstanced.visible = streakRatio > 0.02;
+      this.speedStreakInstanced.visible = streakRatio > 0.02 && !govSnap.degraded;
       if (this.speedStreakInstanced.visible) {
+        const activeStreaks = this.isMobileDevice
+          ? Math.min(SPEED_STREAK_COUNT, 16)
+          : SPEED_STREAK_COUNT;
+        this.speedStreakInstanced.count = activeStreaks;
         this.speedStreakMat.opacity = streakRatio * (zoneSpeedBoost ? 0.56 : 0.42);
         this.speedStreakMat.color.setHex(
           activeEventCfg
@@ -2392,26 +2427,29 @@ export class RunnerEngine {
               ? 0x38bdf8
               : 0xe0f2fe,
         );
-        const camY = this.camera.position.y;
-        const camX = this.camera.position.x;
-        const streakVel = (26 + streakRatio * 42);
-        for (let i = 0; i < SPEED_STREAK_COUNT; i++) {
-          const st = this.speedStreaks[i];
-          st.zOff += streakVel * st.speedMul * dt;
-          if (st.zOff > 0.8) {
-            st.zOff -= 24;
+        if (!highSpeedMobileHalfRate || this.highSpeedFxFrame === 1) {
+          const camY = this.camera.position.y;
+          const camX = this.camera.position.x;
+          const streakVel = 26 + streakRatio * 42;
+          const sDt = highSpeedMobileHalfRate ? dt * 2 : dt;
+          for (let i = 0; i < activeStreaks; i++) {
+            const st = this.speedStreaks[i];
+            st.zOff += streakVel * st.speedMul * sDt;
+            if (st.zOff > 0.8) {
+              st.zOff -= 24;
+            }
+            _dummy.position.set(
+              camX + Math.cos(st.angle) * st.radius,
+              Math.max(0.25, camY + Math.sin(st.angle) * (st.radius * 0.62)),
+              refZ + st.zOff,
+            );
+            _dummy.rotation.set(0, 0, st.angle);
+            _dummy.scale.set(1, 1, st.len * (0.7 + streakRatio * 1.1));
+            _dummy.updateMatrix();
+            this.speedStreakInstanced.setMatrixAt(i, _dummy.matrix);
           }
-          _dummy.position.set(
-            camX + Math.cos(st.angle) * st.radius,
-            Math.max(0.25, camY + Math.sin(st.angle) * (st.radius * 0.62)),
-            refZ + st.zOff,
-          );
-          _dummy.rotation.set(0, 0, st.angle);
-          _dummy.scale.set(1, 1, st.len * (0.7 + streakRatio * 1.1));
-          _dummy.updateMatrix();
-          this.speedStreakInstanced.setMatrixAt(i, _dummy.matrix);
+          this.speedStreakInstanced.instanceMatrix.needsUpdate = true;
         }
-        this.speedStreakInstanced.instanceMatrix.needsUpdate = true;
       }
     }
 
@@ -2782,16 +2820,16 @@ export class RunnerEngine {
           }
         }
         if (flashConeMat) {
-          flashConeMat.opacity = 0.11 + flashBoost * 0.74;
+          flashConeMat.opacity = 0.04 + flashBoost * 0.14;
         }
         if (flashFlareMat) {
-          flashFlareMat.opacity = 0.16 + flashBoost * 0.84;
+          flashFlareMat.opacity = 0.10 + flashBoost * 0.34;
         }
         if (flashGroundMat) {
-          flashGroundMat.opacity = 0.12 + flashBoost * 0.68;
+          flashGroundMat.opacity = 0.08 + flashBoost * 0.24;
         }
         if (flashFlares) {
-          const s = 1.0 + flashBoost * 1.85;
+          const s = 0.72 + flashBoost * 0.42;
           for (let i = 0; i < flashFlares.length; i++) {
             flashFlares[i].scale.setScalar(s);
           }
@@ -2934,7 +2972,10 @@ export class RunnerEngine {
       }
       slot.visible = true;
       const droneMesh = slot.userData.droneMesh as THREE.Group;
+      const droneScale = (slot.userData.droneScale as number) || 1.36;
       const nozzleMat = slot.userData.nozzleMat as THREE.MeshStandardMaterial;
+      const muzzleOrb = slot.userData.muzzleOrb as THREE.Mesh;
+      const muzzleOrbMat = slot.userData.muzzleOrbMat as THREE.MeshBasicMaterial;
       const sightline = slot.userData.sightline as THREE.Mesh;
       const sightlineMat = slot.userData.sightlineMat as THREE.MeshBasicMaterial;
       const beamCore = slot.userData.beamCore as THREE.Mesh;
@@ -2948,74 +2989,94 @@ export class RunnerEngine {
       const scorch = slot.userData.scorch as THREE.Mesh;
       const scorchMat = slot.userData.scorchMat as THREE.MeshBasicMaterial;
 
-      const hoverBob = Math.sin(timeSec * 8.5 + attack.id) * 0.14;
-      const droneY = Math.max(2.2, attack.y + hoverBob);
+      const hoverBob = Math.sin(timeSec * 7.5 + attack.id) * 0.11;
+      const droneY = Math.max(2.35, attack.y + hoverBob);
       droneMesh.position.set(attack.x, droneY, attack.z);
-      droneMesh.rotation.x = attack.phase === 'departing' ? -0.35 : 0.22;
-      droneMesh.rotation.z = Math.sin(timeSec * 5.2 + attack.id) * 0.12;
+      droneMesh.rotation.x = attack.phase === 'departing' ? -0.32 : 0.14;
+      droneMesh.rotation.z = Math.sin(timeSec * 4.8 + attack.id) * 0.1;
       const rotors = droneMesh.userData.rotors as THREE.Group[] | undefined;
       if (rotors) {
         for (let r = 0; r < rotors.length; r++) {
-          rotors[r].rotation.y += dt * 44;
+          rotors[r].rotation.y += dt * 46;
         }
       }
 
-      const beamHeight = Math.max(1.0, droneY - 0.28);
+      // Anchor laser beam & glowing muzzle orb directly to the visible ventral plasma cannon barrel
+      const muzzleLocalY = (droneMesh.userData.muzzleLocalY as number) ?? -0.44;
+      const muzzleLocalZ = (droneMesh.userData.muzzleLocalZ as number) ?? 0.08;
+      const muzzleY = Math.max(0.8, droneY + muzzleLocalY * droneScale);
+      const muzzleZ = attack.z + muzzleLocalZ * droneScale;
+      const beamHeight = Math.max(0.75, muzzleY - 0.05);
+      const beamCenterY = 0.05 + beamHeight * 0.5;
+
       if (attack.phase === 'locking') {
         const lockProgress = 1 - Math.max(0, attack.phaseTimer) / Math.max(0.1, attack.lockDuration);
         const pulse = 0.55 + 0.45 * Math.sin(timeSec * (14 + lockProgress * 18));
-        nozzleMat.emissiveIntensity = 2.0 + lockProgress * 4.5;
+        nozzleMat.emissiveIntensity = 2.4 + lockProgress * 5.0;
+
+        muzzleOrb.visible = true;
+        muzzleOrb.position.set(attack.x, muzzleY, muzzleZ);
+        muzzleOrb.scale.setScalar(0.55 + lockProgress * 0.65 + pulse * 0.16);
+        muzzleOrbMat.color.setHex(0xff3864);
+        muzzleOrbMat.opacity = 0.45 + lockProgress * 0.45;
 
         sightline.visible = true;
-        sightline.position.set(attack.x, beamHeight * 0.5, attack.z);
+        sightline.position.set(attack.x, beamCenterY, muzzleZ);
         sightline.scale.set(1 + lockProgress * 0.9, beamHeight, 1 + lockProgress * 0.9);
-        sightlineMat.opacity = 0.35 + pulse * 0.55;
+        sightlineMat.opacity = 0.42 + pulse * 0.52;
 
         beamCore.visible = false;
         beamHalo.visible = false;
         scorch.visible = false;
 
         reticleOuter.visible = true;
-        reticleOuter.position.set(attack.x, 0.055, attack.z);
+        reticleOuter.position.set(attack.x, 0.055, muzzleZ);
         reticleOuter.rotation.z = timeSec * (2.6 + lockProgress * 4.0);
         const outerScale = 1.28 - lockProgress * 0.32;
         reticleOuter.scale.setScalar(outerScale);
-        reticleOuterMat.opacity = 0.52 + pulse * 0.44;
+        reticleOuterMat.opacity = 0.55 + pulse * 0.42;
 
         reticleInner.visible = true;
-        reticleInner.position.set(attack.x, 0.06, attack.z);
+        reticleInner.position.set(attack.x, 0.06, muzzleZ);
         reticleInner.rotation.z = -timeSec * 4.2;
         reticleInner.scale.setScalar(1.45 - lockProgress * 0.72);
-        reticleInnerMat.opacity = 0.65 + lockProgress * 0.35;
+        reticleInnerMat.opacity = 0.68 + lockProgress * 0.32;
       } else if (attack.phase === 'firing') {
         const firePulse = 0.84 + 0.16 * Math.sin(timeSec * 48 + attack.id);
-        nozzleMat.emissiveIntensity = 7.5;
+        nozzleMat.emissiveIntensity = 8.5;
+
+        muzzleOrb.visible = true;
+        muzzleOrb.position.set(attack.x, muzzleY, muzzleZ);
+        muzzleOrb.scale.setScalar(1.38 * firePulse);
+        muzzleOrbMat.color.setHex(0xfff1f2);
+        muzzleOrbMat.opacity = 0.96;
 
         sightline.visible = false;
         reticleInner.visible = false;
 
         beamCore.visible = true;
-        beamCore.position.set(attack.x, beamHeight * 0.5, attack.z);
-        beamCore.scale.set(firePulse * 1.15, beamHeight, firePulse * 1.15);
+        beamCore.position.set(attack.x, beamCenterY, muzzleZ);
+        beamCore.scale.set(firePulse * 1.18, beamHeight, firePulse * 1.18);
         beamCoreMat.opacity = 0.98;
 
         beamHalo.visible = true;
-        beamHalo.position.set(attack.x, beamHeight * 0.5, attack.z);
-        beamHalo.scale.set(firePulse * 1.25, beamHeight, firePulse * 1.25);
-        beamHaloMat.opacity = 0.64;
+        beamHalo.position.set(attack.x, beamCenterY, muzzleZ);
+        beamHalo.scale.set(firePulse * 1.3, beamHeight, firePulse * 1.3);
+        beamHaloMat.opacity = 0.68;
 
         reticleOuter.visible = true;
-        reticleOuter.position.set(attack.x, 0.055, attack.z);
-        reticleOuter.scale.setScalar(1.12 * firePulse);
-        reticleOuterMat.opacity = 0.92;
+        reticleOuter.position.set(attack.x, 0.055, muzzleZ);
+        reticleOuter.scale.setScalar(1.15 * firePulse);
+        reticleOuterMat.opacity = 0.94;
 
         scorch.visible = true;
-        scorch.position.set(attack.x, 0.048, attack.z);
-        scorch.scale.set(1.15 * firePulse, 1, Math.max(1.2, attack.beamLength * 0.26));
-        scorchMat.opacity = 0.78;
+        scorch.position.set(attack.x, 0.048, muzzleZ);
+        scorch.scale.set(1.18 * firePulse, 1, Math.max(1.2, attack.beamLength * 0.26));
+        scorchMat.opacity = 0.82;
       } else {
         // 'departing': disengage beam cleanly as tactical hunter climbs away
-        nozzleMat.emissiveIntensity = 0.8;
+        nozzleMat.emissiveIntensity = 0.9;
+        muzzleOrb.visible = false;
         sightline.visible = false;
         beamCore.visible = false;
         beamHalo.visible = false;
@@ -3401,12 +3462,15 @@ export class RunnerEngine {
       const timeSec = now / 1000;
       this.elapsedSec += dt;
 
-      // Round-robin live update for Randomized In-Game City Billboards (skipped on mobile while under GPU frame pressure)
+      // Round-robin live update for Randomized In-Game City Billboards
+      // Skipped on mobile and during high-speed sprints (>92 km/h) so Canvas2D texImage2D uploads never stall frames
       if (
         this.gameState === 'playing' &&
         this.textures &&
         this.graphicsQuality !== 'low' &&
-        !(this.isMobileDevice && govSnap.degraded)
+        !this.isMobileDevice &&
+        !govSnap.degraded &&
+        this.world.player.speed * 3.6 <= 92
       ) {
         this.lcdSyncTimer += dt;
         const lcdInterval = govSnap.lcdUpdateIntervalSec * (this.isMobileDevice ? 3.2 : 1.8);
@@ -3648,9 +3712,11 @@ export class RunnerEngine {
         );
         this.afterburnerIntensity +=
           (targetAfterburner - this.afterburnerIntensity) * (1 - Math.exp(-8 * dt));
-        if (this.afterburnerIntensity > 0.04) {
+        if (this.afterburnerIntensity > 0.04 && !govSnap.degraded) {
           this.afterburnerEmitTimer += dt;
-          const emitInterval = THREE.MathUtils.lerp(0.055, 0.016, this.afterburnerIntensity);
+          const emitInterval = this.isMobileDevice
+            ? THREE.MathUtils.lerp(0.085, 0.038, this.afterburnerIntensity)
+            : THREE.MathUtils.lerp(0.06, 0.024, this.afterburnerIntensity);
           if (this.afterburnerEmitTimer >= emitInterval) {
             this.afterburnerEmitTimer = 0;
             this.emitAfterburnerTrail(p.x, p.y, p.z, this.afterburnerIntensity, p.hoverboardTimer > 0);
@@ -3945,7 +4011,7 @@ export class RunnerEngine {
         const zoneEventFovKick = (activeEventCfg?.fovBoostDeg ?? 0) * p.zoneSpeedBlend;
         const targetFov = 72 + fovHighSpeedRatio * 14 + (p.hoverboardTimer > 0 ? 4 : 0) + zoneEventFovKick;
         const nextFov = this.camera.fov + (targetFov - this.camera.fov) * (1 - Math.exp(-8 * dt));
-        if (Math.abs(nextFov - this.camera.fov) > 0.01) {
+        if (Math.abs(nextFov - this.camera.fov) > 0.14) {
           this.camera.fov = nextFov;
           this.camera.updateProjectionMatrix();
         }

@@ -92,7 +92,28 @@ export function resolveAdMobConfig(
 
 let admobInitialized = false;
 let rewardedPrepared = false;
+let preloadPromise: Promise<boolean> | null = null;
 let completedMatchesSinceInterstitial = 0;
+
+const ADMOB_LOAD_TIMEOUT_MS = 9000;
+
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`${label} timed out after ${ms}ms`));
+    }, ms);
+    promise.then(
+      (val) => {
+        clearTimeout(timer);
+        resolve(val);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
 
 export function isNativeAdMobSupported(): boolean {
   try {
@@ -112,9 +133,13 @@ export async function initializeAdMob(): Promise<boolean> {
   try {
     const { AdMob } = await import('@capacitor-community/admob');
     const cfg = resolveAdMobConfig();
-    await AdMob.initialize({
-      initializeForTesting: cfg.isTesting,
-    });
+    await withTimeout(
+      AdMob.initialize({
+        initializeForTesting: cfg.isTesting,
+      }),
+      ADMOB_LOAD_TIMEOUT_MS,
+      'AdMob.initialize',
+    );
     admobInitialized = true;
     void preloadRewardedAd();
     return true;
@@ -126,23 +151,37 @@ export async function initializeAdMob(): Promise<boolean> {
 
 /**
  * Preloads the next Google AdMob Rewarded Video Ad in background so opening Daily/Welcome/Bonus
- * Watch-Ad rewards has zero waiting lag.
+ * Watch-Ad rewards has zero waiting lag. Deduplicates concurrent requests to avoid SDK collisions.
  */
-export async function preloadRewardedAd(): Promise<boolean> {
+export async function preloadRewardedAd(npa = false): Promise<boolean> {
   if (!isNativeAdMobSupported() || !admobInitialized) return false;
-  try {
-    const { AdMob } = await import('@capacitor-community/admob');
-    const cfg = resolveAdMobConfig();
-    await AdMob.prepareRewardVideoAd({
-      adId: cfg.rewardedAdUnitId,
-      isTesting: cfg.isTesting,
-    });
-    rewardedPrepared = true;
-    return true;
-  } catch {
-    rewardedPrepared = false;
-    return false;
-  }
+  if (rewardedPrepared) return true;
+  if (preloadPromise) return preloadPromise;
+
+  preloadPromise = (async () => {
+    try {
+      const { AdMob } = await import('@capacitor-community/admob');
+      const cfg = resolveAdMobConfig();
+      await withTimeout(
+        AdMob.prepareRewardVideoAd({
+          adId: cfg.rewardedAdUnitId,
+          isTesting: cfg.isTesting,
+          npa,
+        }),
+        ADMOB_LOAD_TIMEOUT_MS,
+        'AdMob.prepareRewardVideoAd',
+      );
+      rewardedPrepared = true;
+      return true;
+    } catch {
+      rewardedPrepared = false;
+      return false;
+    } finally {
+      preloadPromise = null;
+    }
+  })();
+
+  return preloadPromise;
 }
 
 /**
@@ -173,17 +212,30 @@ export async function showNativeAdMobRewardedAd(): Promise<RewardedAdOutcome> {
     );
 
     try {
+      // Wait for any in-flight background preload first, then attempt prepare (+ 1 NPA retry on no-fill)
       if (!rewardedPrepared) {
-        await AdMob.prepareRewardVideoAd({
-          adId: cfg.rewardedAdUnitId,
-          isTesting: cfg.isTesting,
-        });
+        let prepared = await preloadRewardedAd(false);
+        if (!prepared) {
+          prepared = await preloadRewardedAd(true);
+        }
+        if (!prepared) {
+          await withTimeout(
+            AdMob.prepareRewardVideoAd({
+              adId: cfg.rewardedAdUnitId,
+              isTesting: cfg.isTesting,
+              npa: true,
+            }),
+            ADMOB_LOAD_TIMEOUT_MS,
+            'AdMob.prepareRewardVideoAd',
+          );
+          rewardedPrepared = true;
+        }
       }
       rewardedPrepared = false;
       const shown = await AdMob.showRewardVideoAd();
       const amount = Math.max(earnedRewardAmount, Number(shown?.amount ?? 0));
       // Warm up the next rewarded ad asynchronously
-      void preloadRewardedAd();
+      void preloadRewardedAd(false);
       if (amount > 0) {
         return { status: 'rewarded', provider: 'admob', rewardAmount: amount };
       }
