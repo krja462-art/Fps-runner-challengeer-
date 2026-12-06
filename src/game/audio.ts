@@ -2023,6 +2023,65 @@ export class SoundEngine {
       return;
     }
 
+    if (eventId === 'drone_blitz') {
+      // Tactical radar lock-on triple chirp + sub-bass threat pulse
+      const lockNotes = [880, 1318.51, 1760];
+      lockNotes.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        const t = now + idx * 0.085;
+        osc.type = 'sawtooth';
+        const flt = ctx.createBiquadFilter();
+        flt.type = 'bandpass';
+        flt.frequency.setValueAtTime(freq, t);
+        flt.Q.setValueAtTime(3.2, t);
+        osc.frequency.setValueAtTime(freq, t);
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(0.18, t + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+        osc.connect(flt);
+        flt.connect(g);
+        g.connect(out);
+        osc.start(t);
+        osc.stop(t + 0.16);
+      });
+      const sub = ctx.createOscillator();
+      const subG = ctx.createGain();
+      sub.type = 'triangle';
+      sub.frequency.setValueAtTime(110, now);
+      sub.frequency.exponentialRampToValueAtTime(52, now + 0.42);
+      subG.gain.setValueAtTime(0.28, now);
+      subG.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+      sub.connect(subG);
+      subG.connect(out);
+      sub.start(now);
+      sub.stop(now + 0.46);
+      this.playSpeedBoostSurge(0.95);
+      return;
+    }
+
+    if (eventId === 'mag_rush') {
+      // Harmonic magnetic field activation chord + crystalline upward sweep
+      const magNotes = [392.0, 587.33, 783.99, 1174.66, 1567.98];
+      magNotes.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        const t = now + idx * 0.042;
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq * 0.92, t);
+        osc.frequency.exponentialRampToValueAtTime(freq, t + 0.12);
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(0.16, t + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
+        osc.connect(g);
+        g.connect(out);
+        osc.start(t);
+        osc.stop(t + 0.38);
+      });
+      this.playSpeedBoostSurge(0.92);
+      return;
+    }
+
     // 'overdrive_surge': Solar flare ignition chord + speed surge
     const flareNotes = [440, 659.25, 880, 1108.73];
     flareNotes.forEach((freq, idx) => {

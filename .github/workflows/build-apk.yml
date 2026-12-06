@@ -9,7 +9,7 @@ on:
 
 jobs:
   build-android-release-apk:
-    name: Build Signed Uptodown Release APK (v1.3.0)
+    name: Build Signed Uptodown Release APK (v1.4.0)
     runs-on: ubuntu-latest
 
     steps:
@@ -113,12 +113,12 @@ jobs:
             exit 1
           fi
           "$APKSIGNER_BIN" verify --verbose "$APK_PATH"
-          cp "$APK_PATH" "RGM-Runner-Ground-Mobile-v1.3.0-release.apk"
+          cp "$APK_PATH" "RGM-Runner-Ground-Mobile-v1.4.0-release.apk"
 
       - name: Upload Uptodown-Ready Release APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: RGM-Uptodown-Release-APK-v1.3.0
-          path: RGM-Runner-Ground-Mobile-v1.3.0-release.apk
+          name: RGM-Uptodown-Release-APK-v1.4.0
+          path: RGM-Runner-Ground-Mobile-v1.4.0-release.apk
           if-no-files-found: error
           retention-days: 30

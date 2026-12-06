@@ -32,7 +32,12 @@ export type TargetFps = 30 | 60 | 90;
 
 export type HapticIntensity = 'off' | 'low' | 'medium' | 'high';
 
-export type ZoneEventId = 'cyber_storm' | 'neon_leak' | 'overdrive_surge';
+export type ZoneEventId =
+  | 'cyber_storm'
+  | 'neon_leak'
+  | 'overdrive_surge'
+  | 'drone_blitz'
+  | 'mag_rush';
 
 export interface ActiveZoneEventState {
   id: ZoneEventId;

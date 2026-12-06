@@ -97,8 +97,8 @@ test('configure-android.mjs injects debuggable false and signingConfig strictly 
       signingConfigUseIdx > buildTypesIdx,
       'signingConfig signingConfigs.release MUST be inside buildTypes.release',
     );
-    assert.ok(patchedGradle.includes('versionCode 10300'));
-    assert.ok(patchedGradle.includes('versionName "1.3.0"'));
+    assert.ok(patchedGradle.includes('versionCode 10400'));
+    assert.ok(patchedGradle.includes('versionName "1.4.0"'));
 
     const patchedManifest = fs.readFileSync(path.join(appDir, 'src', 'main', 'AndroidManifest.xml'), 'utf8');
     assert.ok(

@@ -1,8 +1,11 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  Award,
+  Crosshair,
   FastForward,
   Flame,
   HeartHandshake,
+  Magnet,
   Mic,
   MicOff,
   Pause,
@@ -207,6 +210,26 @@ export const GameHUD = React.memo(function GameHUD({
   const showImpactFlash = hitFlash === 'death' || hitFlash === 'red';
   const voiceStatusLabel = getVoiceStatusLabel(voiceState);
 
+  // Professional 500m Sector Milestone Broadcast Toast (non-obstructive, auto-dismisses after 2.4s)
+  const lastMilestoneRef = useRef<number>(0);
+  const [milestoneBanner, setMilestoneBanner] = useState<number | null>(null);
+  useEffect(() => {
+    const currentStep = Math.floor(hud.distance / 500) * 500;
+    if (hud.distance < 100) {
+      lastMilestoneRef.current = 0;
+      setMilestoneBanner(null);
+      return;
+    }
+    if (currentStep >= 500 && currentStep > lastMilestoneRef.current) {
+      lastMilestoneRef.current = currentStep;
+      setMilestoneBanner(currentStep);
+      const timer = window.setTimeout(() => {
+        setMilestoneBanner((prev) => (prev === currentStep ? null : prev));
+      }, 2400);
+      return () => window.clearTimeout(timer);
+    }
+  }, [hud.distance]);
+
   return (
     <div
       data-testid="game-hud-root"
@@ -337,7 +360,7 @@ export const GameHUD = React.memo(function GameHUD({
                   data-testid="hud-speed-value"
                   className={
                     hud.activeZoneEvent && hud.activeZoneEvent.speedMultiplier > 1
-                      ? 'text-cyan-200 font-black animate-pulse'
+                      ? 'text-cyan-200 font-black'
                       : 'text-white'
                   }
                 >
@@ -477,17 +500,24 @@ export const GameHUD = React.memo(function GameHUD({
               )}
             </div>
 
-            {/* Active Random Zone Event Banner (Cyber-Storm / Neon-Leak / Solar Overdrive) */}
+            {/* Active Pro Gameplay Event Banner (Cyber-Storm / Neon-Leak / Solar Overdrive / Drone Blitz / Magnetic Rush) */}
             {hud.activeZoneEvent && (
               <div
                 data-testid="hud-zone-event"
                 data-zone-event-id={hud.activeZoneEvent.id}
-                className="flex flex-col gap-1 px-3 py-1.5 rounded-xl bg-[#050d20]/94 border-2 min-w-[172px] sm:min-w-[236px] shadow-[0_8px_26px_rgba(0,0,0,0.82)]"
+                className="relative flex flex-col gap-1 px-3 py-1.5 rounded-xl bg-[#050d20]/95 border-2 min-w-[176px] sm:min-w-[244px] shadow-[0_10px_28px_rgba(0,0,0,0.86)] overflow-hidden"
                 style={{
                   borderColor: hud.activeZoneEvent.cssAccent,
-                  boxShadow: `0 8px 24px rgba(0,0,0,0.82), 0 0 20px ${hud.activeZoneEvent.cssAccent}55`,
+                  boxShadow: `0 8px 24px rgba(0,0,0,0.84), 0 0 22px ${hud.activeZoneEvent.cssAccent}55`,
                 }}
               >
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-3 top-0 h-[2px]"
+                  style={{
+                    background: `linear-gradient(90deg, transparent, ${hud.activeZoneEvent.cssAccent}, transparent)`,
+                  }}
+                />
                 <div className="flex items-center justify-between gap-2 leading-none">
                   <div className="flex items-center gap-1.5 min-w-0">
                     {hud.activeZoneEvent.id === 'cyber_storm' ? (
@@ -500,6 +530,16 @@ export const GameHUD = React.memo(function GameHUD({
                         className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0"
                         style={{ color: hud.activeZoneEvent.cssAccent }}
                       />
+                    ) : hud.activeZoneEvent.id === 'drone_blitz' ? (
+                      <Crosshair
+                        className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0"
+                        style={{ color: hud.activeZoneEvent.cssAccent }}
+                      />
+                    ) : hud.activeZoneEvent.id === 'mag_rush' ? (
+                      <Magnet
+                        className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0"
+                        style={{ color: hud.activeZoneEvent.cssAccent }}
+                      />
                     ) : (
                       <Flame
                         className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0"
@@ -508,7 +548,7 @@ export const GameHUD = React.memo(function GameHUD({
                     )}
                     <div className="flex flex-col text-left min-w-0">
                       <span className="text-[8px] font-black uppercase tracking-[0.16em] text-slate-300 whitespace-nowrap truncate">
-                        <span className="hidden sm:inline">ZONE EVENT · </span>
+                        <span className="hidden sm:inline">LIVE EVENT · </span>
                         {hud.activeZoneEvent.subtitle}
                       </span>
                       <span
@@ -552,6 +592,24 @@ export const GameHUD = React.memo(function GameHUD({
                       )}%`,
                     }}
                   />
+                </div>
+              </div>
+            )}
+
+            {/* Sector Distance Milestone Broadcast Callout (500m, 1000m, 1500m...) */}
+            {milestoneBanner !== null && !hud.activeZoneEvent && (
+              <div
+                data-testid="hud-milestone-banner"
+                className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#071329]/95 border border-amber-300/85 shadow-[0_8px_22px_rgba(0,0,0,0.82),0_0_18px_rgba(251,191,36,0.32)]"
+              >
+                <Award className="w-4 h-4 text-amber-300 shrink-0" />
+                <div className="flex flex-col text-left leading-tight">
+                  <span className="text-[8px] font-black uppercase tracking-[0.18em] text-cyan-300">
+                    SECTOR MILESTONE
+                  </span>
+                  <span className="text-[11px] sm:text-xs font-black uppercase tracking-wider text-white tabular-nums">
+                    {milestoneBanner.toLocaleString()}M CLEARED
+                  </span>
                 </div>
               </div>
             )}
@@ -602,7 +660,7 @@ export const GameHUD = React.memo(function GameHUD({
             {nearMissAlert && hud.stuntComboCount === 0 && (
               <div
                 data-testid="hud-near-miss"
-                className="px-3 py-1 rounded-lg bg-gradient-to-r from-cyan-500/95 via-sky-400/95 to-amber-400/95 border border-white/80 text-slate-950 font-black text-[11px] sm:text-xs uppercase tracking-widest shadow-[0_0_22px_rgba(56,189,248,0.8)] animate-pulse"
+                className="px-3 py-1 rounded-lg bg-gradient-to-r from-cyan-500/95 via-sky-400/95 to-amber-400/95 border border-white/80 text-slate-950 font-black text-[11px] sm:text-xs uppercase tracking-widest shadow-[0_0_22px_rgba(56,189,248,0.8)]"
               >
                 NEAR MISS!
               </div>

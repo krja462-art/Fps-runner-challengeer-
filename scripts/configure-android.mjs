@@ -19,8 +19,8 @@ const fallbackIconPath = path.join(
 );
 const sourceIconPath = fs.existsSync(primaryIconPath) ? primaryIconPath : fallbackIconPath;
 
-const APP_VERSION_CODE = 10300;
-const APP_VERSION_NAME = '1.3.0';
+const APP_VERSION_CODE = 10400;
+const APP_VERSION_NAME = '1.4.0';
 
 if (!fs.existsSync(androidDir)) {
   console.error('Android directory not found. Run "npx cap add android" first.');

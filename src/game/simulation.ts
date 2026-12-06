@@ -544,6 +544,14 @@ export function triggerZoneEvent(world: RunnerWorld, forcedId?: ZoneEventId): Zo
     spawnCoinLine(world, p.targetLane, startZ, 8, 2.0, false);
     const sideLane: Lane = p.targetLane === 0 ? 1 : 0;
     spawnCoinLine(world, sideLane, startZ - 14, 7, 2.1, false);
+  } else if (nextId === 'mag_rush') {
+    // Immediate Magnetic Rush coin wave pulled automatically into the runner
+    const startZ = p.z - 15;
+    spawnCoinLine(world, -1, startZ, 6, 2.2, false);
+    spawnCoinLine(world, 1, startZ - 10, 6, 2.2, false);
+  } else if (nextId === 'drone_blitz') {
+    // Prime an immediate tactical overhead drone lock-on wave
+    world.droneAttackCooldown = Math.min(world.droneAttackCooldown, 0.45);
   }
   return nextId;
 }
@@ -1080,10 +1088,11 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
 
   // Magnet attraction & Three.js Box3 Coin collection (pull toward hip/waist height so coins NEVER block camera lens!)
   const playerCenterY = p.y + (p.isSliding ? 0.38 : 0.52);
+  const magnetFieldActive = p.magnetTimer > 0 || p.activeZoneEvent === 'mag_rush';
   for (const coin of world.coins) {
     if (coin.collected) continue;
 
-    if (p.magnetTimer > 0) {
+    if (magnetFieldActive) {
       const dx = p.x - coin.x;
       const dy = playerCenterY - coin.y;
       const dzCoin = p.z - coin.z;
@@ -1109,7 +1118,7 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
   for (let i = 0; i < pickedCoinCount; i++) {
     const coin = world.coins[_coinPickupScratch[i]];
     coin.collected = true;
-    const coinValue = p.multiplierTimer > 0 ? 2 : 1;
+    const coinValue = p.multiplierTimer > 0 || p.activeZoneEvent === 'mag_rush' ? 2 : 1;
     p.runCoins += coinValue;
     p.score += 15 * coinValue * p.difficultyScoreScale;
     p.comboCount += 1;
@@ -1177,12 +1186,13 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     const roadIntensity = computeRoadDifficultyIntensity(p.distance, p.runnerLevel);
     world.droneAttackCooldown = Math.max(0, world.droneAttackCooldown - dt);
 
+    const isDroneBlitz = p.activeZoneEvent === 'drone_blitz';
     if (
-      p.distance >= 75 &&
+      (p.distance >= 75 || isDroneBlitz) &&
       world.droneAttackCooldown <= 0 &&
       world.droneLasers.length === 0
     ) {
-      const dualStrike = roadIntensity >= 0.45 && nextRandom(world) < 0.42;
+      const dualStrike = (isDroneBlitz || roadIntensity >= 0.45) && nextRandom(world) < (isDroneBlitz ? 0.55 : 0.42);
       const targetLanes: Lane[] = [p.targetLane];
       if (dualStrike) {
         const otherLanes = ([-1, 0, 1] as Lane[]).filter((l) => l !== p.targetLane);
@@ -1206,7 +1216,9 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
           hitConsumed: false,
         });
       });
-      world.droneAttackCooldown = Math.max(5.5, 11.5 - roadIntensity * 5.2) + nextRandom(world) * 2.5;
+      world.droneAttackCooldown = isDroneBlitz
+        ? Math.max(2.6, 4.2 - roadIntensity * 1.4) + nextRandom(world) * 1.0
+        : Math.max(5.5, 11.5 - roadIntensity * 5.2) + nextRandom(world) * 2.5;
       events.droneLaserWarning = true;
     }
 

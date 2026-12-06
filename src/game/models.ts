@@ -10,6 +10,9 @@ export interface SharedAssets {
   hoverCarPaintMats: THREE.MeshStandardMaterial[];
   carGlassMat: THREE.MeshPhysicalMaterial;
   carGrilleMat: THREE.MeshStandardMaterial;
+  carbonFiberMat: THREE.MeshPhysicalMaterial;
+  licensePlateMat: THREE.MeshStandardMaterial;
+  brakeCaliperMat: THREE.MeshStandardMaterial;
   tireRubberMat: THREE.MeshStandardMaterial;
   alloyRimMat: THREE.MeshStandardMaterial;
   headlightMat: THREE.MeshStandardMaterial;
@@ -178,26 +181,26 @@ function createCyberBikeBodyGeometry(): THREE.ExtrudeGeometry {
 }
 
 export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
-  // Showroom Ultra-HD Luxury Metallic Clearcoat Automotive Finishes (balanced deep metallic tones so headlights & reflections stay razor-sharp without clipping)
+  // Showroom Ultra-HD Luxury Metallic Clearcoat Automotive Finishes (crisp reflections & deep metallic flake contrast)
   const carPaintColors = [
-    0x121926,
-    0x7c8a9e,
-    0x153e75,
-    0xb81d33,
-    0x9aa8bc,
-    0x145042,
-    0x566173,
-    0x8e4a28,
+    0x101724,
+    0x8896ab,
+    0x123e7a,
+    0xc41932,
+    0xa5b4c8,
+    0x115445,
+    0x4d5a6e,
+    0x995026,
   ];
   const carPaintMats = carPaintColors.map(
     (hex) =>
       new THREE.MeshPhysicalMaterial({
         color: hex,
-        roughness: 0.2,
-        metalness: 0.74,
-        clearcoat: 0.95,
-        clearcoatRoughness: 0.06,
-        envMapIntensity: 1.25,
+        roughness: 0.16,
+        metalness: 0.78,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.04,
+        envMapIntensity: 1.5,
       }),
   );
 
@@ -207,9 +210,9 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
     (hex) =>
       new THREE.MeshStandardMaterial({
         color: hex,
-        roughness: 0.22,
-        metalness: 0.82,
-        envMapIntensity: 1.45,
+        roughness: 0.18,
+        metalness: 0.85,
+        envMapIntensity: 1.58,
       }),
   );
 
@@ -221,14 +224,14 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
         color: hex,
         map: textures.buildingConcrete,
         bumpMap: textures.buildingConcreteBump,
-        bumpScale: 0.14,
+        bumpScale: 0.17,
         roughnessMap: textures.buildingConcreteRoughness,
         emissive: 0xffe8ba,
         emissiveMap: textures.buildingConcrete,
-        emissiveIntensity: 0.14,
-        roughness: 0.86,
-        metalness: 0.12,
-        envMapIntensity: 1.15,
+        emissiveIntensity: 0.16,
+        roughness: 0.84,
+        metalness: 0.14,
+        envMapIntensity: 1.25,
       }),
   );
 
@@ -268,17 +271,41 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
     carPaintMats,
     hoverCarPaintMats,
     carGlassMat: new THREE.MeshPhysicalMaterial({
-      color: 0x0a1326,
-      roughness: 0.04,
-      metalness: 0.34,
+      color: 0x091326,
+      roughness: 0.03,
+      metalness: 0.38,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.03,
-      envMapIntensity: 1.55,
+      clearcoatRoughness: 0.02,
+      envMapIntensity: 1.75,
     }),
     carGrilleMat: new THREE.MeshStandardMaterial({
       color: 0x0c1322,
-      roughness: 0.62,
-      metalness: 0.44,
+      roughness: 0.58,
+      metalness: 0.48,
+    }),
+    carbonFiberMat: new THREE.MeshPhysicalMaterial({
+      color: 0xffffff,
+      map: textures.carbonWeave,
+      roughness: 0.26,
+      metalness: 0.42,
+      clearcoat: 0.85,
+      clearcoatRoughness: 0.1,
+      envMapIntensity: 1.4,
+    }),
+    licensePlateMat: new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      map: textures.licensePlate,
+      emissive: 0xe2e8f0,
+      emissiveMap: textures.licensePlate,
+      emissiveIntensity: 0.14,
+      roughness: 0.24,
+      metalness: 0.45,
+    }),
+    brakeCaliperMat: new THREE.MeshStandardMaterial({
+      color: 0xdc2626,
+      roughness: 0.24,
+      metalness: 0.68,
+      envMapIntensity: 1.3,
     }),
     tireRubberMat: new THREE.MeshStandardMaterial({
       color: 0x13161c,
@@ -286,10 +313,10 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
       metalness: 0.06,
     }),
     alloyRimMat: new THREE.MeshStandardMaterial({
-      color: 0xe6eef8,
-      roughness: 0.13,
-      metalness: 0.96,
-      envMapIntensity: 1.85,
+      color: 0xedf4fc,
+      roughness: 0.11,
+      metalness: 0.97,
+      envMapIntensity: 1.95,
     }),
     headlightMat: new THREE.MeshStandardMaterial({
       color: 0xffffff,
@@ -417,27 +444,27 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
       color: 0xffffff,
       map: textures.buildingGlass,
       bumpMap: textures.buildingGlassBump,
-      bumpScale: 0.13,
+      bumpScale: 0.15,
       roughnessMap: textures.buildingGlassRoughness,
       emissive: 0xffffff,
       emissiveMap: textures.buildingGlass,
-      emissiveIntensity: 0.66,
-      roughness: 0.72,
-      metalness: 0.84,
-      envMapIntensity: 1.85,
+      emissiveIntensity: 0.7,
+      roughness: 0.68,
+      metalness: 0.86,
+      envMapIntensity: 2.0,
     }),
     concreteTowerMat: new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: textures.buildingConcrete,
       bumpMap: textures.buildingConcreteBump,
-      bumpScale: 0.15,
+      bumpScale: 0.18,
       roughnessMap: textures.buildingConcreteRoughness,
       emissive: 0xfff2cc,
       emissiveMap: textures.buildingConcrete,
-      emissiveIntensity: 0.24,
-      roughness: 0.86,
-      metalness: 0.14,
-      envMapIntensity: 1.28,
+      emissiveIntensity: 0.26,
+      roughness: 0.84,
+      metalness: 0.16,
+      envMapIntensity: 1.38,
     }),
     classicBuildingMats,
     classicAwningMats,
@@ -2115,13 +2142,12 @@ function buildWheelMesh(assets: SharedAssets, radius: number, width: number): TH
   const barrel = new THREE.Mesh(barrelGeo, assets.carGrilleMat);
   wheel.add(barrel);
 
-  // Ventilated machined metallic brake rotor disc + painted crimson performance brake caliper inside rim
+  // Ventilated machined metallic brake rotor disc + anodized crimson performance brake caliper inside rim
   const rotorGeo = new THREE.CylinderGeometry(radius * 0.51, radius * 0.51, width * 0.74, 16);
   rotorGeo.rotateZ(Math.PI / 2);
   const rotor = new THREE.Mesh(rotorGeo, assets.alloyRimMat);
-  const caliperMat = assets.carPaintMats[3] ?? assets.alloyRimMat;
-  const caliperGeo = new THREE.BoxGeometry(width * 0.88, radius * 0.24, radius * 0.17);
-  const caliper = new THREE.Mesh(caliperGeo, caliperMat);
+  const caliperGeo = new THREE.BoxGeometry(width * 0.88, radius * 0.25, radius * 0.18);
+  const caliper = new THREE.Mesh(caliperGeo, assets.brakeCaliperMat);
   caliper.position.set(0, radius * 0.22, -radius * 0.36);
   caliper.rotation.x = 0.52;
   wheel.add(rotor, caliper);
@@ -2226,12 +2252,12 @@ export function buildModernCarGroup(assets: SharedAssets, variant: number): THRE
       chassis.add(liner, archFlare);
     }
 
-    // Metallic lower side aero skirt between front & rear wheel wells, side shoulder character line & flush door handles
-    const sideSkirt = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 1.72), assets.carGrilleMat);
+    // Forged carbon-fiber lower side aero skirt between front & rear wheel wells, chrome trim & flush door handles
+    const sideSkirt = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 1.72), assets.carbonFiberMat);
     sideSkirt.position.set(side * 0.91, 0.32, 0.0);
     const sideSkirtTrim = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.024, 1.66), assets.alloyRimMat);
     sideSkirtTrim.position.set(side * 0.96, 0.31, 0.0);
-    const fenderVent = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.14, 0.18), assets.carGrilleMat);
+    const fenderVent = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.14, 0.18), assets.carbonFiberMat);
     fenderVent.position.set(side * 0.915, 0.69, 0.84);
     const doorHandleF = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.035, 0.18), assets.alloyRimMat);
     doorHandleF.position.set(side * 0.92, 0.91, 0.22);
@@ -2320,8 +2346,8 @@ export function buildModernCarGroup(assets: SharedAssets, variant: number): THRE
       }
     }
 
-    // Carbon-style front aero splitter, lower corner cooling ducts & air-curtain vertical fangs
-    const splitter = new THREE.Mesh(new THREE.BoxGeometry(1.84, 0.10, 0.24), assets.carGrilleMat);
+    // Forged carbon-fiber front aero splitter, lower corner cooling ducts & air-curtain vertical fangs
+    const splitter = new THREE.Mesh(new THREE.BoxGeometry(1.84, 0.10, 0.24), assets.carbonFiberMat);
     splitter.position.set(0, 0.29, 2.24);
     const splitterLip = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.026, 0.26), assets.alloyRimMat);
     splitterLip.position.set(0, 0.25, 2.25);
@@ -2356,19 +2382,21 @@ export function buildModernCarGroup(assets: SharedAssets, variant: number): THRE
       chassis.add(brow);
     }
 
-    // Front license plate, rear ducktail lip spoiler, rear diffuser with vertical aero strakes + quad chrome exhausts
-    const frontPlate = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.11, 0.04), assets.busRoofMat);
+    // Crisp reflective front/rear license plates, forged carbon ducktail spoiler, rear diffuser with aero strakes + quad chrome exhausts
+    const frontPlate = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.11, 0.04), assets.licensePlateMat);
     frontPlate.position.set(0, 0.36, 2.31);
-    const ducktail = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.10, 0.20), assets.carGrilleMat);
+    const rearPlate = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.11, 0.04), assets.licensePlateMat);
+    rearPlate.position.set(0, 0.56, -2.26);
+    const ducktail = new THREE.Mesh(new THREE.BoxGeometry(1.66, 0.10, 0.20), assets.carbonFiberMat);
     ducktail.position.set(0, 1.04, -2.18);
-    const rearDiffuser = new THREE.Mesh(new THREE.BoxGeometry(1.64, 0.18, 0.14), assets.carGrilleMat);
+    const rearDiffuser = new THREE.Mesh(new THREE.BoxGeometry(1.64, 0.18, 0.14), assets.carbonFiberMat);
     rearDiffuser.position.set(0, 0.34, -2.23);
     const rearBadge = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.03, 10), assets.alloyRimMat);
     rearBadge.rotation.x = Math.PI / 2;
     rearBadge.position.set(0, 0.90, -2.25);
-    chassis.add(frontPlate, ducktail, rearDiffuser, rearBadge);
+    chassis.add(frontPlate, rearPlate, ducktail, rearDiffuser, rearBadge);
     for (const fx of [-0.28, -0.10, 0.10, 0.28]) {
-      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.15, 0.16), assets.darkTrimMat);
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.15, 0.16), assets.carbonFiberMat);
       fin.position.set(fx, 0.33, -2.26);
       chassis.add(fin);
     }
@@ -2389,24 +2417,26 @@ export function buildModernCarGroup(assets: SharedAssets, variant: number): THRE
     chromeTrimBar.position.set(0, 0.85, -2.28);
     const chromeBelt = new THREE.Mesh(new THREE.BoxGeometry(1.83, 0.036, 1.54), assets.alloyRimMat);
     chromeBelt.position.set(0, 1.03, -0.22);
-    const sedanValance = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.15, 0.14), assets.carGrilleMat);
+    const sedanValance = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.15, 0.14), assets.carbonFiberMat);
     sedanValance.position.set(0, 0.34, -2.27);
+    const rearPlate = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.11, 0.04), assets.licensePlateMat);
+    rearPlate.position.set(0, 0.58, -2.30);
     const rearBadge = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.03, 10), assets.alloyRimMat);
     rearBadge.rotation.x = Math.PI / 2;
     rearBadge.position.set(0, 0.91, -2.29);
-    chassis.add(bootDeck, chromeTrimBar, chromeBelt, sedanValance, rearBadge);
+    chassis.add(bootDeck, chromeTrimBar, chromeBelt, sedanValance, rearPlate, rearBadge);
     for (const ex of [-0.56, 0.56]) {
       const trapTip = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.068, 0.12), assets.alloyRimMat);
       trapTip.position.set(ex, 0.32, -2.31);
       chassis.add(trapTip);
     }
 
-    // Wide hexagonal front grille with crisp chrome horizontal slats & lower chin air dam
+    // Wide hexagonal front grille with crisp chrome horizontal slats & carbon-fiber lower chin air dam
     const grilleBox = new THREE.Mesh(new THREE.BoxGeometry(1.10, 0.32, 0.10), assets.carGrilleMat);
     grilleBox.position.set(0, 0.52, 2.26);
     const grilleSurround = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.36, 0.08), assets.alloyRimMat);
     grilleSurround.position.set(0, 0.52, 2.25);
-    const chinDam = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.10, 0.20), assets.carGrilleMat);
+    const chinDam = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.10, 0.20), assets.carbonFiberMat);
     chinDam.position.set(0, 0.29, 2.22);
     chassis.add(grilleSurround, grilleBox, chinDam);
     for (const sy of [0.43, 0.49, 0.55, 0.61]) {
@@ -2415,7 +2445,7 @@ export function buildModernCarGroup(assets: SharedAssets, variant: number): THRE
       chassis.add(slat);
     }
 
-    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.11, 0.05), assets.busRoofMat);
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.11, 0.05), assets.licensePlateMat);
     plate.position.set(0, 0.35, 2.31);
     const hlPodGeo = new THREE.BoxGeometry(0.44, 0.16, 0.08);
     const hlGeo = new THREE.BoxGeometry(0.36, 0.075, 0.10);
@@ -3103,13 +3133,7 @@ export function buildFlyingCarGroup(
   group.add(hoverRoot);
 
   const paintMat = assets.hoverCarPaintMats[Math.abs(variant) % assets.hoverCarPaintMats.length];
-  const carbonMat = new THREE.MeshPhysicalMaterial({
-    color: 0x151b26,
-    roughness: 0.34,
-    metalness: 0.52,
-    clearcoat: 0.65,
-    clearcoatRoughness: 0.16,
-  });
+  const carbonMat = assets.carbonFiberMat;
   const cyanLedMat = assets.neonCyanMat;
   const amberVentMat = assets.neonAmberMat;
   const blueJetCoreMat = new THREE.MeshBasicMaterial({
@@ -5007,7 +5031,18 @@ function buildRealisticBuilding(
     accentMat,
   );
   roofTrim.position.set(0, roofY + 0.14, 0);
-  bGroup.add(roofTrim);
+  // Architectural rooftop mechanical HVAC penthouse & steel parapet framing (static-batched at 0 extra draw calls)
+  const hvacPenthouse = new THREE.Mesh(
+    new THREE.BoxGeometry(upperW * 0.44, 1.35, upperD * 0.42),
+    assets.darkTrimMat,
+  );
+  hvacPenthouse.position.set(upperW * 0.16, roofY + 0.68, -upperD * 0.14);
+  const hvacUnitB = new THREE.Mesh(
+    new THREE.BoxGeometry(upperW * 0.26, 0.85, upperD * 0.26),
+    assets.steelMat,
+  );
+  hvacUnitB.position.set(-upperW * 0.22, roofY + 0.42, upperD * 0.18);
+  bGroup.add(roofTrim, hvacPenthouse, hvacUnitB);
 
   // Rotating Futuristic Hologram Halo Ring hovering above every tower roof
   const haloRing = new THREE.Mesh(
@@ -5522,14 +5557,14 @@ export function buildTrackSegmentGroup(
   group.userData.furnitureBinPoolMat = furnitureBinPoolMat;
 
   const roadMat = new THREE.MeshStandardMaterial({
-    color: 0x828e9e,
+    color: 0x8d99aa,
     map: textures.roadAlbedo,
     bumpMap: textures.roadBump,
-    bumpScale: 0.18,
+    bumpScale: 0.22,
     roughnessMap: textures.roadRoughness,
-    roughness: 0.72,
-    metalness: 0.14,
-    envMapIntensity: 0.94,
+    roughness: 0.68,
+    metalness: 0.16,
+    envMapIntensity: 1.15,
   });
   group.userData.roadMat = roadMat;
 
