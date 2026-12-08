@@ -1042,20 +1042,31 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
       const delta = Math.floor((h - 0.5) * 16);
       swctx.fillStyle = `rgb(${Math.min(255, base[0] + delta)}, ${Math.min(255, base[1] + delta)}, ${Math.min(255, base[2] + delta)})`;
       swctx.fillRect(x + 1.25, y + 1.25, 29.5, 29.5);
-      // Crisp top & left chamfer specular catchlights + deep recessed mortar joint shadow
-      swctx.fillStyle = 'rgba(226,238,252,0.16)';
-      swctx.fillRect(x + 1.25, y + 1.25, 29.5, 1.5);
-      swctx.fillRect(x + 1.25, y + 1.25, 1.2, 29.5);
-      swctx.fillStyle = 'rgba(6,10,16,0.44)';
-      swctx.fillRect(x + 1.25, y + 28.6, 29.5, 2.2);
+      // Crisp top & left chamfer specular catchlights + deep recessed damp mortar joint shadow
+      swctx.fillStyle = 'rgba(226,238,252,0.22)';
+      swctx.fillRect(x + 1.25, y + 1.25, 29.5, 1.6);
+      swctx.fillRect(x + 1.25, y + 1.25, 1.3, 29.5);
+      swctx.fillStyle = 'rgba(5,9,15,0.52)';
+      swctx.fillRect(x + 1.25, y + 28.4, 29.5, 2.4);
+      swctx.fillRect(x + 28.8, y + 1.25, 1.9, 29.5);
+      // Subtle damp sky-sheen diagonal glaze on alternating basalt slabs
+      if ((row + col) % 3 === 0) {
+        swctx.fillStyle = 'rgba(186, 214, 244, 0.06)';
+        swctx.fillRect(x + 3, y + 3, 25, 24);
+      }
     }
   }
+  // Subtle recessed stainless drainage inlay seam running across walkway tiles
+  swctx.fillStyle = 'rgba(8, 12, 20, 0.65)';
+  swctx.fillRect(0, 127, 256, 2.4);
+  swctx.fillStyle = 'rgba(203, 213, 225, 0.24)';
+  swctx.fillRect(0, 129.4, 256, 1.0);
   // High-frequency granite mineral crystal speckle across sidewalk slabs
   for (let i = 0; i < 8400; i++) {
     const sx = hashFloat(i * 2 + 14001) * 256;
     const sy = hashFloat(i * 2 + 14002) * 256;
-    swctx.fillStyle = i % 2 === 0 ? 'rgba(232,242,255,0.09)' : 'rgba(6,9,14,0.22)';
-    swctx.fillRect(sx, sy, 0.7, 0.7);
+    swctx.fillStyle = i % 2 === 0 ? 'rgba(232,242,255,0.11)' : 'rgba(6,9,14,0.24)';
+    swctx.fillRect(sx, sy, 0.75, 0.75);
   }
   const sidewalkAlbedo = new THREE.CanvasTexture(swCanvas);
   sidewalkAlbedo.colorSpace = THREE.SRGBColorSpace;
@@ -1143,12 +1154,18 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     winGrad.addColorStop(1, '#172536');
     trctx.fillStyle = winGrad;
     trctx.fillRect(wx, 34, 68, 94);
+    // Subtle warm illuminated cabin ceiling strip + commuter seat silhouettes behind tinted glass
+    trctx.fillStyle = 'rgba(255, 238, 198, 0.24)';
+    trctx.fillRect(wx + 6, 40, 56, 3.5);
+    trctx.fillStyle = 'rgba(6, 10, 18, 0.55)';
+    trctx.fillRect(wx + 12, 92, 16, 32);
+    trctx.fillRect(wx + 38, 92, 16, 32);
     // Subtle dark rubber gasket & anodized mullion seam
     trctx.strokeStyle = '#06090f';
     trctx.lineWidth = 2;
     trctx.strokeRect(wx, 34, 68, 94);
     // Crisp angled sky specular reflection streak
-    trctx.fillStyle = 'rgba(210, 228, 246, 0.14)';
+    trctx.fillStyle = 'rgba(218, 236, 252, 0.19)';
     trctx.beginPath();
     trctx.moveTo(wx + 8, 36);
     trctx.lineTo(wx + 28, 36);
@@ -1157,9 +1174,12 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     trctx.closePath();
     trctx.fill();
   }
+  // Brushed stainless upper roof bevel highlight
+  trctx.fillStyle = 'rgba(248, 250, 252, 0.42)';
+  trctx.fillRect(0, 18, 512, 2.5);
   // Amber side safety marker reflectors along lower skirt
   for (const mx of [48, 176, 304, 444]) {
-    trctx.fillStyle = '#d97706';
+    trctx.fillStyle = '#f59e0b';
     trctx.fillRect(mx, 236, 14, 5);
   }
   const busSide = new THREE.CanvasTexture(busCanvas);

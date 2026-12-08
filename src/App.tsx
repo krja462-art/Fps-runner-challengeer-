@@ -1555,7 +1555,7 @@ export default function App() {
     setGameState('loading');
   }, [updateSave]);
 
-  // 200ms Squad Match Simulation & Remote Room Sync during active match
+  // 320ms Squad Match Simulation & Remote Room Sync during active match (minimizes React main-thread overhead)
   useEffect(() => {
     if (gameState !== 'playing') return;
     const timer = window.setInterval(() => {
@@ -1565,15 +1565,35 @@ export default function App() {
         : hudRef.current.distance;
       const alive = !localEliminatedRef.current;
 
+      const prevMatch = squadMatchRef.current;
       const nextMatch = stepSquadMatch(
-        squadMatchRef.current,
-        0.2,
+        prevMatch,
+        0.32,
         dist,
         alive,
         remoteMembersRef.current,
       );
       squadMatchRef.current = nextMatch;
-      setSquadMatch(nextMatch);
+
+      let displayChanged = prevMatch.winningTeam !== nextMatch.winningTeam;
+      if (!displayChanged && prevMatch.runners.length === nextMatch.runners.length) {
+        for (let i = 0; i < nextMatch.runners.length; i++) {
+          const a = prevMatch.runners[i];
+          const b = nextMatch.runners[i];
+          if (
+            a.alive !== b.alive ||
+            Math.floor(a.distance) !== Math.floor(b.distance)
+          ) {
+            displayChanged = true;
+            break;
+          }
+        }
+      } else {
+        displayChanged = true;
+      }
+      if (displayChanged) {
+        setSquadMatch(nextMatch);
+      }
 
       const now = Date.now();
       const onlineNow = !isBrowserOffline();
@@ -1614,7 +1634,7 @@ export default function App() {
       if (nextMatch.winningTeam !== null) {
         finalizeCompletedMatch(nextMatch);
       }
-    }, 200);
+    }, 320);
 
     return () => window.clearInterval(timer);
   }, [finalizeCompletedMatch, gameState]);

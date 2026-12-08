@@ -6,11 +6,12 @@ import type { HoverboardTrailConfig, PowerUpType } from './types';
 export interface SharedAssets {
   busBodyMat: THREE.MeshStandardMaterial;
   busRoofMat: THREE.MeshStandardMaterial;
-  carPaintMats: THREE.MeshPhysicalMaterial[];
+  roadMat: THREE.MeshStandardMaterial;
+  carPaintMats: THREE.MeshStandardMaterial[];
   hoverCarPaintMats: THREE.MeshStandardMaterial[];
-  carGlassMat: THREE.MeshPhysicalMaterial;
+  carGlassMat: THREE.MeshStandardMaterial;
   carGrilleMat: THREE.MeshStandardMaterial;
-  carbonFiberMat: THREE.MeshPhysicalMaterial;
+  carbonFiberMat: THREE.MeshStandardMaterial;
   licensePlateMat: THREE.MeshStandardMaterial;
   brakeCaliperMat: THREE.MeshStandardMaterial;
   tireRubberMat: THREE.MeshStandardMaterial;
@@ -181,7 +182,7 @@ function createCyberBikeBodyGeometry(): THREE.ExtrudeGeometry {
 }
 
 export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
-  // Showroom Ultra-HD Luxury Metallic Clearcoat Automotive Finishes (crisp reflections & deep metallic flake contrast)
+  // Showroom Ultra-HD Luxury Metallic Automotive Finishes (fast single-BRDF MeshStandardMaterial for zero-lag 60 FPS)
   const carPaintColors = [
     0x101724,
     0x8896ab,
@@ -194,13 +195,11 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
   ];
   const carPaintMats = carPaintColors.map(
     (hex) =>
-      new THREE.MeshPhysicalMaterial({
+      new THREE.MeshStandardMaterial({
         color: hex,
-        roughness: 0.16,
-        metalness: 0.78,
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.04,
-        envMapIntensity: 1.5,
+        roughness: 0.14,
+        metalness: 0.84,
+        envMapIntensity: 1.65,
       }),
   );
 
@@ -260,37 +259,44 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
     busBodyMat: new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: textures.busSide,
-      roughness: 0.34,
-      metalness: 0.35,
+      roughness: 0.24,
+      metalness: 0.56,
+      envMapIntensity: 1.48,
     }),
     busRoofMat: new THREE.MeshStandardMaterial({
       color: 0xe2e8f0,
       roughness: 0.55,
       metalness: 0.25,
     }),
+    roadMat: new THREE.MeshStandardMaterial({
+      color: 0x9aa6b8,
+      map: textures.roadAlbedo,
+      bumpMap: textures.roadBump,
+      bumpScale: 0.24,
+      roughnessMap: textures.roadRoughness,
+      roughness: 0.64,
+      metalness: 0.18,
+      envMapIntensity: 1.28,
+    }),
     carPaintMats,
     hoverCarPaintMats,
-    carGlassMat: new THREE.MeshPhysicalMaterial({
+    carGlassMat: new THREE.MeshStandardMaterial({
       color: 0x091326,
-      roughness: 0.03,
-      metalness: 0.38,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.02,
-      envMapIntensity: 1.75,
+      roughness: 0.05,
+      metalness: 0.88,
+      envMapIntensity: 1.85,
     }),
     carGrilleMat: new THREE.MeshStandardMaterial({
       color: 0x0c1322,
       roughness: 0.58,
       metalness: 0.48,
     }),
-    carbonFiberMat: new THREE.MeshPhysicalMaterial({
+    carbonFiberMat: new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: textures.carbonWeave,
-      roughness: 0.26,
-      metalness: 0.42,
-      clearcoat: 0.85,
-      clearcoatRoughness: 0.1,
-      envMapIntensity: 1.4,
+      roughness: 0.22,
+      metalness: 0.55,
+      envMapIntensity: 1.48,
     }),
     licensePlateMat: new THREE.MeshStandardMaterial({
       color: 0xffffff,
@@ -344,9 +350,10 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
       color: 0xffffff,
       map: textures.sidewalkAlbedo,
       bumpMap: textures.sidewalkBump,
-      bumpScale: 0.045,
-      roughness: 0.68,
-      metalness: 0.06,
+      bumpScale: 0.068,
+      roughness: 0.56,
+      metalness: 0.12,
+      envMapIntensity: 1.22,
     }),
     darkTrimMat: new THREE.MeshStandardMaterial({
       color: 0x263144,
@@ -2600,13 +2607,11 @@ export function buildClassicDroneGroup(
   group.add(hoverRoot);
 
   const cowlColors = [0x1b3c68, 0x9e671c, 0x8f1d32, 0x185846, 0x455468];
-  const cowlMat = new THREE.MeshPhysicalMaterial({
+  const cowlMat = new THREE.MeshStandardMaterial({
     color: cowlColors[Math.abs(variant) % cowlColors.length],
-    roughness: 0.18,
-    metalness: 0.78,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.06,
-    envMapIntensity: 1.75,
+    roughness: 0.16,
+    metalness: 0.84,
+    envMapIntensity: 1.8,
   });
   const carbonMat = new THREE.MeshStandardMaterial({
     color: 0x161e2c,
@@ -2760,12 +2765,10 @@ export function buildAttackLaserDroneGroup(
   group.add(hullRoot);
 
   const armorPalette = [0x1c2536, 0x261a28, 0x172938, 0x2a1f1c];
-  const armorMat = new THREE.MeshPhysicalMaterial({
+  const armorMat = new THREE.MeshStandardMaterial({
     color: armorPalette[Math.abs(variant) % armorPalette.length],
-    roughness: 0.2,
-    metalness: 0.84,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.05,
+    roughness: 0.18,
+    metalness: 0.88,
     envMapIntensity: 1.9,
   });
   const trimArmorMat = new THREE.MeshStandardMaterial({
@@ -5556,16 +5559,7 @@ export function buildTrackSegmentGroup(
   group.userData.furnitureSecondaryPoolMat = furnitureSecondaryPoolMat;
   group.userData.furnitureBinPoolMat = furnitureBinPoolMat;
 
-  const roadMat = new THREE.MeshStandardMaterial({
-    color: 0x8d99aa,
-    map: textures.roadAlbedo,
-    bumpMap: textures.roadBump,
-    bumpScale: 0.22,
-    roughnessMap: textures.roadRoughness,
-    roughness: 0.68,
-    metalness: 0.16,
-    envMapIntensity: 1.15,
-  });
+  const roadMat = assets.roadMat;
   group.userData.roadMat = roadMat;
 
   // 1. 3-Lane Rain-Slicked Modern Asphalt Roadway

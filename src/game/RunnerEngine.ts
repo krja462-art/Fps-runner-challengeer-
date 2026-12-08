@@ -686,8 +686,7 @@ export class RunnerEngine {
     this.dirLight = new THREE.DirectionalLight(startZone.dirColorHex, startZone.dirIntensity);
     this.dirLight.position.copy(_sunVec).multiplyScalar(42);
     this.dirLight.castShadow = !this.isSoftwareGl && !this.isMobileDevice;
-    const shadowRes = !this.isMobileDevice && this.graphicsQuality === 'high' ? 1024 : 512;
-    this.dirLight.shadow.mapSize.set(shadowRes, shadowRes);
+    this.dirLight.shadow.mapSize.set(512, 512);
     this.dirLight.shadow.camera.near = 2;
     this.dirLight.shadow.camera.far = 96;
     const d = 22;
@@ -2507,8 +2506,12 @@ export class RunnerEngine {
       }
     }
 
-    // 7. Rising Steam Wisps from Road Manhole Grates (pooled InstancedMesh, zero per-frame GC)
+    // 7. Rising Steam Wisps from Road Manhole Grates (pooled InstancedMesh, paused when GPU governor degrades)
     if (this.steamInstanced) {
+      this.steamInstanced.visible = !govSnap.degraded;
+      if (govSnap.degraded) {
+        return;
+      }
       this.steamEmitTimer += dt;
       if (this.steamEmitTimer >= 0.085) {
         this.steamEmitTimer = 0;
@@ -4170,7 +4173,7 @@ export class RunnerEngine {
         this.syncWorldMeshes(timeSec, dt);
 
         this.hudSyncTimer += dt;
-        const hudSyncInterval = this.isMobileDevice ? 0.12 : 0.095;
+        const hudSyncInterval = this.isMobileDevice ? 0.15 : 0.12;
         if (this.hudSyncTimer >= hudSyncInterval) {
           this.hudSyncTimer = 0;
           this.callbacks.onHUDUpdate(this.buildCurrentHUDState());
@@ -4253,8 +4256,9 @@ export class RunnerEngine {
         this.renderer.render(this.scene, this.camera);
         this.afterDraw(tick);
       } else {
-        // Half-rate shadow map update halves GPU shadow-pass draw calls without visual flicker
+        // Half-rate shadow map update halves GPU shadow-pass draw calls; pause shadow updates if GPU governor detects lag
         if (
+          !govSnap.degraded &&
           shouldUpdateShadowMapThisFrame(
             this.shadowFrameCounter++,
             this.renderer.shadowMap.enabled,
@@ -4264,19 +4268,18 @@ export class RunnerEngine {
           this.renderer.shadowMap.needsUpdate = true;
         }
 
-        // Render directly to backbuffer on Mobile/Low/Medium or degraded frames for zero-lag 60 FPS;
-        // use EffectComposer (with UnrealBloomPass cyber-glow) on High-tier Desktop GPU.
-        const useCyberBloomComposer =
+        // Render DIRECTLY to native hardware backbuffer during active gameplay for maximum razor-sharp HD clarity
+        // and locked 60 FPS (bypasses expensive HalfFloat MSAA + 10-pass UnrealBloom offscreen targets).
+        // Use EffectComposer exclusively for the brief dramatic crash chromatic-aberration sequence on High desktop GPUs.
+        const useDeathComposer =
           this.composer !== null &&
           !this.isMobileDevice &&
           this.graphicsQuality === 'high' &&
-          !govSnap.degraded;
-        if (useCyberBloomComposer && this.composer) {
+          !govSnap.degraded &&
+          this.deathChromaticTimer > 0.005;
+        if (useDeathComposer && this.composer) {
           if (this.motionBlurPass) {
-            const blurActive =
-              (this.motionBlurPass.uniforms.uStrength.value as number) > 0.0005 ||
-              (this.motionBlurPass.uniforms.uChromaticAberration.value as number) > 0.0005;
-            this.motionBlurPass.enabled = blurActive;
+            this.motionBlurPass.enabled = true;
           }
           this.composer.render();
         } else {

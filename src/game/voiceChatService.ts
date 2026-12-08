@@ -437,14 +437,32 @@ export class LiveVoiceChatController {
     try {
       let stream = this.localStream;
       if (!stream || stream.getAudioTracks().every((t) => t.readyState === 'ended')) {
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: {
-            echoCancellation: true,
-            noiseSuppression: true,
-            autoGainControl: true,
-          },
-          video: false,
-        });
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+              echoCancellation: true,
+              noiseSuppression: true,
+              autoGainControl: true,
+            },
+            video: false,
+          });
+        } catch (firstErr) {
+          const firstName = firstErr instanceof Error ? firstErr.name : '';
+          // Retry with universal plain audio constraint if the device rejects advanced DSP flags
+          if (
+            firstName === 'OverconstrainedError' ||
+            firstName === 'ConstraintNotSatisfiedError' ||
+            firstName === 'TypeError' ||
+            firstName === 'NotReadableError'
+          ) {
+            stream = await navigator.mediaDevices.getUserMedia({
+              audio: true,
+              video: false,
+            });
+          } else {
+            throw firstErr;
+          }
+        }
         if (this.disposed) {
           stream.getTracks().forEach((t) => t.stop());
           return false;
@@ -474,9 +492,7 @@ export class LiveVoiceChatController {
             this.pc.addTrack(primaryTrack, stream);
           }
           // Renegotiate offer so remote peer receives newly-added microphone stream
-          if (this.pc.signalingState === 'stable' && (this.offerSent || shouldInitiateVoiceOffer(this.localUid ?? '', this.peerUid))) {
-            void this.createAndSendOffer(this.matchId, this.peerUid);
-          } else if (this.pc.signalingState === 'stable') {
+          if (this.pc.signalingState === 'stable') {
             void this.createAndSendOffer(this.matchId, this.peerUid);
           }
         }
@@ -500,13 +516,19 @@ export class LiveVoiceChatController {
       return true;
     } catch (err) {
       const name = err instanceof Error ? err.name : '';
-      const denied = name === 'NotAllowedError' || name === 'PermissionDeniedError';
+      const denied =
+        name === 'NotAllowedError' ||
+        name === 'PermissionDeniedError' ||
+        name === 'SecurityError';
+      const notFound = name === 'NotFoundError' || name === 'DevicesNotFoundError';
       this.emit({
         micEnabled: false,
         status: denied ? 'permission_denied' : 'error',
         errorMessage: denied
-          ? 'Microphone permission denied. Allow mic access to chat live.'
-          : 'Unable to open microphone.',
+          ? 'Microphone permission blocked. Tap Allow Mic in browser or app settings.'
+          : notFound
+            ? 'No microphone detected on this device.'
+            : 'Unable to open microphone. Tap to retry.',
       });
       this.scheduleErrorClear();
       return false;

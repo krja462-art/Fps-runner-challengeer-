@@ -1,6 +1,6 @@
 {
   "name": "Neon Rail FPS",
   "description": "High-speed 3D first-person endless cyber-metro runner built with Three.js for offline mobile and desktop play.",
-  "requestFramePermissions": [],
+  "requestFramePermissions": ["microphone"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

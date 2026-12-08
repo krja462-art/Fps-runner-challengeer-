@@ -358,8 +358,14 @@ public class MainActivity extends BridgeActivity {
                             MainActivity.this,
                             Manifest.permission.RECORD_AUDIO
                     ) == PackageManager.PERMISSION_GRANTED) {
-                        request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                        request.grant(request.getResources());
                     } else {
+                        if (pendingAudioPermissionRequest != null) {
+                            try {
+                                pendingAudioPermissionRequest.deny();
+                            } catch (Exception ignored) {
+                            }
+                        }
                         pendingAudioPermissionRequest = request;
                         ActivityCompat.requestPermissions(
                                 MainActivity.this,
@@ -368,6 +374,14 @@ public class MainActivity extends BridgeActivity {
                         );
                     }
                 });
+            }
+
+            @Override
+            public void onPermissionRequestCanceled(final PermissionRequest request) {
+                super.onPermissionRequestCanceled(request);
+                if (pendingAudioPermissionRequest == request) {
+                    pendingAudioPermissionRequest = null;
+                }
             }
         });
     }
@@ -378,12 +392,13 @@ public class MainActivity extends BridgeActivity {
         if (requestCode == REQ_RECORD_AUDIO && pendingAudioPermissionRequest != null) {
             boolean granted = grantResults.length > 0
                     && grantResults[0] == PackageManager.PERMISSION_GRANTED;
-            if (granted) {
-                pendingAudioPermissionRequest.grant(
-                        new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE}
-                );
-            } else {
-                pendingAudioPermissionRequest.deny();
+            try {
+                if (granted) {
+                    pendingAudioPermissionRequest.grant(pendingAudioPermissionRequest.getResources());
+                } else {
+                    pendingAudioPermissionRequest.deny();
+                }
+            } catch (Exception ignored) {
             }
             pendingAudioPermissionRequest = null;
         }
