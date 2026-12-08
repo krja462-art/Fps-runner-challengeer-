@@ -536,10 +536,14 @@ export class RunnerEngine {
   private prevCamY = 1.75;
   private smoothCamVelX = 0;
   private smoothCamVelY = 0;
+  private camSmoothLookX = 0;
+  private camSmoothLookY = 1.48;
+  private camSmoothRoll = 0;
 
   private frameId = 0;
   private lastTime = 0;
   private lastRenderTimeMs = 0;
+  private smoothedDt = 1 / 60;
   private elapsedSec = 0;
   private runElapsedSec = 0;
   private hudSyncTimer = 0;
@@ -630,7 +634,7 @@ export class RunnerEngine {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.06;
+    this.renderer.toneMappingExposure = 1.12;
     this.renderer.setPixelRatio(
       resolveOptimalDpr(
         this.graphicsQuality,
@@ -660,14 +664,15 @@ export class RunnerEngine {
     _sunVec.setFromSphericalCoords(1, phi, theta);
     this.skyDome.uniforms.uSunDir.value.copy(_sunVec);
 
-    this.camera = new THREE.PerspectiveCamera(72, width / height, 0.1, this.isMobileDevice ? 245 : 420);
+    // Full HD first-person camera framing (crisp 70° base FOV with wide horizon depth to eliminate forward track pop-in)
+    this.camera = new THREE.PerspectiveCamera(70, width / height, 0.1, this.isMobileDevice ? 290 : 440);
     this.camera.position.set(0, 2.2, 0);
     this.scene.add(this.camera);
 
-    // Mandatory studio PBR environment map (balanced intensity for crisp HD metallic clearcoat cars, drones & robot hands without clipping)
+    // Mandatory studio PBR environment map (balanced intensity for crisp HD metallic clearcoat cars, wet road reflections & towers)
     const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 1.15;
+    this.scene.environmentIntensity = 1.22;
     pmremGenerator.dispose();
 
     // Warm golden dusk sunlight key light + cool sky / urban ground HemisphereLight fill
@@ -681,7 +686,8 @@ export class RunnerEngine {
     this.dirLight = new THREE.DirectionalLight(startZone.dirColorHex, startZone.dirIntensity);
     this.dirLight.position.copy(_sunVec).multiplyScalar(42);
     this.dirLight.castShadow = !this.isSoftwareGl && !this.isMobileDevice;
-    this.dirLight.shadow.mapSize.set(512, 512);
+    const shadowRes = !this.isMobileDevice && this.graphicsQuality === 'high' ? 1024 : 512;
+    this.dirLight.shadow.mapSize.set(shadowRes, shadowRes);
     this.dirLight.shadow.camera.near = 2;
     this.dirLight.shadow.camera.far = 96;
     const d = 22;
@@ -689,8 +695,8 @@ export class RunnerEngine {
     this.dirLight.shadow.camera.right = d;
     this.dirLight.shadow.camera.top = d;
     this.dirLight.shadow.camera.bottom = -d;
-    this.dirLight.shadow.bias = -0.0005;
-    this.dirLight.shadow.normalBias = 0.02;
+    this.dirLight.shadow.bias = -0.0004;
+    this.dirLight.shadow.normalBias = 0.018;
     this.scene.add(this.dirLight);
     this.scene.add(this.dirLight.target);
 
@@ -738,7 +744,8 @@ export class RunnerEngine {
     this.scene.add(this.groundPlane);
 
     // Three.js Infinite Track Generator: spawns road segments ahead of the camera and removes/pools segments behind the player
-    const activeSegmentCount = this.isMobileDevice ? 5 : SEGMENT_COUNT;
+    // Mobile uses 6 active segments (160m ahead) so forward track recycling stays hidden behind atmospheric horizon fog
+    const activeSegmentCount = this.isMobileDevice ? 6 : SEGMENT_COUNT;
     this.trackGenerator = new InfiniteTrackGenerator({
       scene: this.scene,
       segmentLength: SEGMENT_LENGTH,
@@ -1205,14 +1212,39 @@ export class RunnerEngine {
       this.motionBlurPass = new ShaderPass(CameraMotionBlurShader);
       this.composer.addPass(this.motionBlurPass);
       this.composer.addPass(new OutputPass());
-      this.renderer.compile(this.scene, this.camera);
+      this.compilePooledShadersOnce();
     } else if (!this.isSoftwareGl) {
-      // Pre-warm shaders once on mobile GPUs to eliminate first-frame hitching
-      this.renderer.compile(this.scene, this.camera);
+      // Pre-warm ALL obstacle, power-up & track shaders once on mobile GPUs to eliminate mid-run difficulty hitches
+      this.compilePooledShadersOnce();
     }
     this.syncWorldMeshes(0, 0.016);
     this.updateDistrictAndWeather(0.016, 86, 0, 0);
     this.renderer.render(this.scene, this.camera);
+  }
+
+  private compilePooledShadersOnce(): void {
+    const toggled: THREE.Object3D[] = [];
+    for (const pool of Object.values(this.freeObstaclePool)) {
+      const sample = pool[0];
+      if (sample && !sample.visible) {
+        sample.position.set(0, -12, -24);
+        sample.visible = true;
+        toggled.push(sample);
+      }
+    }
+    for (const pool of Object.values(this.freePowerUpPool)) {
+      const sample = pool[0];
+      if (sample && !sample.visible) {
+        sample.position.set(0, -12, -24);
+        sample.visible = true;
+        toggled.push(sample);
+      }
+    }
+    this.renderer.compile(this.scene, this.camera);
+    for (const obj of toggled) {
+      obj.visible = false;
+      obj.position.set(0, 0, 0);
+    }
   }
 
   private prewarmEntityPools(): void {
@@ -1225,14 +1257,15 @@ export class RunnerEngine {
       'low_barrier',
       'high_barrier',
     ];
+    // Generous pre-warmed pools so high-speed difficulty ramps NEVER allocate new Three.js meshes mid-frame
     const prewarmCounts: Record<ObstacleType, number> = {
-      train: 5,
-      car: 8,
-      low_barrier: 8,
-      high_barrier: 7,
-      hover_car: 6,
-      cyber_bike: 6,
-      drone: 6,
+      train: 8,
+      car: 14,
+      low_barrier: 12,
+      high_barrier: 10,
+      hover_car: 10,
+      cyber_bike: 10,
+      drone: 10,
     };
     for (const t of obstacleTypes) {
       const count = prewarmCounts[t];
@@ -1245,7 +1278,7 @@ export class RunnerEngine {
     }
     const powerTypes: PowerUpType[] = ['magnet', 'multiplier', 'hoverboard'];
     for (const pt of powerTypes) {
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 4; i++) {
         const pu = buildPowerUpGroup(pt, this.assets);
         pu.visible = false;
         this.scene.add(pu);
@@ -3256,6 +3289,9 @@ export class RunnerEngine {
     this.prevCamY = 1.75;
     this.smoothCamVelX = 0;
     this.smoothCamVelY = 0;
+    this.camSmoothLookX = 0;
+    this.camSmoothLookY = 1.48;
+    this.camSmoothRoll = 0;
     this.carHornTriggeredIds.clear();
     this.carPassedIds.clear();
     this.nearMissIds.clear();
@@ -3426,9 +3462,9 @@ export class RunnerEngine {
     const tick = () => {
       if (this.disposed) return;
       const now = performance.now();
-      // Respect user-selected Frame Rate cap (30 / 60 / 90 FPS) cleanly on GPU displays
-      if (!this.isSoftwareGl && this.gameState === 'playing' && this.targetFps < 90) {
-        const minFrameIntervalMs = 1000 / this.targetFps - 1.5;
+      // Only manually skip frames in 30 FPS power-saver mode; 60/90 FPS lock directly to native display vsync (zero 60Hz jitter skip)
+      if (!this.isSoftwareGl && this.gameState === 'playing' && this.targetFps <= 30) {
+        const minFrameIntervalMs = 1000 / 30 - 2.0;
         if (now - this.lastRenderTimeMs < minFrameIntervalMs) {
           this.scheduleNextTick(false);
           return;
@@ -3451,14 +3487,20 @@ export class RunnerEngine {
           false,
           this.isMobileDevice,
         );
-        const adaptedDpr = govSnap.degraded ? Math.max(0.85, baseDpr * 0.8) : baseDpr;
+        const adaptedDpr = govSnap.degraded ? Math.max(0.95, baseDpr * 0.82) : baseDpr;
         this.renderer.setPixelRatio(adaptedDpr);
         if (this.composer) {
           this.composer.setPixelRatio(adaptedDpr);
         }
       }
-      // Smoothly clamp dt to prevent frame-spike teleports on mobile/laptops
-      const dt = Math.min(Math.max(rawDt, 0.001), 0.033);
+      // Smoothly clamp and EMA-filter dt to eliminate micro-jitter feel during high-speed forward track scrolling
+      const clampedDt = Math.min(Math.max(rawDt, 0.001), 0.033);
+      if (rawDt > 0.08) {
+        this.smoothedDt = clampedDt;
+      } else {
+        this.smoothedDt += (clampedDt - this.smoothedDt) * 0.3;
+      }
+      const dt = this.smoothedDt;
       const timeSec = now / 1000;
       this.elapsedSec += dt;
 
@@ -3979,7 +4021,7 @@ export class RunnerEngine {
           }
         }
 
-        // First-Person Camera Position, Real Sprint Bounce/Sway, Tilt, FOV Kick & Collision Impact Shake
+        // Cinema-Stabilized HD First-Person Camera: smooth gimbal horizon look-ahead, sprint bounce, athletic bank & FOV surge
         let impactX = 0;
         let impactY = 0;
         let impactRoll = 0;
@@ -3991,27 +4033,43 @@ export class RunnerEngine {
           impactY = Math.cos(timeSec * 53.0 + 1.1) * amp * 0.72;
           impactRoll = Math.sin(timeSec * 47.0 + 0.5) * amp * 0.24;
         }
+
+        const speedRange = Math.max(1, p.maxSpeed - p.baseSpeed);
+        const speedRatio = Math.max(0, (p.speed - p.baseSpeed) / speedRange);
+        const activeEventCfg = getZoneEventConfig(p.activeZoneEvent);
+
+        // Gimbal-stabilized look-ahead framing keeps central lanes razor-steady during jumps, slides & rapid lane cuts
+        const lookAlphaX = 1 - Math.exp(-15 * dt);
+        const lookAlphaY = 1 - Math.exp(-12 * dt);
+        const rollAlpha = 1 - Math.exp(-13 * dt);
+        const targetLookX = p.x * 0.94 + camMotion.offsetX * 0.28 + (laneToX(p.targetLane) - p.x) * 0.14;
+        const speedHorizonDip = speedRatio * 0.085;
+        const targetLookY = eyeY * 0.9 - 0.12 - speedHorizonDip + camMotion.pitchOffset * 7.2;
+        const targetRoll = p.cameraRoll + camMotion.rollOffset + camMotion.shakeRoll;
+
+        this.camSmoothLookX += (targetLookX - this.camSmoothLookX) * lookAlphaX;
+        this.camSmoothLookY += (targetLookY - this.camSmoothLookY) * lookAlphaY;
+        this.camSmoothRoll += (targetRoll - this.camSmoothRoll) * rollAlpha;
+
+        const lookAheadDist = 18.5 + speedRatio * 5.5;
         this.camera.position.set(
           p.x + camMotion.offsetX + camMotion.shakeX + impactX,
           eyeY + camMotion.offsetY + camMotion.shakeY + impactY,
           p.z,
         );
         this.camera.lookAt(
-          p.x * 0.94 + camMotion.offsetX * 0.35 + impactX * 0.4,
-          eyeY * 0.9 - 0.14 + camMotion.pitchOffset * 8 + impactY * 0.35,
-          p.z - 18,
+          this.camSmoothLookX + impactX * 0.36,
+          this.camSmoothLookY + impactY * 0.32,
+          p.z - lookAheadDist,
         );
-        this.camera.rotation.z += p.cameraRoll + camMotion.rollOffset + camMotion.shakeRoll + impactRoll;
+        this.camera.rotation.z += this.camSmoothRoll + impactRoll;
 
-        const speedRange = Math.max(1, p.maxSpeed - p.baseSpeed);
-        const speedRatio = Math.max(0, (p.speed - p.baseSpeed) / speedRange);
-        const activeEventCfg = getZoneEventConfig(p.activeZoneEvent);
-        // Dynamically widen Field of View (FOV) smoothly as player speed climbs or Zone Event surges
-        const fovHighSpeedRatio = THREE.MathUtils.clamp((speedKmh - 70) / 115, 0, 1);
+        // Dynamically widen Field of View (FOV) silky-smoothly as player speed climbs or Zone Event surges
+        const fovHighSpeedRatio = THREE.MathUtils.clamp((speedKmh - 70) / 120, 0, 1);
         const zoneEventFovKick = (activeEventCfg?.fovBoostDeg ?? 0) * p.zoneSpeedBlend;
-        const targetFov = 72 + fovHighSpeedRatio * 14 + (p.hoverboardTimer > 0 ? 4 : 0) + zoneEventFovKick;
-        const nextFov = this.camera.fov + (targetFov - this.camera.fov) * (1 - Math.exp(-8 * dt));
-        if (Math.abs(nextFov - this.camera.fov) > 0.14) {
+        const targetFov = 70 + fovHighSpeedRatio * 12 + (p.hoverboardTimer > 0 ? 3.5 : 0) + zoneEventFovKick;
+        const nextFov = this.camera.fov + (targetFov - this.camera.fov) * (1 - Math.exp(-7 * dt));
+        if (Math.abs(nextFov - this.camera.fov) > 0.015) {
           this.camera.fov = nextFov;
           this.camera.updateProjectionMatrix();
         }

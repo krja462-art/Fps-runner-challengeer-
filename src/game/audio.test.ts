@@ -407,8 +407,14 @@ test('gameplay SFX (footstep, horn, pass-by, hoverboard, coin) and rain ambience
     const srcBeforeStep = mock.createdSources.length;
     const oscBeforeStep = mock.createdOscs.length;
     sfx.playFootstep(true, 0.7, true);
-    assert.ok(mock.createdOscs.length > oscBeforeStep, 'footstep should trigger heel thump oscillator');
-    assert.ok(mock.createdSources.length > srcBeforeStep, 'wet footstep should trigger splash/grit noise burst');
+    assert.ok(
+      mock.createdOscs.length >= oscBeforeStep + 2,
+      'footstep should layer heel-strike sub-impact and mid-sole pavement knock oscillators',
+    );
+    assert.ok(
+      mock.createdSources.length >= srcBeforeStep + 2,
+      'wet footstep should layer asphalt micro-grit and rainwater puddle splash noise bursts',
+    );
 
     const oscBeforeHorn = mock.createdOscs.length;
     sfx.playCarHorn(1);
@@ -794,8 +800,84 @@ test('SoundEngine plays uploaded Defeat music track, respects mute toggle, and s
   }
 });
 
+test('playDroneLaserCharge and playDroneLaserFire synthesize smooth multi-layer SFX and throttle rapid stacking', () => {
+  const mock = installMockWebAudio();
+  const sfx = new SoundEngine();
+  try {
+    sfx.setAudioPreferences(true, true);
+    sfx.setMuted(false);
 
+    const oscBeforeCharge = mock.createdOscs.length;
+    sfx.playDroneLaserCharge(-0.5);
+    assert.ok(
+      mock.createdOscs.length >= oscBeforeCharge + 3,
+      'smooth drone charge should layer sine carrier, harmonic triangle, and lock-on ping',
+    );
 
+    // Immediate duplicate call at same timestamp is throttled so speakers never clip
+    const oscAfterFirstCharge = mock.createdOscs.length;
+    sfx.playDroneLaserCharge(0.5);
+    assert.equal(mock.createdOscs.length, oscAfterFirstCharge);
 
+    const oscBeforeFire = mock.createdOscs.length;
+    const srcBeforeFire = mock.createdSources.length;
+    sfx.playDroneLaserFire(0.4);
+    assert.ok(
+      mock.createdOscs.length >= oscBeforeFire + 3,
+      'smooth drone laser fire should layer filtered plasma core, octave sub, and punchy bass pulse',
+    );
+    assert.ok(
+      mock.createdSources.length >= srcBeforeFire + 1,
+      'smooth drone laser fire should layer filtered ion shimmer noise',
+    );
 
+    // Muting blocks drone SFX
+    sfx.setSfxEnabled(false);
+    const blockedOsc = mock.createdOscs.length;
+    sfx.playDroneLaserCharge(0);
+    sfx.playDroneLaserFire(0);
+    assert.equal(mock.createdOscs.length, blockedOsc);
+  } finally {
+    sfx.setSfxEnabled(true);
+    sfx.setMuted(false);
+    mock.restore();
+  }
+});
 
+test('playAchievementUnlock and playDailyRewardClaim synthesize studio fanfares and respect SFX mute', () => {
+  const mock = installMockWebAudio();
+  const sfx = new SoundEngine();
+  try {
+    sfx.setAudioPreferences(true, true);
+    sfx.setMuted(false);
+
+    const oscBeforeAch = mock.createdOscs.length;
+    const srcBeforeAch = mock.createdSources.length;
+    sfx.playAchievementUnlock();
+    assert.ok(
+      mock.createdOscs.length >= oscBeforeAch + 5,
+      'achievement unlock fanfare should layer punch + multi-note chord oscillators',
+    );
+    assert.ok(
+      mock.createdSources.length >= srcBeforeAch + 1,
+      'achievement unlock fanfare should include metallic sweep shimmer',
+    );
+
+    const oscBeforeDaily = mock.createdOscs.length;
+    sfx.playDailyRewardClaim();
+    assert.ok(
+      mock.createdOscs.length >= oscBeforeDaily + 5,
+      'daily reward claim should layer sparkle arpeggio + celebratory bass bloom',
+    );
+
+    sfx.setSfxEnabled(false);
+    const blockedOsc = mock.createdOscs.length;
+    sfx.playAchievementUnlock();
+    sfx.playDailyRewardClaim();
+    assert.equal(mock.createdOscs.length, blockedOsc);
+  } finally {
+    sfx.setSfxEnabled(true);
+    sfx.setMuted(false);
+    mock.restore();
+  }
+});

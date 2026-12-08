@@ -11,9 +11,9 @@ export interface ComposerDecisionInput {
 }
 
 /**
- * Resolve crisp HD yet GPU-friendly DPR caps so mobile & Retina GPUs stay razor-sharp without 4K fill-rate stalls.
+ * Resolve crisp Full HD yet GPU-friendly DPR caps so mobile & Retina GPUs stay razor-sharp without 4K fill-rate stalls.
  * - Software WebGL: 1.0
- * - Mobile / Capacitor Android APK: Low 1.0, Medium 1.25, High 1.45 (HD sharp without 3x fill-rate lag)
+ * - Mobile / Capacitor Android APK: Low 1.0, Medium 1.35, High 1.65 (crisp Full HD clarity with adaptive governor safety)
  * - Desktop GPU: Low 1.15, Medium 1.5, High 2.0 (true Retina HD clarity)
  */
 export function resolveOptimalDpr(
@@ -28,8 +28,8 @@ export function resolveOptimalDpr(
     ? quality === 'low'
       ? 1.0
       : quality === 'medium'
-        ? 1.25
-        : 1.45
+        ? 1.35
+        : 1.65
     : quality === 'low'
       ? 1.15
       : quality === 'medium'

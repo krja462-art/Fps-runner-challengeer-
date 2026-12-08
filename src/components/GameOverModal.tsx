@@ -124,13 +124,13 @@ function MatchPlayerSummaryCard({
         <>
           <PlayerAvatarSvg
             className={`w-11 h-11 sm:w-12 sm:h-12 rounded-lg shrink-0 ${
-              player.isLocal && localFrameId
+              (player.isLocal && localFrameId) || player.frameId
                 ? ''
                 : `border-2 ${isWinner ? 'border-amber-300/85' : 'border-rose-400/80'}`
             }`}
             avatarStyle={player.avatarStyle}
-            avatarId={player.isLocal ? localAvatarId : undefined}
-            frameId={player.isLocal ? localFrameId : undefined}
+            avatarId={player.isLocal ? localAvatarId : player.avatarCatalogId}
+            frameId={player.isLocal ? localFrameId : player.frameId}
             photoUrl={player.photoUrl}
           />
           <div className="min-w-0 flex-1 flex flex-col leading-tight pt-0.5">

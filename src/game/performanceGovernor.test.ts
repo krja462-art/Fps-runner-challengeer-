@@ -14,9 +14,9 @@ test('resolveOptimalDpr enforces crisp HD yet GPU-safe DPR caps per quality tier
   assert.equal(resolveOptimalDpr('high', 1.25, false), 1.25);
   assert.equal(resolveOptimalDpr('high', 2.0, true), 1);
 
-  // Mobile / Android Capacitor APK HD-crisp yet fill-rate-safe caps
-  assert.equal(resolveOptimalDpr('high', 3.0, false, true), 1.45);
-  assert.equal(resolveOptimalDpr('medium', 3.0, false, true), 1.25);
+  // Mobile / Android Capacitor APK Full-HD-crisp yet fill-rate-safe caps
+  assert.equal(resolveOptimalDpr('high', 3.0, false, true), 1.65);
+  assert.equal(resolveOptimalDpr('medium', 3.0, false, true), 1.35);
   assert.equal(resolveOptimalDpr('low', 3.0, false, true), 1.0);
 });
 

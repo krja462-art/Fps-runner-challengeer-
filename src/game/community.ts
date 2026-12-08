@@ -27,7 +27,163 @@ export interface DailyLeaderboardRow {
   title: string;
   updatedAtMs: number;
   matchesWon?: number;
+  top10StreakDays?: number;
   isLocal?: boolean;
+}
+
+export type DailyTrophyTier = 'gold' | 'silver' | 'bronze';
+
+export const DAILY_TROPHY_ORDER: readonly DailyTrophyTier[] = [
+  'gold',
+  'silver',
+  'bronze',
+] as const;
+
+export type LeaderboardRewardTierId = 'supply_drop' | 'elite_crate' | 'weekly_loot_crate';
+
+export interface LeaderboardStreakRewardTier {
+  id: LeaderboardRewardTierId;
+  minDays: number;
+  name: string;
+  shortLabel: string;
+  bonusSummary: string;
+  accentClass: string;
+}
+
+export const LEADERBOARD_STREAK_REWARD_TIERS: readonly LeaderboardStreakRewardTier[] = [
+  {
+    id: 'supply_drop',
+    minDays: 2,
+    name: 'Runner Supply Drop',
+    shortLabel: 'Supply Drop',
+    bonusSummary: '+350 Coins',
+    accentClass: 'emerald',
+  },
+  {
+    id: 'elite_crate',
+    minDays: 4,
+    name: 'Elite Streak Crate',
+    shortLabel: 'Elite Crate',
+    bonusSummary: '+900 Coins + Frame',
+    accentClass: 'cyan',
+  },
+  {
+    id: 'weekly_loot_crate',
+    minDays: 7,
+    name: 'Weekly Loot Crate',
+    shortLabel: 'Weekly Loot Crate',
+    bonusSummary: '+2,500 Coins + Gear',
+    accentClass: 'amber',
+  },
+] as const;
+
+/**
+ * Resolves how many consecutive days a Top-10 leaderboard player has maintained
+ * a Top-10 position. Returns 0 for ranks outside the Top 10 or inactive runners.
+ */
+export function resolveTop10StreakDays(
+  row: DailyLeaderboardRow | null | undefined,
+  rank: number,
+  localDailyStreak?: number,
+): number {
+  if (!row || !Number.isFinite(rank) || rank < 1 || rank > 10) return 0;
+
+  if (typeof row.top10StreakDays === 'number' && Number.isFinite(row.top10StreakDays)) {
+    return Math.max(0, Math.min(99, Math.floor(row.top10StreakDays)));
+  }
+
+  if (row.todayDistance <= 0) return 0;
+
+  if (row.isLocal) {
+    const safeStreak = Number.isFinite(localDailyStreak ?? 0)
+      ? Math.max(1, Math.floor(localDailyStreak ?? 1))
+      : 1;
+    return Math.min(99, safeStreak);
+  }
+
+  // Deterministic multi-day streak estimation for remote Top-10 runners
+  // whose Firestore record does not yet carry an explicit `top10StreakDays` field.
+  const careerDays = Math.max(1, Math.floor(row.bestDistance / Math.max(400, row.todayDistance * 0.45)));
+  const rankBonus = rank <= 3 ? 2 : rank <= 6 ? 1 : 0;
+  return Math.max(1, Math.min(7, Math.min(careerDays, 5) + rankBonus));
+}
+
+/**
+ * Resolves the highest unlocked tier-based reward for a player maintaining a
+ * Top-10 leaderboard position across multiple consecutive days.
+ */
+export function resolveTop10StreakReward(
+  rank: number,
+  streakDays: number,
+): LeaderboardStreakRewardTier | null {
+  if (!Number.isFinite(rank) || rank < 1 || rank > 10) return null;
+  if (!Number.isFinite(streakDays) || streakDays < 2) return null;
+
+  let unlocked: LeaderboardStreakRewardTier | null = null;
+  for (const tier of LEADERBOARD_STREAK_REWARD_TIERS) {
+    if (streakDays >= tier.minDays) {
+      unlocked = tier;
+    }
+  }
+  return unlocked;
+}
+
+/**
+ * Returns the next upcoming Top-10 streak reward milestone (or null when maxed at Weekly Loot Crate).
+ */
+export function getNextStreakRewardTier(
+  streakDays: number,
+): LeaderboardStreakRewardTier | null {
+  const safeDays = Number.isFinite(streakDays) ? Math.max(0, Math.floor(streakDays)) : 0;
+  for (const tier of LEADERBOARD_STREAK_REWARD_TIERS) {
+    if (safeDays < tier.minDays) {
+      return tier;
+    }
+  }
+  return null;
+}
+
+/**
+ * Dynamically maps the top 3 players by daily distance (`todayDistance`) to
+ * `'gold'`, `'silver'`, and `'bronze'` trophy tiers.
+ * Only players with positive daily distance (`todayDistance > 0`) qualify;
+ * ties break deterministically by `bestDistance` desc, then `playerName` asc.
+ */
+export function resolveDailyTrophyTiers(
+  entries: readonly DailyLeaderboardRow[],
+): Record<string, DailyTrophyTier> {
+  const rankedByDailyDistance = [...entries]
+    .filter(
+      (entry) =>
+        Boolean(entry) &&
+        Boolean(entry.uid) &&
+        Number.isFinite(entry.todayDistance) &&
+        entry.todayDistance > 0,
+    )
+    .sort((a, b) => {
+      if (b.todayDistance !== a.todayDistance) return b.todayDistance - a.todayDistance;
+      if (b.bestDistance !== a.bestDistance) return b.bestDistance - a.bestDistance;
+      return a.playerName.localeCompare(b.playerName);
+    });
+
+  const tiers: Record<string, DailyTrophyTier> = {};
+  rankedByDailyDistance.slice(0, 3).forEach((entry, index) => {
+    const tier = DAILY_TROPHY_ORDER[index];
+    if (!tier) return;
+    tiers[entry.uid] = tier;
+    if (entry.entryId) {
+      tiers[entry.entryId] = tier;
+    }
+  });
+  return tiers;
+}
+
+export function getDailyTrophyForRow(
+  row: DailyLeaderboardRow | null | undefined,
+  trophyMap: Readonly<Record<string, DailyTrophyTier>>,
+): DailyTrophyTier | null {
+  if (!row) return null;
+  return trophyMap[row.uid] ?? trophyMap[row.entryId] ?? null;
 }
 
 export const MAX_CHAT_MESSAGE_LENGTH = 240;

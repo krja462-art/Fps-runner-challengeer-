@@ -1,8 +1,11 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
+  Check,
   Clock,
   Crown,
+  Flame,
+  Gift,
   Hash,
   Loader2,
   MessageSquare,
@@ -10,14 +13,23 @@ import {
   Smile,
   Swords,
   Trophy,
+  UserPlus,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
 import {
   formatChatTimestamp,
+  getDailyTrophyForRow,
+  getNextStreakRewardTier,
+  LEADERBOARD_STREAK_REWARD_TIERS,
   MAX_CHAT_MESSAGE_LENGTH,
+  resolveDailyTrophyTiers,
+  resolveTop10StreakDays,
+  resolveTop10StreakReward,
   type DailyLeaderboardRow,
+  type DailyTrophyTier,
+  type LeaderboardStreakRewardTier,
   type LobbyChatMessage,
 } from '../game/community';
 import {
@@ -142,6 +154,14 @@ export function LobbyChatPanel({
   const [joiningRoomCode, setJoiningRoomCode] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<ChatChannelTab>('world');
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const [friendInviteEnabled, setFriendInviteEnabled] = useState<boolean>(() => {
+    try {
+      const stored = window.localStorage.getItem('rgm_chat_friend_invites_enabled');
+      return stored === null ? true : stored !== '0';
+    } catch {
+      return true;
+    }
+  });
   const [nowMs, setNowMs] = useState(() => Date.now());
   const listRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -149,6 +169,18 @@ export function LobbyChatPanel({
   const isVerifiedGoogle = Boolean(authUser?.emailVerified);
   const selfUid = authUser?.uid ?? 'local_guest';
   const selfLevel = computeLevelProgress(save.totalDistance).level;
+
+  const toggleFriendInviteMode = () => {
+    setFriendInviteEnabled((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('rgm_chat_friend_invites_enabled', next ? '1' : '0');
+      } catch {
+        // Ignore storage quota errors
+      }
+      return next;
+    });
+  };
 
   // Live 1-second tick so invite cards automatically transition to EXPIRED at 3 minutes
   useEffect(() => {
@@ -158,24 +190,43 @@ export function LobbyChatPanel({
     return () => window.clearInterval(timer);
   }, []);
 
-  const uniqueOtherRunners = useMemo(() => {
-    const uids = new Set<string>();
-    for (const msg of messages) {
-      if (msg.uid !== selfUid) uids.add(msg.uid);
-    }
-    return uids.size;
-  }, [messages, selfUid]);
+  const activeInviteMessages = useMemo(
+    () =>
+      filterVisibleChatMessages(messages, inviteRoomsByCode, nowMs).filter((msg) =>
+        Boolean(extractInviteRoomCodeFromMessage(msg)),
+      ),
+    [inviteRoomsByCode, messages, nowMs],
+  );
+
+  const joinableFriendInvitesCount = useMemo(
+    () =>
+      activeInviteMessages.filter((msg) => {
+        const code = extractInviteRoomCodeFromMessage(msg);
+        if (!code) return false;
+        const cardState = computeInviteCardUiState({
+          room: inviteRoomsByCode[code] ?? null,
+          messageCreatedAtMs: msg.createdAtMs,
+          hostUid: msg.uid,
+          selfUid,
+          nowMs,
+        });
+        return cardState.status === 'joinable';
+      }).length,
+    [activeInviteMessages, inviteRoomsByCode, nowMs, selfUid],
+  );
 
   const visibleMessages = useMemo(() => {
     const activeOnly = filterVisibleChatMessages(messages, inviteRoomsByCode, nowMs);
-    if (activeTab === 'world') return activeOnly;
-    if (activeTab === 'team') {
-      return activeOnly.filter((msg) => msg.uid === selfUid || msg.text.includes('[TEAM]'));
+    if (activeTab === 'friends') {
+      if (!friendInviteEnabled) return [];
+      return activeOnly.filter((msg) => Boolean(extractInviteRoomCodeFromMessage(msg)));
     }
-    return activeOnly.filter(
-      (msg) => msg.uid !== selfUid || Boolean(extractInviteRoomCodeFromMessage(msg)),
-    );
-  }, [activeTab, inviteRoomsByCode, messages, nowMs, selfUid]);
+    const chatOnly = activeOnly.filter((msg) => !extractInviteRoomCodeFromMessage(msg));
+    if (activeTab === 'team') {
+      return chatOnly.filter((msg) => msg.uid === selfUid || msg.text.includes('[TEAM]'));
+    }
+    return chatOnly;
+  }, [activeTab, friendInviteEnabled, inviteRoomsByCode, messages, nowMs, selfUid]);
 
   useEffect(() => {
     const el = listRef.current;
@@ -326,7 +377,10 @@ export function LobbyChatPanel({
               { id: 'team', label: 'TEAM' },
               {
                 id: 'friends',
-                label: uniqueOtherRunners > 0 ? `FRIENDS (${uniqueOtherRunners})` : 'FRIENDS',
+                label:
+                  activeInviteMessages.length > 0
+                    ? `FRIENDS (${activeInviteMessages.length})`
+                    : 'FRIENDS',
               },
             ] as const
           ).map((tabItem) => {
@@ -338,7 +392,10 @@ export function LobbyChatPanel({
                 role="tab"
                 aria-selected={active}
                 data-testid={`chat-tab-${tabItem.id}`}
-                onClick={() => setActiveTab(tabItem.id)}
+                onClick={() => {
+                  setActiveTab(tabItem.id);
+                  if (tabItem.id === 'friends') setShowEmojiPicker(false);
+                }}
                 className={`relative py-2 px-2 rounded-xl font-black uppercase tracking-[0.09em] text-xs sm:text-sm transition-all cursor-pointer ${
                   active
                     ? 'bg-gradient-to-b from-sky-500/85 via-cyan-600/80 to-blue-900/95 border-2 border-cyan-300 text-white shadow-[0_0_18px_rgba(34,211,238,0.48),inset_0_1px_0_rgba(255,255,255,0.45)]'
@@ -346,10 +403,10 @@ export function LobbyChatPanel({
                 }`}
               >
                 <span className="truncate block">{tabItem.label}</span>
-                {tabItem.id === 'friends' && (
+                {tabItem.id === 'friends' && joinableFriendInvitesCount > 0 && (
                   <span
                     aria-hidden="true"
-                    className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-rose-500 border border-rose-200 shadow-[0_0_8px_rgba(244,63,94,0.85)]"
+                    className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-amber-400 border border-amber-100 shadow-[0_0_8px_rgba(251,191,36,0.85)]"
                   />
                 )}
               </button>
@@ -357,77 +414,126 @@ export function LobbyChatPanel({
           })}
         </div>
 
-        {/* Compact Top ENTER CODE Bar (1v1 Friend Room Join) */}
-        <div className="flex flex-col gap-1.5 shrink-0">
-          <form
-            onSubmit={(e) => void handleJoinCodeSubmit(e)}
-            data-testid="chat-enter-code-bar"
-            className="flex items-center gap-1.5 sm:gap-2 px-2.5 py-1.5 rounded-xl bg-[#07142b]/90 backdrop-blur-md border border-cyan-400/55 shadow-[0_4px_16px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(165,243,252,0.16)]"
-          >
-            <div className="flex items-center gap-1.5 text-cyan-300 shrink-0">
-              <Hash className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-              <span className="text-[10px] sm:text-xs font-black uppercase tracking-wider whitespace-nowrap">
-                ENTER CODE
-              </span>
-            </div>
-            <input
-              type="text"
-              data-testid="chat-room-code-input"
-              value={roomCodeInput}
-              maxLength={6}
-              onChange={(e) => setRoomCodeInput(normalizeRoomCode(e.target.value))}
-              placeholder="RGM492"
-              aria-label="Enter 6-character 1v1 room code"
-              className="flex-1 min-w-0 px-2.5 py-1 rounded-lg bg-[#040c1d]/95 border border-cyan-500/45 focus:border-amber-300 text-xs sm:text-sm font-black font-mono uppercase tracking-[0.2em] text-amber-200 placeholder:text-slate-500 focus:outline-none"
-            />
-            <button
-              type="submit"
-              data-testid="chat-join-code-btn"
-              disabled={
-                !isValidInviteRoomCode(roomCodeInput) ||
-                inviteBusy ||
-                Boolean(joiningRoomCode)
-              }
-              className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-cyan-400 via-sky-400 to-amber-300 hover:from-cyan-300 hover:to-amber-200 disabled:opacity-45 text-slate-950 font-black text-[10px] sm:text-xs uppercase tracking-wider shrink-0 cursor-pointer shadow-[0_0_14px_rgba(34,211,238,0.4)] active:scale-95 transition-all"
-            >
-              {joiningRoomCode && joiningRoomCode === roomCodeInput ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                'JOIN MATCH'
-              )}
-            </button>
-          </form>
+        {/* Dedicated Friend Invite-to-Play Controls (Friends Tab Only) + Active Hosted Room Banner */}
+        {(activeTab === 'friends' || (hostedRoomCode && hostedCardState?.status === 'host_waiting')) && (
+          <div className="flex flex-col gap-1.5 shrink-0">
+            {activeTab === 'friends' && (
+              <div
+                data-testid="chat-friend-invite-bar"
+                className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-[#07152e]/95 border border-cyan-400/55 shadow-[0_4px_16px_rgba(0,0,0,0.45)]"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="w-7 h-7 rounded-lg bg-cyan-500/15 border border-cyan-400/50 flex items-center justify-center shrink-0">
+                    <UserPlus className="w-3.5 h-3.5 text-cyan-300" />
+                  </div>
+                  <div className="min-w-0 flex flex-col leading-tight">
+                    <span className="text-[11px] sm:text-xs font-black uppercase tracking-wider text-white truncate">
+                      Friend Invite to Play
+                    </span>
+                    <span className="text-[9px] sm:text-[10px] font-semibold text-cyan-200/80 truncate">
+                      {friendInviteEnabled
+                        ? 'Send or accept 1v1 invites to start a match'
+                        : 'Paused · Toggle ON to send or accept play invites'}
+                    </span>
+                  </div>
+                </div>
 
-          {hostedRoomCode && hostedCardState?.status === 'host_waiting' && (
-            <div
-              data-testid="chat-hosted-room-banner"
-              className="flex items-center justify-between gap-2 px-3 py-1 rounded-xl bg-gradient-to-r from-cyan-950/90 via-[#0a1d3d]/92 to-amber-950/70 border border-amber-300/65 shadow-[0_0_16px_rgba(250,204,21,0.18)]"
-            >
-              <div className="flex items-center gap-2 min-w-0 text-[10px] sm:text-xs font-extrabold uppercase tracking-wide text-cyan-100">
-                <span className="w-2 h-2 rounded-full bg-amber-300 animate-pulse shrink-0" />
-                <span className="truncate">
-                  HOSTING 1V1 ROOM{' '}
-                  <strong className="text-amber-300 font-mono tracking-widest">
-                    {hostedRoomCode}
-                  </strong>{' '}
-                  · {formatCountdownSec(hostedCardState.remainingSec)}
-                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={friendInviteEnabled}
+                    aria-label="Toggle Friend Invite to Play"
+                    data-testid="chat-friend-invite-toggle"
+                    onClick={toggleFriendInviteMode}
+                    className={`relative inline-flex items-center w-12 h-7 rounded-full border transition-colors cursor-pointer shrink-0 ${
+                      friendInviteEnabled
+                        ? 'bg-cyan-500/90 border-cyan-200'
+                        : 'bg-slate-800 border-slate-600'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block w-5 h-5 rounded-full bg-white shadow transition-transform ${
+                        friendInviteEnabled ? 'translate-x-6' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
               </div>
-              {onCancelHostedRoom && (
-                <button
-                  type="button"
-                  data-testid="chat-cancel-hosted-btn"
-                  onClick={() => void onCancelHostedRoom(hostedRoomCode)}
-                  className="px-2 py-0.5 rounded-md bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/60 text-rose-200 text-[10px] font-black uppercase tracking-wider shrink-0 cursor-pointer"
-                >
-                  CANCEL
-                </button>
-              )}
-            </div>
-          )}
-        </div>
+            )}
 
-        {/* Scrollable Glowing Neon Message Cards */}
+            {activeTab === 'friends' && friendInviteEnabled && (
+              <form
+                onSubmit={(e) => void handleJoinCodeSubmit(e)}
+                data-testid="chat-enter-code-bar"
+                className="flex items-center gap-1.5 sm:gap-2 px-2.5 py-1.5 rounded-xl bg-[#07142b]/92 border border-cyan-400/45 shadow-[0_4px_14px_rgba(0,0,0,0.4)]"
+              >
+                <div className="flex items-center gap-1.5 text-cyan-300 shrink-0">
+                  <Hash className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                  <span className="text-[10px] sm:text-xs font-black uppercase tracking-wider whitespace-nowrap">
+                    ENTER CODE
+                  </span>
+                </div>
+                <input
+                  type="text"
+                  data-testid="chat-room-code-input"
+                  value={roomCodeInput}
+                  maxLength={6}
+                  onChange={(e) => setRoomCodeInput(normalizeRoomCode(e.target.value))}
+                  placeholder="RGM492"
+                  aria-label="Enter 6-character 1v1 room code"
+                  className="flex-1 min-w-0 px-2.5 py-1 rounded-lg bg-[#040c1d]/95 border border-cyan-500/45 focus:border-amber-300 text-xs sm:text-sm font-black font-mono uppercase tracking-[0.2em] text-amber-200 placeholder:text-slate-500 focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  data-testid="chat-join-code-btn"
+                  disabled={
+                    !isValidInviteRoomCode(roomCodeInput) ||
+                    inviteBusy ||
+                    Boolean(joiningRoomCode)
+                  }
+                  className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-cyan-400 via-sky-400 to-amber-300 hover:from-cyan-300 hover:to-amber-200 disabled:opacity-45 text-slate-950 font-black text-[10px] sm:text-xs uppercase tracking-wider shrink-0 cursor-pointer active:scale-95 transition-all whitespace-nowrap"
+                >
+                  {joiningRoomCode && joiningRoomCode === roomCodeInput ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    'ACCEPT & PLAY'
+                  )}
+                </button>
+              </form>
+            )}
+
+            {hostedRoomCode && hostedCardState?.status === 'host_waiting' && (
+              <div
+                data-testid="chat-hosted-room-banner"
+                className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-gradient-to-r from-cyan-950/92 via-[#0a1d3d]/94 to-amber-950/75 border border-amber-300/65"
+              >
+                <div className="flex items-center gap-2 min-w-0 text-[10px] sm:text-xs font-extrabold uppercase tracking-wide text-cyan-100">
+                  <Swords className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                  <span className="truncate">
+                    1V1 INVITE LIVE · ROOM{' '}
+                    <strong className="text-amber-300 font-mono tracking-widest">
+                      {hostedRoomCode}
+                    </strong>{' '}
+                    · {formatCountdownSec(hostedCardState.remainingSec)}
+                  </span>
+                </div>
+                {onCancelHostedRoom && (
+                  <button
+                    type="button"
+                    data-testid="chat-cancel-hosted-btn"
+                    onClick={() => void onCancelHostedRoom(hostedRoomCode)}
+                    className="px-2.5 py-1 rounded-md bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/60 text-rose-200 text-[10px] font-black uppercase tracking-wider shrink-0 cursor-pointer"
+                  >
+                    CANCEL
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Scrollable Glowing Neon Message Cards / Friend Invite Cards */}
         <div
           ref={listRef}
           data-testid="chat-messages-list"
@@ -435,18 +541,26 @@ export function LobbyChatPanel({
         >
           {visibleMessages.length === 0 ? (
             <div className="my-auto rounded-2xl bg-[#081326]/90 border-2 border-cyan-400/45 px-5 py-7 flex flex-col items-center justify-center text-center gap-2 shadow-[0_0_20px_rgba(34,211,238,0.14)]">
-              <MessageSquare className="w-8 h-8 text-cyan-300/80" />
+              {activeTab === 'friends' ? (
+                <Swords className="w-8 h-8 text-amber-300/90" />
+              ) : (
+                <MessageSquare className="w-8 h-8 text-cyan-300/80" />
+              )}
               <p className="text-sm sm:text-base font-black uppercase tracking-wider text-white">
                 {activeTab === 'world'
                   ? 'WORLD COMMS CHANNEL OPEN'
                   : activeTab === 'team'
                     ? 'TEAM COMMS READY'
-                    : 'NO FRIENDS MESSAGES YET'}
+                    : friendInviteEnabled
+                      ? 'INVITE FRIENDS TO PLAY 1V1'
+                      : 'FRIEND PLAY INVITES PAUSED'}
               </p>
               <p className="text-xs sm:text-sm font-medium text-slate-300 max-w-sm">
-                {isVerifiedGoogle
-                  ? 'Tap 1V1 INVITE below to challenge friends or enter a 6-character room code above.'
-                  : 'Tap 1V1 INVITE below to post a challenge card or sign in with Google for live cross-player rooms.'}
+                {activeTab === 'friends'
+                  ? friendInviteEnabled
+                    ? 'Tap Invite Friend to Play below to post a 1v1 match card, or enter a 6-character room code above.'
+                    : 'Turn on the Friend Invite to Play toggle above to create or accept 1v1 match invitations.'
+                  : 'Send a message or tap a quick preset below to chat with other runners.'}
               </p>
             </div>
           ) : (
@@ -556,9 +670,9 @@ export function LobbyChatPanel({
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between gap-2 pt-1 border-t border-cyan-400/25 flex-wrap">
+                    <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-cyan-400/25 flex-wrap">
                       <div className="flex items-center gap-2">
-                        <span className="px-2 py-0.5 rounded-lg bg-[#040d20] border border-cyan-300/75 font-mono text-xs sm:text-sm font-black tracking-[0.2em] text-amber-300 shadow-[0_0_12px_rgba(34,211,238,0.28)]">
+                        <span className="px-2 py-0.5 rounded-lg bg-[#040d20] border border-cyan-300/75 font-mono text-xs sm:text-sm font-black tracking-[0.2em] text-amber-300">
                           {inviteCode}
                         </span>
                         {isActiveChallenge && (
@@ -569,30 +683,47 @@ export function LobbyChatPanel({
                         )}
                       </div>
 
-                      <button
-                        type="button"
-                        data-testid="chat-invite-join-btn"
-                        disabled={cardUi.disabled || inviteBusy || Boolean(joiningRoomCode)}
-                        onClick={() => void handleCardJoinClick(inviteCode)}
-                        className={`px-3.5 py-1.5 rounded-xl font-black text-[11px] sm:text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 shrink-0 transition-all ${
-                          cardUi.status === 'joinable'
-                            ? 'bg-gradient-to-r from-cyan-400 via-sky-400 to-amber-300 hover:from-cyan-300 hover:to-amber-200 text-slate-950 border border-white/80 shadow-[0_0_18px_rgba(34,211,238,0.55)] cursor-pointer active:scale-95'
-                            : cardUi.status === 'host_waiting'
-                              ? 'bg-cyan-950/80 border border-cyan-400/55 text-cyan-200 cursor-not-allowed'
-                              : cardUi.status === 'match_started'
-                                ? 'bg-emerald-950/75 border border-emerald-400/45 text-emerald-300 cursor-not-allowed'
-                                : 'bg-slate-800/85 border border-slate-600 text-slate-400 cursor-not-allowed'
-                        }`}
-                      >
-                        {isJoiningThis ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <>
-                            {cardUi.status === 'joinable' && <Swords className="w-3.5 h-3.5" />}
-                            <span>{cardUi.buttonLabel}</span>
-                          </>
+                      <div className="flex items-center gap-1.5">
+                        {cardUi.status === 'host_waiting' && onCancelHostedRoom && (
+                          <button
+                            type="button"
+                            onClick={() => void onCancelHostedRoom(inviteCode)}
+                            className="px-2.5 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/30 border border-rose-400/60 text-rose-200 font-black text-[10px] sm:text-xs uppercase tracking-wider cursor-pointer"
+                          >
+                            Cancel
+                          </button>
                         )}
-                      </button>
+                        <button
+                          type="button"
+                          data-testid="chat-invite-join-btn"
+                          disabled={cardUi.disabled || inviteBusy || Boolean(joiningRoomCode)}
+                          onClick={() => void handleCardJoinClick(inviteCode)}
+                          className={`px-3.5 py-1.5 rounded-xl font-black text-[11px] sm:text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 shrink-0 transition-all ${
+                            cardUi.status === 'joinable'
+                              ? 'bg-gradient-to-r from-emerald-400 via-cyan-300 to-amber-300 hover:from-emerald-300 hover:to-amber-200 text-slate-950 border border-white/80 shadow-[0_0_16px_rgba(34,211,238,0.45)] cursor-pointer active:scale-95'
+                              : cardUi.status === 'host_waiting'
+                                ? 'bg-cyan-950/80 border border-cyan-400/55 text-cyan-200 cursor-not-allowed'
+                                : cardUi.status === 'match_started'
+                                  ? 'bg-emerald-950/75 border border-emerald-400/45 text-emerald-300 cursor-not-allowed'
+                                  : 'bg-slate-800/85 border border-slate-600 text-slate-400 cursor-not-allowed'
+                          }`}
+                        >
+                          {isJoiningThis ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <>
+                              {cardUi.status === 'joinable' && <Check className="w-3.5 h-3.5" />}
+                              <span>
+                                {cardUi.status === 'joinable'
+                                  ? 'ACCEPT & PLAY 1V1'
+                                  : cardUi.status === 'host_waiting'
+                                    ? 'WAITING FOR ACCEPT'
+                                    : cardUi.buttonLabel}
+                              </span>
+                            </>
+                          )}
+                        </button>
+                      </div>
                     </div>
                   </article>
                 );
@@ -689,9 +820,27 @@ export function LobbyChatPanel({
                         {formatChatTimestamp(msg.createdAtMs)}
                       </span>
                     </div>
-                    <p className="text-sm sm:text-[15px] font-semibold text-white leading-snug break-words">
-                      {cleanText}
-                    </p>
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-sm sm:text-[15px] font-semibold text-white leading-snug break-words min-w-0 flex-1">
+                        {cleanText}
+                      </p>
+                      {!isSelf && friendInviteEnabled && onCreate1v1Invite && (
+                        <button
+                          type="button"
+                          data-testid="chat-player-invite-btn"
+                          disabled={inviteBusy || sending}
+                          onClick={() => {
+                            setActiveTab('friends');
+                            setShowEmojiPicker(false);
+                            void onCreate1v1Invite('friends');
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-400/30 border border-cyan-300/70 text-cyan-200 font-black text-[10px] uppercase tracking-wider flex items-center gap-1 shrink-0 cursor-pointer active:scale-95 transition-transform"
+                        >
+                          <Swords className="w-3 h-3" />
+                          <span>1v1</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </article>
               );
@@ -730,104 +879,114 @@ export function LobbyChatPanel({
           </p>
         )}
 
-        {/* Quick-Chat Speech-Bubble Preset Bar */}
-        <div className="grid grid-cols-[0.76fr_1.02fr_0.98fr_1.24fr] gap-1 sm:gap-2 shrink-0" data-testid="chat-quick-presets">
-          {QUICK_CHAT_PRESETS.map((preset) => (
-            <button
-              key={preset}
-              type="button"
-              disabled={sending}
-              onClick={() => handleQuickPreset(preset)}
-              className="relative px-1 sm:px-2 py-1.5 rounded-lg bg-[#081832]/92 hover:bg-[#102a54] border border-cyan-400/60 text-white text-[10px] sm:text-xs font-bold tracking-tight whitespace-nowrap cursor-pointer shadow-[0_0_10px_rgba(34,211,238,0.16)] active:scale-95 transition-transform"
-            >
-              &ldquo;{preset}&rdquo;
-            </button>
-          ))}
-        </div>
-
-        {/* Optional Inline Emoji Bar */}
-        {showEmojiPicker && (
-          <div className="flex items-center justify-between gap-1 px-2.5 py-1.5 rounded-xl bg-[#091833]/95 border border-cyan-400/60 shrink-0">
-            {QUICK_EMOJIS.map((emoji) => (
-              <button
-                key={emoji}
-                type="button"
-                onClick={() => handleEmojiAppend(emoji)}
-                className="w-8 h-8 rounded-lg hover:bg-cyan-500/25 flex items-center justify-center text-base cursor-pointer"
-              >
-                {emoji}
-              </button>
-            ))}
-          </div>
-        )}
-
-        {/* Bottom Cyber-Framed Input Composer + Neon 1V1 INVITE Button + Tall Glowing SEND Button */}
-        <form onSubmit={(e) => void handleSubmit(e)} className="flex items-stretch gap-1.5 sm:gap-2 shrink-0">
-          <div className="flex-1 min-w-0 rounded-2xl bg-[#07152c]/95 border-2 border-cyan-400/80 shadow-[0_0_18px_rgba(34,211,238,0.22),inset_0_1px_0_rgba(165,243,252,0.25)] px-3 pt-2 pb-1.5 flex flex-col gap-1.5">
-            <input
-              ref={inputRef}
-              type="text"
-              data-testid="chat-message-input"
-              value={draft}
-              maxLength={MAX_CHAT_MESSAGE_LENGTH}
-              onChange={(e) => setDraft(e.target.value)}
-              placeholder="Type a message here..."
-              className="w-full bg-transparent text-sm sm:text-base font-medium text-white placeholder:text-slate-400/80 focus:outline-none"
-            />
-            <div className="flex items-center gap-2 pt-0.5">
-              <button
-                type="button"
-                aria-label="Insert Emoji"
-                data-testid="chat-emoji-btn"
-                onClick={() => setShowEmojiPicker((v) => !v)}
-                className={`w-7 h-7 rounded-lg border flex items-center justify-center cursor-pointer transition-colors ${
-                  showEmojiPicker
-                    ? 'bg-amber-400 border-amber-200 text-slate-950'
-                    : 'bg-[#0d2244] hover:bg-[#153463] border-cyan-400/60 text-amber-300'
-                }`}
-              >
-                <Smile className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-
-          {onCreate1v1Invite && (
-            <button
-              type="button"
-              data-testid="chat-1v1-invite-btn"
-              disabled={inviteBusy || sending}
-              aria-label="Create 1v1 Room Invite"
-              onClick={() => void onCreate1v1Invite(activeTab)}
-              className="px-2.5 sm:px-3.5 rounded-2xl bg-gradient-to-b from-[#0b294d] via-[#0a1d3d] to-[#1d180a] hover:from-[#103868] hover:to-[#2e240e] disabled:opacity-60 border-2 border-cyan-300/95 text-amber-300 font-black text-[10px] sm:text-xs uppercase tracking-wider flex flex-col items-center justify-center gap-0.5 shrink-0 cursor-pointer shadow-[0_0_20px_rgba(34,211,238,0.38),inset_0_1px_0_rgba(254,240,138,0.3)] active:scale-95 transition-all"
-            >
-              {inviteBusy ? (
-                <Loader2 className="w-4 h-4 animate-spin text-cyan-300" />
-              ) : (
-                <>
-                  <Swords className="w-4 h-4 sm:w-5 sm:h-5 text-cyan-300" />
-                  <span className="leading-none whitespace-nowrap">1V1 INVITE</span>
-                </>
-              )}
-            </button>
-          )}
-
-          <button
-            type="submit"
-            data-testid="chat-send-btn"
-            disabled={sending || !draft.trim()}
-            aria-label="Send Message"
-            className="px-3.5 sm:px-5 rounded-2xl bg-gradient-to-b from-sky-400 via-cyan-600 to-blue-800 hover:from-sky-300 hover:via-cyan-500 hover:to-blue-700 disabled:opacity-90 border-2 border-amber-300/95 text-white font-black text-sm sm:text-lg uppercase tracking-wider flex items-center justify-center gap-1.5 shrink-0 cursor-pointer shadow-[0_0_24px_rgba(34,211,238,0.5),inset_0_1px_0_rgba(255,255,255,0.55)] active:scale-95 transition-transform"
+        {activeTab === 'friends' ? (
+          /* Dedicated Friend Invite-to-Play Primary Action Bar (No Chat Composer) */
+          <div
+            data-testid="friends-invite-action-bar"
+            className="flex items-center gap-2 shrink-0"
           >
-            {sending ? (
-              <Loader2 className="w-5 h-5 animate-spin" />
-            ) : (
-              <>
-                <span>SEND</span>
-                <Send className="w-4 h-4 sm:w-5 sm:h-5 fill-cyan-200 text-cyan-100" />
-              </>
+            {onCreate1v1Invite && (
+              <button
+                type="button"
+                data-testid="chat-1v1-invite-btn"
+                disabled={!friendInviteEnabled || inviteBusy || sending}
+                aria-label="Invite Friend to Play 1v1"
+                onClick={() => void onCreate1v1Invite('friends')}
+                className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-cyan-400 via-sky-400 to-amber-300 hover:from-cyan-300 hover:to-amber-200 disabled:opacity-45 border-2 border-white/85 text-slate-950 font-black text-xs sm:text-sm uppercase tracking-[0.12em] flex items-center justify-center gap-2 cursor-pointer shadow-[0_0_24px_rgba(34,211,238,0.42)] active:scale-[0.99] transition-all whitespace-nowrap"
+              >
+                {inviteBusy ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <>
+                    <Swords className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
+                    <span>INVITE FRIEND TO PLAY 1V1</span>
+                  </>
+                )}
+              </button>
             )}
-          </button>
-        </form>
+          </div>
+        ) : (
+          <>
+            {/* Quick-Chat Speech-Bubble Preset Bar */}
+            <div className="grid grid-cols-[0.76fr_1.02fr_0.98fr_1.24fr] gap-1 sm:gap-2 shrink-0" data-testid="chat-quick-presets">
+              {QUICK_CHAT_PRESETS.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  disabled={sending}
+                  onClick={() => handleQuickPreset(preset)}
+                  className="relative px-1 sm:px-2 py-1.5 rounded-lg bg-[#081832]/92 hover:bg-[#102a54] border border-cyan-400/60 text-white text-[10px] sm:text-xs font-bold tracking-tight whitespace-nowrap cursor-pointer shadow-[0_0_10px_rgba(34,211,238,0.16)] active:scale-95 transition-transform"
+                >
+                  &ldquo;{preset}&rdquo;
+                </button>
+              ))}
+            </div>
+
+            {/* Optional Inline Emoji Bar */}
+            {showEmojiPicker && (
+              <div className="flex items-center justify-between gap-1 px-2.5 py-1.5 rounded-xl bg-[#091833]/95 border border-cyan-400/60 shrink-0">
+                {QUICK_EMOJIS.map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    onClick={() => handleEmojiAppend(emoji)}
+                    className="w-8 h-8 rounded-lg hover:bg-cyan-500/25 flex items-center justify-center text-base cursor-pointer"
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* Bottom Cyber-Framed Input Composer + Tall Glowing SEND Button */}
+            <form onSubmit={(e) => void handleSubmit(e)} className="flex items-stretch gap-1.5 sm:gap-2 shrink-0">
+              <div className="flex-1 min-w-0 rounded-2xl bg-[#07152c]/95 border-2 border-cyan-400/80 shadow-[0_0_18px_rgba(34,211,238,0.22),inset_0_1px_0_rgba(165,243,252,0.25)] px-3 pt-2 pb-1.5 flex flex-col gap-1.5">
+                <input
+                  ref={inputRef}
+                  type="text"
+                  data-testid="chat-message-input"
+                  value={draft}
+                  maxLength={MAX_CHAT_MESSAGE_LENGTH}
+                  onChange={(e) => setDraft(e.target.value)}
+                  placeholder="Type a message here..."
+                  className="w-full bg-transparent text-sm sm:text-base font-medium text-white placeholder:text-slate-400/80 focus:outline-none"
+                />
+                <div className="flex items-center gap-2 pt-0.5">
+                  <button
+                    type="button"
+                    aria-label="Insert Emoji"
+                    data-testid="chat-emoji-btn"
+                    onClick={() => setShowEmojiPicker((v) => !v)}
+                    className={`w-7 h-7 rounded-lg border flex items-center justify-center cursor-pointer transition-colors ${
+                      showEmojiPicker
+                        ? 'bg-amber-400 border-amber-200 text-slate-950'
+                        : 'bg-[#0d2244] hover:bg-[#153463] border-cyan-400/60 text-amber-300'
+                    }`}
+                  >
+                    <Smile className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                data-testid="chat-send-btn"
+                disabled={sending || !draft.trim()}
+                aria-label="Send Message"
+                className="px-3.5 sm:px-5 rounded-2xl bg-gradient-to-b from-sky-400 via-cyan-600 to-blue-800 hover:from-sky-300 hover:via-cyan-500 hover:to-blue-700 disabled:opacity-90 border-2 border-amber-300/95 text-white font-black text-sm sm:text-lg uppercase tracking-wider flex items-center justify-center gap-1.5 shrink-0 cursor-pointer shadow-[0_0_24px_rgba(34,211,238,0.5),inset_0_1px_0_rgba(255,255,255,0.55)] active:scale-95 transition-transform"
+              >
+                {sending ? (
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                ) : (
+                  <>
+                    <span>SEND</span>
+                    <Send className="w-4 h-4 sm:w-5 sm:h-5 fill-cyan-200 text-cyan-100" />
+                  </>
+                )}
+              </button>
+            </form>
+          </>
+        )}
 
         {/* Clean Studio Footer */}
         <footer className="text-center text-[9px] sm:text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400/80 shrink-0">
@@ -897,6 +1056,248 @@ function CyberRankCrestSvg({ rank }: { rank: number }) {
   );
 }
 
+const DAILY_TROPHY_STYLE: Record<
+  DailyTrophyTier,
+  {
+    rank: 1 | 2 | 3;
+    label: string;
+    textClass: string;
+    glowClass: string;
+    cupStops: [string, string, string, string];
+    rimColor: string;
+    baseColor: string;
+    engravingColor: string;
+  }
+> = {
+  gold: {
+    rank: 1,
+    label: 'Gold',
+    textClass: 'text-amber-300',
+    glowClass: 'drop-shadow-[0_0_8px_rgba(250,204,21,0.72)]',
+    cupStops: ['#fef9c3', '#facc15', '#d97706', '#92400e'],
+    rimColor: '#fef08a',
+    baseColor: '#b45309',
+    engravingColor: '#451a03',
+  },
+  silver: {
+    rank: 2,
+    label: 'Silver',
+    textClass: 'text-slate-200',
+    glowClass: 'drop-shadow-[0_0_8px_rgba(226,232,240,0.65)]',
+    cupStops: ['#ffffff', '#e2e8f0', '#94a3b8', '#475569'],
+    rimColor: '#f8fafc',
+    baseColor: '#64748b',
+    engravingColor: '#0f172a',
+  },
+  bronze: {
+    rank: 3,
+    label: 'Bronze',
+    textClass: 'text-orange-300',
+    glowClass: 'drop-shadow-[0_0_8px_rgba(234,140,68,0.65)]',
+    cupStops: ['#ffedd5', '#f59e56', '#c25e1e', '#7c2d12'],
+    rimColor: '#fed7aa',
+    baseColor: '#9a3412',
+    engravingColor: '#431407',
+  },
+};
+
+function DailyTrophySvg({
+  tier,
+  className = 'w-5 h-5',
+}: {
+  tier: DailyTrophyTier;
+  className?: string;
+}) {
+  const uid = useId();
+  const metal = DAILY_TROPHY_STYLE[tier];
+  const cupGradId = `trophy-cup-${tier}-${uid}`;
+  const handleGradId = `trophy-handle-${tier}-${uid}`;
+
+  return (
+    <svg
+      viewBox="0 0 36 36"
+      className={`${className} ${metal.glowClass} shrink-0`}
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id={cupGradId} x1="12%" y1="6%" x2="88%" y2="94%">
+          <stop offset="0%" stopColor={metal.cupStops[0]} />
+          <stop offset="38%" stopColor={metal.cupStops[1]} />
+          <stop offset="76%" stopColor={metal.cupStops[2]} />
+          <stop offset="100%" stopColor={metal.cupStops[3]} />
+        </linearGradient>
+        <linearGradient id={handleGradId} x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor={metal.cupStops[0]} />
+          <stop offset="100%" stopColor={metal.cupStops[2]} />
+        </linearGradient>
+      </defs>
+
+      {/* Left & Right Sculpted Trophy Handles */}
+      <path
+        d="M10 9.5 H6.5 C5 9.5 4.2 10.8 4.6 12.6 C5.3 15.8 7.6 18.2 11.2 18.8"
+        fill="none"
+        stroke={`url(#${handleGradId})`}
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <path
+        d="M26 9.5 H29.5 C31 9.5 31.8 10.8 31.4 12.6 C30.7 15.8 28.4 18.2 24.8 18.8"
+        fill="none"
+        stroke={`url(#${handleGradId})`}
+        strokeWidth="2.4"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+
+      {/* Main Chalice Bowl */}
+      <path
+        d="M9.5 6.5 H26.5 L25.4 15.8 C24.9 20.1 21.8 23.1 18 23.1 C14.2 23.1 11.1 20.1 10.6 15.8 Z"
+        fill={`url(#${cupGradId})`}
+        stroke={metal.rimColor}
+        strokeWidth="1.2"
+        strokeLinejoin="round"
+      />
+
+      {/* Specular Sheen Reflection */}
+      <path
+        d="M12.3 9.2 H14.8 L14.4 15.8 C14.2 17.5 14.8 19 15.6 20 C13.5 19.1 12.6 17.4 12.4 15.4 Z"
+        fill="#ffffff"
+        fillOpacity="0.32"
+      />
+
+      {/* Stem & Pedestal Base */}
+      <rect x="16" y="22.8" width="4" height="4.4" rx="1" fill={`url(#${cupGradId})`} />
+      <path
+        d="M12.2 27.2 H23.8 L25 30.8 H11 Z"
+        fill={metal.baseColor}
+        stroke={metal.rimColor}
+        strokeWidth="1"
+        strokeLinejoin="round"
+      />
+      <rect x="10.2" y="30.8" width="15.6" height="2.4" rx="1.1" fill={`url(#${cupGradId})`} />
+
+      {/* Engraved Podium Rank Number */}
+      <text
+        x="18"
+        y="17.8"
+        textAnchor="middle"
+        fontSize="9.5"
+        fontWeight="900"
+        fill={metal.engravingColor}
+        fontFamily="system-ui, -apple-system, sans-serif"
+      >
+        {metal.rank}
+      </text>
+    </svg>
+  );
+}
+
+function DailyTrophyIndicator({
+  tier,
+  size = 'md',
+  showLabel = true,
+}: {
+  tier: DailyTrophyTier;
+  size?: 'sm' | 'md';
+  showLabel?: boolean;
+}) {
+  const metal = DAILY_TROPHY_STYLE[tier];
+  const iconClass = size === 'sm' ? 'w-4 h-4 sm:w-5 sm:h-5' : 'w-5 h-5 sm:w-6 sm:h-6';
+  const labelClass =
+    size === 'sm'
+      ? 'text-[9px] sm:text-[10px] font-black uppercase tracking-[0.09em]'
+      : 'text-[10px] sm:text-[11px] font-black uppercase tracking-[0.11em]';
+
+  return (
+    <span
+      data-testid={`daily-trophy-${tier}`}
+      data-trophy-tier={tier}
+      title={`${metal.label} Trophy · #${metal.rank} Daily Distance`}
+      aria-label={`${metal.label} Trophy, Rank #${metal.rank} Daily Distance`}
+      className={`inline-flex items-center gap-1 shrink-0 whitespace-nowrap leading-none ${metal.textClass}`}
+    >
+      <DailyTrophySvg tier={tier} className={iconClass} />
+      {showLabel && <span className={labelClass}>{metal.label}</span>}
+    </span>
+  );
+}
+
+const REWARD_TIER_STYLES: Record<
+  LeaderboardStreakRewardTier['id'],
+  { streakText: string; rewardText: string; rewardBg: string; flameText: string }
+> = {
+  supply_drop: {
+    streakText: 'text-emerald-200',
+    rewardText: 'text-emerald-200',
+    rewardBg: 'bg-emerald-950/75 border-emerald-400/55',
+    flameText: 'text-emerald-300',
+  },
+  elite_crate: {
+    streakText: 'text-cyan-200',
+    rewardText: 'text-cyan-100',
+    rewardBg: 'bg-cyan-950/80 border-cyan-400/65',
+    flameText: 'text-cyan-300',
+  },
+  weekly_loot_crate: {
+    streakText: 'text-amber-200',
+    rewardText: 'text-amber-200',
+    rewardBg: 'bg-amber-950/85 border-amber-400/75 shadow-[0_0_12px_rgba(251,191,36,0.28)]',
+    flameText: 'text-amber-300',
+  },
+};
+
+function Top10StreakBadge({
+  rank,
+  streakDays,
+  compact = false,
+}: {
+  rank: number;
+  streakDays: number;
+  compact?: boolean;
+}) {
+  if (rank < 1 || rank > 10 || streakDays <= 0) return null;
+  const reward = resolveTop10StreakReward(rank, streakDays);
+  const style = reward
+    ? REWARD_TIER_STYLES[reward.id]
+    : {
+        streakText: 'text-slate-300',
+        rewardText: 'text-slate-300',
+        rewardBg: 'bg-slate-900/80 border-slate-600/60',
+        flameText: 'text-orange-300',
+      };
+
+  return (
+    <span
+      data-testid="top10-streak-indicator"
+      data-streak-days={streakDays}
+      data-reward-tier={reward?.id ?? 'none'}
+      title={
+        reward
+          ? `Top 10 Streak: ${streakDays} day${streakDays === 1 ? '' : 's'} · Unlocked ${reward.name} (${reward.bonusSummary})`
+          : `Top 10 Streak: ${streakDays} day · Hold Top 10 for 2+ days to unlock tier rewards`
+      }
+      className={`inline-flex items-center gap-1 min-w-0 max-w-full ${compact ? 'flex-wrap justify-center' : ''}`}
+    >
+      <span
+        className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#0c1b36]/90 border border-orange-400/40 text-[9px] sm:text-[10px] font-black tabular-nums leading-none shrink-0 ${style.streakText}`}
+      >
+        <Flame className={`w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0 ${style.flameText}`} />
+        <span>{streakDays}d</span>
+      </span>
+      {reward && (
+        <span
+          data-testid="top10-reward-tag"
+          className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wide leading-none truncate max-w-[132px] sm:max-w-[164px] ${style.rewardBg} ${style.rewardText}`}
+        >
+          <Gift className="w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0" />
+          <span className="truncate">{compact ? reward.shortLabel : reward.name}</span>
+        </span>
+      )}
+    </span>
+  );
+}
+
 export function DailyLeaderboardModal({
   entries,
   save,
@@ -910,6 +1311,8 @@ export function DailyLeaderboardModal({
   const listContainerRef = useRef<HTMLDivElement | null>(null);
   const localRowRef = useRef<HTMLDivElement | null>(null);
 
+  const dailyTrophyMap = useMemo(() => resolveDailyTrophyTiers(entries), [entries]);
+
   const sortedEntries = [...entries].sort((a, b) => {
     const aVal = tab === 'weekly' ? a.todayDistance : a.bestDistance;
     const bVal = tab === 'weekly' ? b.todayDistance : b.bestDistance;
@@ -921,11 +1324,22 @@ export function DailyLeaderboardModal({
   const top1 = sortedEntries[0] ?? null;
   const top2 = sortedEntries[1] ?? null;
   const top3 = sortedEntries[2] ?? null;
+  const top1Trophy = getDailyTrophyForRow(top1, dailyTrophyMap);
+  const top2Trophy = getDailyTrophyForRow(top2, dailyTrophyMap);
+  const top3Trophy = getDailyTrophyForRow(top3, dailyTrophyMap);
+  const localStreakBase = Math.max(1, save.dailyRewardStreak || 1);
+  const top1Streak = resolveTop10StreakDays(top1, 1, localStreakBase);
+  const top2Streak = resolveTop10StreakDays(top2, 2, localStreakBase);
+  const top3Streak = resolveTop10StreakDays(top3, 3, localStreakBase);
   const restEntries = sortedEntries.slice(3);
 
   const localIndex = sortedEntries.findIndex((e) => e.isLocal);
   const localRank = localIndex >= 0 ? localIndex + 1 : sortedEntries.length + 1;
   const localEntry = localIndex >= 0 ? sortedEntries[localIndex] : null;
+  const localTrophy = getDailyTrophyForRow(localEntry, dailyTrophyMap);
+  const localStreakDays = resolveTop10StreakDays(localEntry, localRank, localStreakBase);
+  const localStreakReward = resolveTop10StreakReward(localRank, localStreakDays);
+  const nextLocalReward = getNextStreakRewardTier(localStreakDays);
   const localMetric = localEntry
     ? tab === 'weekly'
       ? localEntry.todayDistance
@@ -1017,12 +1431,50 @@ export function DailyLeaderboardModal({
           </button>
         </header>
 
-        {/* Weekly / All-Time Filter Switch */}
-        <div className="flex items-center justify-end shrink-0">
+        {/* Top-10 Multi-Day Streak Tier Rewards + Daily / All-Time Filter Switch */}
+        <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div
+            data-testid="leaderboard-tier-rewards-strip"
+            className="flex items-center gap-1.5 flex-wrap px-2.5 py-1.5 rounded-xl bg-[#08152e]/90 border border-amber-400/35 shadow-[0_4px_14px_rgba(0,0,0,0.45)] min-w-0 flex-1"
+          >
+            <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-amber-300 shrink-0">
+              <Gift className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+              <span>Top 10 Streak</span>
+            </span>
+            <div className="flex items-center gap-1 flex-wrap min-w-0">
+              {LEADERBOARD_STREAK_REWARD_TIERS.map((tier) => {
+                const isUnlocked = localRank <= 10 && localStreakDays >= tier.minDays;
+                const tierColor =
+                  tier.id === 'weekly_loot_crate'
+                    ? isUnlocked
+                      ? 'bg-amber-500/25 border-amber-300 text-amber-100'
+                      : 'bg-amber-950/45 border-amber-400/35 text-amber-200/85'
+                    : tier.id === 'elite_crate'
+                      ? isUnlocked
+                        ? 'bg-cyan-500/25 border-cyan-300 text-cyan-100'
+                        : 'bg-cyan-950/45 border-cyan-400/35 text-cyan-200/85'
+                      : isUnlocked
+                        ? 'bg-emerald-500/25 border-emerald-300 text-emerald-100'
+                        : 'bg-emerald-950/45 border-emerald-400/35 text-emerald-200/85';
+                return (
+                  <span
+                    key={tier.id}
+                    data-testid={`tier-reward-pill-${tier.id}`}
+                    title={`${tier.minDays}+ Days in Top 10: ${tier.name} (${tier.bonusSummary})`}
+                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[9px] sm:text-[10px] font-extrabold leading-none whitespace-nowrap ${tierColor}`}
+                  >
+                    <span className="tabular-nums opacity-90">{tier.minDays}d+</span>
+                    <span>{tier.shortLabel}</span>
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+
           <div
             role="tablist"
             aria-label="Leaderboard timeframe"
-            className="inline-flex items-center p-0.5 rounded-lg bg-[#09142b]/90 border border-cyan-400/45 shadow-[0_4px_14px_rgba(0,0,0,0.5)]"
+            className="inline-flex items-center p-0.5 rounded-lg bg-[#09142b]/90 border border-cyan-400/45 shadow-[0_4px_14px_rgba(0,0,0,0.5)] shrink-0"
           >
             <button
               type="button"
@@ -1036,7 +1488,7 @@ export function DailyLeaderboardModal({
                   : 'text-slate-300 hover:text-white'
               }`}
             >
-              Weekly
+              Daily
             </button>
             <button
               type="button"
@@ -1055,24 +1507,32 @@ export function DailyLeaderboardModal({
           </div>
         </div>
 
-        {/* Top-3 Neon Podium (#2 Silver-Cyan Left, #1 Elevated Gold Crown Center, #3 Bronze-Orange Right) */}
+        {/* Top-3 Neon Podium (#2 Silver Left, #1 Elevated Gold Center, #3 Bronze Right) */}
         <div className="grid grid-cols-3 items-end gap-2 sm:gap-3 pt-4 shrink-0" data-testid="leaderboard-podium">
           {/* #2 Podium Card */}
           <div
             data-testid="podium-rank-2"
-            className={`relative rounded-xl bg-gradient-to-b from-[#0f243d]/92 via-[#09182e]/95 to-[#071122]/96 border-2 p-2 sm:p-2.5 flex flex-col items-center text-center shadow-[0_0_20px_rgba(56,189,248,0.22)] ${
+            data-trophy-tier={top2Trophy ?? 'none'}
+            className={`relative rounded-xl bg-gradient-to-b from-[#17253a]/94 via-[#0d192d]/96 to-[#071122]/96 border-2 p-2 sm:p-2.5 flex flex-col items-center text-center shadow-[0_0_20px_rgba(203,213,225,0.2)] ${
               top2?.isLocal && highlightLocal
-                ? 'border-white shadow-[0_0_28px_rgba(56,189,248,0.7)]'
-                : 'border-cyan-400/75'
+                ? 'border-white shadow-[0_0_28px_rgba(226,232,240,0.75)]'
+                : top2Trophy === 'silver'
+                  ? 'border-slate-300/85'
+                  : 'border-cyan-400/75'
             }`}
           >
-            <div className="w-full flex items-center justify-between text-[11px] sm:text-xs font-black leading-none mb-1.5">
-              <span className="text-slate-200">#2</span>
-              <span className="inline-flex items-center gap-0.5 text-slate-200">
-                <span className="w-4 h-4 rounded-full bg-slate-200 text-slate-950 text-[9px] font-black inline-flex items-center justify-center">
-                  2
-                </span>
-              </span>
+            {/* Subtle brushed-silver top sheen */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-3 top-0 h-[2px] rounded-full bg-gradient-to-r from-transparent via-slate-200 to-transparent opacity-80"
+            />
+            <div className="w-full flex items-center justify-between gap-1 text-[11px] sm:text-xs font-black leading-none mb-1.5">
+              <span className="text-slate-200 tabular-nums">#2</span>
+              {top2Trophy ? (
+                <DailyTrophyIndicator tier={top2Trophy} size="sm" />
+              ) : (
+                <span className="text-[10px] font-bold text-slate-400 tabular-nums">2nd</span>
+              )}
             </div>
             {top2 ? (
               <>
@@ -1120,13 +1580,16 @@ export function DailyLeaderboardModal({
                   size="xs"
                   className="mt-0.5"
                 />
-                <span className="text-xs sm:text-sm font-black text-cyan-300 tabular-nums">
+                <span className="text-xs sm:text-sm font-black text-slate-100 tabular-nums">
                   {getMetric(top2).toLocaleString()} M
                 </span>
+                <div className="mt-1">
+                  <Top10StreakBadge rank={2} streakDays={top2Streak} compact />
+                </div>
               </>
             ) : (
-              <div className="py-5 flex flex-col items-center justify-center opacity-55">
-                <Trophy className="w-7 h-7 text-cyan-300/70 mb-1" />
+              <div className="py-5 flex flex-col items-center justify-center opacity-60">
+                <DailyTrophySvg tier="silver" className="w-7 h-7 opacity-65 mb-1" />
                 <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-300">
                   Open #2
                 </span>
@@ -1138,6 +1601,7 @@ export function DailyLeaderboardModal({
           {/* #1 Podium Card (Elevated Center with Subtle Pulsing Aura & Floating Gold Crown) */}
           <div
             data-testid="podium-rank-1"
+            data-trophy-tier={top1Trophy ?? 'none'}
             className={`lb-top-player-pulse relative -mt-4 rounded-xl bg-gradient-to-b from-[#33240a]/96 via-[#181726]/98 to-[#0a1122]/98 border-2 p-2.5 sm:p-3 flex flex-col items-center text-center transition-colors ${
               top1?.isLocal && highlightLocal
                 ? 'border-yellow-200 shadow-[0_0_40px_rgba(250,204,21,0.9)]'
@@ -1155,14 +1619,13 @@ export function DailyLeaderboardModal({
               <Crown className="lb-crown-float w-8 h-8 sm:w-9 sm:h-9 text-amber-300 fill-amber-400" />
             </div>
 
-            <div className="w-full flex items-center justify-between text-xs sm:text-sm font-black leading-none mb-1.5">
-              <span className="px-1.5 py-0.5 rounded bg-amber-400/20 border border-amber-300/50 text-amber-200 text-[10px] sm:text-xs">
-                #1
-              </span>
-              <span className="inline-flex items-center gap-0.5 text-amber-300">
-                <Crown className="w-3.5 h-3.5 fill-amber-400 text-amber-300" />
-                <span>1</span>
-              </span>
+            <div className="w-full flex items-center justify-between gap-1 text-xs sm:text-sm font-black leading-none mb-1.5">
+              <span className="text-amber-200 text-[11px] sm:text-xs tabular-nums">#1</span>
+              {top1Trophy ? (
+                <DailyTrophyIndicator tier={top1Trophy} size="sm" />
+              ) : (
+                <span className="text-[10px] font-bold text-amber-200/75 tabular-nums">1st</span>
+              )}
             </div>
 
             {top1 ? (
@@ -1223,10 +1686,13 @@ export function DailyLeaderboardModal({
                 <span className="text-[9px] sm:text-[10px] font-bold text-amber-200/85 tabular-nums truncate w-full">
                   HighScore: {top1.bestDistance.toLocaleString()} M
                 </span>
+                <div className="mt-1">
+                  <Top10StreakBadge rank={1} streakDays={top1Streak} compact />
+                </div>
               </>
             ) : (
-              <div className="py-6 flex flex-col items-center justify-center opacity-65">
-                <Crown className="w-8 h-8 text-amber-300 mb-1" />
+              <div className="py-6 flex flex-col items-center justify-center opacity-70">
+                <DailyTrophySvg tier="gold" className="w-8 h-8 opacity-70 mb-1" />
                 <span className="text-[10px] font-extrabold uppercase tracking-wider text-amber-200">
                   Claim #1
                 </span>
@@ -1237,17 +1703,25 @@ export function DailyLeaderboardModal({
           {/* #3 Podium Card */}
           <div
             data-testid="podium-rank-3"
+            data-trophy-tier={top3Trophy ?? 'none'}
             className={`relative rounded-xl bg-gradient-to-b from-[#2b1812]/92 via-[#151526]/95 to-[#091122]/96 border-2 p-2 sm:p-2.5 flex flex-col items-center text-center shadow-[0_0_20px_rgba(251,146,60,0.24)] ${
               top3?.isLocal && highlightLocal
                 ? 'border-orange-200 shadow-[0_0_28px_rgba(251,146,60,0.7)]'
-                : 'border-orange-400/75'
+                : 'border-orange-400/80'
             }`}
           >
-            <div className="w-full flex items-center justify-between text-[11px] sm:text-xs font-black leading-none mb-1.5">
-              <span className="text-orange-200">#3</span>
-              <span className="w-4 h-4 rounded-full bg-orange-400 text-slate-950 text-[9px] font-black inline-flex items-center justify-center">
-                3
-              </span>
+            {/* Subtle burnished-bronze top sheen */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-3 top-0 h-[2px] rounded-full bg-gradient-to-r from-transparent via-orange-300 to-transparent opacity-80"
+            />
+            <div className="w-full flex items-center justify-between gap-1 text-[11px] sm:text-xs font-black leading-none mb-1.5">
+              <span className="text-orange-200 tabular-nums">#3</span>
+              {top3Trophy ? (
+                <DailyTrophyIndicator tier={top3Trophy} size="sm" />
+              ) : (
+                <span className="text-[10px] font-bold text-orange-200/70 tabular-nums">3rd</span>
+              )}
             </div>
             {top3 ? (
               <>
@@ -1298,10 +1772,13 @@ export function DailyLeaderboardModal({
                 <span className="text-xs sm:text-sm font-black text-orange-300 tabular-nums">
                   {getMetric(top3).toLocaleString()} M
                 </span>
+                <div className="mt-1">
+                  <Top10StreakBadge rank={3} streakDays={top3Streak} compact />
+                </div>
               </>
             ) : (
-              <div className="py-5 flex flex-col items-center justify-center opacity-55">
-                <Trophy className="w-7 h-7 text-orange-300/70 mb-1" />
+              <div className="py-5 flex flex-col items-center justify-center opacity-60">
+                <DailyTrophySvg tier="bronze" className="w-7 h-7 opacity-65 mb-1" />
                 <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-300">
                   Open #3
                 </span>
@@ -1320,11 +1797,15 @@ export function DailyLeaderboardModal({
             restEntries.map((row, idx) => {
               const rank = idx + 4;
               const isLocal = Boolean(row.isLocal);
+              const rowTrophy = getDailyTrophyForRow(row, dailyTrophyMap);
+              const rowStreakDays = resolveTop10StreakDays(row, rank, localStreakBase);
               return (
                 <div
                   key={row.entryId}
                   ref={isLocal ? localRowRef : undefined}
                   data-testid="leaderboard-row"
+                  data-trophy-tier={rowTrophy ?? 'none'}
+                  data-streak-days={rowStreakDays}
                   className={`flex items-center gap-2.5 sm:gap-3 px-3 py-2 rounded-xl border transition-all duration-150 ${
                     isLocal
                       ? 'bg-[#0c2648]/96 border-cyan-300 shadow-[0_0_18px_rgba(34,211,238,0.35),inset_0_1px_0_rgba(255,255,255,0.22)]'
@@ -1359,15 +1840,16 @@ export function DailyLeaderboardModal({
                   })()}
 
                   <div className="min-w-0 flex-1 flex flex-col leading-tight">
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="text-xs sm:text-base font-black uppercase tracking-wider text-white truncate">
                         {row.playerName}
                       </span>
                       {isLocal && (
-                        <span className="px-1.5 py-0.5 rounded bg-cyan-400 text-slate-950 text-[9px] font-black uppercase shrink-0">
-                          YOU
+                        <span className="text-[10px] font-black uppercase tracking-wider text-cyan-300 shrink-0">
+                          · YOU
                         </span>
                       )}
+                      {rowTrophy && <DailyTrophyIndicator tier={rowTrophy} size="sm" />}
                       <HardAchievementBadgeStrip
                         metrics={
                           isLocal
@@ -1386,12 +1868,21 @@ export function DailyLeaderboardModal({
                         size="xs"
                       />
                     </div>
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 truncate">
-                      {row.title}
-                    </span>
+                    <div className="mt-0.5 flex items-center gap-1.5 flex-wrap">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 truncate">
+                        {row.title}
+                      </span>
+                      {rowStreakDays > 0 && (
+                        <Top10StreakBadge rank={rank} streakDays={rowStreakDays} />
+                      )}
+                    </div>
                   </div>
 
-                  <CyberRankCrestSvg rank={rank} />
+                  {rowTrophy ? (
+                    <DailyTrophySvg tier={rowTrophy} className="w-7 h-7 sm:w-8 sm:h-8" />
+                  ) : (
+                    <CyberRankCrestSvg rank={rank} />
+                  )}
 
                   <span className="text-sm sm:text-lg font-black text-white tabular-nums shrink-0 ml-1">
                     {getMetric(row).toLocaleString()} M
@@ -1415,6 +1906,7 @@ export function DailyLeaderboardModal({
         {/* Pinned Bottom Glowing Cyan YOU Card (Matches Reference Image Bottom Bar) */}
         <div
           data-testid="leaderboard-you-card"
+          data-trophy-tier={localTrophy ?? 'none'}
           className="relative mt-1 rounded-2xl bg-gradient-to-r from-[#092344]/96 via-[#0c2a50]/96 to-[#081d3a]/96 border-2 border-cyan-400 px-3 py-2.5 sm:px-4 sm:py-3 shadow-[0_0_26px_rgba(34,211,238,0.42),inset_0_1px_0_rgba(255,255,255,0.35)] shrink-0"
         >
           <span className="absolute -top-3 left-3 px-2.5 py-0.5 rounded-md bg-cyan-300 text-slate-950 text-[10px] font-black uppercase tracking-wider shadow-[0_2px_8px_rgba(34,211,238,0.6)]">
@@ -1439,6 +1931,10 @@ export function DailyLeaderboardModal({
                 <span className="text-xs sm:text-lg font-black uppercase tracking-wide text-amber-300 truncate">
                   YOU ({save.playerName})
                 </span>
+                {localTrophy && <DailyTrophyIndicator tier={localTrophy} size="sm" />}
+                {localStreakDays > 0 && (
+                  <Top10StreakBadge rank={localRank} streakDays={localStreakDays} />
+                )}
                 <HardAchievementBadgeStrip
                   metrics={{
                     level: runnerLevel,
@@ -1457,6 +1953,16 @@ export function DailyLeaderboardModal({
                 <span className="text-[10px] sm:text-[11px] font-bold text-slate-200 tabular-nums">
                   Score: <span className="text-amber-200">{localMetric.toLocaleString()} M</span>
                 </span>
+                {localRank <= 10 && nextLocalReward && (
+                  <span className="text-[9px] sm:text-[10px] font-bold text-amber-200/90 whitespace-nowrap">
+                    Next: {nextLocalReward.name} ({nextLocalReward.minDays}d)
+                  </span>
+                )}
+                {localRank <= 10 && !nextLocalReward && localStreakReward && (
+                  <span className="text-[9px] sm:text-[10px] font-extrabold text-amber-300 whitespace-nowrap">
+                    {localStreakReward.name} Active
+                  </span>
+                )}
               </div>
               {/* Distance Level Progress Bar */}
               <div className="mt-1.5 flex items-center gap-2">

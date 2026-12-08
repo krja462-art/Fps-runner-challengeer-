@@ -670,13 +670,34 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     rctx.fillRect(cx + 10, 0, 38, 1024);
   }
 
-  // Photorealistic rain-slicked longitudinal asphalt sheen streaks (natural wet highway film without circular blobs)
+  // Photorealistic rain-slicked longitudinal asphalt sheen streaks & subtle curbside drainage darkening
+  const curbShadeL = rctx.createLinearGradient(0, 0, 44, 0);
+  curbShadeL.addColorStop(0, 'rgba(3, 6, 12, 0.56)');
+  curbShadeL.addColorStop(1, 'rgba(3, 6, 12, 0)');
+  rctx.fillStyle = curbShadeL;
+  rctx.fillRect(0, 0, 44, 1024);
+
+  const curbShadeR = rctx.createLinearGradient(468, 0, 512, 0);
+  curbShadeR.addColorStop(0, 'rgba(3, 6, 12, 0)');
+  curbShadeR.addColorStop(1, 'rgba(3, 6, 12, 0.56)');
+  rctx.fillStyle = curbShadeR;
+  rctx.fillRect(468, 0, 44, 1024);
+
+  // Subtle realistic road resurfacing bitumen patches for authentic urban highway patina
+  rctx.fillStyle = 'rgba(7, 10, 16, 0.24)';
+  rctx.fillRect(72, 310, 74, 118);
+  rctx.fillRect(352, 642, 82, 96);
+  rctx.strokeStyle = 'rgba(4, 6, 10, 0.58)';
+  rctx.lineWidth = 1.4;
+  rctx.strokeRect(72, 310, 74, 118);
+  rctx.strokeRect(352, 642, 82, 96);
+
   const puddleTints = [
-    'rgba(56, 189, 248, 0.045)',
-    'rgba(244, 63, 94, 0.032)',
-    'rgba(251, 191, 36, 0.038)',
-    'rgba(148, 197, 255, 0.04)',
-    'rgba(6, 10, 18, 0.22)',
+    'rgba(56, 189, 248, 0.055)',
+    'rgba(244, 63, 94, 0.036)',
+    'rgba(251, 191, 36, 0.044)',
+    'rgba(186, 218, 255, 0.052)',
+    'rgba(6, 10, 18, 0.24)',
   ];
   for (let i = 0; i < 24; i++) {
     const px = 42 + hashFloat(i * 7 + 501) * 428;
@@ -685,7 +706,7 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     const ry = 110 + hashFloat(i * 7 + 504) * 180;
     const pg = rctx.createRadialGradient(px, py, 6, px, py, ry);
     pg.addColorStop(0, puddleTints[i % puddleTints.length]);
-    pg.addColorStop(0.55, 'rgba(8, 12, 20, 0.08)');
+    pg.addColorStop(0.55, 'rgba(8, 12, 20, 0.09)');
     pg.addColorStop(1, 'rgba(7, 10, 16, 0)');
     rctx.fillStyle = pg;
     rctx.beginPath();
@@ -875,21 +896,21 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     rgctx.fillStyle = i % 2 === 0 ? '#dfdfdf' : '#808080';
     rgctx.fillRect(rx, ry, 1.2, 1.2);
   }
-  // Smooth polished wet tire tracks catching sharp specular sky/headlight reflections
+  // Smooth polished wet tire tracks catching sharp realistic specular sky & headlight reflections
   for (const cx of laneCenters) {
-    rgctx.fillStyle = 'rgba(34, 34, 34, 0.62)';
+    rgctx.fillStyle = 'rgba(26, 26, 26, 0.68)';
     rgctx.fillRect(cx - 44, 0, 28, 1024);
     rgctx.fillRect(cx + 16, 0, 28, 1024);
   }
-  // Natural damp rainwater sheen bands (soft specular contrast without artificial circular discs)
+  // Natural damp rainwater sheen bands (physically realistic specular contrast without artificial circular discs)
   for (let i = 0; i < 24; i++) {
     const px = 42 + hashFloat(i * 7 + 501) * 428;
     const py = hashFloat(i * 7 + 502) * 1024;
     const rx = 24 + hashFloat(i * 7 + 503) * 38;
     const ry = 110 + hashFloat(i * 7 + 504) * 180;
     const pg = rgctx.createRadialGradient(px, py, 8, px, py, ry);
-    pg.addColorStop(0, 'rgba(54, 54, 54, 0.65)');
-    pg.addColorStop(0.55, 'rgba(92, 92, 92, 0.35)');
+    pg.addColorStop(0, 'rgba(40, 40, 40, 0.74)');
+    pg.addColorStop(0.55, 'rgba(84, 84, 84, 0.42)');
     pg.addColorStop(1, 'rgba(200, 200, 200, 0)');
     rgctx.fillStyle = pg;
     rgctx.beginPath();
@@ -1258,13 +1279,22 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
       gctx.fillStyle = 'rgba(4, 8, 16, 0.66)';
       gctx.fillRect(x + 2, y + 8, 28, 4.5);
       if (isLit) {
-        gctx.fillStyle = 'rgba(255, 250, 235, 0.34)';
+        gctx.fillStyle = 'rgba(255, 250, 235, 0.38)';
         gctx.fillRect(x + 5, y + 13.5, 22, 1.8);
-        // Subtle vertical office partition / blind silhouette
+        // Subtle architectural Venetian blind slats & warm desk silhouette depth
+        if (h > 0.62 && h <= 0.78) {
+          gctx.fillStyle = 'rgba(10, 16, 28, 0.26)';
+          gctx.fillRect(x + 2, y + 12, 28, 1.4);
+          gctx.fillRect(x + 2, y + 15.5, 28, 1.4);
+        }
+        // Subtle vertical office partition / structural column silhouette
         if (h > 0.72) {
-          gctx.fillStyle = 'rgba(8, 14, 24, 0.28)';
+          gctx.fillStyle = 'rgba(8, 14, 24, 0.32)';
           gctx.fillRect(x + 15, y + 15, 2.2, 16);
         }
+        // Subtle warm interior floor bounce glow at sill line
+        gctx.fillStyle = 'rgba(255, 226, 175, 0.16)';
+        gctx.fillRect(x + 3, y + 26.5, 26, 3.5);
       }
       // Sky-lobby architectural X-bracing diagonal structural truss
       if (isSkyLobby) {

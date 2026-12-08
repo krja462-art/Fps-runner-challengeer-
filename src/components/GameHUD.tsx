@@ -116,10 +116,10 @@ function SquadMemberCard({
       {/* Sharp Framed Runner Avatar (Clean Frame — No Slot Number Badge) */}
       <div className="relative shrink-0">
         <PlayerAvatarSvg
-          className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg ${runner.isLocalPlayer && localFrameId ? '' : `border-2 ${avatarBorder}`} shadow-[0_2px_8px_rgba(0,0,0,0.65)]`}
+          className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg ${(runner.isLocalPlayer && localFrameId) || runner.aiFrameId ? '' : `border-2 ${avatarBorder}`} shadow-[0_2px_8px_rgba(0,0,0,0.65)]`}
           avatarStyle={runner.avatarId}
-          avatarId={runner.isLocalPlayer ? localAvatarId : undefined}
-          frameId={runner.isLocalPlayer ? localFrameId : undefined}
+          avatarId={runner.isLocalPlayer ? localAvatarId : runner.aiCatalogAvatarId}
+          frameId={runner.isLocalPlayer ? localFrameId : runner.aiFrameId}
           photoUrl={runner.isLocalPlayer ? localPhotoUrl : ''}
         />
         {speaking && (

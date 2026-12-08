@@ -14,6 +14,7 @@ import {
   DAILY_AD_REWARD_COINS,
   DEFAULT_GAME_SETTINGS,
   dismissWelcomeGiftModal,
+  generateDailyRewardSchedule,
   getHoverboardSpeedBoostPct,
   getHoverboardSpeedMultiplier,
   getMagnetDuration,
@@ -282,5 +283,82 @@ test('computeTopHardBadgesForProfile returns up to 3 hardest badges ordered by r
     legend.map((b) => b.id),
     'hard badges should scale dynamically with user level and distance',
   );
+});
+
+test('automated 7-day Daily Reward system rotates Coins, HD Avatars, Avatar Frames, and scales across Cycle 2+', () => {
+  let state = createDefaultSaveData();
+  const days = [
+    '2026-12-01',
+    '2026-12-02',
+    '2026-12-03',
+    '2026-12-04',
+    '2026-12-05',
+    '2026-12-06',
+    '2026-12-07',
+    '2026-12-08',
+  ];
+
+  const scheduleCycle1 = generateDailyRewardSchedule(state, days[0]);
+  assert.equal(scheduleCycle1.cycleNumber, 1);
+  assert.equal(scheduleCycle1.slots.length, 7);
+  assert.equal(scheduleCycle1.slots[0].kind, 'coins');
+  assert.equal(scheduleCycle1.slots[1].kind, 'avatar');
+  assert.equal(scheduleCycle1.slots[2].kind, 'coins');
+  assert.equal(scheduleCycle1.slots[3].kind, 'frame');
+  assert.equal(scheduleCycle1.slots[4].kind, 'coins');
+  assert.equal(scheduleCycle1.slots[5].kind, 'avatar');
+  assert.equal(scheduleCycle1.slots[6].kind, 'mega_bundle');
+  assert.notEqual(
+    scheduleCycle1.slots[1].avatarId,
+    scheduleCycle1.slots[5].avatarId,
+    'Day 2 and Day 6 should auto-select distinct HD Avatars',
+  );
+  assert.notEqual(
+    scheduleCycle1.slots[3].frameId,
+    scheduleCycle1.slots[6].frameId,
+    'Day 4 and Day 7 should auto-select distinct Avatar Frames',
+  );
+
+  // Claim all 7 days consecutively
+  const d1 = claimDailyAdReward(state, days[0]);
+  assert.equal(d1.claimed, true);
+  assert.equal(d1.rewardCoins, 200);
+  state = d1.save;
+
+  const d2 = claimDailyAdReward(state, days[1]);
+  assert.equal(d2.claimed, true);
+  assert.ok(d2.unlockedAvatarId, 'Day 2 should unlock an HD Avatar portrait');
+  assert.ok(d2.save.unlockedAvatars.includes(d2.unlockedAvatarId!));
+  state = d2.save;
+
+  const d3 = claimDailyAdReward(state, days[2]);
+  assert.equal(d3.rewardCoins, 300);
+  state = d3.save;
+
+  const d4 = claimDailyAdReward(state, days[3]);
+  assert.ok(d4.unlockedFrameId, 'Day 4 should unlock an Avatar Frame');
+  assert.ok(d4.save.unlockedAvatarFrames.includes(d4.unlockedFrameId!));
+  state = d4.save;
+
+  const d5 = claimDailyAdReward(state, days[4]);
+  assert.equal(d5.rewardCoins, 400);
+  state = d5.save;
+
+  const d6 = claimDailyAdReward(state, days[5]);
+  assert.ok(d6.unlockedAvatarId, 'Day 6 should unlock a second distinct HD Avatar');
+  assert.notEqual(d6.unlockedAvatarId, d2.unlockedAvatarId);
+  state = d6.save;
+
+  const d7 = claimDailyAdReward(state, days[6]);
+  assert.ok(d7.unlockedFrameId, 'Day 7 Mega Drop should unlock a Legendary/Epic Frame');
+  assert.ok(d7.rewardCoins >= 500, 'Day 7 Mega Drop should also grant 500+ bonus coins');
+  assert.equal(d7.streak, 7);
+  state = d7.save;
+
+  // Day 8 automatically starts Cycle 2 with scaled Day 1 coins (+250) and fresh unowned cosmetics
+  const d8 = claimDailyAdReward(state, days[7]);
+  assert.equal(d8.cycleNumber, 2);
+  assert.equal(d8.dayInCycle, 1);
+  assert.equal(d8.rewardCoins, 250);
 });
 

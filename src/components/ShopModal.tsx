@@ -177,24 +177,24 @@ export function ShopModal({
   return (
     <div
       data-testid="shop-modal"
-      className="fixed inset-0 z-[55] flex items-center justify-center bg-slate-950/90 px-2 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-4"
+      className="fixed inset-0 z-[55] w-screen h-[100dvh] bg-[#08101f] text-white flex flex-col overflow-hidden"
     >
-      <div className="relative w-full max-w-[840px] max-h-[92vh] flex flex-col rounded-2xl border border-slate-700/80 bg-[#08101f] shadow-[0_28px_80px_rgba(0,0,0,0.85)] text-white overflow-hidden">
+      <div className="relative w-full max-w-5xl mx-auto h-full flex flex-col bg-[#08101f] text-white overflow-hidden">
         {/* Clean Top Header */}
-        <header className="flex items-center justify-between gap-4 px-5 py-4 border-b border-slate-800/90 bg-[#0a1426] shrink-0">
+        <header className="flex items-center justify-between gap-3 px-4 sm:px-5 pt-[max(0.85rem,env(safe-area-inset-top))] pb-3.5 border-b border-slate-800/90 bg-[#0a1426] shrink-0">
           <div className="min-w-0">
-            <h2 className="text-lg sm:text-xl font-black tracking-wide text-white whitespace-nowrap">
+            <h2 className="text-base sm:text-xl font-black tracking-wide text-white truncate">
               RGM Armory Shop
             </h2>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
             <div
               data-testid="shop-coin-balance"
-              className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-900 border border-amber-400/40"
+              className="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 rounded-lg bg-slate-900 border border-amber-400/40"
             >
               <CoinSvgIcon className="w-4 h-4 shrink-0" />
-              <span className="text-sm font-black text-amber-300 tabular-nums">
+              <span className="text-xs sm:text-sm font-black text-amber-300 tabular-nums">
                 {save.coins.toLocaleString()}
               </span>
             </div>
@@ -211,7 +211,7 @@ export function ShopModal({
         </header>
 
         {/* Clean Single-Line 3-Tab Navigation (Avatars, Frames, Boosters) */}
-        <div className="px-5 py-3 border-b border-slate-800/80 bg-[#091223] shrink-0">
+        <div className="px-4 sm:px-5 py-2.5 border-b border-slate-800/80 bg-[#091223] shrink-0">
           <div
             role="tablist"
             aria-label="Shop categories"
@@ -367,17 +367,17 @@ export function ShopModal({
               </div>
             </div>
 
-            {/* Series Filter Bar (All / Series I / Series II New 20) */}
-            <div className="shrink-0 px-5 py-2 border-b border-slate-800/70 bg-[#081020] flex items-center justify-between gap-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+            {/* Series Filter Bar (All / Series I / Series II) — responsive zero-clip layout on APK */}
+            <div className="shrink-0 px-3.5 sm:px-5 py-2 border-b border-slate-800/70 bg-[#081020] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5">
+              <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 Collection Filter
               </span>
-              <div className="inline-flex items-center gap-1 p-0.5 rounded-lg bg-slate-950 border border-slate-800">
+              <div className="grid grid-cols-3 sm:inline-flex items-center gap-1 p-0.5 rounded-lg bg-slate-950 border border-slate-800 w-full sm:w-auto">
                 {(
                   [
                     { id: 'all' as const, label: `All (${showcaseTotalCount})` },
                     { id: 'series1' as const, label: 'Series I (20)' },
-                    { id: 'series2' as const, label: 'Series II (20 New)' },
+                    { id: 'series2' as const, label: 'Series II (20)' },
                   ] as const
                 ).map((opt) => (
                   <button
@@ -385,7 +385,7 @@ export function ShopModal({
                     type="button"
                     data-testid={`shop-series-${opt.id}`}
                     onClick={() => setSeriesFilter(opt.id)}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                    className={`px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-md text-[11px] font-bold text-center whitespace-nowrap transition-colors cursor-pointer ${
                       seriesFilter === opt.id
                         ? 'bg-cyan-500/25 text-white border border-cyan-400/50'
                         : 'text-slate-400 hover:text-slate-200 border border-transparent'
@@ -398,7 +398,7 @@ export function ShopModal({
             </div>
 
             {/* 40-Item Scrollable Grid: Clean, Uncluttered Cards */}
-            <div className="flex-1 min-h-0 overflow-y-auto px-5 pt-4 pb-[max(2.25rem,env(safe-area-inset-bottom))]">
+            <div className="flex-1 min-h-0 overflow-y-auto px-3.5 sm:px-5 pt-4 pb-[max(2.5rem,env(safe-area-inset-bottom))]">
               {activeTab === 'avatars' ? (
                 <div
                   data-testid="shop-avatars-grid"

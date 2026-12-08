@@ -30,11 +30,68 @@ export interface SquadRunner {
   level: number;
   badgeLabel: string;
   powerRatio: number;
-  isHuman: true;
+  isHuman: boolean;
   isLocalPlayer: boolean;
+  isAi?: boolean;
+  aiCatalogAvatarId?: string;
+  aiFrameId?: string;
+  aiPaceMps?: number;
+  aiTargetCrashSec?: number;
+  aiWavePhase?: number;
   distance: number;
   alive: boolean;
   eliminatedAtSec: number | null;
+}
+
+export interface SoloAiRivalProfile {
+  id: string;
+  playerName: string;
+  avatarStyle: AvatarStyle;
+  avatarCatalogId: string;
+  frameId: string;
+  basePaceMps: number;
+  baseEnduranceSec: number;
+  levelOffset: number;
+  wavePhase: number;
+}
+
+export const SOLO_AI_RIVAL_POOL: readonly SoloAiRivalProfile[] = [
+  { id: 'ai_nova_x', playerName: 'NOVA_X', avatarStyle: 'human', avatarCatalogId: 'nova_vanguard', frameId: 'frame_stealth_cyan', basePaceMps: 23.4, baseEnduranceSec: 28, levelOffset: 0, wavePhase: 0.4 },
+  { id: 'ai_vortex_9', playerName: 'VORTEX_9', avatarStyle: 'robot', avatarCatalogId: 'obsidian_mech', frameId: 'frame_crimson_pulse', basePaceMps: 24.8, baseEnduranceSec: 34, levelOffset: 1, wavePhase: 1.2 },
+  { id: 'ai_kaze_pro', playerName: 'KAZE_PRO', avatarStyle: 'human', avatarCatalogId: 'jade_ronin', frameId: 'frame_emerald_circuit', basePaceMps: 24.1, baseEnduranceSec: 31, levelOffset: 2, wavePhase: 2.1 },
+  { id: 'ai_apex_zero', playerName: 'APEX_ZERO', avatarStyle: 'robot', avatarCatalogId: 'frost_zero', frameId: 'frame_arctic_frost', basePaceMps: 25.5, baseEnduranceSec: 38, levelOffset: 3, wavePhase: 2.9 },
+  { id: 'ai_cyber_lynx', playerName: 'CYBER_LYNX', avatarStyle: 'human', avatarCatalogId: 'neon_kitsune', frameId: 'frame_neon_orchid', basePaceMps: 23.8, baseEnduranceSec: 30, levelOffset: 1, wavePhase: 3.7 },
+  { id: 'ai_valkyrie', playerName: 'VALKYRIE', avatarStyle: 'human', avatarCatalogId: 'volt_valkyrie', frameId: 'frame_amber_volt', basePaceMps: 25.2, baseEnduranceSec: 36, levelOffset: 2, wavePhase: 4.5 },
+  { id: 'ai_shadow_77', playerName: 'SHADOW_77', avatarStyle: 'human', avatarCatalogId: 'cobalt_ghost', frameId: 'frame_cobalt_grid', basePaceMps: 24.5, baseEnduranceSec: 33, levelOffset: 0, wavePhase: 5.1 },
+  { id: 'ai_volt_rush', playerName: 'VOLT_RUSH', avatarStyle: 'robot', avatarCatalogId: 'chrome_sentinel', frameId: 'frame_titanium_edge', basePaceMps: 26.0, baseEnduranceSec: 40, levelOffset: 4, wavePhase: 0.9 },
+  { id: 'ai_neon_viper', playerName: 'NEON_VIPER', avatarStyle: 'human', avatarCatalogId: 'viper_scout', frameId: 'frame_venom_fang', basePaceMps: 24.3, baseEnduranceSec: 32, levelOffset: 1, wavePhase: 1.8 },
+  { id: 'ai_blitz_kai', playerName: 'BLITZ_KAI', avatarStyle: 'human', avatarCatalogId: 'crimson_blade', frameId: 'frame_solar_flare', basePaceMps: 25.7, baseEnduranceSec: 37, levelOffset: 3, wavePhase: 2.5 },
+  { id: 'ai_titan_04', playerName: 'TITAN_04', avatarStyle: 'robot', avatarCatalogId: 'solar_titan', frameId: 'frame_obsidian_gold', basePaceMps: 24.9, baseEnduranceSec: 35, levelOffset: 2, wavePhase: 3.3 },
+  { id: 'ai_echo_drift', playerName: 'ECHO_DRIFT', avatarStyle: 'human', avatarCatalogId: 'phantom_specter', frameId: 'frame_phantom_eclipse', basePaceMps: 23.6, baseEnduranceSec: 29, levelOffset: 0, wavePhase: 4.1 },
+  { id: 'ai_pulse_ace', playerName: 'PULSE_ACE', avatarStyle: 'human', avatarCatalogId: 'cyber_samurai', frameId: 'frame_samurai_crest', basePaceMps: 26.4, baseEnduranceSec: 42, levelOffset: 4, wavePhase: 4.9 },
+  { id: 'ai_striker_z', playerName: 'STRIKER_Z', avatarStyle: 'human', avatarCatalogId: 'apex_striker', frameId: 'frame_cyber_wings', basePaceMps: 25.0, baseEnduranceSec: 35, levelOffset: 2, wavePhase: 5.6 },
+  { id: 'ai_orion_x', playerName: 'ORION_X', avatarStyle: 'robot', avatarCatalogId: 'quantum_prism', frameId: 'frame_quantum_prism', basePaceMps: 26.8, baseEnduranceSec: 44, levelOffset: 5, wavePhase: 0.2 },
+  { id: 'ai_phantom_v', playerName: 'PHANTOM_V', avatarStyle: 'human', avatarCatalogId: 'inferno_reaper', frameId: 'frame_dragon_scale', basePaceMps: 25.4, baseEnduranceSec: 39, levelOffset: 3, wavePhase: 1.5 },
+];
+
+/**
+ * Picks a fresh AI opponent for Solo 1v1 matches, strictly excluding the previous
+ * match's AI rival so every Solo run faces a brand-new opponent.
+ */
+export function pickNextSoloAiOpponent(
+  previousAiId?: string | null,
+  rng: () => number = Math.random,
+): SoloAiRivalProfile {
+  const candidates = previousAiId
+    ? SOLO_AI_RIVAL_POOL.filter((p) => p.id !== previousAiId && p.playerName !== previousAiId)
+    : SOLO_AI_RIVAL_POOL;
+  const pool = candidates.length > 0 ? candidates : SOLO_AI_RIVAL_POOL;
+  const clampedRng = Math.max(0, Math.min(0.999999, Number.isFinite(rng()) ? rng() : 0));
+  return pool[Math.floor(clampedRng * pool.length)] ?? pool[0];
+}
+
+export function isSoloAiMatch(state: SquadMatchState): boolean {
+  return state.runners.some((r) => r.isAi === true);
 }
 
 export interface SquadMatchState {
@@ -243,6 +300,86 @@ export function createSquadRoster(params: {
   };
 }
 
+/**
+ * Builds a Solo 1v1 match roster pitting the local runner head-to-head against
+ * a freshly rotated AI opponent (always different from previousAiId).
+ */
+export function createSoloAiMatchRoster(params: {
+  userUid?: string;
+  userTeam?: SquadTeamId;
+  userName: string;
+  userAvatar: AvatarStyle;
+  userLevel?: number;
+  userBestDistance?: number;
+  previousAiId?: string | null;
+  rng?: () => number;
+}): { roster: SquadMatchState; aiOpponent: SoloAiRivalProfile } {
+  const userTeam: SquadTeamId = params.userTeam ?? 'alpha';
+  const oppTeam = getOpponentTeam(userTeam);
+  const localUid = params.userUid || 'local_player';
+  const localBest = params.userBestDistance ?? 0;
+  const localLevel = Math.max(1, params.userLevel ?? 1 + Math.floor(localBest / 350));
+  const rng = params.rng ?? Math.random;
+
+  const aiOpponent = pickNextSoloAiOpponent(params.previousAiId, rng);
+  const aiLevel = Math.max(1, Math.min(MAX_RUNNER_LEVEL, localLevel + aiOpponent.levelOffset));
+  const enduranceJitter = 0.88 + Math.max(0, Math.min(1, rng())) * 0.28;
+  const aiTargetCrashSec = Math.round(aiOpponent.baseEnduranceSec * enduranceJitter * 10) / 10;
+
+  const localRunner: SquadRunner = {
+    id: localUid,
+    team: userTeam,
+    slot: 1,
+    playerName: params.userName,
+    title: getRunnerRankTitle(0, localBest),
+    avatarId: params.userAvatar,
+    level: localLevel,
+    badgeLabel: 'READY',
+    powerRatio: Math.min(0.96, 0.56 + localLevel * 0.018),
+    isHuman: true,
+    isLocalPlayer: true,
+    isAi: false,
+    distance: 0,
+    alive: true,
+    eliminatedAtSec: null,
+  };
+
+  const aiRunner: SquadRunner = {
+    id: aiOpponent.id,
+    team: oppTeam,
+    slot: 1,
+    playerName: aiOpponent.playerName,
+    title: getRunnerRankTitle(0, aiLevel * 120),
+    avatarId: aiOpponent.avatarStyle,
+    level: aiLevel,
+    badgeLabel: 'AI RIVAL',
+    powerRatio: Math.min(0.96, 0.56 + aiLevel * 0.018),
+    isHuman: false,
+    isLocalPlayer: false,
+    isAi: true,
+    aiCatalogAvatarId: aiOpponent.avatarCatalogId,
+    aiFrameId: aiOpponent.frameId,
+    aiPaceMps: aiOpponent.basePaceMps,
+    aiTargetCrashSec,
+    aiWavePhase: aiOpponent.wavePhase,
+    distance: 0,
+    alive: true,
+    eliminatedAtSec: null,
+  };
+
+  return {
+    aiOpponent,
+    roster: {
+      matchId: null,
+      userTeam,
+      userSlot: 1,
+      runners: userTeam === 'alpha' ? [localRunner, aiRunner] : [aiRunner, localRunner],
+      elapsedSec: 0,
+      winningTeam: null,
+    },
+  };
+}
+
 export function resolveEliminationWinner(
   alphaAlive: number,
   bravoAlive: number,
@@ -313,6 +450,22 @@ export function stepSquadMatch(
         eliminatedAtSec = null;
       }
       title = getRunnerRankTitle(distance);
+    } else if (runner.isAi) {
+      if (alive) {
+        const pace = runner.aiPaceMps ?? 24.5;
+        const phase = runner.aiWavePhase ?? 0;
+        const speedBoost = 1 + Math.min(0.55, nextElapsed * 0.012);
+        const organicWave = 1 + 0.09 * Math.sin(nextElapsed * 0.8 + phase);
+        const stepMeters = Math.max(0, dt) * pace * speedBoost * organicWave;
+        distance = Math.max(distance, distance + stepMeters);
+        title = getRunnerRankTitle(distance);
+
+        const crashAt = runner.aiTargetCrashSec ?? 34;
+        if (nextElapsed >= crashAt) {
+          alive = false;
+          eliminatedAtSec = nextElapsed;
+        }
+      }
     } else {
       const remote = remoteByUid.get(runner.id);
       if (remote) {
@@ -391,9 +544,12 @@ export function computeTeamSummary(runners: SquadRunner[], team: SquadTeamId): T
 export interface MatchEndPlayerCard {
   playerName: string;
   avatarStyle: AvatarStyle;
+  avatarCatalogId?: string;
+  frameId?: string;
   photoUrl: string;
   distance: number;
   isLocal: boolean;
+  isAi?: boolean;
 }
 
 export interface MatchEndSummary {
@@ -433,6 +589,7 @@ export function computeMatchEndSummary(params: {
     photoUrl: params.localPhotoUrl,
     distance: safeDistance,
     isLocal: true,
+    isAi: false,
   };
 
   const oppMember = oppSummary.members[0] ?? null;
@@ -440,9 +597,12 @@ export function computeMatchEndSummary(params: {
     ? {
         playerName: oppMember.playerName,
         avatarStyle: oppMember.avatarId,
+        avatarCatalogId: oppMember.aiCatalogAvatarId,
+        frameId: oppMember.aiFrameId,
         photoUrl: '',
         distance: Math.max(0, Math.round(oppMember.distance)),
         isLocal: false,
+        isAi: Boolean(oppMember.isAi),
       }
     : null;
 

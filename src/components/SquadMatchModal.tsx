@@ -498,7 +498,7 @@ export function SquadMatchModal({
                 ? '1V1 HEAD-TO-HEAD DUEL READY'
                 : isVerifiedOnline
                   ? 'DUEL STARTS AUTOMATICALLY WHEN AN OPPONENT JOINS'
-                  : 'PLAY SOLO PRACTICE NOW OR SIGN IN FOR 1V1 ONLINE'}
+                  : 'RACE A FRESH RIVAL IN SOLO OR SIGN IN FOR 1V1 ONLINE'}
             </p>
           </div>
 
@@ -533,7 +533,7 @@ export function SquadMatchModal({
                 onClick={triggerLaunch}
                 className="py-2.5 px-3 rounded-xl bg-gradient-to-b from-[#ffe566] via-[#facc15] to-[#eab308] hover:from-[#fef08a] hover:via-[#fde047] hover:to-[#f59e0b] border-2 border-[#fef9c3] text-slate-950 font-black text-xs sm:text-sm uppercase tracking-wider cursor-pointer"
               >
-                Solo Practice
+                Solo Match
               </button>
             </div>
           ) : (
@@ -554,7 +554,7 @@ export function SquadMatchModal({
                 onClick={triggerLaunch}
                 className="py-2.5 px-3 rounded-xl bg-gradient-to-b from-[#ffe566] via-[#facc15] to-[#eab308] hover:from-[#fef08a] hover:via-[#fde047] hover:to-[#f59e0b] border-2 border-[#fef9c3] text-slate-950 font-black text-xs sm:text-sm uppercase tracking-wider cursor-pointer"
               >
-                Solo Practice
+                Solo Match
               </button>
             </div>
           )}

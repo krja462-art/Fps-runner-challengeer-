@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshCw, Wifi, WifiOff } from 'lucide-react';
 
-export function NetworkStatusBanner() {
+interface NetworkStatusBannerProps {
+  isPlaying?: boolean;
+}
+
+export function NetworkStatusBanner({ isPlaying = false }: NetworkStatusBannerProps) {
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
@@ -63,7 +67,8 @@ export function NetworkStatusBanner() {
     }
   }, [rechecking]);
 
-  if (isOnline && !showReconnected) {
+  // Never overlay blocking network banners or interrupt active 3D gameplay when Wi-Fi/4G flickers
+  if (isPlaying || (isOnline && !showReconnected)) {
     return null;
   }
 

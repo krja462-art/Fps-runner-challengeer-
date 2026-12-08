@@ -15,6 +15,7 @@ import { TitleScreen } from './components/TitleScreen';
 import type { ChatChannelTab } from './components/LobbyCommunityDrawer';
 import {
   auth,
+  clearAuthRedirectPending,
   completeGoogleRedirectSignIn,
   createDuelInviteRoom,
   ensureRunnerProfile,
@@ -22,6 +23,7 @@ import {
   finalizeSquadMatchInFirestore,
   findOrJoinOpenSquadRoom,
   formatGoogleAuthError,
+  isAuthRedirectPending,
   joinDuelInviteRoom,
   leaveSquadRoom,
   markDuelInviteRoomStarted,
@@ -86,6 +88,12 @@ import {
   shouldShowWelcomeGiftModal,
   updatePlayerProfile,
 } from './game/economy';
+import {
+  computeAdaptiveSyncIntervalMs,
+  isBrowserOffline,
+  isSlowNetworkConnection,
+  shouldSuspendLobbyNetworkSync,
+} from './game/networkGuard';
 import { RunnerEngine } from './game/RunnerEngine';
 import { GameStateManager } from './game/stateManager';
 import {
@@ -103,9 +111,11 @@ import {
 import {
   computeRunnerLevel,
   computeTeamSummary,
+  createSoloAiMatchRoster,
   createSquadRoster,
   getOpponentTeam,
   getRunnerRankTitle,
+  isSoloAiMatch,
   SQUAD_WIN_BONUS_COINS,
   stepSquadMatch,
   type RemoteSquadMember,
@@ -158,14 +168,36 @@ const INITIAL_HUD: HUDState = {
 };
 
 export default function App() {
+  const initialSaveRef = useRef<PersistentSaveData | null>(null);
+  if (initialSaveRef.current === null) {
+    initialSaveRef.current = loadSaveData();
+  }
+  const initialAuthRedirectPendingRef = useRef<boolean>(isAuthRedirectPending());
+  const initialScreen: GameState = useMemo(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('autostart') === '1' || params.get('loading') === '1') {
+        return 'loading';
+      }
+    }
+    if (
+      initialAuthRedirectPendingRef.current ||
+      Boolean(auth.currentUser) ||
+      Boolean(initialSaveRef.current?.hasEnteredLobby)
+    ) {
+      return 'loading';
+    }
+    return 'intro';
+  }, []);
+
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<RunnerEngine | null>(null);
-  const stateManagerRef = useRef<GameStateManager>(new GameStateManager('intro'));
+  const stateManagerRef = useRef<GameStateManager>(new GameStateManager(initialScreen));
   const voiceChatRef = useRef<LiveVoiceChatController | null>(null);
   const [voiceState, setVoiceState] = useState<VoiceChatState>(INITIAL_VOICE_CHAT_STATE);
 
-  const [save, setSave] = useState<PersistentSaveData>(() => loadSaveData());
-  const [gameState, setGameState] = useState<GameState>('intro');
+  const [save, setSave] = useState<PersistentSaveData>(() => initialSaveRef.current!);
+  const [gameState, setGameState] = useState<GameState>(initialScreen);
   const [hud, setHud] = useState<HUDState>(INITIAL_HUD);
   const [runStats, setRunStats] = useState<RunStats | null>(null);
   const [showShop, setShowShop] = useState(false);
@@ -266,6 +298,20 @@ export default function App() {
   const roomUnsubRef = useRef<(() => void) | null>(null);
   const flashTimerRef = useRef<number | null>(null);
   const lastLiveSyncMsRef = useRef(0);
+  const liveSyncInFlightRef = useRef(false);
+  const liveSyncLastDurationMsRef = useRef(0);
+  const liveSyncFailuresRef = useRef(0);
+  const lastSoloAiIdRef = useRef<string | null>(
+    (() => {
+      try {
+        return typeof window !== 'undefined'
+          ? window.localStorage.getItem('rgm_last_solo_ai_id')
+          : null;
+      } catch {
+        return null;
+      }
+    })(),
+  );
 
   const updateSave = useCallback((next: PersistentSaveData) => {
     const autoLevel = getRunnerLevelFromSave(next);
@@ -474,7 +520,20 @@ export default function App() {
     void testFirestoreConnection();
     void completeGoogleRedirectSignIn()
       .then((redirectUser) => {
-        if (!redirectUser) return;
+        const wasPendingRedirect = initialAuthRedirectPendingRef.current;
+        initialAuthRedirectPendingRef.current = false;
+        if (!redirectUser) {
+          if (
+            wasPendingRedirect &&
+            !auth.currentUser &&
+            !saveRef.current.hasEnteredLobby &&
+            gameStateRef.current === 'loading'
+          ) {
+            gameStateRef.current = 'splash';
+            setGameState('splash');
+          }
+          return;
+        }
         setSplashAuthError(null);
         setAuthUser(redirectUser);
         const withAuth = applyGoogleAuthToSave(
@@ -492,14 +551,26 @@ export default function App() {
         }
       })
       .catch((err) => {
+        const wasPendingRedirect = initialAuthRedirectPendingRef.current;
+        initialAuthRedirectPendingRef.current = false;
         console.warn('Google redirect sign-in completion failed:', err);
         setSplashAuthError(formatGoogleAuthError(err));
+        if (
+          wasPendingRedirect &&
+          !auth.currentUser &&
+          !saveRef.current.hasEnteredLobby &&
+          gameStateRef.current === 'loading'
+        ) {
+          gameStateRef.current = 'splash';
+          setGameState('splash');
+        }
       });
 
     const unsub = subscribeAuth((user) => {
       authResolvedRef.current = true;
       setAuthUser(user);
       if (user) {
+        initialAuthRedirectPendingRef.current = false;
         setSplashAuthError(null);
         const withAuth = applyGoogleAuthToSave(
           saveRef.current,
@@ -516,7 +587,7 @@ export default function App() {
         ) {
           updateSave(syncedSave);
         }
-        if (gameStateRef.current === 'splash') {
+        if (gameStateRef.current === 'splash' || gameStateRef.current === 'intro') {
           setLoadingMode('startup');
           gameStateRef.current = 'loading';
           setGameState('loading');
@@ -556,10 +627,15 @@ export default function App() {
     };
   }, [cleanupRoomListener, updateSave]);
 
-  // Subscribe to Global Lobby Chat, Active 1v1 Invite Rooms & Today's Distance Leaderboard when signed in with Google
+  // Subscribe to Global Lobby Chat, Active 1v1 Invite Rooms & Today's Distance Leaderboard when signed in with Google.
+  // Automatically suspended while actively playing so slow/unstable networks & reconnect bursts NEVER stutter 3D gameplay.
+  const suspendLobbyNetworkSync = shouldSuspendLobbyNetworkSync(gameState);
   useEffect(() => {
     if (!authUser || !authUser.emailVerified) {
       setRemoteInviteRooms({});
+      return undefined;
+    }
+    if (suspendLobbyNetworkSync) {
       return undefined;
     }
     const todayKey = save.todayDateKey || getTodayDateKey();
@@ -586,7 +662,7 @@ export default function App() {
       unsubInviteRooms();
       unsubLeaderboard();
     };
-  }, [authUser, save.todayDateKey]);
+  }, [authUser, save.todayDateKey, suspendLobbyNetworkSync]);
 
   const clearDuelCountdownTimers = useCallback(() => {
     for (const id of countdownTimersRef.current) {
@@ -694,31 +770,59 @@ export default function App() {
     setLevelUpQueue([]);
 
     const s = saveRef.current;
-    const readyRoster = createSquadRoster({
-      matchId: activeRoomIdRef.current,
-      userUid: auth.currentUser?.uid,
-      userTeam: preferredTeamRef.current,
-      userSlot: preferredSlotRef.current,
-      userName: s.playerName,
-      userAvatar: s.avatarStyle,
-      userLevel: computeRunnerLevel(s.totalDistance),
-      userBestDistance: s.bestDistance,
-      remoteMembers: remoteMembersRef.current,
-    });
+    const hasRealOpponent = remoteMembersRef.current.some(
+      (m) => m.uid !== auth.currentUser?.uid && m.team !== preferredTeamRef.current,
+    );
+
+    let readyRoster: SquadMatchState;
+    let billboardSubtitle: string;
+
+    if (hasRealOpponent) {
+      readyRoster = createSquadRoster({
+        matchId: activeRoomIdRef.current,
+        userUid: auth.currentUser?.uid,
+        userTeam: preferredTeamRef.current,
+        userSlot: preferredSlotRef.current,
+        userName: s.playerName,
+        userAvatar: s.avatarStyle,
+        userLevel: computeRunnerLevel(s.totalDistance),
+        userBestDistance: s.bestDistance,
+        remoteMembers: remoteMembersRef.current,
+      });
+      billboardSubtitle = '1V1 ONLINE DUEL ARENA · LIVE';
+    } else {
+      const solo = createSoloAiMatchRoster({
+        userUid: auth.currentUser?.uid,
+        userTeam: preferredTeamRef.current,
+        userName: s.playerName,
+        userAvatar: s.avatarStyle,
+        userLevel: computeRunnerLevel(s.totalDistance),
+        userBestDistance: s.bestDistance,
+        previousAiId: lastSoloAiIdRef.current,
+      });
+      lastSoloAiIdRef.current = solo.aiOpponent.id;
+      try {
+        window.localStorage.setItem('rgm_last_solo_ai_id', solo.aiOpponent.id);
+      } catch {
+        // Storage optional in private WebViews
+      }
+      readyRoster = solo.roster;
+      billboardSubtitle = `1V1 SOLO VS ${solo.aiOpponent.playerName} · LIVE`;
+    }
+
     squadMatchRef.current = readyRoster;
     setSquadMatch(readyRoster);
 
-    if (!skipRemoteStatusUpdate && activeRoomIdRef.current && auth.currentUser?.emailVerified) {
+    if (
+      hasRealOpponent &&
+      !skipRemoteStatusUpdate &&
+      activeRoomIdRef.current &&
+      auth.currentUser?.emailVerified
+    ) {
       void startOnlineSquadRoom(activeRoomIdRef.current).catch(() => {});
     }
 
-    const oppCount = computeTeamSummary(
-      readyRoster.runners,
-      getOpponentTeam(readyRoster.userTeam),
-    ).totalCount;
-    engineRef.current?.setArenaBillboardSubtitle(
-      oppCount > 0 ? '1V1 ONLINE DUEL ARENA · LIVE' : 'SOLO CYBER PRACTICE RUN',
-    );
+    engineRef.current?.setArenaBillboardSubtitle(billboardSubtitle);
     gameStateRef.current = 'playing';
     setGameState('playing');
     engineRef.current?.startNewRun();
@@ -835,6 +939,14 @@ export default function App() {
       setConnectingRoom(false);
     }
   }, [cleanupRoomListener, launchSquadMatchInternal]);
+
+  const handlePlayAgain = useCallback(() => {
+    if (isSoloAiMatch(squadMatchRef.current)) {
+      launchSquadMatchInternal(true);
+      return;
+    }
+    handleOpenMatchmaking();
+  }, [handleOpenMatchmaking, launchSquadMatchInternal]);
 
   const handleSelectTeamSlot = useCallback((team: SquadTeamId, slot: SquadSlot) => {
     setPreferredTeam(team);
@@ -1184,14 +1296,9 @@ export default function App() {
   const handleClaimDailyAdCoins = useCallback(() => {
     const res = claimDailyAdReward(saveRef.current);
     if (res.claimed) {
-      soundEngine.playPowerUp();
       updateSave(res.save);
     }
-    return {
-      claimed: res.claimed,
-      rewardCoins: res.rewardCoins,
-      streak: res.streak,
-    };
+    return res;
   }, [updateSave]);
 
   const handleClaimWelcomeCoins = useCallback((): boolean => {
@@ -1348,6 +1455,8 @@ export default function App() {
   }, [handleOpenMatchmaking, updateSave]);
 
   const handleSignOut = useCallback(async () => {
+    clearAuthRedirectPending();
+    initialAuthRedirectPendingRef.current = false;
     try {
       await signOutUser();
       setRunnerProfile(null);
@@ -1358,6 +1467,8 @@ export default function App() {
   }, [updateSave]);
 
   const handleReturnToLogin = useCallback(async () => {
+    clearAuthRedirectPending();
+    initialAuthRedirectPendingRef.current = false;
     try {
       if (auth.currentUser) {
         await signOutUser();
@@ -1366,7 +1477,10 @@ export default function App() {
       console.warn('Sign out failed:', err);
     }
     setRunnerProfile(null);
-    updateSave(clearGoogleAvatarOnSignOut(saveRef.current));
+    updateSave({
+      ...clearGoogleAvatarOnSignOut(saveRef.current),
+      hasEnteredLobby: false,
+    });
     setSplashAuthError(null);
     gameStateRef.current = 'splash';
     setGameState('splash');
@@ -1374,6 +1488,15 @@ export default function App() {
 
   const handleLoadingComplete = useCallback(() => {
     if (gameStateRef.current !== 'loading') return;
+    if (
+      !auth.currentUser &&
+      !saveRef.current.hasEnteredLobby &&
+      !initialAuthRedirectPendingRef.current
+    ) {
+      gameStateRef.current = 'splash';
+      setGameState('splash');
+      return;
+    }
     gameStateRef.current = 'title';
     setGameState('title');
   }, []);
@@ -1453,14 +1576,39 @@ export default function App() {
       setSquadMatch(nextMatch);
 
       const now = Date.now();
-      if (activeRoomIdRef.current && now - lastLiveSyncMsRef.current >= 950) {
+      const onlineNow = !isBrowserOffline();
+      const adaptiveSyncIntervalMs = computeAdaptiveSyncIntervalMs({
+        isOnline: onlineNow,
+        isSlowConnection: isSlowNetworkConnection(),
+        lastWriteDurationMs: liveSyncLastDurationMsRef.current,
+        consecutiveFailures: liveSyncFailuresRef.current,
+      });
+      if (
+        activeRoomIdRef.current &&
+        onlineNow &&
+        !liveSyncInFlightRef.current &&
+        now - lastLiveSyncMsRef.current >= adaptiveSyncIntervalMs
+      ) {
         lastLiveSyncMsRef.current = now;
+        liveSyncInFlightRef.current = true;
+        const startedAtMs = now;
         void syncLiveMemberProgress({
           matchId: activeRoomIdRef.current,
           distance: dist,
           alive,
           title: getRunnerRankTitle(dist, saveRef.current.bestDistance),
-        });
+        })
+          .then(() => {
+            liveSyncLastDurationMsRef.current = Date.now() - startedAtMs;
+            liveSyncFailuresRef.current = 0;
+          })
+          .catch(() => {
+            liveSyncLastDurationMsRef.current = Date.now() - startedAtMs;
+            liveSyncFailuresRef.current = Math.min(6, liveSyncFailuresRef.current + 1);
+          })
+          .finally(() => {
+            liveSyncInFlightRef.current = false;
+          });
       }
 
       if (nextMatch.winningTeam !== null) {
@@ -1681,17 +1829,24 @@ export default function App() {
     const params = new URLSearchParams(window.location.search);
     if (params.get('autostart') === '1') {
       const s = saveRef.current;
-      const autoRoster = createSquadRoster({
+      const solo = createSoloAiMatchRoster({
         userUid: auth.currentUser?.uid,
         userTeam: 'alpha',
-        userSlot: 1,
         userName: s.playerName,
         userAvatar: s.avatarStyle,
         userLevel: computeRunnerLevel(s.totalDistance),
         userBestDistance: s.bestDistance,
+        previousAiId: lastSoloAiIdRef.current,
       });
-      squadMatchRef.current = autoRoster;
-      setSquadMatch(autoRoster);
+      lastSoloAiIdRef.current = solo.aiOpponent.id;
+      try {
+        window.localStorage.setItem('rgm_last_solo_ai_id', solo.aiOpponent.id);
+      } catch {
+        // Storage optional
+      }
+      squadMatchRef.current = solo.roster;
+      setSquadMatch(solo.roster);
+      engine.setArenaBillboardSubtitle(`1V1 SOLO VS ${solo.aiOpponent.playerName} · LIVE`);
       lastAnnouncedRankTierRef.current = 1;
       runStartTotalDistanceRef.current = s.totalDistance;
       lastAnnouncedLevelRef.current = computeRunnerLevel(s.totalDistance);
@@ -1713,17 +1868,18 @@ export default function App() {
       setGameState('loading');
     } else if (params.get('gameover') === '1') {
       const s = saveRef.current;
-      const autoRoster = createSquadRoster({
+      const solo = createSoloAiMatchRoster({
         userUid: auth.currentUser?.uid,
         userTeam: 'alpha',
-        userSlot: 1,
         userName: s.playerName,
         userAvatar: s.avatarStyle,
         userLevel: computeRunnerLevel(s.totalDistance),
         userBestDistance: s.bestDistance,
+        previousAiId: lastSoloAiIdRef.current,
       });
+      lastSoloAiIdRef.current = solo.aiOpponent.id;
       finalizeCompletedMatch(
-        { ...autoRoster, winningTeam: 'bravo' },
+        { ...solo.roster, winningTeam: 'bravo' },
         {
           score: 4280,
           distance: 182,
@@ -1833,8 +1989,9 @@ export default function App() {
     [remoteLeaderboard, save, authUser?.uid],
   );
 
-  // Stream live leaderboard rankings onto the giant building LCD TV screens in 3D gameplay
+  // Sync leaderboard rankings onto building LCD screens outside active sprints so network updates never stall frames
   useEffect(() => {
+    if (gameState === 'playing') return;
     engineRef.current?.setLiveLeaderboard(
       displayLeaderboard.slice(0, 6).map((row, idx) => ({
         rank: idx + 1,
@@ -1843,7 +2000,7 @@ export default function App() {
         isLocal: row.isLocal,
       })),
     );
-  }, [displayLeaderboard]);
+  }, [displayLeaderboard, gameState]);
 
   const yourSummary = computeTeamSummary(squadMatch.runners, squadMatch.userTeam);
   const localEliminatedWhileTeamAlive =
@@ -1854,7 +2011,7 @@ export default function App() {
 
   return (
     <main className="relative w-screen h-screen overflow-hidden bg-[#060913]">
-      <NetworkStatusBanner />
+      <NetworkStatusBanner isPlaying={gameState === 'playing'} />
       {/* Isolated WebGL Mount Container (hidden behind intro/splash/loading to prevent home-scene flash before lobby) */}
       <div
         ref={canvasMountRef}
@@ -2019,7 +2176,7 @@ export default function App() {
           stats={runStats}
           save={save}
           squadMatch={squadMatch}
-          onPlayAgain={handleOpenMatchmaking}
+          onPlayAgain={handlePlayAgain}
           onWatchAdCoins={handleWatchAdCoins}
           onOpenShop={handleOpenShop}
           onMainMenu={handleConfirmExit}
@@ -2040,6 +2197,12 @@ export default function App() {
         <DailyRewardModal
           save={save}
           onClaimDailyAdCoins={handleClaimDailyAdCoins}
+          onEquipAvatar={(avatarId) => {
+            handleBuyOrEquipAvatar(avatarId);
+          }}
+          onEquipFrame={(frameId) => {
+            handleBuyOrEquipAvatarFrame(frameId);
+          }}
           onOpenWelcomeGifts={() => {
             setShowDailyReward(false);
             setShowWelcomeGift(true);

@@ -441,6 +441,20 @@ export class ProceduralLevelGenerator {
   private readonly coinGeo: THREE.CylinderGeometry;
   private readonly coinMat: THREE.MeshStandardMaterial;
 
+  private readonly entityPools: {
+    train: THREE.Mesh[];
+    low_barrier: THREE.Mesh[];
+    high_barrier: THREE.Mesh[];
+    archway: THREE.Group[];
+    coin: THREE.Mesh[];
+  } = {
+    train: [],
+    low_barrier: [],
+    high_barrier: [],
+    archway: [],
+    coin: [],
+  };
+
   private currentPlayerSpeed = 24;
   private currentDifficulty = 0.25;
   private activeObstacles = 0;
@@ -529,11 +543,64 @@ export class ProceduralLevelGenerator {
     return group;
   }
 
+  private releaseHolderEntities(holder: THREE.Group): void {
+    while (holder.children.length > 0) {
+      const child = holder.children[holder.children.length - 1];
+      holder.remove(child);
+      child.visible = false;
+      const kind = child.userData.poolKind as keyof typeof this.entityPools | undefined;
+      if (kind === 'archway') {
+        this.entityPools.archway.push(child as THREE.Group);
+      } else if (kind && kind in this.entityPools) {
+        (this.entityPools[kind] as THREE.Mesh[]).push(child as THREE.Mesh);
+      }
+    }
+  }
+
+  private acquireArchway(): THREE.Group {
+    const pooled = this.entityPools.archway.pop();
+    if (pooled) {
+      pooled.visible = true;
+      return pooled;
+    }
+    const archGroup = new THREE.Group();
+    archGroup.name = 'archway';
+    archGroup.userData.poolKind = 'archway';
+    const halfSpan = this.laneWidth * 1.5 + 0.9;
+    const leftPillar = new THREE.Mesh(this.archwayPillarGeo, this.archwayMat);
+    leftPillar.position.set(-halfSpan, 3.2, 0);
+    const rightPillar = new THREE.Mesh(this.archwayPillarGeo, this.archwayMat);
+    rightPillar.position.set(halfSpan, 3.2, 0);
+    const topBeam = new THREE.Mesh(this.archwayBeamGeo, this.archwayMat);
+    topBeam.position.set(0, 6.2, 0);
+    archGroup.add(leftPillar, rightPillar, topBeam);
+    return archGroup;
+  }
+
+  private acquirePooledMesh(kind: 'train' | 'low_barrier' | 'high_barrier' | 'coin'): THREE.Mesh {
+    const pooled = this.entityPools[kind].pop();
+    if (pooled) {
+      pooled.visible = true;
+      return pooled;
+    }
+    let mesh: THREE.Mesh;
+    if (kind === 'low_barrier') {
+      mesh = new THREE.Mesh(this.lowBarrierGeo, this.lowBarrierMat);
+    } else if (kind === 'high_barrier') {
+      mesh = new THREE.Mesh(this.highBarrierGeo, this.highBarrierMat);
+    } else if (kind === 'coin') {
+      mesh = new THREE.Mesh(this.coinGeo, this.coinMat);
+      mesh.name = 'coin';
+    } else {
+      mesh = new THREE.Mesh(this.trainGeo, this.trainMat);
+    }
+    mesh.userData.poolKind = kind;
+    return mesh;
+  }
+
   private populateSegmentEntities(group: THREE.Group, segIdx: number): void {
     const holder = group.userData.dynamicHolder as THREE.Group;
-    while (holder.children.length > 0) {
-      holder.remove(holder.children[holder.children.length - 1]);
-    }
+    this.releaseHolderEntities(holder);
     if (segIdx === 0) {
       // Keep starting runway clean for immediate launch visibility
       this.recountActiveEntities();
@@ -549,46 +616,37 @@ export class ProceduralLevelGenerator {
       random: this.random,
     });
 
-    // Spawn 3-lane overhead archways
+    // Acquire pooled 3-lane overhead archways
     for (const arch of plan.archways) {
-      const archGroup = new THREE.Group();
-      archGroup.name = 'archway';
-      const halfSpan = this.laneWidth * 1.5 + 0.9;
-      const leftPillar = new THREE.Mesh(this.archwayPillarGeo, this.archwayMat);
-      leftPillar.position.set(-halfSpan, 3.2, 0);
-      const rightPillar = new THREE.Mesh(this.archwayPillarGeo, this.archwayMat);
-      rightPillar.position.set(halfSpan, 3.2, 0);
-      const topBeam = new THREE.Mesh(this.archwayBeamGeo, this.archwayMat);
-      topBeam.position.set(0, 6.2, 0);
-      archGroup.add(leftPillar, rightPillar, topBeam);
+      const archGroup = this.acquireArchway();
       archGroup.position.set(0, 0, arch.z);
       holder.add(archGroup);
     }
 
-    // Spawn randomized trains & barriers across the 3 lanes
+    // Acquire pooled trains & barriers across the 3 lanes
     for (const obs of plan.obstacles) {
       const x = obs.lane * this.laneWidth;
       if (obs.type === 'low_barrier') {
-        const mesh = new THREE.Mesh(this.lowBarrierGeo, this.lowBarrierMat);
+        const mesh = this.acquirePooledMesh('low_barrier');
         mesh.name = 'obstacle_low_barrier';
         mesh.position.set(x, 0.525, obs.z);
         holder.add(mesh);
       } else if (obs.type === 'high_barrier') {
-        const mesh = new THREE.Mesh(this.highBarrierGeo, this.highBarrierMat);
+        const mesh = this.acquirePooledMesh('high_barrier');
         mesh.name = 'obstacle_high_barrier';
         mesh.position.set(x, 1.85, obs.z);
         holder.add(mesh);
       } else {
-        const mesh = new THREE.Mesh(this.trainGeo, this.trainMat);
+        const mesh = this.acquirePooledMesh('train');
         mesh.name = `obstacle_${obs.type}`;
         mesh.position.set(x, 1.55, obs.z);
         holder.add(mesh);
       }
     }
 
-    // Spawn randomized coins along safe paths & jump arcs
+    // Acquire pooled coins along safe paths & jump arcs
     for (const c of plan.coins) {
-      const coin = new THREE.Mesh(this.coinGeo, this.coinMat);
+      const coin = this.acquirePooledMesh('coin');
       coin.name = 'coin';
       coin.position.set(c.x, c.y, c.z);
       holder.add(coin);
@@ -640,6 +698,11 @@ export class ProceduralLevelGenerator {
 
   public dispose(): void {
     this.trackGenerator.dispose();
+    this.entityPools.train.length = 0;
+    this.entityPools.low_barrier.length = 0;
+    this.entityPools.high_barrier.length = 0;
+    this.entityPools.archway.length = 0;
+    this.entityPools.coin.length = 0;
     this.roadGeo.dispose();
     this.roadMat.dispose();
     this.laneLineGeo.dispose();

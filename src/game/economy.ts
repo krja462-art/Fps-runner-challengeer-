@@ -15,6 +15,7 @@ import {
   HANDS_SKINS,
   LEGS_SKINS,
   type ShopSkinCategory,
+  type ShopSkinRarity,
 } from './shopCatalog';
 import type {
   AvatarSource,
@@ -832,8 +833,247 @@ function getPreviousDateKey(dateKey: string): string {
   return parsed.toISOString().slice(0, 10);
 }
 
+export type DailyRewardKind = 'coins' | 'avatar' | 'frame' | 'mega_bundle';
+
+export interface DailyRewardSlot {
+  day: 1 | 2 | 3 | 4 | 5 | 6 | 7;
+  kind: DailyRewardKind;
+  title: string;
+  subtitle: string;
+  coins: number;
+  avatarId?: string;
+  frameId?: string;
+  fallbackCoins: number;
+  rarity: ShopSkinRarity;
+  claimed: boolean;
+  isToday: boolean;
+}
+
+export interface DailyRewardSchedule {
+  cycleNumber: number;
+  completedDaysInCycle: number;
+  nextDayToClaim: 1 | 2 | 3 | 4 | 5 | 6 | 7;
+  canClaimToday: boolean;
+  slots: DailyRewardSlot[];
+  todaySlot: DailyRewardSlot;
+}
+
+export interface DailyRewardClaimResult {
+  save: PersistentSaveData;
+  claimed: boolean;
+  rewardCoins: number;
+  streak: number;
+  dayInCycle: 1 | 2 | 3 | 4 | 5 | 6 | 7;
+  cycleNumber: number;
+  claimedSlot: DailyRewardSlot | null;
+  unlockedAvatarId: string | null;
+  unlockedFrameId: string | null;
+}
+
+const DAILY_RARITY_ORDER: Record<ShopSkinRarity, number> = {
+  standard: 1,
+  rare: 2,
+  epic: 3,
+  legendary: 4,
+  mythic: 5,
+};
+
+function pickRotatingDailyAvatar(
+  unlockedAvatars: readonly string[],
+  cycleIndex: number,
+  slotSeed: number,
+  excludeIds: ReadonlySet<string>,
+  preferHighRarity: boolean,
+): { id: string; alreadyOwned: boolean } {
+  const pool = AVATAR_ITEMS.filter(
+    (item) => item.id !== DEFAULT_AVATAR_ID && !excludeIds.has(item.id),
+  );
+  const locked = pool.filter((item) => !unlockedAvatars.includes(item.id));
+  const candidates = locked.length > 0 ? locked : pool;
+  const sorted = [...candidates].sort((a, b) => {
+    const diff = preferHighRarity
+      ? DAILY_RARITY_ORDER[b.rarity] - DAILY_RARITY_ORDER[a.rarity]
+      : DAILY_RARITY_ORDER[a.rarity] - DAILY_RARITY_ORDER[b.rarity];
+    if (diff !== 0) return diff;
+    return a.cost - b.cost;
+  });
+  const pickIndex =
+    sorted.length > 0 ? Math.abs(cycleIndex * 3 + slotSeed) % sorted.length : 0;
+  const chosen = sorted[pickIndex] ?? AVATAR_ITEMS[1] ?? AVATAR_ITEMS[0];
+  return {
+    id: chosen.id,
+    alreadyOwned: unlockedAvatars.includes(chosen.id),
+  };
+}
+
+function pickRotatingDailyFrame(
+  unlockedFrames: readonly string[],
+  cycleIndex: number,
+  slotSeed: number,
+  excludeIds: ReadonlySet<string>,
+  preferHighRarity: boolean,
+): { id: string; alreadyOwned: boolean } {
+  const pool = AVATAR_FRAMES.filter(
+    (frame) => frame.id !== DEFAULT_AVATAR_FRAME_ID && !excludeIds.has(frame.id),
+  );
+  const locked = pool.filter((frame) => !unlockedFrames.includes(frame.id));
+  const candidates = locked.length > 0 ? locked : pool;
+  const sorted = [...candidates].sort((a, b) => {
+    const diff = preferHighRarity
+      ? DAILY_RARITY_ORDER[b.rarity] - DAILY_RARITY_ORDER[a.rarity]
+      : DAILY_RARITY_ORDER[a.rarity] - DAILY_RARITY_ORDER[b.rarity];
+    if (diff !== 0) return diff;
+    return a.cost - b.cost;
+  });
+  const pickIndex =
+    sorted.length > 0 ? Math.abs(cycleIndex * 2 + slotSeed) % sorted.length : 0;
+  const chosen = sorted[pickIndex] ?? AVATAR_FRAMES[1] ?? AVATAR_FRAMES[0];
+  return {
+    id: chosen.id,
+    alreadyOwned: unlockedFrames.includes(chosen.id),
+  };
+}
+
+function buildSevenDaySlotsForCycle(
+  save: Pick<PersistentSaveData, 'unlockedAvatars' | 'unlockedAvatarFrames'>,
+  cycleIndex: number,
+  completedDaysInCycle: number,
+  nextDayToClaim: 1 | 2 | 3 | 4 | 5 | 6 | 7,
+  canClaimToday: boolean,
+): DailyRewardSlot[] {
+  const usedAvatars = new Set<string>();
+  const usedFrames = new Set<string>();
+
+  const day2AvatarPick = pickRotatingDailyAvatar(
+    save.unlockedAvatars,
+    cycleIndex,
+    1,
+    usedAvatars,
+    false,
+  );
+  usedAvatars.add(day2AvatarPick.id);
+  const day2AvatarMeta =
+    AVATAR_ITEMS.find((a) => a.id === day2AvatarPick.id) ?? AVATAR_ITEMS[0];
+
+  const day4FramePick = pickRotatingDailyFrame(
+    save.unlockedAvatarFrames,
+    cycleIndex,
+    2,
+    usedFrames,
+    false,
+  );
+  usedFrames.add(day4FramePick.id);
+  const day4FrameMeta =
+    AVATAR_FRAMES.find((f) => f.id === day4FramePick.id) ?? AVATAR_FRAMES[0];
+
+  const day6AvatarPick = pickRotatingDailyAvatar(
+    save.unlockedAvatars,
+    cycleIndex,
+    5,
+    usedAvatars,
+    true,
+  );
+  usedAvatars.add(day6AvatarPick.id);
+  const day6AvatarMeta =
+    AVATAR_ITEMS.find((a) => a.id === day6AvatarPick.id) ?? AVATAR_ITEMS[0];
+
+  const day7FramePick = pickRotatingDailyFrame(
+    save.unlockedAvatarFrames,
+    cycleIndex,
+    6,
+    usedFrames,
+    true,
+  );
+  usedFrames.add(day7FramePick.id);
+  const day7FrameMeta =
+    AVATAR_FRAMES.find((f) => f.id === day7FramePick.id) ?? AVATAR_FRAMES[0];
+
+  const day1Coins = DAILY_AD_REWARD_COINS + cycleIndex * 50;
+  const day3Coins = 300 + cycleIndex * 50;
+  const day5Coins = 400 + cycleIndex * 50;
+  const day7BonusCoins = 500 + cycleIndex * 100;
+
+  const rawSlots: Array<Omit<DailyRewardSlot, 'claimed' | 'isToday'>> = [
+    {
+      day: 1,
+      kind: 'coins',
+      title: `+${day1Coins} Coins`,
+      subtitle: 'Vault Coin Drop',
+      coins: day1Coins,
+      fallbackCoins: day1Coins,
+      rarity: 'standard',
+    },
+    {
+      day: 2,
+      kind: 'avatar',
+      title: day2AvatarMeta.name,
+      subtitle: day2AvatarPick.alreadyOwned ? '+320 Bonus Coins' : 'HD Avatar Image',
+      coins: day2AvatarPick.alreadyOwned ? 320 : 0,
+      avatarId: day2AvatarMeta.id,
+      fallbackCoins: 320,
+      rarity: day2AvatarMeta.rarity,
+    },
+    {
+      day: 3,
+      kind: 'coins',
+      title: `+${day3Coins} Coins`,
+      subtitle: 'Boost Coin Stash',
+      coins: day3Coins,
+      fallbackCoins: day3Coins,
+      rarity: 'rare',
+    },
+    {
+      day: 4,
+      kind: 'frame',
+      title: day4FrameMeta.name,
+      subtitle: day4FramePick.alreadyOwned ? '+350 Bonus Coins' : 'Avatar Frame',
+      coins: day4FramePick.alreadyOwned ? 350 : 0,
+      frameId: day4FrameMeta.id,
+      fallbackCoins: 350,
+      rarity: day4FrameMeta.rarity,
+    },
+    {
+      day: 5,
+      kind: 'coins',
+      title: `+${day5Coins} Coins`,
+      subtitle: 'Turbo Coin Cache',
+      coins: day5Coins,
+      fallbackCoins: day5Coins,
+      rarity: 'epic',
+    },
+    {
+      day: 6,
+      kind: 'avatar',
+      title: day6AvatarMeta.name,
+      subtitle: day6AvatarPick.alreadyOwned ? '+450 Bonus Coins' : 'Elite HD Avatar',
+      coins: day6AvatarPick.alreadyOwned ? 450 : 0,
+      avatarId: day6AvatarMeta.id,
+      fallbackCoins: 450,
+      rarity: day6AvatarMeta.rarity,
+    },
+    {
+      day: 7,
+      kind: 'mega_bundle',
+      title: `${day7FrameMeta.name} + ${day7BonusCoins}c`,
+      subtitle: day7FramePick.alreadyOwned
+        ? `+${day7BonusCoins + 250} Mega Coins`
+        : 'Day 7 Frame + Coins',
+      coins: day7FramePick.alreadyOwned ? day7BonusCoins + 250 : day7BonusCoins,
+      frameId: day7FrameMeta.id,
+      fallbackCoins: day7BonusCoins + 250,
+      rarity: 'legendary',
+    },
+  ];
+
+  return rawSlots.map((slot) => ({
+    ...slot,
+    claimed: slot.day <= completedDaysInCycle,
+    isToday: canClaimToday && slot.day === nextDayToClaim,
+  }));
+}
+
 /**
- * Checks whether the daily 200-coin Watch-Ad reward is available to claim today.
+ * Checks whether the daily Watch-Ad reward is available to claim today.
  */
 export function canClaimDailyAdReward(
   save: Pick<PersistentSaveData, 'dailyAdRewardDateKey'>,
@@ -843,35 +1083,123 @@ export function canClaimDailyAdReward(
 }
 
 /**
- * Claims the Daily 200-Coin Watch-Ad Reward once per calendar day and tracks consecutive streak.
+ * Generates an automatic 7-day rotating Daily Reward schedule that mixes scaling Coins,
+ * locked HD Avatar portraits, Avatar Frames, and a Day 7 Mega Jackpot across infinite cycles.
+ */
+export function generateDailyRewardSchedule(
+  save: Pick<
+    PersistentSaveData,
+    'dailyAdRewardDateKey' | 'dailyRewardStreak' | 'unlockedAvatars' | 'unlockedAvatarFrames'
+  >,
+  todayKey = getTodayDateKey(),
+): DailyRewardSchedule {
+  const canClaimToday = canClaimDailyAdReward(save, todayKey);
+  const yesterdayKey = getPreviousDateKey(todayKey);
+
+  let projectedStreak = save.dailyRewardStreak;
+  if (canClaimToday) {
+    projectedStreak =
+      save.dailyAdRewardDateKey && save.dailyAdRewardDateKey === yesterdayKey
+        ? Math.min(365, save.dailyRewardStreak + 1)
+        : 1;
+  } else {
+    projectedStreak = Math.max(1, save.dailyRewardStreak);
+  }
+
+  const cycleIndex = Math.floor((projectedStreak - 1) / 7);
+  const dayInCycle = (((projectedStreak - 1) % 7) + 1) as 1 | 2 | 3 | 4 | 5 | 6 | 7;
+  const completedDaysInCycle = canClaimToday ? dayInCycle - 1 : dayInCycle;
+
+  const slots = buildSevenDaySlotsForCycle(
+    save,
+    cycleIndex,
+    completedDaysInCycle,
+    dayInCycle,
+    canClaimToday,
+  );
+  const todaySlot = slots[dayInCycle - 1] ?? slots[0];
+
+  return {
+    cycleNumber: cycleIndex + 1,
+    completedDaysInCycle,
+    nextDayToClaim: dayInCycle,
+    canClaimToday,
+    slots,
+    todaySlot,
+  };
+}
+
+/**
+ * Claims today's Watch-Ad Daily Reward (Coins, HD Avatar Image, Avatar Frame, or Day 7 Mega Bundle)
+ * once per calendar day and tracks consecutive 7-day rotating cycles.
  */
 export function claimDailyAdReward(
   save: PersistentSaveData,
   todayKey = getTodayDateKey(),
-): { save: PersistentSaveData; claimed: boolean; rewardCoins: number; streak: number } {
-  if (!canClaimDailyAdReward(save, todayKey)) {
+): DailyRewardClaimResult {
+  const schedule = generateDailyRewardSchedule(save, todayKey);
+  if (!schedule.canClaimToday) {
     return {
       save,
       claimed: false,
       rewardCoins: 0,
       streak: save.dailyRewardStreak,
+      dayInCycle: schedule.nextDayToClaim,
+      cycleNumber: schedule.cycleNumber,
+      claimedSlot: null,
+      unlockedAvatarId: null,
+      unlockedFrameId: null,
     };
   }
+
   const yesterdayKey = getPreviousDateKey(todayKey);
   const nextStreak =
     save.dailyAdRewardDateKey && save.dailyAdRewardDateKey === yesterdayKey
       ? Math.min(365, save.dailyRewardStreak + 1)
       : 1;
+
+  const slot = schedule.todaySlot;
+  let rewardCoins = slot.coins;
+  let unlockedAvatarId: string | null = null;
+  let unlockedFrameId: string | null = null;
+  let nextUnlockedAvatars = save.unlockedAvatars;
+  let nextUnlockedFrames = save.unlockedAvatarFrames;
+
+  if (slot.avatarId) {
+    if (!save.unlockedAvatars.includes(slot.avatarId)) {
+      nextUnlockedAvatars = [...save.unlockedAvatars, slot.avatarId];
+      unlockedAvatarId = slot.avatarId;
+    } else if (rewardCoins <= 0) {
+      rewardCoins = slot.fallbackCoins;
+    }
+  }
+
+  if (slot.frameId) {
+    if (!save.unlockedAvatarFrames.includes(slot.frameId)) {
+      nextUnlockedFrames = [...save.unlockedAvatarFrames, slot.frameId];
+      unlockedFrameId = slot.frameId;
+    } else if (slot.kind === 'frame' && rewardCoins <= 0) {
+      rewardCoins = slot.fallbackCoins;
+    }
+  }
+
   return {
     save: {
       ...save,
-      coins: save.coins + DAILY_AD_REWARD_COINS,
+      coins: save.coins + rewardCoins,
+      unlockedAvatars: nextUnlockedAvatars,
+      unlockedAvatarFrames: nextUnlockedFrames,
       dailyAdRewardDateKey: todayKey,
       dailyRewardStreak: nextStreak,
     },
     claimed: true,
-    rewardCoins: DAILY_AD_REWARD_COINS,
+    rewardCoins,
     streak: nextStreak,
+    dayInCycle: schedule.nextDayToClaim,
+    cycleNumber: schedule.cycleNumber,
+    claimedSlot: { ...slot, claimed: true, isToday: false },
+    unlockedAvatarId,
+    unlockedFrameId,
   };
 }
 

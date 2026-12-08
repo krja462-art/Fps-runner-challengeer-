@@ -128,6 +128,7 @@ export class SoundEngine {
   private musicPlaying = false;
   private stepTimer: number | null = null;
   private stepIndex = 0;
+  private footstepVariantCounter = 0;
   private targetZoneName = 'Cyber Downtown';
   private activeAmbientChannel: AmbientChannelHandle | null = null;
   private fadingAmbientChannels = new Set<AmbientChannelHandle>();
@@ -164,6 +165,20 @@ export class SoundEngine {
   private defeatAudio: HTMLAudioElement | null = null;
   private defeatMusicRequested = false;
   private defeatMusicPlaying = false;
+  private lastSfxTimeByKey = new Map<string, number>();
+
+  /**
+   * Prevents overlapping identical SFX voices from stacking and clipping on mobile speakers.
+   */
+  private allowSfxVoice(key: string, ctx: AudioContext, minGapSec: number): boolean {
+    const now = ctx.currentTime;
+    const prev = this.lastSfxTimeByKey.get(key);
+    if (prev !== undefined && now >= prev && now - prev < minGapSec) {
+      return false;
+    }
+    this.lastSfxTimeByKey.set(key, now);
+    return true;
+  }
 
   private attachAudioUnlockListeners(): void {
     if (this.audioUnlockAttached || typeof window === 'undefined') return;
@@ -198,20 +213,26 @@ export class SoundEngine {
       if (!AudioCtx) return null;
       this.ctx = new AudioCtx();
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = this.muted ? 0 : 0.85;
+      this.masterGain.gain.value = this.muted ? 0 : 0.80;
 
-      // Soft studio limiter prevents multi-SFX clipping while keeping footsteps/horns/pass-by punchy
+      // Studio 2-stage mastering bus: warm ultrasonic rolloff + soft-knee limiter prevents any SFX clipping/distortion on mobile speakers
+      const masterWarmth = this.ctx.createBiquadFilter();
+      masterWarmth.type = 'lowpass';
+      masterWarmth.frequency.value = 14200;
+      masterWarmth.Q.value = 0.5;
+      this.masterGain.connect(masterWarmth);
+
       if (typeof this.ctx.createDynamicsCompressor === 'function') {
         const limiter = this.ctx.createDynamicsCompressor();
-        limiter.threshold.value = -10;
-        limiter.knee.value = 12;
-        limiter.ratio.value = 6;
-        limiter.attack.value = 0.004;
-        limiter.release.value = 0.12;
-        this.masterGain.connect(limiter);
+        limiter.threshold.value = -16;
+        limiter.knee.value = 20;
+        limiter.ratio.value = 8;
+        limiter.attack.value = 0.003;
+        limiter.release.value = 0.14;
+        masterWarmth.connect(limiter);
         limiter.connect(this.ctx.destination);
       } else {
-        this.masterGain.connect(this.ctx.destination);
+        masterWarmth.connect(this.ctx.destination);
       }
 
       this.musicGain = this.ctx.createGain();
@@ -219,11 +240,11 @@ export class SoundEngine {
       this.musicGain.connect(this.masterGain);
 
       this.ambientGain = this.ctx.createGain();
-      this.ambientGain.gain.value = this.musicEnabled ? 0.22 : 0;
+      this.ambientGain.gain.value = this.musicEnabled ? 0.20 : 0;
       this.ambientGain.connect(this.masterGain);
 
       this.sfxGain = this.ctx.createGain();
-      this.sfxGain.gain.value = this.sfxEnabled ? 1.18 : 0;
+      this.sfxGain.gain.value = this.sfxEnabled ? 0.78 : 0;
       this.sfxGain.connect(this.masterGain);
     }
     if (this.ctx.state === 'suspended') {
@@ -889,16 +910,16 @@ export class SoundEngine {
     if (this.ctx) {
       const now = this.ctx.currentTime;
       if (this.masterGain) {
-        this.masterGain.gain.setTargetAtTime(musicActive || sfxActive ? 0.85 : 0, now, 0.02);
+        this.masterGain.gain.setTargetAtTime(musicActive || sfxActive ? 0.80 : 0, now, 0.02);
       }
       if (this.musicGain) {
         this.musicGain.gain.setTargetAtTime(musicActive ? 0.10 : 0, now, 0.04);
       }
       if (this.ambientGain) {
-        this.ambientGain.gain.setTargetAtTime(musicActive ? 0.16 : 0, now, 0.04);
+        this.ambientGain.gain.setTargetAtTime(musicActive ? 0.15 : 0, now, 0.04);
       }
       if (this.sfxGain) {
-        this.sfxGain.gain.setTargetAtTime(sfxActive ? 1.18 : 0, now, 0.02);
+        this.sfxGain.gain.setTargetAtTime(sfxActive ? 0.78 : 0, now, 0.02);
       }
     }
     if (!sfxActive) {
@@ -1491,25 +1512,26 @@ export class SoundEngine {
     const ctx = this.ensureContext();
     const out = this.sfxGain ?? this.masterGain;
     if (!ctx || !out || this.muted || !this.sfxEnabled) return;
+    if (!this.allowSfxVoice('coin', ctx, 0.038)) return;
     const now = ctx.currentTime;
     // Musical pentatonic sparkle progression as combo builds
     const pentatonicSteps = [0, 2, 4, 7, 9, 12, 14, 16];
     const semitone = pentatonicSteps[Math.max(0, combo) % pentatonicSteps.length] * 0.5;
     const pitchBoost = Math.pow(2, semitone / 12);
 
-    // 1. Crisp metallic gold coin strike transient
+    // 1. Crisp metallic gold coin strike transient with click-free attack
     const bodyOsc = ctx.createOscillator();
     const bodyGain = ctx.createGain();
     bodyOsc.type = 'sine';
     bodyOsc.frequency.setValueAtTime(1174.66 * pitchBoost, now); // D6
     bodyOsc.frequency.setValueAtTime(1760.0 * pitchBoost, now + 0.042); // A6
-    bodyGain.gain.setValueAtTime(0.001, now);
-    bodyGain.gain.linearRampToValueAtTime(0.28, now + 0.005);
-    bodyGain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+    bodyGain.gain.setValueAtTime(0.0008, now);
+    bodyGain.gain.linearRampToValueAtTime(0.20, now + 0.008);
+    bodyGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.26);
     bodyOsc.connect(bodyGain);
     bodyGain.connect(out);
     bodyOsc.start(now);
-    bodyOsc.stop(now + 0.29);
+    bodyOsc.stop(now + 0.27);
 
     // 2. Crystalline bell overtone shimmer (octave + fifth sparkle)
     const chimeOsc = ctx.createOscillator();
@@ -1517,66 +1539,128 @@ export class SoundEngine {
     chimeOsc.type = 'triangle';
     chimeOsc.frequency.setValueAtTime(2349.32 * pitchBoost, now + 0.036);
     chimeOsc.frequency.exponentialRampToValueAtTime(2637.02 * pitchBoost, now + 0.14);
-    chimeGain.gain.setValueAtTime(0.001, now + 0.036);
-    chimeGain.gain.linearRampToValueAtTime(0.18, now + 0.044);
-    chimeGain.gain.exponentialRampToValueAtTime(0.001, now + 0.29);
+    chimeGain.gain.setValueAtTime(0.0008, now + 0.036);
+    chimeGain.gain.linearRampToValueAtTime(0.12, now + 0.048);
+    chimeGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.27);
     chimeOsc.connect(chimeGain);
     chimeGain.connect(out);
     chimeOsc.start(now + 0.036);
-    chimeOsc.stop(now + 0.3);
+    chimeOsc.stop(now + 0.28);
 
-    // 3. Bright metallic ping glint
+    // 3. Silky metallic ping glint (smooth attack prevents high-frequency click)
     const glintOsc = ctx.createOscillator();
     const glintGain = ctx.createGain();
     glintOsc.type = 'sine';
     glintOsc.frequency.setValueAtTime(3520.0 * pitchBoost, now);
-    glintGain.gain.setValueAtTime(0.11, now);
-    glintGain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+    glintGain.gain.setValueAtTime(0.0008, now);
+    glintGain.gain.linearRampToValueAtTime(0.075, now + 0.007);
+    glintGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.085);
     glintOsc.connect(glintGain);
     glintGain.connect(out);
     glintOsc.start(now);
-    glintOsc.stop(now + 0.085);
+    glintOsc.stop(now + 0.09);
   }
 
   /**
-   * Realistic studio foley runner footstep impact on asphalt (plus crisp wet splash during rain/storm).
+   * Studio-grade 4-layer physical runner footstep foley on urban asphalt
+   * (heel-strike weight, mid-sole concrete knock, rubber tread micro-grit / wet splash,
+   * and delayed toe-off push scuff) with subtle L/R stereo placement and organic micro-variation.
    */
   public playFootstep(isLeft: boolean, speedRatio = 0.3, isWet = false): void {
     const ctx = this.ensureContext();
-    const out = this.sfxGain ?? this.masterGain;
-    if (!ctx || !out || this.muted || !this.sfxEnabled) return;
+    const baseOut = this.sfxGain ?? this.masterGain;
+    if (!ctx || !baseOut || this.muted || !this.sfxEnabled) return;
+    if (!this.allowSfxVoice('footstep', ctx, 0.085)) return;
+
     const now = ctx.currentTime;
     const clampedSpeed = Math.max(0, Math.min(1, speedRatio));
-    const footPitch = isLeft ? 1.0 : 1.08;
+    const stepSeq = this.footstepVariantCounter++;
+    // Subtle deterministic organic variation (±4%) so consecutive strides sound naturally human
+    const microVar = 0.96 + ((stepSeq * 37) % 9) * 0.01;
+    const footPitch = (isLeft ? 0.98 : 1.05) * microVar;
+    const pan = isLeft ? -0.14 : 0.14;
+    const out = this.createStereoOut(ctx, baseOut, pan);
 
-    // 1. Sneaker/boot heel thud on urban asphalt
-    const thudOsc = ctx.createOscillator();
-    const thudGain = ctx.createGain();
-    thudOsc.type = 'sine';
-    thudOsc.frequency.setValueAtTime((124 + clampedSpeed * 24) * footPitch, now);
-    thudOsc.frequency.exponentialRampToValueAtTime(44, now + 0.06);
-    thudGain.gain.setValueAtTime(0.22 + clampedSpeed * 0.07, now);
-    thudGain.gain.exponentialRampToValueAtTime(0.001, now + 0.068);
-    thudOsc.connect(thudGain);
-    thudGain.connect(out);
-    thudOsc.start(now);
-    thudOsc.stop(now + 0.075);
+    // 1. Heel-Strike Grounded Sub-Impact (warm rubber-on-asphalt weight through lowpass)
+    const heelOsc = ctx.createOscillator();
+    const heelFilter = ctx.createBiquadFilter();
+    const heelGain = ctx.createGain();
+    heelOsc.type = 'sine';
+    heelOsc.frequency.setValueAtTime((112 + clampedSpeed * 20) * footPitch, now);
+    heelOsc.frequency.exponentialRampToValueAtTime(38, now + 0.058);
+    heelFilter.type = 'lowpass';
+    heelFilter.frequency.setValueAtTime(310, now);
+    heelGain.gain.setValueAtTime(0.0008, now);
+    heelGain.gain.linearRampToValueAtTime(0.145 + clampedSpeed * 0.045, now + 0.005);
+    heelGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.068);
+    heelOsc.connect(heelFilter);
+    heelFilter.connect(heelGain);
+    heelGain.connect(out);
+    heelOsc.start(now);
+    heelOsc.stop(now + 0.072);
 
-    // 2. Crisp short sole-on-pavement grit tap (or puddle splash when wet) using full-amplitude white noise
-    const noiseSrc = ctx.createBufferSource();
-    noiseSrc.buffer = this.getSfxNoiseBuffer(ctx);
-    const filter = ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(isWet ? 2450 : 1550 * footPitch, now);
-    filter.Q.setValueAtTime(isWet ? 0.8 : 1.4, now);
-    const nGain = ctx.createGain();
-    nGain.gain.setValueAtTime(isWet ? 0.24 : 0.16, now);
-    nGain.gain.exponentialRampToValueAtTime(0.001, now + (isWet ? 0.09 : 0.048));
-    noiseSrc.connect(filter);
-    filter.connect(nGain);
-    nGain.connect(out);
-    noiseSrc.start(now);
-    noiseSrc.stop(now + (isWet ? 0.1 : 0.055));
+    // 2. Mid-Sole Pavement Contact Knock (gives tangible shoe-sole body on real concrete)
+    const soleOsc = ctx.createOscillator();
+    const soleFilter = ctx.createBiquadFilter();
+    const soleGain = ctx.createGain();
+    soleOsc.type = 'triangle';
+    soleOsc.frequency.setValueAtTime((255 + clampedSpeed * 38) * footPitch, now + 0.003);
+    soleOsc.frequency.exponentialRampToValueAtTime(118, now + 0.036);
+    soleFilter.type = 'bandpass';
+    soleFilter.frequency.setValueAtTime(420 * footPitch, now + 0.003);
+    soleFilter.Q.setValueAtTime(1.1, now + 0.003);
+    soleGain.gain.setValueAtTime(0.0008, now + 0.003);
+    soleGain.gain.linearRampToValueAtTime(0.075 + clampedSpeed * 0.025, now + 0.008);
+    soleGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.042);
+    soleOsc.connect(soleFilter);
+    soleFilter.connect(soleGain);
+    soleGain.connect(out);
+    soleOsc.start(now + 0.003);
+    soleOsc.stop(now + 0.046);
+
+    // 3. Asphalt Micro-Grit Rubber Tread Transient (crisp concrete grain texture)
+    const gritSrc = ctx.createBufferSource();
+    gritSrc.buffer = this.getSfxNoiseBuffer(ctx);
+    const gritFilter = ctx.createBiquadFilter();
+    gritFilter.type = 'bandpass';
+    gritFilter.frequency.setValueAtTime((1650 + clampedSpeed * 380) * footPitch, now);
+    gritFilter.Q.setValueAtTime(1.45, now);
+    const gritGain = ctx.createGain();
+    gritGain.gain.setValueAtTime(0.0008, now);
+    gritGain.gain.linearRampToValueAtTime(0.095 + clampedSpeed * 0.03, now + 0.004);
+    gritGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.044);
+    gritSrc.connect(gritFilter);
+    gritFilter.connect(gritGain);
+    gritGain.connect(out);
+    gritSrc.start(now);
+    gritSrc.stop(now + 0.05);
+
+    // 4. Toe-Off Push Scuff (+24ms stride roll) OR Wet Rainwater Puddle Splash Spray
+    const tailStart = now + (isWet ? 0.008 : 0.024);
+    const tailDur = isWet ? 0.095 : 0.038;
+    const tailSrc = ctx.createBufferSource();
+    tailSrc.buffer = this.getSfxNoiseBuffer(ctx);
+    const tailFilter = ctx.createBiquadFilter();
+    tailFilter.type = isWet ? 'highpass' : 'bandpass';
+    tailFilter.frequency.setValueAtTime(
+      isWet ? 2850 * microVar : (1180 + clampedSpeed * 420) * footPitch,
+      tailStart,
+    );
+    if (!isWet) {
+      tailFilter.Q.setValueAtTime(1.2, tailStart);
+    }
+    const tailGain = ctx.createGain();
+    tailGain.gain.setValueAtTime(0.0008, tailStart);
+    tailGain.gain.linearRampToValueAtTime(
+      isWet ? 0.125 + clampedSpeed * 0.035 : 0.048 + clampedSpeed * 0.032,
+      tailStart + 0.006,
+    );
+    tailGain.gain.exponentialRampToValueAtTime(0.0008, tailStart + tailDur);
+    tailSrc.connect(tailFilter);
+    tailFilter.connect(tailGain);
+    tailGain.connect(out);
+    tailSrc.start(tailStart);
+    tailSrc.stop(tailStart + tailDur + 0.008);
   }
 
   /**
@@ -1586,6 +1670,7 @@ export class SoundEngine {
     const ctx = this.ensureContext();
     const out = this.sfxGain ?? this.masterGain;
     if (!ctx || !out || this.muted || !this.sfxEnabled) return;
+    if (!this.allowSfxVoice('car_horn', ctx, 0.24)) return;
     const now = ctx.currentTime;
     // Authentic dual-tone automotive diaphragm horn intervals (F4+A4, G#4+C5, G4+B4)
     const pairs: Array<[number, number]> = [
@@ -1597,8 +1682,8 @@ export class SoundEngine {
 
     // Two unmistakable warning honk pulses ("BEEP-BEEP!") paired 1:1 with double high-beam dipper flash
     const pulses = [
-      { offset: 0, dur: 0.15 },
-      { offset: 0.19, dur: 0.22 },
+      { offset: 0, dur: 0.14 },
+      { offset: 0.18, dur: 0.20 },
     ];
     for (const pulse of pulses) {
       const t = now + pulse.offset;
@@ -1606,22 +1691,22 @@ export class SoundEngine {
       // Resonant automotive horn trumpet formant (bandpass + warm high-frequency rolloff)
       const formant = ctx.createBiquadFilter();
       formant.type = 'bandpass';
-      formant.frequency.setValueAtTime(980, t);
-      formant.Q.setValueAtTime(1.05, t);
+      formant.frequency.setValueAtTime(940, t);
+      formant.Q.setValueAtTime(0.95, t);
 
       const warmth = ctx.createBiquadFilter();
       warmth.type = 'lowpass';
-      warmth.frequency.setValueAtTime(2150, t);
+      warmth.frequency.setValueAtTime(1850, t);
 
       const gain = ctx.createGain();
-      gain.gain.setValueAtTime(0.001, t);
-      gain.gain.linearRampToValueAtTime(0.32, t + 0.015);
-      gain.gain.setValueAtTime(0.28, t + pulse.dur - 0.032);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + pulse.dur);
+      gain.gain.setValueAtTime(0.0008, t);
+      gain.gain.linearRampToValueAtTime(0.22, t + 0.018);
+      gain.gain.setValueAtTime(0.19, t + pulse.dur - 0.032);
+      gain.gain.exponentialRampToValueAtTime(0.0008, t + pulse.dur);
 
       const o1 = ctx.createOscillator();
       const o2 = ctx.createOscillator();
-      o1.type = 'sawtooth';
+      o1.type = 'triangle';
       o2.type = 'sawtooth';
       // Realistic slight approaching-to-passing Doppler pitch drop across the honk
       o1.frequency.setValueAtTime(f1 * 1.022, t);
@@ -2135,38 +2220,46 @@ export class SoundEngine {
     if (!ctx || !baseOut || this.muted || !this.sfxEnabled) return;
     const out = this.createStereoOut(ctx, baseOut, pan);
     const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(300, now);
-    osc.frequency.exponentialRampToValueAtTime(640, now + 0.055);
-    gain.gain.setValueAtTime(0.19, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.068);
-    osc.connect(gain);
-    gain.connect(out);
-    osc.start(now);
-    osc.stop(now + 0.072);
 
-    // Sharp cyber air-dash lateral cut swoosh
+    // 1. Crisp athletic rubber-sole lateral pivot push
+    const pivotOsc = ctx.createOscillator();
+    const pivotFilt = ctx.createBiquadFilter();
+    const pivotGain = ctx.createGain();
+    pivotOsc.type = 'triangle';
+    pivotOsc.frequency.setValueAtTime(210, now);
+    pivotOsc.frequency.exponentialRampToValueAtTime(440, now + 0.048);
+    pivotFilt.type = 'lowpass';
+    pivotFilt.frequency.setValueAtTime(920, now);
+    pivotGain.gain.setValueAtTime(0.0008, now);
+    pivotGain.gain.linearRampToValueAtTime(0.14, now + 0.006);
+    pivotGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.068);
+    pivotOsc.connect(pivotFilt);
+    pivotFilt.connect(pivotGain);
+    pivotGain.connect(out);
+    pivotOsc.start(now);
+    pivotOsc.stop(now + 0.072);
+
+    // 2. Tight lateral cloth & slipstream air-cut whoosh
     const air = ctx.createBufferSource();
     air.buffer = this.getSfxNoiseBuffer(ctx);
     const filt = ctx.createBiquadFilter();
     filt.type = 'bandpass';
-    filt.frequency.setValueAtTime(1350, now);
-    filt.frequency.exponentialRampToValueAtTime(2600, now + 0.055);
-    filt.Q.setValueAtTime(1.3, now);
+    filt.frequency.setValueAtTime(980, now);
+    filt.frequency.exponentialRampToValueAtTime(2350, now + 0.055);
+    filt.Q.setValueAtTime(1.25, now);
     const aGain = ctx.createGain();
-    aGain.gain.setValueAtTime(0.16, now);
-    aGain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+    aGain.gain.setValueAtTime(0.0008, now);
+    aGain.gain.linearRampToValueAtTime(0.15, now + 0.008);
+    aGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.075);
     air.connect(filt);
     filt.connect(aGain);
     aGain.connect(out);
     air.start(now);
-    air.stop(now + 0.075);
+    air.stop(now + 0.082);
   }
 
   /**
-   * Hydraulic cyber-jump pneumatic burst + kinetic lift whoosh.
+   * Realistic athletic parkour jump launch: shoe-sole concrete push-off + upward air lift whoosh.
    */
   public playJump(): void {
     const ctx = this.ensureContext();
@@ -2174,35 +2267,54 @@ export class SoundEngine {
     if (!ctx || !out || this.muted || !this.sfxEnabled) return;
     const now = ctx.currentTime;
 
-    // 1. Cybernetic hydraulic lift tone
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(190, now);
-    osc.frequency.exponentialRampToValueAtTime(660, now + 0.16);
-    gain.gain.setValueAtTime(0.28, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
-    osc.connect(gain);
-    gain.connect(out);
-    osc.start(now);
-    osc.stop(now + 0.2);
+    // 1. Grounded forefoot push-off thump + crisp kinetic rise
+    const pushOsc = ctx.createOscillator();
+    const pushGain = ctx.createGain();
+    pushOsc.type = 'sine';
+    pushOsc.frequency.setValueAtTime(145, now);
+    pushOsc.frequency.exponentialRampToValueAtTime(420, now + 0.135);
+    pushGain.gain.setValueAtTime(0.0008, now);
+    pushGain.gain.linearRampToValueAtTime(0.2, now + 0.008);
+    pushGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.165);
+    pushOsc.connect(pushGain);
+    pushGain.connect(out);
+    pushOsc.start(now);
+    pushOsc.stop(now + 0.175);
 
-    // 2. Pneumatic hydraulic piston air-whoosh
+    // 2. Concrete tread grip launch scuff
+    const gripSrc = ctx.createBufferSource();
+    gripSrc.buffer = this.getSfxNoiseBuffer(ctx);
+    const gripFilt = ctx.createBiquadFilter();
+    gripFilt.type = 'bandpass';
+    gripFilt.frequency.setValueAtTime(1450, now);
+    gripFilt.Q.setValueAtTime(1.5, now);
+    const gripGain = ctx.createGain();
+    gripGain.gain.setValueAtTime(0.0008, now);
+    gripGain.gain.linearRampToValueAtTime(0.12, now + 0.005);
+    gripGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.048);
+    gripSrc.connect(gripFilt);
+    gripFilt.connect(gripGain);
+    gripGain.connect(out);
+    gripSrc.start(now);
+    gripSrc.stop(now + 0.055);
+
+    // 3. Natural upward jacket/air wind whoosh
     const air = ctx.createBufferSource();
     air.buffer = this.getSfxNoiseBuffer(ctx);
     const filter = ctx.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(920, now);
-    filter.frequency.exponentialRampToValueAtTime(2750, now + 0.14);
-    filter.Q.setValueAtTime(1.4, now);
+    filter.frequency.setValueAtTime(680, now + 0.01);
+    filter.frequency.exponentialRampToValueAtTime(2200, now + 0.145);
+    filter.Q.setValueAtTime(1.15, now + 0.01);
     const aGain = ctx.createGain();
-    aGain.gain.setValueAtTime(0.18, now);
-    aGain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+    aGain.gain.setValueAtTime(0.0008, now + 0.01);
+    aGain.gain.linearRampToValueAtTime(0.16, now + 0.032);
+    aGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.16);
     air.connect(filter);
     filter.connect(aGain);
     aGain.connect(out);
-    air.start(now);
-    air.stop(now + 0.16);
+    air.start(now + 0.01);
+    air.stop(now + 0.17);
   }
 
   /**
@@ -2258,43 +2370,64 @@ export class SoundEngine {
   }
 
   /**
-   * Heavy cyber-boot landing thud on urban asphalt upon jump touchdown.
+   * Realistic two-stage runner boot/sneaker landing thud on urban asphalt upon jump touchdown.
    */
   public playLandingThud(impactStrength = 0.85): void {
     const ctx = this.ensureContext();
     const out = this.sfxGain ?? this.masterGain;
     if (!ctx || !out || this.muted || !this.sfxEnabled) return;
     const now = ctx.currentTime;
-    const amp = Math.max(0.35, Math.min(1.2, impactStrength));
+    const amp = Math.max(0.35, Math.min(1.15, impactStrength));
 
-    // Sub-bass kinetic boot weight impact
+    // 1. Deep grounded heel/body absorption thud
     const sub = ctx.createOscillator();
+    const subFilter = ctx.createBiquadFilter();
     const subGain = ctx.createGain();
     sub.type = 'sine';
-    sub.frequency.setValueAtTime(104, now);
-    sub.frequency.exponentialRampToValueAtTime(34, now + 0.11);
-    subGain.gain.setValueAtTime(0.34 * amp, now);
-    subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
-    sub.connect(subGain);
+    sub.frequency.setValueAtTime(102, now);
+    sub.frequency.exponentialRampToValueAtTime(34, now + 0.105);
+    subFilter.type = 'lowpass';
+    subFilter.frequency.setValueAtTime(260, now);
+    subGain.gain.setValueAtTime(0.0008, now);
+    subGain.gain.linearRampToValueAtTime(0.28 * amp, now + 0.006);
+    subGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.125);
+    sub.connect(subFilter);
+    subFilter.connect(subGain);
     subGain.connect(out);
     sub.start(now);
-    sub.stop(now + 0.14);
+    sub.stop(now + 0.135);
 
-    // Crisp rubber/titanium sole impact slap
+    // 2. Secondary staggered front-foot stabilization slap (+18ms realism)
+    const body = ctx.createOscillator();
+    const bodyGain = ctx.createGain();
+    body.type = 'triangle';
+    body.frequency.setValueAtTime(215, now + 0.016);
+    body.frequency.exponentialRampToValueAtTime(86, now + 0.07);
+    bodyGain.gain.setValueAtTime(0.0008, now + 0.016);
+    bodyGain.gain.linearRampToValueAtTime(0.11 * amp, now + 0.022);
+    bodyGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.082);
+    body.connect(bodyGain);
+    bodyGain.connect(out);
+    body.start(now + 0.016);
+    body.stop(now + 0.088);
+
+    // 3. Crisp rubber-sole & fine asphalt gravel scatter transient
     const grit = ctx.createBufferSource();
     grit.buffer = this.getSfxNoiseBuffer(ctx);
     const filt = ctx.createBiquadFilter();
-    filt.type = 'lowpass';
-    filt.frequency.setValueAtTime(1250, now);
-    filt.frequency.exponentialRampToValueAtTime(280, now + 0.085);
+    filt.type = 'bandpass';
+    filt.frequency.setValueAtTime(1380, now);
+    filt.frequency.exponentialRampToValueAtTime(420, now + 0.09);
+    filt.Q.setValueAtTime(1.05, now);
     const gGain = ctx.createGain();
-    gGain.gain.setValueAtTime(0.24 * amp, now);
-    gGain.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
+    gGain.gain.setValueAtTime(0.0008, now);
+    gGain.gain.linearRampToValueAtTime(0.2 * amp, now + 0.005);
+    gGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.098);
     grit.connect(filt);
     filt.connect(gGain);
     gGain.connect(out);
     grit.start(now);
-    grit.stop(now + 0.1);
+    grit.stop(now + 0.105);
   }
 
   /**
@@ -2350,39 +2483,59 @@ export class SoundEngine {
     const out = this.sfxGain ?? this.masterGain;
     if (!ctx || !out || this.muted || !this.sfxEnabled) return;
     const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const filter = ctx.createBiquadFilter();
-    const gain = ctx.createGain();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(340, now);
-    osc.frequency.exponentialRampToValueAtTime(85, now + 0.19);
-    filter.type = 'lowpass';
-    filter.frequency.setValueAtTime(950, now);
-    filter.frequency.exponentialRampToValueAtTime(180, now + 0.19);
-    gain.gain.setValueAtTime(0.20, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
-    osc.connect(filter);
-    filter.connect(gain);
-    gain.connect(out);
-    osc.start(now);
-    osc.stop(now + 0.21);
 
-    // Asphalt skid friction hiss
+    // 1. Initial drop-in knee/heel contact weight thump
+    const dropOsc = ctx.createOscillator();
+    const dropFilter = ctx.createBiquadFilter();
+    const dropGain = ctx.createGain();
+    dropOsc.type = 'triangle';
+    dropOsc.frequency.setValueAtTime(158, now);
+    dropOsc.frequency.exponentialRampToValueAtTime(52, now + 0.11);
+    dropFilter.type = 'lowpass';
+    dropFilter.frequency.setValueAtTime(340, now);
+    dropGain.gain.setValueAtTime(0.0008, now);
+    dropGain.gain.linearRampToValueAtTime(0.18, now + 0.008);
+    dropGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.14);
+    dropOsc.connect(dropFilter);
+    dropFilter.connect(dropGain);
+    dropGain.connect(out);
+    dropOsc.start(now);
+    dropOsc.stop(now + 0.15);
+
+    // 2. Low-mid asphalt slide body rumble
+    const rumble = ctx.createBufferSource();
+    rumble.buffer = this.getSfxNoiseBuffer(ctx);
+    const rFilt = ctx.createBiquadFilter();
+    rFilt.type = 'lowpass';
+    rFilt.frequency.setValueAtTime(680, now);
+    rFilt.frequency.exponentialRampToValueAtTime(210, now + 0.25);
+    const rGain = ctx.createGain();
+    rGain.gain.setValueAtTime(0.0008, now);
+    rGain.gain.linearRampToValueAtTime(0.16, now + 0.018);
+    rGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.27);
+    rumble.connect(rFilt);
+    rFilt.connect(rGain);
+    rGain.connect(out);
+    rumble.start(now);
+    rumble.stop(now + 0.28);
+
+    // 3. Crisp rubber & tactical fabric-on-asphalt skid friction hiss
     const skid = ctx.createBufferSource();
     skid.buffer = this.getSfxNoiseBuffer(ctx);
     const sFilt = ctx.createBiquadFilter();
     sFilt.type = 'bandpass';
-    sFilt.frequency.setValueAtTime(1900, now);
-    sFilt.frequency.exponentialRampToValueAtTime(700, now + 0.22);
-    sFilt.Q.setValueAtTime(1.1, now);
+    sFilt.frequency.setValueAtTime(2250, now);
+    sFilt.frequency.exponentialRampToValueAtTime(840, now + 0.24);
+    sFilt.Q.setValueAtTime(1.05, now);
     const sGain = ctx.createGain();
-    sGain.gain.setValueAtTime(0.18, now);
-    sGain.gain.exponentialRampToValueAtTime(0.001, now + 0.23);
+    sGain.gain.setValueAtTime(0.0008, now);
+    sGain.gain.linearRampToValueAtTime(0.17, now + 0.015);
+    sGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.26);
     skid.connect(sFilt);
     sFilt.connect(sGain);
     sGain.connect(out);
     skid.start(now);
-    skid.stop(now + 0.24);
+    skid.stop(now + 0.27);
   }
 
   public playPowerUp(): void {
@@ -2466,6 +2619,20 @@ export class SoundEngine {
     const clampedTier = Math.max(2, Math.min(6, Math.floor(tierIndex)));
     const pitchShift = 1 + (clampedTier - 2) * 0.04;
 
+    // 0. Tight tactical sub-impact transient for authoritative action punch
+    const impact = ctx.createOscillator();
+    const impactGain = ctx.createGain();
+    impact.type = 'sine';
+    impact.frequency.setValueAtTime(165 * pitchShift, now);
+    impact.frequency.exponentialRampToValueAtTime(54, now + 0.19);
+    impactGain.gain.setValueAtTime(0.001, now);
+    impactGain.gain.linearRampToValueAtTime(0.18, now + 0.012);
+    impactGain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+    impact.connect(impactGain);
+    impactGain.connect(out);
+    impact.start(now);
+    impact.stop(now + 0.24);
+
     // 1. Warm sub-bass celebratory lift
     const bass = ctx.createOscillator();
     const bassGain = ctx.createGain();
@@ -2473,7 +2640,7 @@ export class SoundEngine {
     bass.frequency.setValueAtTime(110 * pitchShift, now);
     bass.frequency.exponentialRampToValueAtTime(220 * pitchShift, now + 0.36);
     bassGain.gain.setValueAtTime(0.001, now);
-    bassGain.gain.linearRampToValueAtTime(0.24, now + 0.06);
+    bassGain.gain.linearRampToValueAtTime(0.22, now + 0.06);
     bassGain.gain.exponentialRampToValueAtTime(0.001, now + 0.56);
     bass.connect(bassGain);
     bassGain.connect(out);
@@ -2486,7 +2653,7 @@ export class SoundEngine {
       const freq = baseFreq * pitchShift;
       const t = now + idx * 0.064;
       const isFinalChord = idx >= arpeggio.length - 2;
-      const dur = isFinalChord ? 0.52 : 0.21;
+      const dur = isFinalChord ? 0.54 : 0.21;
 
       const lead = ctx.createOscillator();
       const harmonic = ctx.createOscillator();
@@ -2498,7 +2665,7 @@ export class SoundEngine {
       harmonic.frequency.setValueAtTime(freq * 0.5, t);
 
       noteGain.gain.setValueAtTime(0.001, t);
-      noteGain.gain.linearRampToValueAtTime(isFinalChord ? 0.26 : 0.2, t + 0.015);
+      noteGain.gain.linearRampToValueAtTime(isFinalChord ? 0.23 : 0.18, t + 0.015);
       noteGain.gain.exponentialRampToValueAtTime(0.001, t + dur);
 
       lead.connect(noteGain);
@@ -2511,7 +2678,29 @@ export class SoundEngine {
       harmonic.stop(t + dur + 0.02);
     });
 
-    // 3. Crisp ascending holographic shimmer burst
+    // 3. Celebratory octave power-chord bloom on final crest
+    const bloomTime = now + 0.34;
+    const bloomNotes = [293.66, 440.0, 587.33, 880.0];
+    bloomNotes.forEach((baseFreq) => {
+      const osc = ctx.createOscillator();
+      const lp = ctx.createBiquadFilter();
+      const g = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(baseFreq * pitchShift, bloomTime);
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(2800, bloomTime);
+      lp.frequency.exponentialRampToValueAtTime(1150, bloomTime + 0.58);
+      g.gain.setValueAtTime(0.0008, bloomTime);
+      g.gain.linearRampToValueAtTime(0.055, bloomTime + 0.035);
+      g.gain.exponentialRampToValueAtTime(0.0008, bloomTime + 0.62);
+      osc.connect(lp);
+      lp.connect(g);
+      g.connect(out);
+      osc.start(bloomTime);
+      osc.stop(bloomTime + 0.64);
+    });
+
+    // 4. Crisp ascending holographic shimmer burst
     const shimmerLen = Math.floor(ctx.sampleRate * 0.36);
     const shimmerBuf = ctx.createBuffer(1, shimmerLen, ctx.sampleRate);
     const shimmerData = shimmerBuf.getChannelData(0);
@@ -2541,55 +2730,64 @@ export class SoundEngine {
     const ctx = this.ensureContext();
     const out = this.sfxGain ?? this.masterGain;
     if (!ctx || !out || this.muted || !this.sfxEnabled) return;
+    if (!this.allowSfxVoice('crash', ctx, 0.16)) return;
     const now = ctx.currentTime;
 
-    // Low impact boom
+    // 1. Deep cinematic impact boom (warm filtered triangle+sub, smooth attack — zero harsh sawtooth clipping)
     const osc = ctx.createOscillator();
+    const boomFilter = ctx.createBiquadFilter();
     const gain = ctx.createGain();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(140, now);
-    osc.frequency.exponentialRampToValueAtTime(32, now + 0.35);
-    gain.gain.setValueAtTime(0.45, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
-    osc.connect(gain);
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(132, now);
+    osc.frequency.exponentialRampToValueAtTime(34, now + 0.34);
+    boomFilter.type = 'lowpass';
+    boomFilter.frequency.setValueAtTime(360, now);
+    boomFilter.frequency.exponentialRampToValueAtTime(95, now + 0.34);
+    gain.gain.setValueAtTime(0.0008, now);
+    gain.gain.linearRampToValueAtTime(0.26, now + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.36);
+    osc.connect(boomFilter);
+    boomFilter.connect(gain);
     gain.connect(out);
     osc.start(now);
-    osc.stop(now + 0.37);
+    osc.stop(now + 0.38);
 
-    // Metallic crunch noise burst
-    const bufferSize = Math.floor(ctx.sampleRate * 0.24);
-    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
-    }
+    // 2. Smooth filtered metallic crunch impact burst (reuses pooled noise buffer — zero GC allocation)
     const noise = ctx.createBufferSource();
-    noise.buffer = buffer;
+    noise.buffer = this.getSfxNoiseBuffer(ctx);
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.value = 1200;
+    filter.frequency.setValueAtTime(1150, now);
+    filter.frequency.exponentialRampToValueAtTime(280, now + 0.24);
     const nGain = ctx.createGain();
-    nGain.gain.setValueAtTime(0.38, now);
-    nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    nGain.gain.setValueAtTime(0.0008, now);
+    nGain.gain.linearRampToValueAtTime(0.22, now + 0.01);
+    nGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.25);
     noise.connect(filter);
     filter.connect(nGain);
     nGain.connect(out);
     noise.start(now);
+    noise.stop(now + 0.26);
 
-    // Clean cybernetic visor glitch-stutter burst
-    const glitchFreqs = [880, 420, 1180];
+    // 3. Clean cybernetic visor power-down chime stutter (smooth triangle instead of harsh clipping square)
+    const glitchFreqs = [740, 440, 587.33];
     glitchFreqs.forEach((f, idx) => {
       const gOsc = ctx.createOscillator();
+      const gFilter = ctx.createBiquadFilter();
       const gGain = ctx.createGain();
-      const t = now + idx * 0.042;
-      gOsc.type = 'square';
+      const t = now + idx * 0.045;
+      gOsc.type = 'triangle';
       gOsc.frequency.setValueAtTime(f, t);
-      gGain.gain.setValueAtTime(0.085, t);
-      gGain.gain.exponentialRampToValueAtTime(0.001, t + 0.036);
-      gOsc.connect(gGain);
+      gFilter.type = 'lowpass';
+      gFilter.frequency.setValueAtTime(1600, t);
+      gGain.gain.setValueAtTime(0.0008, t);
+      gGain.gain.linearRampToValueAtTime(0.06, t + 0.008);
+      gGain.gain.exponentialRampToValueAtTime(0.0008, t + 0.042);
+      gOsc.connect(gFilter);
+      gFilter.connect(gGain);
       gGain.connect(out);
       gOsc.start(t);
-      gOsc.stop(t + 0.04);
+      gOsc.stop(t + 0.048);
     });
   }
 
@@ -2878,99 +3076,298 @@ export class SoundEngine {
   }
 
   /**
-   * Tactical overhead drone laser lock-on telegraph whine (warns player to dodge lane).
+   * Smooth studio-grade overhead drone optical laser lock-on sweep (silky sine + harmonic triangle, zero sawtooth buzz).
    */
   public playDroneLaserCharge(pan = 0): void {
     const ctx = this.ensureContext();
-    const out = this.sfxGain ?? this.masterGain;
-    if (!ctx || !out || this.muted || !this.sfxEnabled) return;
+    const baseOut = this.sfxGain ?? this.masterGain;
+    if (!ctx || !baseOut || this.muted || !this.sfxEnabled) return;
+    if (!this.allowSfxVoice('drone_charge', ctx, 0.22)) return;
     const now = ctx.currentTime;
+    const dest = this.createStereoOut(ctx, baseOut, pan * 0.85);
 
-    const dest: AudioNode =
-      pan !== 0 && typeof ctx.createStereoPanner === 'function'
-        ? (() => {
-            const p = ctx.createStereoPanner();
-            p.pan.setValueAtTime(Math.max(-0.9, Math.min(0.9, pan)), now);
-            p.connect(out);
-            return p;
-          })()
-        : out;
+    // Shared warm lowpass resonator so the rising sweep stays lush and smooth on phone speakers
+    const toneFilter = ctx.createBiquadFilter();
+    toneFilter.type = 'lowpass';
+    toneFilter.frequency.setValueAtTime(720, now);
+    toneFilter.frequency.exponentialRampToValueAtTime(2400, now + 0.42);
+    toneFilter.Q.setValueAtTime(1.5, now);
 
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(340, now);
-    osc.frequency.exponentialRampToValueAtTime(1480, now + 0.42);
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0008, now);
+    env.gain.linearRampToValueAtTime(0.115, now + 0.08);
+    env.gain.setValueAtTime(0.105, now + 0.34);
+    env.gain.exponentialRampToValueAtTime(0.0008, now + 0.48);
 
-    const bp = ctx.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.frequency.setValueAtTime(920, now);
-    bp.Q.setValueAtTime(3.2, now);
+    // Layer 1: Pure smooth optical carrier sine sweep
+    const carrier = ctx.createOscillator();
+    carrier.type = 'sine';
+    carrier.frequency.setValueAtTime(310, now);
+    carrier.frequency.exponentialRampToValueAtTime(940, now + 0.44);
 
-    gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.11, now + 0.14);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+    // Layer 2: Soft triangle fifth overtone for futuristic sci-fi sheen
+    const harmonic = ctx.createOscillator();
+    harmonic.type = 'triangle';
+    harmonic.frequency.setValueAtTime(465, now);
+    harmonic.frequency.exponentialRampToValueAtTime(1410, now + 0.44);
+    const harmGain = ctx.createGain();
+    harmGain.gain.setValueAtTime(0.32, now);
 
-    osc.connect(bp);
-    bp.connect(gain);
-    gain.connect(dest);
-    osc.start(now);
-    osc.stop(now + 0.46);
+    carrier.connect(toneFilter);
+    harmonic.connect(harmGain);
+    harmGain.connect(toneFilter);
+    toneFilter.connect(env);
+    env.connect(dest);
+
+    carrier.start(now);
+    harmonic.start(now);
+    carrier.stop(now + 0.5);
+    harmonic.stop(now + 0.5);
+
+    // Layer 3: Crisp subtle target-lock chime confirmation near end of charge
+    const ping = ctx.createOscillator();
+    const pingGain = ctx.createGain();
+    ping.type = 'sine';
+    ping.frequency.setValueAtTime(1318.51, now + 0.28); // E6
+    pingGain.gain.setValueAtTime(0.0008, now + 0.28);
+    pingGain.gain.linearRampToValueAtTime(0.065, now + 0.30);
+    pingGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.45);
+    ping.connect(pingGain);
+    pingGain.connect(dest);
+    ping.start(now + 0.28);
+    ping.stop(now + 0.46);
   }
 
   /**
-   * High-energy overhead drone plasma laser beam discharge SFX.
+   * Cinematic, distortion-free overhead drone plasma laser beam discharge SFX.
+   * Layered filtered triangle plasma core + silky bandpass ion shimmer + tight sub-bass pulse.
    */
   public playDroneLaserFire(pan = 0): void {
     const ctx = this.ensureContext();
-    const out = this.sfxGain ?? this.masterGain;
-    if (!ctx || !out || this.muted || !this.sfxEnabled) return;
+    const baseOut = this.sfxGain ?? this.masterGain;
+    if (!ctx || !baseOut || this.muted || !this.sfxEnabled) return;
+    if (!this.allowSfxVoice('drone_fire', ctx, 0.18)) return;
     const now = ctx.currentTime;
+    const dest = this.createStereoOut(ctx, baseOut, pan * 0.85);
 
-    const dest: AudioNode =
-      pan !== 0 && typeof ctx.createStereoPanner === 'function'
-        ? (() => {
-            const p = ctx.createStereoPanner();
-            p.pan.setValueAtTime(Math.max(-0.9, Math.min(0.9, pan)), now);
-            p.connect(out);
-            return p;
-          })()
-        : out;
-
-    // Piercing plasma beam sweep
-    const beam = ctx.createOscillator();
-    const beamGain = ctx.createGain();
-    beam.type = 'sawtooth';
-    beam.frequency.setValueAtTime(1180, now);
-    beam.frequency.exponentialRampToValueAtTime(195, now + 0.36);
-
+    // 1. Silky filtered plasma beam core (triangle + sine octave through warm rolling lowpass — zero harsh buzz)
+    const beamCore = ctx.createOscillator();
+    const beamSub = ctx.createOscillator();
     const lp = ctx.createBiquadFilter();
+    const beamGain = ctx.createGain();
+
+    beamCore.type = 'triangle';
+    beamCore.frequency.setValueAtTime(860, now);
+    beamCore.frequency.exponentialRampToValueAtTime(170, now + 0.36);
+
+    beamSub.type = 'sine';
+    beamSub.frequency.setValueAtTime(430, now);
+    beamSub.frequency.exponentialRampToValueAtTime(92, now + 0.36);
+
     lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(3600, now);
-    lp.frequency.exponentialRampToValueAtTime(640, now + 0.36);
+    lp.frequency.setValueAtTime(2200, now);
+    lp.frequency.exponentialRampToValueAtTime(440, now + 0.36);
+    lp.Q.setValueAtTime(1.1, now);
 
-    beamGain.gain.setValueAtTime(0.001, now);
-    beamGain.gain.linearRampToValueAtTime(0.18, now + 0.02);
-    beamGain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+    beamGain.gain.setValueAtTime(0.0008, now);
+    beamGain.gain.linearRampToValueAtTime(0.145, now + 0.014);
+    beamGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.38);
 
-    beam.connect(lp);
+    beamCore.connect(lp);
+    beamSub.connect(lp);
     lp.connect(beamGain);
     beamGain.connect(dest);
-    beam.start(now);
-    beam.stop(now + 0.4);
+    beamCore.start(now);
+    beamSub.start(now);
+    beamCore.stop(now + 0.4);
+    beamSub.stop(now + 0.4);
 
-    // Sub-bass energy thump
+    // 2. Smooth bandpass-filtered ion air hiss shimmer (adds AAA sci-fi energy polish without harshness)
+    const ionSrc = ctx.createBufferSource();
+    ionSrc.buffer = this.getSfxNoiseBuffer(ctx);
+    const ionBp = ctx.createBiquadFilter();
+    ionBp.type = 'bandpass';
+    ionBp.frequency.setValueAtTime(1950, now);
+    ionBp.frequency.exponentialRampToValueAtTime(680, now + 0.30);
+    ionBp.Q.setValueAtTime(1.5, now);
+    const ionGain = ctx.createGain();
+    ionGain.gain.setValueAtTime(0.0008, now);
+    ionGain.gain.linearRampToValueAtTime(0.085, now + 0.016);
+    ionGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.32);
+    ionSrc.connect(ionBp);
+    ionBp.connect(ionGain);
+    ionGain.connect(dest);
+    ionSrc.start(now);
+    ionSrc.stop(now + 0.34);
+
+    // 3. Tight, click-free sub-bass plasma pulse
     const sub = ctx.createOscillator();
     const subGain = ctx.createGain();
     sub.type = 'sine';
-    sub.frequency.setValueAtTime(145, now);
-    sub.frequency.exponentialRampToValueAtTime(42, now + 0.28);
-    subGain.gain.setValueAtTime(0.22, now);
-    subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+    sub.frequency.setValueAtTime(128, now);
+    sub.frequency.exponentialRampToValueAtTime(44, now + 0.26);
+    subGain.gain.setValueAtTime(0.0008, now);
+    subGain.gain.linearRampToValueAtTime(0.16, now + 0.012);
+    subGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.28);
     sub.connect(subGain);
     subGain.connect(dest);
     sub.start(now);
-    sub.stop(now + 0.32);
+    sub.stop(now + 0.3);
+  }
+
+  /**
+   * High-impact tactical Lobby Achievement Unlock action fanfare SFX.
+   * Layered low-end punch + metallic shimmer lock-in + rising heroic chord (zero clipping).
+   */
+  public playAchievementUnlock(): void {
+    const ctx = this.ensureContext();
+    const baseOut = this.sfxGain ?? this.masterGain;
+    if (!ctx || !baseOut || this.muted || !this.sfxEnabled) return;
+    if (!this.allowSfxVoice('achievement_unlock', ctx, 0.35)) return;
+    const now = ctx.currentTime;
+
+    // 1. Tactical action impact punch (warm sub drop)
+    const punch = ctx.createOscillator();
+    const punchGain = ctx.createGain();
+    punch.type = 'sine';
+    punch.frequency.setValueAtTime(152, now);
+    punch.frequency.exponentialRampToValueAtTime(50, now + 0.25);
+    punchGain.gain.setValueAtTime(0.0008, now);
+    punchGain.gain.linearRampToValueAtTime(0.19, now + 0.012);
+    punchGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.28);
+    punch.connect(punchGain);
+    punchGain.connect(baseOut);
+    punch.start(now);
+    punch.stop(now + 0.3);
+
+    // 1b. Crisp metallic badge lock-in chime attack
+    const lockChime = ctx.createOscillator();
+    const lockGain = ctx.createGain();
+    lockChime.type = 'sine';
+    lockChime.frequency.setValueAtTime(1760, now + 0.015);
+    lockChime.frequency.exponentialRampToValueAtTime(2349.32, now + 0.085);
+    lockGain.gain.setValueAtTime(0.0008, now + 0.015);
+    lockGain.gain.linearRampToValueAtTime(0.07, now + 0.024);
+    lockGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.14);
+    lockChime.connect(lockGain);
+    lockGain.connect(baseOut);
+    lockChime.start(now + 0.015);
+    lockChime.stop(now + 0.16);
+
+    // 2. Heroic rising brassy-synth arpeggio (D5 -> F#5 -> A5 -> D6)
+    const notes = [587.33, 739.99, 880.0, 1174.66];
+    notes.forEach((freq, idx) => {
+      const t = now + 0.04 + idx * 0.078;
+      const dur = idx === notes.length - 1 ? 0.58 : 0.22;
+      const osc = ctx.createOscillator();
+      const harm = ctx.createOscillator();
+      const lp = ctx.createBiquadFilter();
+      const g = ctx.createGain();
+
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t);
+      harm.type = 'sine';
+      harm.frequency.setValueAtTime(freq * 2, t);
+
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(3600, t);
+      lp.frequency.exponentialRampToValueAtTime(1650, t + dur);
+
+      const peak = idx === notes.length - 1 ? 0.145 : 0.105;
+      g.gain.setValueAtTime(0.0008, t);
+      g.gain.linearRampToValueAtTime(peak, t + 0.016);
+      g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+
+      const harmGain = ctx.createGain();
+      harmGain.gain.setValueAtTime(0.28, t);
+
+      osc.connect(lp);
+      harm.connect(harmGain);
+      harmGain.connect(lp);
+      lp.connect(g);
+      g.connect(baseOut);
+
+      osc.start(t);
+      harm.start(t);
+      osc.stop(t + dur + 0.03);
+      harm.stop(t + dur + 0.03);
+    });
+
+    // 2b. Bright triumphant fifth sparkle on final crest (A6 + D7 soft sine bell)
+    const crestTime = now + 0.32;
+    [1760.0, 2349.32].forEach((freq, idx) => {
+      const bell = ctx.createOscillator();
+      const bellGain = ctx.createGain();
+      const t = crestTime + idx * 0.032;
+      bell.type = 'sine';
+      bell.frequency.setValueAtTime(freq, t);
+      bellGain.gain.setValueAtTime(0.0008, t);
+      bellGain.gain.linearRampToValueAtTime(0.055, t + 0.015);
+      bellGain.gain.exponentialRampToValueAtTime(0.0008, t + 0.44);
+      bell.connect(bellGain);
+      bellGain.connect(baseOut);
+      bell.start(t);
+      bell.stop(t + 0.46);
+    });
+
+    // 3. Crisp metallic sweep shimmer on final crest
+    const shimmerSrc = ctx.createBufferSource();
+    shimmerSrc.buffer = this.getSfxNoiseBuffer(ctx);
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(2400, now + 0.22);
+    bp.frequency.exponentialRampToValueAtTime(5200, now + 0.58);
+    bp.Q.setValueAtTime(2.6, now + 0.22);
+    const sGain = ctx.createGain();
+    sGain.gain.setValueAtTime(0.0008, now + 0.22);
+    sGain.gain.linearRampToValueAtTime(0.055, now + 0.29);
+    sGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.64);
+    shimmerSrc.connect(bp);
+    bp.connect(sGain);
+    sGain.connect(baseOut);
+    shimmerSrc.start(now + 0.22);
+    shimmerSrc.stop(now + 0.68);
+  }
+
+  /**
+   * Celebratory Daily Reward claim reveal SFX — rising crystalline sparkle + warm chord bloom.
+   */
+  public playDailyRewardClaim(): void {
+    const ctx = this.ensureContext();
+    const baseOut = this.sfxGain ?? this.masterGain;
+    if (!ctx || !baseOut || this.muted || !this.sfxEnabled) return;
+    if (!this.allowSfxVoice('daily_reward_claim', ctx, 0.25)) return;
+    const now = ctx.currentTime;
+
+    const sparkleNotes = [523.25, 659.25, 783.99, 1046.5, 1318.51]; // C5 E5 G5 C6 E6
+    sparkleNotes.forEach((freq, idx) => {
+      const t = now + idx * 0.062;
+      const dur = idx === sparkleNotes.length - 1 ? 0.52 : 0.2;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = idx % 2 === 0 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.0008, t);
+      g.gain.linearRampToValueAtTime(idx === sparkleNotes.length - 1 ? 0.145 : 0.105, t + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+      osc.connect(g);
+      g.connect(baseOut);
+      osc.start(t);
+      osc.stop(t + dur + 0.03);
+    });
+
+    // Warm celebratory bass bloom underneath final sparkle
+    const bloom = ctx.createOscillator();
+    const bloomGain = ctx.createGain();
+    bloom.type = 'sine';
+    bloom.frequency.setValueAtTime(130.81, now + 0.16); // C3
+    bloomGain.gain.setValueAtTime(0.0008, now + 0.16);
+    bloomGain.gain.linearRampToValueAtTime(0.13, now + 0.2);
+    bloomGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.62);
+    bloom.connect(bloomGain);
+    bloomGain.connect(baseOut);
+    bloom.start(now + 0.16);
+    bloom.stop(now + 0.65);
   }
 }
 

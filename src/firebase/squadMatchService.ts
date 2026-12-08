@@ -182,6 +182,45 @@ export function isNativeCapacitorRuntime(): boolean {
   return Boolean(cap?.isNativePlatform?.());
 }
 
+const AUTH_REDIRECT_PENDING_KEY = 'rgm_auth_redirect_pending_v1';
+const AUTH_REDIRECT_TTL_MS = 180_000;
+
+export function markAuthRedirectPending(): void {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(AUTH_REDIRECT_PENDING_KEY, String(Date.now()));
+    }
+  } catch {
+    // Storage optional in restricted WebViews
+  }
+}
+
+export function clearAuthRedirectPending(): void {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.removeItem(AUTH_REDIRECT_PENDING_KEY);
+    }
+  } catch {
+    // Storage optional
+  }
+}
+
+export function isAuthRedirectPending(): boolean {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return false;
+    const raw = window.localStorage.getItem(AUTH_REDIRECT_PENDING_KEY);
+    if (!raw) return false;
+    const ts = Number(raw);
+    if (!Number.isFinite(ts) || Date.now() - ts > AUTH_REDIRECT_TTL_MS) {
+      window.localStorage.removeItem(AUTH_REDIRECT_PENDING_KEY);
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function subscribeAuth(cb: (user: User | null) => void): () => void {
   return onAuthStateChanged(auth, cb);
 }
@@ -193,6 +232,8 @@ export async function completeGoogleRedirectSignIn(): Promise<User | null> {
   } catch (err) {
     console.warn('Google redirect sign-in check failed:', err);
     return null;
+  } finally {
+    clearAuthRedirectPending();
   }
 }
 
@@ -215,12 +256,19 @@ export async function signInWithGoogle(): Promise<GoogleSignInOutcome> {
 
   // On native Android/iOS Capacitor WebView, popups lose window.opener; use redirect directly
   if (isNativeCapacitorRuntime()) {
-    await signInWithRedirect(auth, googleProvider);
-    return { status: 'redirecting' };
+    markAuthRedirectPending();
+    try {
+      await signInWithRedirect(auth, googleProvider);
+      return { status: 'redirecting' };
+    } catch (err) {
+      clearAuthRedirectPending();
+      throw err;
+    }
   }
 
   try {
     const res = await signInWithPopup(auth, googleProvider);
+    clearAuthRedirectPending();
     return { status: 'signed_in', user: res.user };
   } catch (err) {
     const code =
@@ -231,8 +279,14 @@ export async function signInWithGoogle(): Promise<GoogleSignInOutcome> {
       code === 'auth/popup-blocked' ||
       code === 'auth/operation-not-supported-in-this-environment'
     ) {
-      await signInWithRedirect(auth, googleProvider);
-      return { status: 'redirecting' };
+      markAuthRedirectPending();
+      try {
+        await signInWithRedirect(auth, googleProvider);
+        return { status: 'redirecting' };
+      } catch (redirectErr) {
+        clearAuthRedirectPending();
+        throw redirectErr;
+      }
     }
     throw err;
   }
@@ -260,6 +314,7 @@ export function formatGoogleAuthError(err: unknown): string {
 }
 
 export async function signOutUser(): Promise<void> {
+  clearAuthRedirectPending();
   await signOut(auth);
 }
 

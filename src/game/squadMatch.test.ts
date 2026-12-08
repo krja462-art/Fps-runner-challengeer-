@@ -297,3 +297,60 @@ test('computeMatchEndSummary resolves 1v1 Victory, 1v1 Defeat, leaderboard point
   assert.equal(soloSummary.defeated?.playerName, 'KARTIK');
 });
 
+test('Solo vs AI match always rotates to a different AI opponent and simulates live 1v1 victory/defeat', async () => {
+  const {
+    createSoloAiMatchRoster,
+    isSoloAiMatch,
+    pickNextSoloAiOpponent,
+    SOLO_AI_RIVAL_POOL,
+  } = await import('./squadMatch');
+
+  assert.ok(SOLO_AI_RIVAL_POOL.length >= 12);
+
+  // Even with a constant RNG that always returns 0, consecutive Solo runs MUST never repeat the same AI rival
+  let prevId: string | null = null;
+  const seen = new Set<string>();
+  for (let i = 0; i < 20; i++) {
+    const next = pickNextSoloAiOpponent(prevId, () => (i * 0.37) % 1);
+    assert.notEqual(next.id, prevId, `Solo AI opponent repeated on iteration ${i}`);
+    prevId = next.id;
+    seen.add(next.id);
+  }
+  assert.ok(seen.size >= 4, 'Solo AI opponent rotation should cycle across multiple unique rivals');
+
+  // Create a Solo vs AI match and advance time until AI crashes -> player wins 1v1!
+  const firstRun = createSoloAiMatchRoster({
+    userUid: 'u_solo',
+    userName: 'KARTIK',
+    userAvatar: 'human',
+    userLevel: 5,
+    previousAiId: null,
+    rng: () => 0.25,
+  });
+  assert.equal(isSoloAiMatch(firstRun.roster), true);
+  assert.equal(firstRun.roster.runners.length, 2);
+
+  const secondRun = createSoloAiMatchRoster({
+    userUid: 'u_solo',
+    userName: 'KARTIK',
+    userAvatar: 'human',
+    userLevel: 5,
+    previousAiId: firstRun.aiOpponent.id,
+    rng: () => 0.25,
+  });
+  assert.notEqual(
+    secondRun.aiOpponent.id,
+    firstRun.aiOpponent.id,
+    'next Solo match must switch to a brand-new AI opponent',
+  );
+
+  let state = firstRun.roster;
+  for (let i = 0; i < 250 && state.winningTeam === null; i++) {
+    state = stepSquadMatch(state, 0.2, (i + 1) * 5.2, true);
+  }
+  const aiRunner = state.runners.find((r) => r.isAi)!;
+  assert.ok(aiRunner.distance > 200, 'AI opponent should sprint forward dynamically during match');
+  assert.equal(aiRunner.alive, false, 'AI opponent should eventually crash so player can win');
+  assert.equal(state.winningTeam, 'alpha', 'surviving local player wins 1v1 against Solo AI rival');
+});
+
