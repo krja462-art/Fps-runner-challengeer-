@@ -289,10 +289,15 @@ if (fs.existsSync(mainActivityPath)) {
 
 import android.Manifest;
 import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
+import android.webkit.CookieManager;
 import android.webkit.PermissionRequest;
+import android.webkit.WebResourceError;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
@@ -301,10 +306,12 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebChromeClient;
+import com.getcapacitor.BridgeWebViewClient;
 
 public class MainActivity extends BridgeActivity {
     private static final int REQ_RECORD_AUDIO = 4091;
     private PermissionRequest pendingAudioPermissionRequest = null;
+    private long lastLocal404RecoveryMs = 0L;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -321,6 +328,23 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private boolean isLocalAppHost(Uri uri) {
+        if (uri == null) return false;
+        String host = uri.getHost();
+        return "localhost".equalsIgnoreCase(host) || "127.0.0.1".equals(host);
+    }
+
+    private void recoverToAppRootIfNeeded(WebView view) {
+        if (view == null || this.bridge == null) return;
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (now - lastLocal404RecoveryMs < 1200L) return;
+        lastLocal404RecoveryMs = now;
+        String rootUrl = this.bridge.getLocalUrl();
+        if (rootUrl != null && !rootUrl.isEmpty()) {
+            view.post(() -> view.loadUrl(rootUrl + "/"));
+        }
+    }
+
     private void configureWebViewForSmoothAudioAndWebGL() {
         if (this.bridge == null || this.bridge.getWebView() == null) return;
         WebView webView = this.bridge.getWebView();
@@ -331,12 +355,48 @@ public class MainActivity extends BridgeActivity {
         android.webkit.WebSettings settings = webView.getSettings();
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setDomStorageEnabled(true);
+        settings.setDatabaseEnabled(true);
         settings.setJavaScriptCanOpenWindowsAutomatically(true);
+        // Enable cookies + 3P cookies so first-time Firebase Google OAuth redirect succeeds cleanly on Android WebView
+        CookieManager cookieManager = CookieManager.getInstance();
+        cookieManager.setAcceptCookie(true);
+        cookieManager.setAcceptThirdPartyCookies(webView, true);
         // Strip "; wv" token so Google OAuth redirect flows are accepted cleanly inside Android APK
         String ua = settings.getUserAgentString();
         if (ua != null && ua.contains("; wv")) {
             settings.setUserAgentString(ua.replace("; wv", ""));
         }
+        // Intercept any local Capacitor 404 (e.g. post-OAuth callback landing on a non-root path) and route cleanly to app root
+        webView.setWebViewClient(new BridgeWebViewClient(this.bridge) {
+            @Override
+            public void onReceivedHttpError(
+                    WebView view,
+                    WebResourceRequest request,
+                    WebResourceResponse errorResponse
+            ) {
+                super.onReceivedHttpError(view, request, errorResponse);
+                if (request != null && request.isForMainFrame() && errorResponse != null) {
+                    int status = errorResponse.getStatusCode();
+                    Uri uri = request.getUrl();
+                    String path = uri != null && uri.getPath() != null ? uri.getPath() : "";
+                    if (status == 404 && (isLocalAppHost(uri) || path.contains("/__/auth/"))) {
+                        recoverToAppRootIfNeeded(view);
+                    }
+                }
+            }
+
+            @Override
+            public void onReceivedError(
+                    WebView view,
+                    WebResourceRequest request,
+                    WebResourceError error
+            ) {
+                super.onReceivedError(view, request, error);
+                if (request != null && request.isForMainFrame() && isLocalAppHost(request.getUrl())) {
+                    recoverToAppRootIfNeeded(view);
+                }
+            }
+        });
         webView.setWebChromeClient(new BridgeWebChromeClient(this.bridge) {
             @Override
             public void onPermissionRequest(final PermissionRequest request) {

@@ -225,12 +225,42 @@ export function subscribeAuth(cb: (user: User | null) => void): () => void {
   return onAuthStateChanged(auth, cb);
 }
 
+function normalizeAppRootUrl(): void {
+  try {
+    if (typeof window === 'undefined' || !window.history?.replaceState) return;
+    const { pathname, search, hash } = window.location;
+    // Keep dev/test query flags (?autostart=1) intact, but strip broken auth subpaths or /index.html that trigger Capacitor 404s
+    const keepQuery = search && /autostart=1|loading=1/.test(search) ? search : '';
+    if (pathname !== '/' || (search && !keepQuery) || hash) {
+      window.history.replaceState(null, '', `/${keepQuery}`);
+    }
+  } catch {
+    // History API optional in restricted WebViews
+  }
+}
+
 export async function completeGoogleRedirectSignIn(): Promise<User | null> {
   try {
     const res = await getRedirectResult(auth);
-    return res?.user ?? null;
+    if (res?.user) {
+      normalizeAppRootUrl();
+      return res.user;
+    }
+    // Wait for persisted IndexedDB/localStorage auth session hydration before returning null
+    if (typeof auth.authStateReady === 'function') {
+      await auth.authStateReady();
+    }
+    if (auth.currentUser) {
+      normalizeAppRootUrl();
+      return auth.currentUser;
+    }
+    return null;
   } catch (err) {
     console.warn('Google redirect sign-in check failed:', err);
+    if (auth.currentUser) {
+      normalizeAppRootUrl();
+      return auth.currentUser;
+    }
     return null;
   } finally {
     clearAuthRedirectPending();
@@ -254,8 +284,9 @@ export async function signInWithGoogle(): Promise<GoogleSignInOutcome> {
     // Persistence setup is best-effort in restricted WebViews
   }
 
-  // On native Android/iOS Capacitor WebView, popups lose window.opener; use redirect directly
+  // On native Android/iOS Capacitor WebView, popups lose window.opener; normalize root URL so OAuth returns cleanly to "/" (never 404)
   if (isNativeCapacitorRuntime()) {
+    normalizeAppRootUrl();
     markAuthRedirectPending();
     try {
       await signInWithRedirect(auth, googleProvider);
@@ -279,6 +310,7 @@ export async function signInWithGoogle(): Promise<GoogleSignInOutcome> {
       code === 'auth/popup-blocked' ||
       code === 'auth/operation-not-supported-in-this-environment'
     ) {
+      normalizeAppRootUrl();
       markAuthRedirectPending();
       try {
         await signInWithRedirect(auth, googleProvider);

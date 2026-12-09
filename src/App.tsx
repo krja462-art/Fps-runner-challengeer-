@@ -95,6 +95,7 @@ import {
   shouldSuspendLobbyNetworkSync,
 } from './game/networkGuard';
 import { RunnerEngine } from './game/RunnerEngine';
+import type { TexturePreloadProgress } from './game/textureManager';
 import { GameStateManager } from './game/stateManager';
 import {
   INITIAL_VOICE_CHAT_STATE,
@@ -209,6 +210,8 @@ export default function App() {
   const [coinEarnEvent, setCoinEarnEvent] = useState<CoinEarnPopupEvent | null>(null);
   const coinEarnTimerRef = useRef<number | null>(null);
   const coinEarnSeqRef = useRef(0);
+  const coinEarnLastEmitMsRef = useRef(0);
+  const coinEarnPendingAmountRef = useRef(0);
   const [nearMissAlert, setNearMissAlert] = useState(false);
   const nearMissTimerRef = useRef<number | null>(null);
   const [levelUpQueue, setLevelUpQueue] = useState<LevelUpNotificationEvent[]>([]);
@@ -388,10 +391,19 @@ export default function App() {
 
   const triggerCoinEarned = useCallback(
     (amount: number, combo: number, multiplied: boolean) => {
+      const nowMs = performance.now();
+      coinEarnPendingAmountRef.current += amount;
+      // Coalesce dense coin lines (8-12 coins/sec) into smooth 260ms HUD updates to prevent main-thread React re-render spikes
+      if (nowMs - coinEarnLastEmitMsRef.current < 260) {
+        return;
+      }
+      coinEarnLastEmitMsRef.current = nowMs;
+      const batchAmount = coinEarnPendingAmountRef.current;
+      coinEarnPendingAmountRef.current = 0;
       coinEarnSeqRef.current += 1;
       setCoinEarnEvent({
         id: coinEarnSeqRef.current,
-        amount,
+        amount: batchAmount,
         combo,
         multiplied,
       });
@@ -399,8 +411,17 @@ export default function App() {
         window.clearTimeout(coinEarnTimerRef.current);
       }
       coinEarnTimerRef.current = window.setTimeout(() => {
+        coinEarnPendingAmountRef.current = 0;
         setCoinEarnEvent(null);
       }, 680);
+    },
+    [],
+  );
+
+  const handlePreloadEnvironmentAssets = useCallback(
+    (onProgress: (snapshot: TexturePreloadProgress) => void) => {
+      if (!engineRef.current) return Promise.resolve();
+      return engineRef.current.preloadEnvironmentTextures(onProgress);
     },
     [],
   );
@@ -2067,6 +2088,7 @@ export default function App() {
           save={save}
           authUser={authUser}
           mode={gameState === 'loading' ? loadingMode : 'startup'}
+          preloadAssets={handlePreloadEnvironmentAssets}
           onComplete={handleLoadingComplete}
         />
       )}

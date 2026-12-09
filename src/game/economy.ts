@@ -64,6 +64,41 @@ export function getTodayDateKey(date = new Date()): string {
   return date.toISOString().slice(0, 10);
 }
 
+/**
+ * Upgrades tiny Google OAuth profile thumbnails (`=s96-c`, `=w96-h96`, `?sz=96`)
+ * on `googleusercontent.com` / `ggpht.com` to crisp 512px HD portraits while
+ * leaving non-Google or bare URLs untouched.
+ */
+export function enhanceGoogleAvatarUrl(url: string, targetSize = 512): string {
+  const safeSize = Math.max(128, Math.min(1024, Math.round(targetSize)));
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.toLowerCase();
+    const isGooglePhotoHost =
+      host.endsWith('googleusercontent.com') || host.endsWith('ggpht.com');
+    if (!isGooglePhotoHost) return url;
+
+    // Upgrade `=s96-c`, `=s64`, `=w96-h96-c`, etc. at the end of Google photo path
+    if (/=(?:s\d+|w\d+-h\d+)(?:-[a-z0-9-]+)*$/i.test(parsed.pathname)) {
+      parsed.pathname = parsed.pathname.replace(
+        /=(?:s\d+|w\d+-h\d+)(?:-[a-z0-9-]+)*$/i,
+        `=s${safeSize}-c`,
+      );
+      return parsed.toString();
+    }
+
+    // Upgrade legacy `?sz=96` query param on Google photo URLs
+    if (parsed.searchParams.has('sz')) {
+      parsed.searchParams.set('sz', String(safeSize));
+      return parsed.toString();
+    }
+
+    return url;
+  } catch {
+    return url;
+  }
+}
+
 export function sanitizePhotoUrl(raw: unknown): string {
   if (typeof raw !== 'string') return '';
   const trimmed = raw.trim();
@@ -71,7 +106,8 @@ export function sanitizePhotoUrl(raw: unknown): string {
   try {
     const parsed = new URL(trimmed);
     const httpsProto = 'https:';
-    return parsed.protocol === httpsProto ? trimmed : '';
+    if (parsed.protocol !== httpsProto) return '';
+    return enhanceGoogleAvatarUrl(trimmed, 512);
   } catch {
     return '';
   }

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { computeRunnerLevel } from '../game/squadMatch';
 import { sanitizePhotoUrl } from '../game/economy';
+import type { TexturePreloadProgress } from '../game/textureManager';
 import type { PersistentSaveData } from '../game/types';
 import { PlayerAvatarSvg, TitleLockupSvg } from './GameIcons';
 
@@ -9,6 +10,9 @@ interface LoadingScreenProps {
   save: PersistentSaveData;
   authUser: User | null;
   mode?: 'startup' | 'return-lobby';
+  preloadAssets?: (
+    onProgress: (snapshot: TexturePreloadProgress) => void,
+  ) => Promise<TexturePreloadProgress | void>;
   onComplete: () => void;
 }
 
@@ -19,7 +23,7 @@ interface LoadingStage {
 
 const STARTUP_LOADING_STAGES: LoadingStage[] = [
   {
-    statusText: 'PREPARING THE CYBER DOWNTOWN ARENA...',
+    statusText: 'PRE-CACHING HD ENVIRONMENT TEXTURES...',
     tipText: 'USE JUMP & DOUBLE-TAP TO EVADE BARRIERS AND ACTIVATE HOVERBOARD SHIELD!',
   },
   {
@@ -51,23 +55,28 @@ const RETURN_LOBBY_STAGES: LoadingStage[] = [
   },
 ];
 
-const STARTUP_LOAD_DURATION_MS = 2200;
-const RETURN_LOBBY_DURATION_MS = 1150;
+const STARTUP_LOAD_DURATION_MS = 1850;
+const RETURN_LOBBY_DURATION_MS = 950;
+const PRELOAD_FAILSAFE_MS = 5500;
 
 export function LoadingScreen({
   save,
   authUser,
   mode = 'startup',
+  preloadAssets,
   onComplete,
 }: LoadingScreenProps) {
   const [progress, setProgress] = useState(0);
   const [stageIndex, setStageIndex] = useState(0);
+  const [activeAssetStatus, setActiveAssetStatus] = useState<string>('');
   const [exiting, setExiting] = useState(false);
   const [artFailed, setArtFailed] = useState(false);
   const completedRef = useRef(false);
   const finishTimerRef = useRef<number>(0);
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
+  const preloadAssetsRef = useRef(preloadAssets);
+  preloadAssetsRef.current = preloadAssets;
 
   const stages = mode === 'return-lobby' ? RETURN_LOBBY_STAGES : STARTUP_LOADING_STAGES;
   const durationMs = mode === 'return-lobby' ? RETURN_LOBBY_DURATION_MS : STARTUP_LOAD_DURATION_MS;
@@ -82,7 +91,7 @@ export function LoadingScreen({
     setExiting(true);
     finishTimerRef.current = window.setTimeout(() => {
       onCompleteRef.current();
-    }, 260);
+    }, 240);
   };
 
   useEffect(() => {
@@ -90,25 +99,64 @@ export function LoadingScreen({
     setExiting(false);
     setProgress(0);
     setStageIndex(0);
+    setActiveAssetStatus('');
     const startMs = performance.now();
     let rafId = 0;
     let endTimerId = 0;
+    let cancelled = false;
+
+    let assetProgress = preloadAssetsRef.current ? 0 : 1;
+    let assetDone = !preloadAssetsRef.current;
+
+    const failsafeTimerId = window.setTimeout(() => {
+      assetProgress = 1;
+      assetDone = true;
+    }, PRELOAD_FAILSAFE_MS);
+
+    if (preloadAssetsRef.current) {
+      Promise.resolve(
+        preloadAssetsRef.current((snap) => {
+          if (cancelled) return;
+          assetProgress = Math.max(assetProgress, snap.progress);
+          if (snap.ready) {
+            assetDone = true;
+            setActiveAssetStatus('');
+          } else if (mode === 'startup' && snap.currentAssetLabel) {
+            setActiveAssetStatus(`CACHING ${snap.currentAssetLabel.toUpperCase()}...`);
+          }
+        }),
+      )
+        .catch(() => {
+          // Non-fatal fallback: never block entry if WebGL initTexture throws on exotic GPUs
+        })
+        .finally(() => {
+          if (cancelled) return;
+          assetProgress = 1;
+          assetDone = true;
+          setActiveAssetStatus('');
+        });
+    }
 
     const step = (now: number) => {
+      if (cancelled) return;
       const elapsed = Math.max(0, now - startMs);
-      const ratio = Math.max(0, Math.min(1, elapsed / durationMs));
-      const eased = 1 - Math.pow(1 - ratio, 2.1);
+      const timeRatio = Math.max(0, Math.min(1, elapsed / durationMs));
+      const combinedRatio = assetDone
+        ? timeRatio
+        : Math.min(0.94, timeRatio * 0.45 + assetProgress * 0.55);
+      const eased = 1 - Math.pow(1 - combinedRatio, 2.0);
       const pct = Math.max(0, Math.min(100, Math.round(eased * 100)));
       setProgress(pct);
 
       const nextStage = Math.max(
         0,
-        Math.min(stages.length - 1, Math.floor(ratio * stages.length)),
+        Math.min(stages.length - 1, Math.floor(combinedRatio * stages.length)),
       );
       setStageIndex(nextStage);
 
-      if (ratio >= 1) {
-        endTimerId = window.setTimeout(() => finishLoading(), 180);
+      if (timeRatio >= 1 && assetDone) {
+        setProgress(100);
+        endTimerId = window.setTimeout(() => finishLoading(), 140);
         return;
       }
       rafId = window.requestAnimationFrame(step);
@@ -116,14 +164,17 @@ export function LoadingScreen({
 
     rafId = window.requestAnimationFrame(step);
     return () => {
+      cancelled = true;
       window.cancelAnimationFrame(rafId);
       window.clearTimeout(endTimerId);
+      window.clearTimeout(failsafeTimerId);
       window.clearTimeout(finishTimerRef.current);
     };
-  }, [durationMs, stages.length]);
+  }, [durationMs, mode, stages.length]);
 
   const safeStageIndex = Math.max(0, Math.min(stages.length - 1, stageIndex));
   const activeStage = stages[safeStageIndex] ?? stages[0];
+  const displayStatusText = activeAssetStatus || activeStage.statusText;
 
   return (
     <div
@@ -233,7 +284,7 @@ export function LoadingScreen({
       <footer className="relative z-10 w-full max-w-[540px] mx-auto px-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-6 flex flex-col gap-2">
         <div className="flex items-end justify-between gap-3">
           <p className="text-[11px] sm:text-xs font-extrabold uppercase tracking-wide text-slate-100 leading-tight drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)]">
-            {activeStage.statusText} ({progress}%)
+            {displayStatusText} ({progress}%)
           </p>
 
           <div className="flex flex-col items-end shrink-0 leading-none">

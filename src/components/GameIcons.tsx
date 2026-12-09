@@ -2,6 +2,7 @@ import React from 'react';
 import humanAvatarImg from '../assets/images/avatar_human_runner_1794735600842.jpg';
 import robotAvatarImg from '../assets/images/avatar_robot_runner_1794735602319.jpg';
 import { getAvatarFrameConfig, getAvatarItemConfig } from '../game/avatarCatalog';
+import { sanitizePhotoUrl } from '../game/economy';
 import type { AvatarStyle } from '../game/types';
 import { AvatarFrameSvg } from './AvatarFrameArt';
 
@@ -101,14 +102,15 @@ export function PlayerAvatarSvg({
 
   const shopAvatar = avatarId ? getAvatarItemConfig(avatarId) : null;
   const shopFrame = frameId ? getAvatarFrameConfig(frameId) : null;
+  const hdPhotoUrl = React.useMemo(() => sanitizePhotoUrl(photoUrl), [photoUrl]);
 
   React.useEffect(() => {
     setImgFailed(false);
-  }, [photoUrl, avatarId]);
+  }, [hdPhotoUrl, avatarId]);
 
-  const fallbackSrc = AVATAR_PORTRAITS[avatarStyle];
-  const preferredSrc = photoUrl || (shopAvatar ? shopAvatar.imageUrl : fallbackSrc);
-  const resolvedSrc = imgFailed ? fallbackSrc : preferredSrc;
+  const fallbackSrc = shopAvatar ? shopAvatar.imageUrl : AVATAR_PORTRAITS[avatarStyle];
+  const isShowingGooglePhoto = Boolean(hdPhotoUrl) && !imgFailed;
+  const resolvedSrc = isShowingGooglePhoto ? hdPhotoUrl : fallbackSrc;
 
   return (
     <div
@@ -127,15 +129,22 @@ export function PlayerAvatarSvg({
         <img
           src={resolvedSrc}
           alt={
-            shopAvatar
-              ? `${shopAvatar.name} Runner Avatar`
-              : avatarStyle === 'robot'
-                ? 'Cyber Visor Runner Avatar'
-                : 'Pro Runner Avatar'
+            isShowingGooglePhoto
+              ? 'Player Profile Avatar'
+              : shopAvatar
+                ? `${shopAvatar.name} Runner Avatar`
+                : avatarStyle === 'robot'
+                  ? 'Cyber Visor Runner Avatar'
+                  : 'Pro Runner Avatar'
           }
           referrerPolicy="no-referrer"
+          decoding="async"
           onError={() => setImgFailed(true)}
-          className="w-full h-full object-cover object-top rounded-[9px] select-none"
+          className={`w-full h-full object-cover rounded-[9px] select-none ${
+            isShowingGooglePhoto
+              ? 'object-center contrast-[1.06] saturate-[1.08] brightness-[1.03]'
+              : 'object-top'
+          }`}
         />
       </div>
       {shopFrame && (

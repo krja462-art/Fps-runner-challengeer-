@@ -49,11 +49,11 @@ export interface SharedAssets {
   creamTrimMat: THREE.MeshStandardMaterial;
   celestialGlowTex: THREE.CanvasTexture;
   starSpriteTex: THREE.CanvasTexture;
-  skinMat: THREE.MeshPhysicalMaterial;
-  nailMat: THREE.MeshPhysicalMaterial;
+  skinMat: THREE.MeshStandardMaterial;
+  nailMat: THREE.MeshStandardMaterial;
   sleeveMat: THREE.MeshStandardMaterial;
   watchFaceMat: THREE.MeshStandardMaterial;
-  robotArmorMat: THREE.MeshPhysicalMaterial;
+  robotArmorMat: THREE.MeshStandardMaterial;
   robotFrameMat: THREE.MeshStandardMaterial;
   robotChromeMat: THREE.MeshStandardMaterial;
   moonMat: THREE.MeshBasicMaterial;
@@ -216,21 +216,21 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
   );
 
   // Photorealistic Metropolitan Architectural Stone, Slate & Limestone Facades (zero cartoon pastel blocks)
-  const classicBuildingHexes = [0x5a6370, 0x7c766e, 0x4e5766, 0x6b727d, 0x7a6258, 0x5d6770];
+  const classicBuildingHexes = [0x616b79, 0x847d74, 0x545e6e, 0x727a86, 0x82695e, 0x646f79];
   const classicBuildingMats = classicBuildingHexes.map(
     (hex) =>
       new THREE.MeshStandardMaterial({
         color: hex,
         map: textures.buildingConcrete,
         bumpMap: textures.buildingConcreteBump,
-        bumpScale: 0.17,
+        bumpScale: 0.21,
         roughnessMap: textures.buildingConcreteRoughness,
         emissive: 0xffe8ba,
         emissiveMap: textures.buildingConcrete,
-        emissiveIntensity: 0.16,
-        roughness: 0.84,
-        metalness: 0.14,
-        envMapIntensity: 1.25,
+        emissiveIntensity: 0.18,
+        roughness: 0.78,
+        metalness: 0.18,
+        envMapIntensity: 1.42,
       }),
   );
 
@@ -269,14 +269,14 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
       metalness: 0.25,
     }),
     roadMat: new THREE.MeshStandardMaterial({
-      color: 0x9aa6b8,
+      color: 0xaebad0,
       map: textures.roadAlbedo,
       bumpMap: textures.roadBump,
-      bumpScale: 0.24,
+      bumpScale: 0.28,
       roughnessMap: textures.roadRoughness,
-      roughness: 0.64,
-      metalness: 0.18,
-      envMapIntensity: 1.28,
+      roughness: 0.56,
+      metalness: 0.22,
+      envMapIntensity: 1.44,
     }),
     carPaintMats,
     hoverCarPaintMats,
@@ -350,10 +350,10 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
       color: 0xffffff,
       map: textures.sidewalkAlbedo,
       bumpMap: textures.sidewalkBump,
-      bumpScale: 0.068,
-      roughness: 0.56,
-      metalness: 0.12,
-      envMapIntensity: 1.22,
+      bumpScale: 0.085,
+      roughness: 0.52,
+      metalness: 0.16,
+      envMapIntensity: 1.32,
     }),
     darkTrimMat: new THREE.MeshStandardMaterial({
       color: 0x263144,
@@ -451,27 +451,27 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
       color: 0xffffff,
       map: textures.buildingGlass,
       bumpMap: textures.buildingGlassBump,
-      bumpScale: 0.15,
+      bumpScale: 0.18,
       roughnessMap: textures.buildingGlassRoughness,
       emissive: 0xffffff,
       emissiveMap: textures.buildingGlass,
-      emissiveIntensity: 0.7,
-      roughness: 0.68,
-      metalness: 0.86,
-      envMapIntensity: 2.0,
+      emissiveIntensity: 0.74,
+      roughness: 0.56,
+      metalness: 0.9,
+      envMapIntensity: 2.15,
     }),
     concreteTowerMat: new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: textures.buildingConcrete,
       bumpMap: textures.buildingConcreteBump,
-      bumpScale: 0.18,
+      bumpScale: 0.21,
       roughnessMap: textures.buildingConcreteRoughness,
       emissive: 0xfff2cc,
       emissiveMap: textures.buildingConcrete,
-      emissiveIntensity: 0.26,
-      roughness: 0.84,
-      metalness: 0.16,
-      envMapIntensity: 1.38,
+      emissiveIntensity: 0.28,
+      roughness: 0.78,
+      metalness: 0.18,
+      envMapIntensity: 1.46,
     }),
     classicBuildingMats,
     classicAwningMats,
@@ -510,27 +510,20 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
     }),
     celestialGlowTex: textures.celestialGlow,
     starSpriteTex: textures.starSprite,
-    skinMat: new THREE.MeshPhysicalMaterial({
+    skinMat: new THREE.MeshStandardMaterial({
       color: 0xffe9dc,
       map: textures.skinAlbedo,
       bumpMap: textures.skinBump,
       bumpScale: 0.011,
       roughnessMap: textures.skinRoughness,
-      roughness: 0.58,
+      roughness: 0.56,
       metalness: 0.0,
-      clearcoat: 0.07,
-      clearcoatRoughness: 0.58,
-      sheen: 0.34,
-      sheenRoughness: 0.72,
-      sheenColor: new THREE.Color(0xffb08f),
     }),
-    nailMat: new THREE.MeshPhysicalMaterial({
+    nailMat: new THREE.MeshStandardMaterial({
       color: 0xfff5ee,
       map: textures.nailAlbedo,
-      roughness: 0.28,
-      metalness: 0.01,
-      clearcoat: 0.6,
-      clearcoatRoughness: 0.18,
+      roughness: 0.24,
+      metalness: 0.04,
     }),
     sleeveMat: new THREE.MeshStandardMaterial({
       color: 0xffffff,
@@ -546,17 +539,15 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
       emissiveIntensity: 1.2,
       roughness: 0.14,
     }),
-    // HD Aerospace Satin-PVD Brushed Titanium Cyber-Mecha Armor Plating (crisp PBR reflections + CNC bump relief without white blowout)
-    robotArmorMat: new THREE.MeshPhysicalMaterial({
+    // HD Aerospace Satin-PVD Brushed Titanium Cyber-Mecha Armor Plating (fast single-BRDF MeshStandardMaterial)
+    robotArmorMat: new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: textures.robotArmorAlbedo,
       bumpMap: textures.robotArmorBump,
       bumpScale: 0.024,
-      roughness: 0.26,
-      metalness: 0.86,
-      clearcoat: 0.65,
-      clearcoatRoughness: 0.14,
-      envMapIntensity: 1.25,
+      roughness: 0.22,
+      metalness: 0.88,
+      envMapIntensity: 1.28,
     }),
     // Matte Gunmetal Carbon-Fiber Inner Exo-Chassis (strong >= 0.40 roughness contrast against satin titanium)
     robotFrameMat: new THREE.MeshStandardMaterial({
@@ -567,13 +558,11 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
       metalness: 0.42,
     }),
     // Mirror-Brushed Aerospace Chrome Actuator Steel
-    robotChromeMat: new THREE.MeshPhysicalMaterial({
+    robotChromeMat: new THREE.MeshStandardMaterial({
       color: 0xd8e0ea,
-      roughness: 0.12,
+      roughness: 0.11,
       metalness: 0.96,
-      clearcoat: 0.65,
-      clearcoatRoughness: 0.08,
-      envMapIntensity: 1.35,
+      envMapIntensity: 1.38,
     }),
     moonMat: new THREE.MeshBasicMaterial({
       color: 0xffffff,
@@ -860,18 +849,15 @@ export function buildPlayerArmsGroup(assets: SharedAssets): PlayerArmsRig {
     roughness: 0.62,
     metalness: 0.18,
   });
-  const watchCaseMat = new THREE.MeshPhysicalMaterial({
+  const watchCaseMat = new THREE.MeshStandardMaterial({
     color: 0xdbe4ef,
-    roughness: 0.18,
+    roughness: 0.16,
     metalness: 0.92,
-    clearcoat: 0.6,
   });
-  const veinTintMat = new THREE.MeshPhysicalMaterial({
+  const veinTintMat = new THREE.MeshStandardMaterial({
     color: 0xc99c8c,
     roughness: 0.66,
     metalness: 0.0,
-    sheen: 0.22,
-    sheenColor: new THREE.Color(0xd8a898),
   });
   const creaseMat = new THREE.MeshStandardMaterial({
     color: 0xc48b72,
@@ -1173,21 +1159,17 @@ export function buildRobotArmsGroup(assets: SharedAssets): PlayerArmsRig {
   const group = new THREE.Group();
 
   // Brushed champagne titanium-gold fasteners, joint collars & precision mechanical locks
-  const brassAccentMat = new THREE.MeshPhysicalMaterial({
+  const brassAccentMat = new THREE.MeshStandardMaterial({
     color: 0xc89b44,
-    roughness: 0.2,
+    roughness: 0.18,
     metalness: 0.94,
-    clearcoat: 0.6,
-    clearcoatRoughness: 0.12,
     envMapIntensity: 1.35,
   });
   // Deep PVD-anodized crimson titanium secondary aero armor plates (realistic metallic alloy, zero plastic neon)
-  const crimsonArmorAccentMat = new THREE.MeshPhysicalMaterial({
+  const crimsonArmorAccentMat = new THREE.MeshStandardMaterial({
     color: 0x9e1b32,
-    roughness: 0.22,
+    roughness: 0.2,
     metalness: 0.9,
-    clearcoat: 0.72,
-    clearcoatRoughness: 0.12,
     envMapIntensity: 1.3,
   });
   // Anodized aerospace cobalt-indigo dorsal inlay accent
@@ -1666,13 +1648,12 @@ export function buildHumanLegsGroup(assets: SharedAssets): PlayerLegsRig {
     roughness: 0.92,
     metalness: 0.04,
   });
-  const airPodMat = new THREE.MeshPhysicalMaterial({
+  const airPodMat = new THREE.MeshStandardMaterial({
     color: 0x38bdf8,
     emissive: 0x0284c7,
-    emissiveIntensity: 0.45,
+    emissiveIntensity: 0.48,
     roughness: 0.12,
-    metalness: 0.1,
-    clearcoat: 1.0,
+    metalness: 0.25,
   });
   const pipingMat = new THREE.MeshStandardMaterial({
     color: 0x38bdf8,
@@ -1864,11 +1845,10 @@ export function buildRobotLegsGroup(assets: SharedAssets): PlayerLegsRig {
   const localRobotFrameMat = assets.robotFrameMat.clone();
   const localRobotBootMat = assets.robotArmorMat.clone();
 
-  const brassAccentMat = new THREE.MeshPhysicalMaterial({
+  const brassAccentMat = new THREE.MeshStandardMaterial({
     color: 0xc9a36a,
-    roughness: 0.24,
+    roughness: 0.22,
     metalness: 0.92,
-    clearcoat: 0.45,
   });
   const subtleCyanLedMat = new THREE.MeshStandardMaterial({
     color: 0x38bdf8,
@@ -3889,16 +3869,24 @@ export function buildRealisticSkyDome(): RealisticSkyDome {
         return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
       }
 
-      float fbm(vec2 p) {
+      float fbm3(vec2 p) {
         float val = 0.0;
-        float amp = 0.5;
+        float amp = 0.52;
         mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < 3; i++) {
           val += amp * noise2D(p);
           p = rot * p * 2.04 + vec2(13.1, 7.7);
           amp *= 0.5;
         }
         return val;
+      }
+
+      float fbm2(vec2 p) {
+        mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
+        float v = 0.62 * noise2D(p);
+        p = rot * p * 2.04 + vec2(13.1, 7.7);
+        v += 0.34 * noise2D(p);
+        return v;
       }
 
       void main() {
@@ -3944,7 +3932,7 @@ export function buildRealisticSkyDome(): RealisticSkyDome {
           float starVis = clamp(uNightWeight + uEveningWeight * 0.28, 0.0, 1.0);
           float starClarity = clamp(1.0 - uRainWeight * 0.62, 0.32, 1.0);
           float milkyBand = exp(-pow((dir.x * 0.65 + dir.y * 0.75 - 0.34) * 4.2, 2.0));
-          float dust = fbm(dir.xz * 4.5 + vec2(2.4, 5.1));
+          float dust = fbm2(dir.xz * 4.5 + vec2(2.4, 5.1));
           skyCol += vec3(0.14, 0.22, 0.44) * milkyBand * smoothstep(0.38, 0.86, dust) * uNightWeight * 0.46 * starClarity;
 
           // Layer A: Crisp bright hero stars with warm/cool tint
@@ -3980,8 +3968,8 @@ export function buildRealisticSkyDome(): RealisticSkyDome {
           vec2 cloudUv = dir.xz / (dir.y + 0.18) * 1.08;
           float windSpeed = 0.95 + uRainWeight * 1.15;
           cloudUv += vec2(uTime * 0.010 * windSpeed, -uTime * 0.015 * windSpeed);
-          float c1 = fbm(cloudUv * 1.32);
-          float c2 = fbm(cloudUv * 2.68 - vec2(uTime * 0.005 * windSpeed, 0.0));
+          float c1 = fbm3(cloudUv * 1.32);
+          float c2 = fbm2(cloudUv * 2.68 - vec2(uTime * 0.005 * windSpeed, 0.0));
           float cloudLow = mix(0.54, 0.34, uOvercastWeight);
           float cloudHigh = mix(0.76, 0.64, uOvercastWeight);
           float cloudDensity = smoothstep(cloudLow, cloudHigh, c1 * 0.72 + c2 * 0.34);
@@ -4013,10 +4001,11 @@ export function buildRealisticSkyDome(): RealisticSkyDome {
     `,
   });
 
-  // High-resolution dome tessellation (64x36) for silky-smooth skybox gradients
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(235, 64, 36), mat);
+  // Render skybox at end of opaque pass (renderOrder = 100, depthWrite = false, depthTest = true)
+  // so hardware Early-Z skips ~70% of sky pixels occluded by road, cars & skyscrapers.
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(235, 32, 20), mat);
   mesh.frustumCulled = false;
-  mesh.renderOrder = -10;
+  mesh.renderOrder = 100;
   return { mesh, uniforms };
 }
 
@@ -4386,12 +4375,10 @@ export function buildPlayerHoverboardGroup(trail: HoverboardTrailConfig): {
   const group = new THREE.Group();
 
   // Classic warm laminated walnut-maple wood ply edge core
-  const woodCoreMat = new THREE.MeshPhysicalMaterial({
+  const woodCoreMat = new THREE.MeshStandardMaterial({
     color: 0xb86f3b,
-    roughness: 0.42,
-    metalness: 0.08,
-    clearcoat: 0.65,
-    clearcoatRoughness: 0.18,
+    roughness: 0.34,
+    metalness: 0.12,
   });
   // Authentic matte grainy black skateboard grip-tape top deck
   const gripTapeMat = new THREE.MeshStandardMaterial({
@@ -6869,9 +6856,7 @@ export function buildTunnelVolumetricFogGroup(): THREE.Group {
 
         float density = depthWeight * edgeMask * sideWallBoost * lowerMist * wisp * uRushDensity;
         float alpha = clamp(density * uOpacity, 0.0, 0.48);
-        if (alpha < 0.004) discard;
-
-        gl_FragColor = vec4(uColor * (0.85 + 0.35 * wisp), alpha);
+        gl_FragColor = vec4(uColor * (0.85 + 0.35 * wisp) * alpha, alpha);
       }
     `,
   });
@@ -6922,8 +6907,7 @@ export function buildVolumetricSunRaysGroup(): THREE.Group {
         horiz = pow(horiz, 2.2);
         float vert = smoothstep(0.0, 0.24, vUv.y) * smoothstep(1.0, 0.18, vUv.y);
         float alpha = horiz * vert * uOpacity;
-        if (alpha < 0.003) discard;
-        gl_FragColor = vec4(uColor, alpha);
+        gl_FragColor = vec4(uColor * alpha, alpha);
       }
     `,
   });

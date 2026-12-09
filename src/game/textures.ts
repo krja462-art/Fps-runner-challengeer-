@@ -620,13 +620,14 @@ export function updateApexArenaBillboard(
   texture.needsUpdate = true;
 }
 
-export function createProceduralTextures(maxAnisotropy: number): ProceduralTextures {
-  // 1. Ultra-HD Rain-Slicked 3-Lane Cyber-Metro Asphalt Road Albedo (1024x2048 native crisp detail)
+export function createProceduralTextures(maxAnisotropy: number, isMobile = false): ProceduralTextures {
+  const hdScale = isMobile ? 1 : 2;
+  // 1. Ultra-HD Rain-Slicked 3-Lane Cyber-Metro Asphalt Road Albedo (1024x2048 desktop / 512x1024 mobile)
   const roadCanvas = document.createElement('canvas');
-  roadCanvas.width = 1024;
-  roadCanvas.height = 2048;
+  roadCanvas.width = 512 * hdScale;
+  roadCanvas.height = 1024 * hdScale;
   const rctx = roadCanvas.getContext('2d')!;
-  rctx.scale(2, 2);
+  rctx.scale(hdScale, hdScale);
   const roadBaseGrad = rctx.createLinearGradient(0, 0, 512, 0);
   roadBaseGrad.addColorStop(0, '#0d121c');
   roadBaseGrad.addColorStop(0.14, '#131926');
@@ -636,20 +637,20 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   rctx.fillStyle = roadBaseGrad;
   rctx.fillRect(0, 0, 512, 1024);
 
-  // Fine multi-scale mineral granite & basalt aggregate (high-frequency sub-pixel grit prevents stretching near camera)
-  for (let i = 0; i < 42000; i++) {
+  // Fine multi-scale mineral granite & basalt aggregate (high-frequency grit without CPU stall)
+  for (let i = 0; i < 14000; i++) {
     const gx = hashFloat(i * 2 + 1) * 512;
     const gy = hashFloat(i * 2 + 2) * 1024;
     const tone = hashFloat(i * 3 + 7);
     rctx.fillStyle =
       tone > 0.84
-        ? 'rgba(206, 222, 240, 0.055)'
+        ? 'rgba(206, 222, 240, 0.06)'
         : tone > 0.56
-          ? 'rgba(155, 175, 200, 0.032)'
+          ? 'rgba(155, 175, 200, 0.036)'
           : tone > 0.25
-            ? 'rgba(255, 255, 255, 0.018)'
-            : 'rgba(3, 5, 9, 0.24)';
-    rctx.fillRect(gx, gy, 0.9, 0.9);
+            ? 'rgba(255, 255, 255, 0.02)'
+            : 'rgba(3, 5, 9, 0.25)';
+    rctx.fillRect(gx, gy, 1.15, 1.15);
   }
 
   // Darkened polished wet tire-track channels aligned cleanly to +/- 3.2m lanes
@@ -881,20 +882,19 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   roadAlbedo.magFilter = THREE.LinearFilter;
   roadAlbedo.anisotropy = maxAnisotropy;
 
-  // 2. Ultra-HD 1024x2048 Wet Rainwater Sheen & Glossy Paint Roughness Map (1:1 aligned with roadAlbedo)
+  // 2. 512x1024 Wet Rainwater Sheen & Glossy Paint Roughness Map (1:1 UV aligned, 75% lower VRAM bandwidth)
   const roughCanvas = document.createElement('canvas');
-  roughCanvas.width = 1024;
-  roughCanvas.height = 2048;
+  roughCanvas.width = 512;
+  roughCanvas.height = 1024;
   const rgctx = roughCanvas.getContext('2d')!;
-  rgctx.scale(2, 2);
   // Coarse dry asphalt base
   rgctx.fillStyle = '#c8c8c8';
   rgctx.fillRect(0, 0, 512, 1024);
-  for (let i = 0; i < 28000; i++) {
+  for (let i = 0; i < 8500; i++) {
     const rx = hashFloat(i * 2 + 1200) * 512;
     const ry = hashFloat(i * 2 + 1201) * 1024;
     rgctx.fillStyle = i % 2 === 0 ? '#dfdfdf' : '#808080';
-    rgctx.fillRect(rx, ry, 1.2, 1.2);
+    rgctx.fillRect(rx, ry, 1.4, 1.4);
   }
   // Smooth polished wet tire tracks catching sharp realistic specular sky & headlight reflections
   for (const cx of laneCenters) {
@@ -937,20 +937,19 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   roadRoughness.repeat.set(1, 1);
   roadRoughness.anisotropy = maxAnisotropy;
 
-  // 3. Ultra-HD 1024x2048 Aligned Asphalt Relief Bump Map (raised thermoplastic paint, ruts, joints, grates & embossed manholes)
+  // 3. 512x1024 Aligned Asphalt Relief Bump Map (raised thermoplastic paint, ruts, joints, grates & embossed manholes)
   const bumpCanvas = document.createElement('canvas');
-  bumpCanvas.width = 1024;
-  bumpCanvas.height = 2048;
+  bumpCanvas.width = 512;
+  bumpCanvas.height = 1024;
   const bctx = bumpCanvas.getContext('2d')!;
-  bctx.scale(2, 2);
   bctx.fillStyle = '#808080';
   bctx.fillRect(0, 0, 512, 1024);
-  // Razor-sharp fine mineral granite micro-relief
-  for (let i = 0; i < 36000; i++) {
+  // Fine mineral granite micro-relief
+  for (let i = 0; i < 10000; i++) {
     const bx = hashFloat(i * 3 + 9001) * 512;
     const by = hashFloat(i * 3 + 9002) * 1024;
     bctx.fillStyle = i % 3 === 0 ? '#b2b2b2' : i % 3 === 1 ? '#545454' : '#969696';
-    bctx.fillRect(bx, by, 1.1, 1.1);
+    bctx.fillRect(bx, by, 1.3, 1.3);
   }
   // Subtle recessed wheel-track channels
   for (const cx of laneCenters) {
@@ -1017,12 +1016,12 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   roadBump.repeat.set(1, 1);
   roadBump.anisotropy = maxAnisotropy;
 
-  // 4. Photorealistic Metropolitan Dark Basalt & Brushed Granite Sidewalk Slabs (1024x1024 HD)
+  // 4. Photorealistic Metropolitan Dark Basalt & Brushed Granite Sidewalk Slabs (1024x1024 desktop / 512x512 mobile)
   const swCanvas = document.createElement('canvas');
-  swCanvas.width = 1024;
-  swCanvas.height = 1024;
+  swCanvas.width = 512 * hdScale;
+  swCanvas.height = 512 * hdScale;
   const swctx = swCanvas.getContext('2d')!;
-  swctx.scale(4, 4);
+  swctx.scale(2 * hdScale, 2 * hdScale);
   swctx.fillStyle = '#181c24';
   swctx.fillRect(0, 0, 256, 256);
   const stonePalette: Array<[number, number, number]> = [
@@ -1062,11 +1061,11 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   swctx.fillStyle = 'rgba(203, 213, 225, 0.24)';
   swctx.fillRect(0, 129.4, 256, 1.0);
   // High-frequency granite mineral crystal speckle across sidewalk slabs
-  for (let i = 0; i < 8400; i++) {
+  for (let i = 0; i < 3600; i++) {
     const sx = hashFloat(i * 2 + 14001) * 256;
     const sy = hashFloat(i * 2 + 14002) * 256;
     swctx.fillStyle = i % 2 === 0 ? 'rgba(232,242,255,0.11)' : 'rgba(6,9,14,0.24)';
-    swctx.fillRect(sx, sy, 0.75, 0.75);
+    swctx.fillRect(sx, sy, 0.9, 0.9);
   }
   const sidewalkAlbedo = new THREE.CanvasTexture(swCanvas);
   sidewalkAlbedo.colorSpace = THREE.SRGBColorSpace;
@@ -1078,17 +1077,17 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   sidewalkAlbedo.anisotropy = maxAnisotropy;
 
   const swBumpCanvas = document.createElement('canvas');
-  swBumpCanvas.width = 1024;
-  swBumpCanvas.height = 1024;
+  swBumpCanvas.width = 512;
+  swBumpCanvas.height = 512;
   const swb = swBumpCanvas.getContext('2d')!;
-  swb.scale(4, 4);
+  swb.scale(2, 2);
   swb.fillStyle = '#a4a4a4';
   swb.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 6400; i++) {
+  for (let i = 0; i < 2400; i++) {
     const sx = hashFloat(i * 2 + 14501) * 256;
     const sy = hashFloat(i * 2 + 14502) * 256;
     swb.fillStyle = i % 2 === 0 ? '#bababa' : '#8a8a8a';
-    swb.fillRect(sx, sy, 0.8, 0.8);
+    swb.fillRect(sx, sy, 0.95, 0.95);
   }
   swb.fillStyle = '#202020';
   for (let row = 0; row < 8; row++) {
@@ -1247,12 +1246,12 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   hazardStripe.wrapT = THREE.RepeatWrapping;
   hazardStripe.anisotropy = maxAnisotropy;
 
-  // 7. Ultra-HD Photorealistic Smoked-Steel Architectural Glass Curtain-Wall Skyscraper Facade (1024x1024)
+  // 7. Ultra-HD Photorealistic Smoked-Steel Architectural Glass Curtain-Wall Skyscraper Facade
   const glassCanvas = document.createElement('canvas');
-  glassCanvas.width = 1024;
-  glassCanvas.height = 1024;
+  glassCanvas.width = 512 * hdScale;
+  glassCanvas.height = 512 * hdScale;
   const gctx = glassCanvas.getContext('2d')!;
-  gctx.scale(2, 2);
+  gctx.scale(hdScale, hdScale);
   const baseGlassGrad = gctx.createLinearGradient(0, 0, 512, 512);
   baseGlassGrad.addColorStop(0, '#08111e');
   baseGlassGrad.addColorStop(0.5, '#112338');
@@ -1364,20 +1363,18 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   buildingGlass.magFilter = THREE.LinearFilter;
   buildingGlass.anisotropy = maxAnisotropy;
 
-  // 7b. Ultra-HD 1024x1024 Glass Curtain-Wall Extruded Mullion Bump & Specular Roughness Maps (1:1 matched)
+  // 7b. 512x512 Glass Curtain-Wall Extruded Mullion Bump & Specular Roughness Maps (1:1 UV matched)
   const glassBumpCanvas = document.createElement('canvas');
-  glassBumpCanvas.width = 1024;
-  glassBumpCanvas.height = 1024;
+  glassBumpCanvas.width = 512;
+  glassBumpCanvas.height = 512;
   const gbctx = glassBumpCanvas.getContext('2d')!;
-  gbctx.scale(2, 2);
   gbctx.fillStyle = '#202020'; // Deeply recessed glass panes
   gbctx.fillRect(0, 0, 512, 512);
 
   const glassRoughCanvas = document.createElement('canvas');
-  glassRoughCanvas.width = 1024;
-  glassRoughCanvas.height = 1024;
+  glassRoughCanvas.width = 512;
+  glassRoughCanvas.height = 512;
   const grctx = glassRoughCanvas.getContext('2d')!;
-  grctx.scale(2, 2);
   grctx.fillStyle = '#101010'; // Mirror-smooth architectural curtain glass
   grctx.fillRect(0, 0, 512, 512);
 
@@ -1413,12 +1410,12 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   buildingGlassRoughness.wrapT = THREE.RepeatWrapping;
   buildingGlassRoughness.anisotropy = maxAnisotropy;
 
-  // 8. Ultra-HD Photorealistic Architectural Granite/Precast Concrete & Smoked Glass Facade (1024x1024)
+  // 8. Ultra-HD Photorealistic Architectural Granite/Precast Concrete & Smoked Glass Facade
   const concCanvas = document.createElement('canvas');
-  concCanvas.width = 1024;
-  concCanvas.height = 1024;
+  concCanvas.width = 512 * hdScale;
+  concCanvas.height = 512 * hdScale;
   const cctx = concCanvas.getContext('2d')!;
-  cctx.scale(2, 2);
+  cctx.scale(hdScale, hdScale);
   cctx.fillStyle = '#8b8a87';
   cctx.fillRect(0, 0, 512, 512);
   // Subtle travertine / granite ashlar block tonal variation
@@ -1434,7 +1431,7 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   for (let by = 0; by < 512; by += 16) {
     cctx.fillRect(0, by, 512, 1.3);
   }
-  for (let i = 0; i < 6200; i++) {
+  for (let i = 0; i < 2600; i++) {
     const cx = hashFloat(i * 2 + 20001) * 512;
     const cy = hashFloat(i * 2 + 20002) * 512;
     cctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.065)' : 'rgba(18,22,28,0.14)';
@@ -1495,20 +1492,18 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   buildingConcrete.magFilter = THREE.LinearFilter;
   buildingConcrete.anisotropy = maxAnisotropy;
 
-  // 8b. Ultra-HD 1024x1024 Architectural Masonry Relief Bump & Window-Glass Roughness Maps (1:1 matched)
+  // 8b. 512x512 Architectural Masonry Relief Bump & Window-Glass Roughness Maps (1:1 UV matched)
   const concBumpCanvas = document.createElement('canvas');
-  concBumpCanvas.width = 1024;
-  concBumpCanvas.height = 1024;
+  concBumpCanvas.width = 512;
+  concBumpCanvas.height = 512;
   const cbctx = concBumpCanvas.getContext('2d')!;
-  cbctx.scale(2, 2);
   cbctx.fillStyle = '#9a9a9a'; // Masonry wall surface
   cbctx.fillRect(0, 0, 512, 512);
 
   const concRoughCanvas = document.createElement('canvas');
-  concRoughCanvas.width = 1024;
-  concRoughCanvas.height = 1024;
+  concRoughCanvas.width = 512;
+  concRoughCanvas.height = 512;
   const crctx = concRoughCanvas.getContext('2d')!;
-  crctx.scale(2, 2);
   crctx.fillStyle = '#c8c8c8'; // Matte architectural stone
   crctx.fillRect(0, 0, 512, 512);
 
@@ -1626,7 +1621,7 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   }
 
   // Natural skin pores, subtle mottled melanin variation, and warm undertone blotches
-  for (let i = 0; i < 9200; i++) {
+  for (let i = 0; i < 3600; i++) {
     const sx = Math.floor(hashFloat(i * 2 + 41000) * 512);
     const sy = Math.floor(hashFloat(i * 2 + 41001) * 512);
     skctx.fillStyle =
@@ -1646,14 +1641,14 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   skinAlbedo.anisotropy = maxAnisotropy;
 
   const skinBumpCanvas = document.createElement('canvas');
-  skinBumpCanvas.width = 512;
-  skinBumpCanvas.height = 512;
+  skinBumpCanvas.width = 256;
+  skinBumpCanvas.height = 256;
   const skb = skinBumpCanvas.getContext('2d')!;
   skb.fillStyle = '#808080';
-  skb.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 11000; i++) {
-    const sx = Math.floor(hashFloat(i * 2 + 51000) * 512);
-    const sy = Math.floor(hashFloat(i * 2 + 51001) * 512);
+  skb.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 3200; i++) {
+    const sx = Math.floor(hashFloat(i * 2 + 51000) * 256);
+    const sy = Math.floor(hashFloat(i * 2 + 51001) * 256);
     skb.fillStyle = i % 2 === 0 ? '#909090' : '#707070';
     skb.fillRect(sx, sy, 1, 1);
   }
@@ -1838,12 +1833,12 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   foliageBump.wrapT = THREE.RepeatWrapping;
   foliageBump.repeat.set(3, 3);
 
-  // 15. Ultra-HD 1024x1024 Colorful Pro Cyber-Mecha Metallic Livery & Carbon-Hex Robot Armor Maps
+  // 15. Pro Cyber-Mecha Metallic Livery & Carbon-Hex Robot Armor Maps (1024x1024 desktop / 512x512 mobile)
   const robCanvas = document.createElement('canvas');
-  robCanvas.width = 1024;
-  robCanvas.height = 1024;
+  robCanvas.width = 512 * hdScale;
+  robCanvas.height = 512 * hdScale;
   const rbc = robCanvas.getContext('2d')!;
-  rbc.scale(2, 2);
+  rbc.scale(hdScale, hdScale);
 
   // Rich anodized cobalt-titanium pearl metallic base gradient
   const robGrad = rbc.createLinearGradient(0, 0, 512, 512);
@@ -1985,10 +1980,9 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   robotArmorAlbedo.anisotropy = maxAnisotropy;
 
   const robBumpCanvas = document.createElement('canvas');
-  robBumpCanvas.width = 1024;
-  robBumpCanvas.height = 1024;
+  robBumpCanvas.width = 512;
+  robBumpCanvas.height = 512;
   const rbb = robBumpCanvas.getContext('2d')!;
-  rbb.scale(2, 2);
   rbb.fillStyle = '#929292';
   rbb.fillRect(0, 0, 512, 512);
   // Brushed grain + recessed hex band in bump heightmap
@@ -2047,7 +2041,7 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   mctx.fillRect(0, 0, 512, 512);
 
   // Fine crisp lunar regolith grain
-  for (let i = 0; i < 6000; i++) {
+  for (let i = 0; i < 2200; i++) {
     const gx = Math.floor(hashFloat(i * 3 + 90100) * 512);
     const gy = Math.floor(hashFloat(i * 3 + 90101) * 512);
     mctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.16)' : 'rgba(71,85,105,0.12)';

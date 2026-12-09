@@ -4,7 +4,6 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { soundEngine, triggerHaptic } from './audio';
 import {
   RunnerAssetManager,
@@ -19,7 +18,11 @@ import {
   type LocalizedRegionProfile,
 } from './billboardAds';
 import { getHoverboardSpeedMultiplier, getTrailConfig } from './economy';
-import { computeCyberBloomParams, computeDeathChromaticShake } from './vfxEffects';
+import { computeDeathChromaticShake } from './vfxEffects';
+import {
+  TextureManager,
+  type TexturePreloadProgress,
+} from './textureManager';
 import {
   getBoardSkinConfig,
   getHandsSkinConfig,
@@ -370,7 +373,6 @@ export class RunnerEngine {
   private renderer!: THREE.WebGLRenderer;
   private composer: EffectComposer | null = null;
   private composerTarget: THREE.WebGLRenderTarget | null = null;
-  private bloomPass: UnrealBloomPass | null = null;
   private motionBlurPass: ShaderPass | null = null;
   private currentSkyThemeId: 'morning_fog' | 'azure_daylight' | 'sunset_neon' | 'cyber_midnight' =
     'cyber_midnight';
@@ -387,6 +389,8 @@ export class RunnerEngine {
   private textures!: ProceduralTextures;
   private assets!: SharedAssets;
   private assetManager!: RunnerAssetManager;
+  private textureManager = new TextureManager();
+  private shadersCompiledOnce = false;
   private droneLaserVisualPool: THREE.Group[] = [];
   private renderLoopActive = false;
   private loopScheduled = false;
@@ -394,6 +398,7 @@ export class RunnerEngine {
   private isSoftwareGl = false;
   private perfGovernor = new AdaptivePerformanceGovernor(24);
   private lastAdaptiveDegraded = false;
+  private hasDownscaledDprThisRun = false;
   private shadowFrameCounter = 0;
   private highSpeedFxFrame = 0;
   private pendingDeathCrashTimer = 0;
@@ -634,7 +639,7 @@ export class RunnerEngine {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
+    this.renderer.toneMappingExposure = 1.15;
     this.renderer.setPixelRatio(
       resolveOptimalDpr(
         this.graphicsQuality,
@@ -664,15 +669,15 @@ export class RunnerEngine {
     _sunVec.setFromSphericalCoords(1, phi, theta);
     this.skyDome.uniforms.uSunDir.value.copy(_sunVec);
 
-    // Full HD first-person camera framing (crisp 70° base FOV with wide horizon depth to eliminate forward track pop-in)
-    this.camera = new THREE.PerspectiveCamera(70, width / height, 0.1, this.isMobileDevice ? 290 : 440);
+    // Full HD first-person camera framing (crisp 68° real-world cinematic FOV with extended horizon depth)
+    this.camera = new THREE.PerspectiveCamera(68, width / height, 0.1, this.isMobileDevice ? 320 : 460);
     this.camera.position.set(0, 2.2, 0);
     this.scene.add(this.camera);
 
-    // Mandatory studio PBR environment map (balanced intensity for crisp HD metallic clearcoat cars, wet road reflections & towers)
+    // Mandatory studio PBR environment map (crisp architectural glass, wet asphalt & metallic vehicle reflections)
     const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 1.22;
+    this.scene.environmentIntensity = 1.28;
     pmremGenerator.dispose();
 
     // Warm golden dusk sunlight key light + cool sky / urban ground HemisphereLight fill
@@ -716,10 +721,27 @@ export class RunnerEngine {
       this.scene.add(this.dipperFlashLight);
     }
 
+    const memProfile = this.textureManager.getMemoryProfile();
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
-    this.textures = createProceduralTextures(maxAniso);
+    const effectiveAniso = Math.min(
+      this.isMobileDevice ? 4 : 8,
+      memProfile.maxAnisotropyCap,
+      maxAniso,
+    );
+    const useCompactTextures = this.isMobileDevice || memProfile.isLowMemoryDevice;
+    this.textures = createProceduralTextures(effectiveAniso, useCompactTextures);
+    this.textureManager.registerProceduralBundle(this.textures);
+    if (this.scene.environment) {
+      this.textureManager.register({
+        key: 'studioEnvironmentPmrem',
+        label: 'HD Studio PBR Reflection Map',
+        category: 'environment',
+        texture: this.scene.environment,
+        preserveNativeResolution: true,
+      });
+    }
     this.assets = createSharedAssets(this.textures);
-    this.assetManager = new RunnerAssetManager({ maxAnisotropy: Math.min(8, maxAniso) });
+    this.assetManager = new RunnerAssetManager({ maxAnisotropy: effectiveAniso });
     this.assetManager.registerFallback('train', () => buildMetroTrainGroup(this.assets));
     this.assetManager.registerFallback('coin', () => {
       const grp = new THREE.Group();
@@ -1181,39 +1203,10 @@ export class RunnerEngine {
     this.prewarmEntityPools();
     this.initDroneLaserPool();
 
-    // High-Quality Cyber-Glow EffectComposer with 0.35x-Res UnrealBloomPass + OutputPass
-    // Skipped on Software WebGL and Mobile/Android WebViews to guarantee lag-free locked 60 FPS
-    if (!this.isSoftwareGl && !this.isMobileDevice) {
-      const dpr = this.renderer.getPixelRatio();
-      const isWebGL2 = this.renderer.capabilities.isWebGL2;
-      this.composerTarget = new THREE.WebGLRenderTarget(
-        Math.max(1, Math.floor(width * dpr)),
-        Math.max(1, Math.floor(height * dpr)),
-        {
-          samples: isWebGL2 ? 2 : 0,
-          type: THREE.HalfFloatType,
-        },
-      );
-      this.composer = new EffectComposer(this.renderer, this.composerTarget);
-      this.composer.setPixelRatio(dpr);
-      this.composer.setSize(width, height);
-      this.composer.addPass(new RenderPass(this.scene, this.camera));
-      this.bloomPass = new UnrealBloomPass(
-        new THREE.Vector2(
-          Math.max(1, Math.floor(width * 0.35)),
-          Math.max(1, Math.floor(height * 0.35)),
-        ),
-        0.46,
-        0.42,
-        0.8,
-      );
-      this.composer.addPass(this.bloomPass);
-      this.motionBlurPass = new ShaderPass(CameraMotionBlurShader);
-      this.composer.addPass(this.motionBlurPass);
-      this.composer.addPass(new OutputPass());
-      this.compilePooledShadersOnce();
-    } else if (!this.isSoftwareGl) {
-      // Pre-warm ALL obstacle, power-up & track shaders once on mobile GPUs to eliminate mid-run difficulty hitches
+    // Zero-overhead native backbuffer rendering: skip heavy startup HalfFloat MSAA + 10-pass UnrealBloom
+    // offscreen targets to save ~50 MB VRAM and keep desktop + Android APK locked at silky 60 FPS.
+    // Pooled shaders are compiled once asynchronously/safely before gameplay starts.
+    if (!this.isSoftwareGl) {
       this.compilePooledShadersOnce();
     }
     this.syncWorldMeshes(0, 0.016);
@@ -1221,7 +1214,56 @@ export class RunnerEngine {
     this.renderer.render(this.scene, this.camera);
   }
 
+  /**
+   * Asynchronously pre-caches and pre-uploads all environment textures (plus mipmaps)
+   * into GPU VRAM via THREE.LoadingManager & renderer.initTexture during the loading screen,
+   * eliminating mid-gameplay frame stalls from late WebGL texture uploads.
+   */
+  public async preloadEnvironmentTextures(
+    onProgress?: (snapshot: TexturePreloadProgress) => void,
+  ): Promise<TexturePreloadProgress> {
+    const result = await this.textureManager.preloadAll(
+      this.isSoftwareGl ? null : this.renderer,
+      {
+        batchSize: this.isMobileDevice ? 3 : 4,
+        onProgress,
+      },
+    );
+    if (!this.disposed && !this.isSoftwareGl && !this.shadersCompiledOnce) {
+      this.compilePooledShadersOnce();
+    }
+    return result;
+  }
+
+  public getTextureManagerStats(): TexturePreloadProgress {
+    return this.textureManager.getStats();
+  }
+
+  private ensureDeathComposer(): EffectComposer | null {
+    if (this.composer || this.isSoftwareGl || this.isMobileDevice || this.graphicsQuality !== 'high') {
+      return this.composer;
+    }
+    const width = Math.max(1, this.container.clientWidth || window.innerWidth);
+    const height = Math.max(1, this.container.clientHeight || window.innerHeight);
+    const dpr = this.renderer.getPixelRatio();
+    this.composerTarget = new THREE.WebGLRenderTarget(
+      Math.max(1, Math.floor(width * dpr)),
+      Math.max(1, Math.floor(height * dpr)),
+      { samples: 0, type: THREE.UnsignedByteType },
+    );
+    this.composer = new EffectComposer(this.renderer, this.composerTarget);
+    this.composer.setPixelRatio(dpr);
+    this.composer.setSize(width, height);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.motionBlurPass = new ShaderPass(CameraMotionBlurShader);
+    this.composer.addPass(this.motionBlurPass);
+    this.composer.addPass(new OutputPass());
+    return this.composer;
+  }
+
   private compilePooledShadersOnce(): void {
+    if (this.shadersCompiledOnce) return;
+    this.shadersCompiledOnce = true;
     const toggled: THREE.Object3D[] = [];
     for (const pool of Object.values(this.freeObstaclePool)) {
       const sample = pool[0];
@@ -2127,7 +2169,7 @@ export class RunnerEngine {
 
     let nearestSignalDist = Number.POSITIVE_INFINITY;
 
-    // Adjust road wetness sheen, district emissives, Neon Gates, Traffic Signals, Hazard Lights & Tunnel Fog
+    // Adjust shared road wetness sheen ONCE per frame (instead of 7x across every track segment)
     const targetRoadRoughness =
       activeWeather === 'storm'
         ? 0.48
@@ -2136,11 +2178,10 @@ export class RunnerEngine {
           : activeWeather === 'clear'
             ? 0.9
             : 0.78;
+    if (this.assets?.roadMat) {
+      this.assets.roadMat.roughness += (targetRoadRoughness - this.assets.roadMat.roughness) * blend;
+    }
     for (const seg of this.trackSegments) {
-      const roadMat = seg.userData.roadMat as THREE.MeshStandardMaterial | undefined;
-      if (roadMat) {
-        roadMat.roughness += (targetRoadRoughness - roadMat.roughness) * blend;
-      }
       const pMat = seg.userData.districtPrimaryMat as THREE.MeshStandardMaterial | undefined;
       const sMat = seg.userData.districtSecondaryMat as THREE.MeshStandardMaterial | undefined;
       if (pMat) pMat.emissiveIntensity = 1.65 * neonScale;
@@ -2485,24 +2526,31 @@ export class RunnerEngine {
       }
     }
 
-    // 6. Volumetric Warm Sunlight Rays between Skyscrapers (reacts cleanly to time of day & rain)
+    // 6. Volumetric Warm Sunlight Rays between Skyscrapers (disabled on mobile, low quality, or degraded GPUs)
     if (this.sunRaysGroup) {
-      this.sunRaysGroup.position.set(0, 0, refZ);
-      const rayMat = this.sunRaysGroup.userData.rayMat as THREE.ShaderMaterial | undefined;
-      if (rayMat) {
-        const isRainy = this.currentActiveWeather === 'rain' || this.currentActiveWeather === 'storm';
-        const isNight = this.currentActiveTimeOfDay === 'night';
-        const isEvening = this.currentActiveTimeOfDay === 'evening';
-        const targetOp = isRainy
-          ? 0.015
-          : isNight
-            ? 0.02
-            : isEvening
-              ? 0.075
-              : 0.045;
-        rayMat.uniforms.uOpacity.value += (targetOp - rayMat.uniforms.uOpacity.value) * Math.min(1, dt * 3);
-        const rayHex = isNight ? 0x67e8f9 : isEvening ? 0xffa852 : 0xffe4a8;
-        rayMat.uniforms.uColor.value.lerp(_targetColor.setHex(rayHex), Math.min(1, dt * 3));
+      const showSunRays =
+        !this.isMobileDevice &&
+        !govSnap.degraded &&
+        this.graphicsQuality !== 'low';
+      this.sunRaysGroup.visible = showSunRays;
+      if (showSunRays) {
+        this.sunRaysGroup.position.set(0, 0, refZ);
+        const rayMat = this.sunRaysGroup.userData.rayMat as THREE.ShaderMaterial | undefined;
+        if (rayMat) {
+          const isRainy = this.currentActiveWeather === 'rain' || this.currentActiveWeather === 'storm';
+          const isNight = this.currentActiveTimeOfDay === 'night';
+          const isEvening = this.currentActiveTimeOfDay === 'evening';
+          const targetOp = isRainy
+            ? 0.015
+            : isNight
+              ? 0.02
+              : isEvening
+                ? 0.075
+                : 0.045;
+          rayMat.uniforms.uOpacity.value += (targetOp - rayMat.uniforms.uOpacity.value) * Math.min(1, dt * 3);
+          const rayHex = isNight ? 0x67e8f9 : isEvening ? 0xffa852 : 0xffe4a8;
+          rayMat.uniforms.uColor.value.lerp(_targetColor.setHex(rayHex), Math.min(1, dt * 3));
+        }
       }
     }
 
@@ -3200,14 +3248,6 @@ export class RunnerEngine {
         const height = Math.max(1, this.container.clientHeight || window.innerHeight);
         this.composer.setPixelRatio(dpr);
         this.composer.setSize(width, height);
-        if (this.bloomPass) {
-          this.bloomPass.enabled = quality === 'high';
-          this.bloomPass.strength = 0.46;
-          this.bloomPass.setSize(
-            Math.max(1, Math.floor(width * 0.35)),
-            Math.max(1, Math.floor(height * 0.35)),
-          );
-        }
       }
     }
   }
@@ -3279,6 +3319,20 @@ export class RunnerEngine {
     this.peakSpeedKmh = Math.round(this.world.player.speed * 3.6);
     this.gameState = 'playing';
     this.renderLoopActive = true;
+    this.hasDownscaledDprThisRun = false;
+    this.lastAdaptiveDegraded = false;
+    this.perfGovernor.reset();
+    if (!this.isSoftwareGl) {
+      const baseDpr = resolveOptimalDpr(
+        this.graphicsQuality,
+        window.devicePixelRatio || 1,
+        false,
+        this.isMobileDevice,
+      );
+      if (Math.abs(this.renderer.getPixelRatio() - baseDpr) > 0.02) {
+        this.renderer.setPixelRatio(baseDpr);
+      }
+    }
     this.lastTime = performance.now();
     this.scheduleNextTick(this.isSoftwareGl);
     this.keysDown.clear();
@@ -3481,16 +3535,17 @@ export class RunnerEngine {
         this.perfGovernor.recordFrameMs(rawFrameMs);
       }
       const govSnap = this.perfGovernor.getSnapshot();
-      // Dynamic adaptive DPR scaling on sustained frame drops (keeps budget Android APKs locked at smooth FPS)
-      if (!this.isSoftwareGl && govSnap.degraded !== this.lastAdaptiveDegraded) {
-        this.lastAdaptiveDegraded = govSnap.degraded;
+      // Step DPR down at most ONCE per run on sustained frame drops (avoids mid-run WebGL backbuffer thrashing)
+      if (!this.isSoftwareGl && govSnap.degraded && !this.hasDownscaledDprThisRun) {
+        this.hasDownscaledDprThisRun = true;
+        this.lastAdaptiveDegraded = true;
         const baseDpr = resolveOptimalDpr(
           this.graphicsQuality,
           window.devicePixelRatio || 1,
           false,
           this.isMobileDevice,
         );
-        const adaptedDpr = govSnap.degraded ? Math.max(0.95, baseDpr * 0.82) : baseDpr;
+        const adaptedDpr = Math.max(0.95, baseDpr * 0.82);
         this.renderer.setPixelRatio(adaptedDpr);
         if (this.composer) {
           this.composer.setPixelRatio(adaptedDpr);
@@ -4070,9 +4125,9 @@ export class RunnerEngine {
         // Dynamically widen Field of View (FOV) silky-smoothly as player speed climbs or Zone Event surges
         const fovHighSpeedRatio = THREE.MathUtils.clamp((speedKmh - 70) / 120, 0, 1);
         const zoneEventFovKick = (activeEventCfg?.fovBoostDeg ?? 0) * p.zoneSpeedBlend;
-        const targetFov = 70 + fovHighSpeedRatio * 12 + (p.hoverboardTimer > 0 ? 3.5 : 0) + zoneEventFovKick;
+        const targetFov = 68 + fovHighSpeedRatio * 12 + (p.hoverboardTimer > 0 ? 3.5 : 0) + zoneEventFovKick;
         const nextFov = this.camera.fov + (targetFov - this.camera.fov) * (1 - Math.exp(-7 * dt));
-        if (Math.abs(nextFov - this.camera.fov) > 0.015) {
+        if (Math.abs(nextFov - this.camera.fov) > 0.08) {
           this.camera.fov = nextFov;
           this.camera.updateProjectionMatrix();
         }
@@ -4103,29 +4158,14 @@ export class RunnerEngine {
         );
         this.motionBlurStrength +=
           (blurParams.strength - this.motionBlurStrength) * (1 - Math.exp(-10 * dt));
-        if (this.bloomPass) {
-          const bloomTarget = computeCyberBloomParams(
-            this.currentSkyThemeId,
-            this.currentActiveTimeOfDay,
-            p.hoverboardTimer > 0 || Boolean(activeEventCfg),
-            this.graphicsQuality,
-          );
-          const eventBloomExtra = (activeEventCfg?.bloomBoost ?? 0) * p.zoneSpeedBlend;
-          const bloomBlend = 1 - Math.exp(-4.5 * dt);
-          this.bloomPass.strength +=
-            (bloomTarget.strength + eventBloomExtra - this.bloomPass.strength) * bloomBlend;
-          this.bloomPass.radius += (bloomTarget.radius - this.bloomPass.radius) * bloomBlend;
-          this.bloomPass.threshold += (bloomTarget.threshold - this.bloomPass.threshold) * bloomBlend;
-        }
         if (this.motionBlurPass) {
-          // Keep active gameplay razor-sharp HD (UnrealBloomPass handles genuine neon cyber-glow without blurring road/buildings)
           this.motionBlurPass.uniforms.uStrength.value = 0;
           this.motionBlurPass.uniforms.uVelocity.value.set(0, 0);
           this.motionBlurPass.uniforms.uCenter.value.set(0.5, 0.48);
           this.motionBlurPass.uniforms.uFocalRadius.value = blurParams.focalRadius;
           const isNight = this.currentActiveTimeOfDay === 'night';
           const isEvening = this.currentActiveTimeOfDay === 'evening';
-          this.motionBlurPass.uniforms.uBloomStrength.value = this.bloomPass ? 0 : 0.1;
+          this.motionBlurPass.uniforms.uBloomStrength.value = 0.08;
           this.motionBlurPass.uniforms.uGradeWarmth.value = isEvening ? 0.42 : isNight ? 0.08 : 0.18;
           this.motionBlurPass.uniforms.uGradeCyber.value = isNight ? 0.54 : isEvening ? 0.24 : 0.12;
           this.motionBlurPass.uniforms.uChromaticAberration.value = 0;
@@ -4269,19 +4309,18 @@ export class RunnerEngine {
         }
 
         // Render DIRECTLY to native hardware backbuffer during active gameplay for maximum razor-sharp HD clarity
-        // and locked 60 FPS (bypasses expensive HalfFloat MSAA + 10-pass UnrealBloom offscreen targets).
-        // Use EffectComposer exclusively for the brief dramatic crash chromatic-aberration sequence on High desktop GPUs.
+        // and locked 60 FPS. Lazily use lightweight composer exclusively for the brief dramatic crash sequence on High desktop GPUs.
         const useDeathComposer =
-          this.composer !== null &&
           !this.isMobileDevice &&
           this.graphicsQuality === 'high' &&
           !govSnap.degraded &&
           this.deathChromaticTimer > 0.005;
-        if (useDeathComposer && this.composer) {
+        const deathComposer = useDeathComposer ? this.ensureDeathComposer() : null;
+        if (deathComposer) {
           if (this.motionBlurPass) {
             this.motionBlurPass.enabled = true;
           }
-          this.composer.render();
+          deathComposer.render();
         } else {
           this.renderer.render(this.scene, this.camera);
         }
@@ -4402,10 +4441,6 @@ export class RunnerEngine {
     if (this.composer) {
       this.composer.setPixelRatio(dpr);
       this.composer.setSize(width, height);
-      this.bloomPass?.setSize(
-        Math.max(1, Math.floor(width * 0.5)),
-        Math.max(1, Math.floor(height * 0.5)),
-      );
     }
     if (this.isSoftwareGl) {
       this.renderer.render(this.scene, this.camera);
@@ -4624,6 +4659,7 @@ export class RunnerEngine {
 
     this.clearDynamicMeshes();
     this.trackGenerator?.dispose();
+    this.textureManager.dispose(false);
     this.assetManager?.dispose();
     this.scene.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
@@ -4632,7 +4668,6 @@ export class RunnerEngine {
         else obj.material?.dispose();
       }
     });
-    this.bloomPass?.dispose();
     this.composer?.dispose();
     this.composerTarget?.dispose();
     this.renderer.dispose();

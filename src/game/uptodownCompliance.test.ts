@@ -149,6 +149,14 @@ test('configure-android.mjs injects debuggable false and signingConfig strictly 
       patchedMainActivity.includes('ua.replace("; wv", "")'),
       'MainActivity.java must clean "; wv" from WebView User-Agent for Google OAuth compatibility',
     );
+    assert.ok(
+      patchedMainActivity.includes('setAcceptThirdPartyCookies(webView, true)'),
+      'MainActivity.java must enable third-party cookies for first-time Firebase Google OAuth login',
+    );
+    assert.ok(
+      patchedMainActivity.includes('onReceivedHttpError') && patchedMainActivity.includes('recoverToAppRootIfNeeded'),
+      'MainActivity.java must intercept post-login 404 HTTP errors on local Capacitor host and recover to app root',
+    );
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

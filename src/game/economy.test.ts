@@ -133,6 +133,16 @@ test('sanitizePlayerName, updatePlayerProfile, and Google auto avatar/name resol
   assert.equal(sanitizePhotoUrl(sampleGoogleAvatar), sampleGoogleAvatar);
   assert.equal(sanitizePhotoUrl('javascript:alert(1)'), '');
 
+  const lowResGooglePhoto = 'https://lh3.googleusercontent.com/a/ACg8ocK12345=s96-c';
+  assert.equal(
+    sanitizePhotoUrl(lowResGooglePhoto),
+    'https://lh3.googleusercontent.com/a/ACg8ocK12345=s512-c',
+  );
+  assert.equal(
+    sanitizePhotoUrl('https://lh3.googleusercontent.com/a/ACg8ocK12345?sz=64'),
+    'https://lh3.googleusercontent.com/a/ACg8ocK12345?sz=512',
+  );
+
   const signedIn = applyGoogleAuthToSave(base, 'Kartik Pro', sampleGoogleAvatar, true);
   assert.equal(signedIn.playerName, 'Kartik Pro');
   assert.equal(signedIn.photoUrl, sampleGoogleAvatar);

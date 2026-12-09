@@ -334,44 +334,57 @@ export function TitleScreen({
 
       </div>
 
-      {/* Center Studio-Lit Ultra-HD Character Showcase Pedestal */}
+      {/* Center Studio-Lit Ultra-HD Character / Verified Google Profile Showcase Pedestal */}
       <div className="relative z-10 flex-1 flex flex-col items-center justify-center py-2 pointer-events-none">
         {!heroImgFailed ? (
           <div className="relative flex flex-col items-center">
             {/* Soft Studio Rim Backlight Behind Framed Avatar */}
             <div
               aria-hidden="true"
-              className="absolute -inset-6 rounded-full opacity-65 blur-2xl pointer-events-none"
+              className="absolute -inset-6 rounded-full opacity-70 blur-2xl pointer-events-none"
               style={{
                 background: `radial-gradient(circle, ${equippedAvatar.accentHex}66 0%, ${equippedFrame.glowRgba} 45%, transparent 72%)`,
               }}
             />
 
-            {/* Crisp Native-Resolution Square HD Portrait Inside Equipped Avatar Frame */}
+            {/* Crisp Native-Resolution HD Square Portrait Inside Equipped Avatar Frame */}
             <div
               data-testid="lobby-avatar-showcase"
-              className="relative w-[212px] h-[212px] sm:w-[272px] sm:h-[272px] rounded-2xl bg-[#071122] p-[6px] shadow-[0_24px_60px_rgba(0,0,0,0.85)]"
+              className="relative w-[220px] h-[220px] sm:w-[276px] sm:h-[276px] rounded-2xl bg-[#071122] p-[6px] shadow-[0_24px_60px_rgba(0,0,0,0.85)]"
               style={{
-                boxShadow: `0 22px 54px rgba(0,0,0,0.86), 0 0 36px ${equippedFrame.glowRgba}, 0 0 1px ${equippedAvatar.accentHex}`,
+                boxShadow: `0 22px 54px rgba(0,0,0,0.86), 0 0 38px ${equippedFrame.glowRgba}, 0 0 1px ${equippedAvatar.accentHex}`,
               }}
             >
-              <div className="relative w-full h-full rounded-[13px] overflow-hidden bg-[#060c1a] border border-white/15">
+              <div className="relative w-full h-full rounded-[13px] overflow-hidden bg-[#060c1a] border border-white/20">
                 <img
                   key={`hero-${save.equippedAvatarId}-${heroAvatarImageUrl}`}
                   data-testid="lobby-avatar-hero-img"
                   src={heroAvatarImageUrl}
-                  alt={equippedAvatar.name}
+                  alt={displayAvatarPhoto ? `${save.playerName} Profile Photo` : equippedAvatar.name}
                   referrerPolicy="no-referrer"
-                  onError={() => setHeroImgFailed(true)}
-                  className="w-full h-full object-cover object-top select-none pointer-events-none contrast-[1.04] saturate-[1.06]"
+                  decoding="async"
+                  loading="eager"
+                  onError={(e) => {
+                    if (displayAvatarPhoto && e.currentTarget.src !== equippedAvatar.imageUrl) {
+                      e.currentTarget.src = equippedAvatar.imageUrl;
+                    } else {
+                      setHeroImgFailed(true);
+                    }
+                  }}
+                  className={`w-full h-full object-cover select-none pointer-events-none ${
+                    displayAvatarPhoto
+                      ? 'object-center contrast-[1.07] saturate-[1.08] brightness-[1.03]'
+                      : 'object-top contrast-[1.04] saturate-[1.06]'
+                  }`}
                 />
-                {/* Subtle Top-Edge Studio Rim Specular Gloss */}
+                {/* Clean Studio Edge Lighting & Subtle Depth Vignette */}
                 <div
                   aria-hidden="true"
                   className="absolute inset-0 pointer-events-none"
                   style={{
-                    background:
-                      'linear-gradient(155deg, rgba(255,255,255,0.14) 0%, transparent 32%, transparent 76%, rgba(4,8,18,0.42) 100%)',
+                    background: displayAvatarPhoto
+                      ? 'radial-gradient(circle at 50% 42%, transparent 56%, rgba(4,8,18,0.34) 100%), linear-gradient(155deg, rgba(255,255,255,0.16) 0%, transparent 28%, transparent 78%, rgba(4,8,18,0.36) 100%)'
+                      : 'linear-gradient(155deg, rgba(255,255,255,0.14) 0%, transparent 32%, transparent 76%, rgba(4,8,18,0.42) 100%)',
                   }}
                 />
               </div>
@@ -405,7 +418,8 @@ export function TitleScreen({
             {displayAvatarPhoto ? save.playerName : equippedAvatar.name}
           </span>
           <span className="mt-0.5 text-[10px] sm:text-xs font-bold uppercase tracking-[0.2em] text-cyan-200/90 [text-shadow:0_1px_8px_rgba(0,0,0,0.95)]">
-            {SHOP_RARITY_META[equippedAvatar.rarity].label} · {equippedFrame.name}
+            {displayAvatarPhoto ? 'VERIFIED PROFILE' : SHOP_RARITY_META[equippedAvatar.rarity].label}{' '}
+            · {equippedFrame.name}
           </span>
         </div>
       </div>

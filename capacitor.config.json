@@ -5,10 +5,15 @@
   "server": {
     "androidScheme": "https",
     "allowNavigation": [
+      "localhost",
       "*.firebaseapp.com",
+      "*.web.app",
       "*.google.com",
       "accounts.google.com",
+      "accounts.youtube.com",
+      "oauth2.googleapis.com",
       "*.googleapis.com",
+      "*.googleusercontent.com",
       "*.gstatic.com"
     ]
   },
