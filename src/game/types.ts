@@ -8,7 +8,9 @@ export type PowerUpType = 'magnet' | 'multiplier' | 'hoverboard';
 
 export type HoverboardTrailId = 'cyan_pulse' | 'solar_flare' | 'plasma_violet' | 'emerald_hyper';
 
-export type DifficultyId = 'chill' | 'classic' | 'turbo' | 'extreme';
+export type DifficultyId = 'chill' | 'classic' | 'turbo' | 'extreme' | 'apex';
+
+export type DifficultyMode = 'auto' | DifficultyId;
 
 export type ParkourVaultStyle = 'none' | 'speed_left' | 'speed_right' | 'kong' | 'dash_vault';
 
@@ -37,7 +39,10 @@ export type ZoneEventId =
   | 'neon_leak'
   | 'overdrive_surge'
   | 'drone_blitz'
-  | 'mag_rush';
+  | 'mag_rush'
+  | 'traffic_frenzy'
+  | 'zero_g_surge'
+  | 'golden_jackpot';
 
 export interface ActiveZoneEventState {
   id: ZoneEventId;
@@ -133,6 +138,7 @@ export interface PersistentSaveData {
   unlockedAvatarFrames: string[];
   equippedAvatarFrameId: string;
   difficulty: DifficultyId;
+  difficultyMode?: DifficultyMode;
   weatherMode: WeatherMode;
   timeOfDay: TimeOfDayMode;
   handStyle: HandStyle;
@@ -149,6 +155,10 @@ export interface PersistentSaveData {
   welcomeCoinClaimed: boolean;
   welcomeBundleClaimed: boolean;
   welcomeRewardDismissed: boolean;
+  totalNearMisses?: number;
+  totalEventsSurvived?: number;
+  bestStuntCombo?: number;
+  totalCoinsCollected?: number;
 }
 
 export interface ObstacleEntity {
@@ -253,6 +263,9 @@ export interface RunStats {
   topSpeedKmh: number;
   isNewHighScore: boolean;
   revivedOnce: boolean;
+  nearMisses?: number;
+  eventsSurvived?: number;
+  bestStuntCombo?: number;
 }
 
 export type SkyboxThemeId =
@@ -290,6 +303,9 @@ export interface HUDState {
   skyThemeName: string;
   activeZoneEvent: ActiveZoneEventState | null;
   difficulty: DifficultyId;
+  highwayStage?: number;
+  highwayStageLabel?: string;
+  eventsSurvived?: number;
 }
 
 export interface SimStepEvents {
@@ -300,6 +316,8 @@ export interface SimStepEvents {
   vaultStyle: ParkourVaultStyle;
   slid: boolean;
   landed: boolean;
+  landingImpact: number;
+  fastFell: boolean;
   laneSwitched: boolean;
   hoverboardActivated: boolean;
   zoneEventStarted: ZoneEventId | null;

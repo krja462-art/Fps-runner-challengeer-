@@ -275,7 +275,7 @@
         },
         "difficulty": {
           "type": "string",
-          "enum": ["chill", "classic", "turbo", "extreme"]
+          "enum": ["chill", "classic", "turbo", "extreme", "apex"]
         },
         "winningTeam": {
           "type": "string",
@@ -348,6 +348,24 @@
         "avatarId": {
           "type": "string",
           "enum": ["human", "robot"]
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "avatarSource": {
+          "type": "string",
+          "enum": ["google", "preset"]
+        },
+        "equippedAvatarId": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "equippedAvatarFrameId": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
         },
         "distance": {
           "type": "number"

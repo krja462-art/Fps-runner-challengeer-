@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Award,
+  Car,
+  Coins,
   Crosshair,
   FastForward,
   Flame,
@@ -8,6 +10,7 @@ import {
   Magnet,
   Mic,
   MicOff,
+  Orbit,
   Pause,
   Sparkles,
   Volume2,
@@ -42,6 +45,13 @@ export interface CoinEarnPopupEvent {
   multiplied: boolean;
 }
 
+export interface LiveAchievementToast {
+  id: string;
+  code: string;
+  title: string;
+  subtitle: string;
+}
+
 interface GameHUDProps {
   hud: HUDState;
   squadMatch: SquadMatchState;
@@ -52,6 +62,7 @@ interface GameHUDProps {
   hitFlash: 'red' | 'cyan' | 'gold' | 'death' | null;
   coinEarnEvent?: CoinEarnPopupEvent | null;
   nearMissAlert?: boolean;
+  recentAchievement?: LiveAchievementToast | null;
   localEliminatedWhileTeamAlive: boolean;
   revivedOnce: boolean;
   voiceState?: VoiceChatState;
@@ -116,16 +127,30 @@ function SquadMemberCard({
       {/* Sharp Framed Runner Avatar (Clean Frame — No Slot Number Badge) */}
       <div className="relative shrink-0">
         <PlayerAvatarSvg
-          className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg ${(runner.isLocalPlayer && localFrameId) || runner.aiFrameId ? '' : `border-2 ${avatarBorder}`} shadow-[0_2px_8px_rgba(0,0,0,0.65)]`}
+          className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg ${(runner.isLocalPlayer && localFrameId) || runner.equippedAvatarFrameId || runner.aiFrameId ? '' : `border-2 ${avatarBorder}`} shadow-[0_2px_8px_rgba(0,0,0,0.65)]`}
           avatarStyle={runner.avatarId}
-          avatarId={runner.isLocalPlayer ? localAvatarId : runner.aiCatalogAvatarId}
-          frameId={runner.isLocalPlayer ? localFrameId : runner.aiFrameId}
-          photoUrl={runner.isLocalPlayer ? localPhotoUrl : ''}
+          avatarId={
+            runner.isLocalPlayer
+              ? localAvatarId
+              : runner.equippedAvatarId || runner.aiCatalogAvatarId
+          }
+          frameId={
+            runner.isLocalPlayer
+              ? localFrameId
+              : runner.equippedAvatarFrameId || runner.aiFrameId
+          }
+          photoUrl={
+            runner.isLocalPlayer
+              ? localPhotoUrl
+              : runner.avatarSource === 'preset'
+                ? ''
+                : runner.photoUrl || ''
+          }
         />
         {speaking && (
           <span
             aria-label="Speaking"
-            className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-emerald-400 border border-slate-950 flex items-center justify-center shadow-[0_0_10px_rgba(52,211,153,0.9)] animate-pulse"
+            className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-emerald-400 border border-slate-950 flex items-center justify-center shadow-[0_0_8px_rgba(52,211,153,0.85)]"
           >
             <Mic className="w-2 h-2 text-slate-950" />
           </span>
@@ -188,6 +213,7 @@ export const GameHUD = React.memo(function GameHUD({
   hitFlash,
   coinEarnEvent = null,
   nearMissAlert = false,
+  recentAchievement = null,
   localEliminatedWhileTeamAlive,
   revivedOnce,
   voiceState = INITIAL_VOICE_CHAT_STATE,
@@ -234,7 +260,7 @@ export const GameHUD = React.memo(function GameHUD({
     <div
       data-testid="game-hud-root"
       data-coin-pulse="idle"
-      className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-2 sm:p-4"
+      className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] sm:p-4"
     >
       {/* Dramatic Impact / Chromatic Death Vignette (non-fatal coin/pickup flashes removed to keep 3D road 100% clear) */}
       {showImpactFlash && (
@@ -281,8 +307,8 @@ export const GameHUD = React.memo(function GameHUD({
       )}
 
       {/* Top 1v1 Duel Cards + Central Live Scoreboard */}
-      <div className="flex flex-col gap-2">
-        <div className="w-full grid grid-cols-[minmax(130px,146px)_1fr_minmax(130px,146px)] sm:grid-cols-[232px_1fr_232px] items-start gap-1.5 sm:gap-3">
+      <div className="flex flex-col gap-1.5 sm:gap-2">
+        <div className="w-full grid grid-cols-[minmax(106px,138px)_1fr_minmax(106px,138px)] sm:grid-cols-[232px_1fr_232px] items-start gap-1 sm:gap-3">
           {/* Top-Left: Local Player (Glassmorphic High-Contrast Pro Esports Card) */}
           <div data-testid="hud-your-team" className="flex flex-col gap-1 min-w-0">
             <div className="flex items-center justify-between px-2.5 py-1 rounded-lg bg-[#061126]/92 border border-cyan-300/85 ring-1 ring-cyan-400/25 shadow-[0_4px_16px_rgba(0,0,0,0.72)] text-[9px] sm:text-[11px] font-black uppercase tracking-wider">
@@ -384,6 +410,16 @@ export const GameHUD = React.memo(function GameHUD({
                   style={{ width: `${speedPct}%` }}
                 />
               </div>
+
+              {/* Live Highway Threat Escalation Stage (Stage 1..5, unboxed inline telemetry) */}
+              {hud.highwayStageLabel && (
+                <div
+                  data-testid="hud-highway-stage"
+                  className="mt-1 text-[8px] sm:text-[9px] font-black uppercase tracking-[0.16em] text-cyan-200/85 tabular-nums whitespace-nowrap"
+                >
+                  STG {hud.highwayStage ?? 1} · {hud.highwayStageLabel}
+                </div>
+              )}
             </div>
 
             {/* Live Voice Chat Controls (Left: Microphone, Center: Pause, Right: Speaker Volume) */}
@@ -424,7 +460,7 @@ export const GameHUD = React.memo(function GameHUD({
                   {voiceState.localSpeaking && (
                     <span
                       aria-hidden="true"
-                      className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.95)] animate-ping"
+                      className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.95)]"
                     />
                   )}
                 </button>
@@ -478,7 +514,7 @@ export const GameHUD = React.memo(function GameHUD({
                   {voiceState.remoteSpeaking && voiceState.speakerEnabled && (
                     <span
                       aria-hidden="true"
-                      className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-cyan-300 shadow-[0_0_8px_rgba(34,211,238,0.95)] animate-ping"
+                      className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-cyan-300 shadow-[0_0_8px_rgba(34,211,238,0.95)]"
                     />
                   )}
                 </button>
@@ -540,6 +576,21 @@ export const GameHUD = React.memo(function GameHUD({
                         className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0"
                         style={{ color: hud.activeZoneEvent.cssAccent }}
                       />
+                    ) : hud.activeZoneEvent.id === 'traffic_frenzy' ? (
+                      <Car
+                        className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0"
+                        style={{ color: hud.activeZoneEvent.cssAccent }}
+                      />
+                    ) : hud.activeZoneEvent.id === 'zero_g_surge' ? (
+                      <Orbit
+                        className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0"
+                        style={{ color: hud.activeZoneEvent.cssAccent }}
+                      />
+                    ) : hud.activeZoneEvent.id === 'golden_jackpot' ? (
+                      <Coins
+                        className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0"
+                        style={{ color: hud.activeZoneEvent.cssAccent }}
+                      />
                     ) : (
                       <Flame
                         className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0"
@@ -596,8 +647,26 @@ export const GameHUD = React.memo(function GameHUD({
               </div>
             )}
 
+            {/* Live Achievement Unlocked Toast (non-blocking compact banner) */}
+            {recentAchievement && (
+              <div
+                data-testid="hud-achievement-toast"
+                className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#071329]/95 border border-amber-300/90 shadow-[0_8px_24px_rgba(0,0,0,0.86),0_0_20px_rgba(250,204,21,0.38)]"
+              >
+                <Award className="w-4 h-4 text-amber-300 shrink-0" />
+                <div className="flex flex-col text-left leading-tight">
+                  <span className="text-[8px] font-black uppercase tracking-[0.18em] text-amber-300">
+                    BADGE UNLOCKED · {recentAchievement.code}
+                  </span>
+                  <span className="text-[11px] sm:text-xs font-black uppercase tracking-wider text-white whitespace-nowrap">
+                    {recentAchievement.title} · {recentAchievement.subtitle}
+                  </span>
+                </div>
+              </div>
+            )}
+
             {/* Sector Distance Milestone Broadcast Callout (500m, 1000m, 1500m...) */}
-            {milestoneBanner !== null && !hud.activeZoneEvent && (
+            {milestoneBanner !== null && !hud.activeZoneEvent && !recentAchievement && (
               <div
                 data-testid="hud-milestone-banner"
                 className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#071329]/95 border border-amber-300/85 shadow-[0_8px_22px_rgba(0,0,0,0.82),0_0_18px_rgba(251,191,36,0.32)]"

@@ -278,28 +278,20 @@ export async function signInWithGoogle(): Promise<GoogleSignInOutcome> {
     throw offlineErr;
   }
 
+  normalizeAppRootUrl();
+
   try {
     await setPersistence(auth, browserLocalPersistence);
   } catch {
     // Persistence setup is best-effort in restricted WebViews
   }
 
-  // On native Android/iOS Capacitor WebView, popups lose window.opener; normalize root URL so OAuth returns cleanly to "/" (never 404)
-  if (isNativeCapacitorRuntime()) {
-    normalizeAppRootUrl();
-    markAuthRedirectPending();
-    try {
-      await signInWithRedirect(auth, googleProvider);
-      return { status: 'redirecting' };
-    } catch (err) {
-      clearAuthRedirectPending();
-      throw err;
-    }
-  }
-
+  // Prefer signInWithPopup on BOTH Web and Android Capacitor APK (backed by MainActivity.java multi-window OAuth dialog
+  // preserving window.opener). Avoids navigating the main Capacitor WebView away from https://localhost/ into 404 pages.
   try {
     const res = await signInWithPopup(auth, googleProvider);
     clearAuthRedirectPending();
+    normalizeAppRootUrl();
     return { status: 'signed_in', user: res.user };
   } catch (err) {
     const code =
@@ -341,6 +333,9 @@ export function formatGoogleAuthError(err: unknown): string {
   }
   if (code === 'auth/network-request-failed') {
     return 'No internet connection. Reconnect to sign in with Google, or continue offline with Guest Play.';
+  }
+  if (code === 'auth/web-storage-unsupported') {
+    return 'Browser storage is blocked in this WebView. Enable cookies/storage or continue with Guest Play.';
   }
   return 'Google sign-in could not complete. Try again or continue with Guest Play.';
 }
@@ -669,12 +664,22 @@ export async function syncDailyLeaderboardEntry(params: {
   }
 }
 
+function sanitizeCatalogField(raw: unknown, maxLen = 40): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim().slice(0, maxLen);
+  return /^[a-zA-Z0-9_-]+$/.test(trimmed) ? trimmed : '';
+}
+
 export async function findOrJoinOpenSquadRoom(params: {
   difficulty: DifficultyId;
   preferredTeam: SquadTeamId;
   preferredSlot: SquadSlot;
   playerName: string;
   avatarId: AvatarStyle;
+  photoUrl?: string;
+  avatarSource?: AvatarSource;
+  equippedAvatarId?: string;
+  equippedAvatarFrameId?: string;
   bestDistance: number;
 }): Promise<{ matchId: string | null; isHost: boolean; team: SquadTeamId; slot: SquadSlot }> {
   const user = auth.currentUser;
@@ -688,6 +693,12 @@ export async function findOrJoinOpenSquadRoom(params: {
   }
 
   const cleanName = sanitizePlayerName(params.playerName);
+  const cleanPhoto =
+    params.avatarSource === 'preset' ? '' : sanitizePhotoUrl(params.photoUrl || user.photoURL);
+  const resolvedSource: AvatarSource =
+    params.avatarSource === 'google' && cleanPhoto ? 'google' : 'preset';
+  const cleanEquippedAvatarId = sanitizeCatalogField(params.equippedAvatarId);
+  const cleanEquippedFrameId = sanitizeCatalogField(params.equippedAvatarFrameId);
   const title = getRunnerRankTitle(0, params.bestDistance);
   const roomsCol = collection(db, 'squadMatches');
 
@@ -764,6 +775,10 @@ export async function findOrJoinOpenSquadRoom(params: {
           playerName: cleanName,
           title,
           avatarId: params.avatarId,
+          photoUrl: cleanPhoto,
+          avatarSource: resolvedSource,
+          equippedAvatarId: cleanEquippedAvatarId,
+          equippedAvatarFrameId: cleanEquippedFrameId,
           distance: 0,
           alive: true,
           ready: true,
@@ -813,6 +828,10 @@ export async function findOrJoinOpenSquadRoom(params: {
       playerName: cleanName,
       title,
       avatarId: params.avatarId,
+      photoUrl: cleanPhoto,
+      avatarSource: resolvedSource,
+      equippedAvatarId: cleanEquippedAvatarId,
+      equippedAvatarFrameId: cleanEquippedFrameId,
       distance: 0,
       alive: true,
       ready: true,
@@ -876,6 +895,17 @@ export function subscribeSquadRoom(
           const d = docSnap.data();
           const rawSlot = Number(d.slot);
           const slot: SquadSlot = rawSlot >= 1 && rawSlot <= 4 ? (rawSlot as SquadSlot) : 1;
+          const photoUrl = sanitizePhotoUrl(typeof d.photoUrl === 'string' ? d.photoUrl : '');
+          const avatarSource: AvatarSource =
+            d.avatarSource === 'google' && photoUrl
+              ? 'google'
+              : d.avatarSource === 'preset'
+                ? 'preset'
+                : photoUrl
+                  ? 'google'
+                  : 'preset';
+          const equippedAvatarId = sanitizeCatalogField(d.equippedAvatarId) || undefined;
+          const equippedAvatarFrameId = sanitizeCatalogField(d.equippedAvatarFrameId) || undefined;
           return {
             memberId: docSnap.id,
             uid: typeof d.uid === 'string' ? d.uid : docSnap.id,
@@ -884,6 +914,10 @@ export function subscribeSquadRoom(
             playerName: typeof d.playerName === 'string' ? d.playerName : 'RUNNER',
             title: typeof d.title === 'string' ? d.title : 'Metro Runner',
             avatarId: normalizeAvatar(d.avatarId),
+            photoUrl,
+            avatarSource,
+            equippedAvatarId,
+            equippedAvatarFrameId,
             distance: typeof d.distance === 'number' ? d.distance : 0,
             alive: Boolean(d.alive),
             ready: Boolean(d.ready),
@@ -945,12 +979,20 @@ export async function switchTeamSlotInRoom(params: {
   slot: SquadSlot;
   playerName: string;
   avatarId: AvatarStyle;
+  photoUrl?: string;
+  avatarSource?: AvatarSource;
+  equippedAvatarId?: string;
+  equippedAvatarFrameId?: string;
   bestDistance: number;
 }): Promise<void> {
   const user = auth.currentUser;
   if (!user || !user.emailVerified) return;
   const memberRef = doc(db, 'squadMatches', params.matchId, 'members', user.uid);
   const path = `squadMatches/${params.matchId}/members/${user.uid}`;
+  const cleanPhoto =
+    params.avatarSource === 'preset' ? '' : sanitizePhotoUrl(params.photoUrl || user.photoURL);
+  const resolvedSource: AvatarSource =
+    params.avatarSource === 'google' && cleanPhoto ? 'google' : 'preset';
   try {
     await updateDoc(memberRef, {
       team: params.team,
@@ -958,6 +1000,10 @@ export async function switchTeamSlotInRoom(params: {
       playerName: sanitizePlayerName(params.playerName),
       title: getRunnerRankTitle(0, params.bestDistance),
       avatarId: params.avatarId,
+      photoUrl: cleanPhoto,
+      avatarSource: resolvedSource,
+      equippedAvatarId: sanitizeCatalogField(params.equippedAvatarId),
+      equippedAvatarFrameId: sanitizeCatalogField(params.equippedAvatarFrameId),
       updatedAt: serverTimestamp(),
     });
   } catch (error) {

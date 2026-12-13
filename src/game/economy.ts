@@ -22,6 +22,7 @@ import type {
   AvatarStyle,
   DifficultyConfig,
   DifficultyId,
+  DifficultyMode,
   GameSettingsPatch,
   GraphicsQuality,
   HandStyle,
@@ -172,6 +173,33 @@ export const DIFFICULTY_CONFIGS: DifficultyConfig[] = [
     scoreMultiplier: 1.75,
     cssAccent: '#f43f5e',
   },
+  {
+    id: 'apex',
+    label: 'Apex',
+    tagline: '137 km/h · 2.25x Score',
+    baseSpeed: 38,
+    maxSpeed: 88,
+    accelPerSec: 0.74,
+    trafficSpeedScale: 1.56,
+    twoLaneBaseChance: 0.72,
+    gapMin: 21,
+    scoreMultiplier: 2.25,
+    cssAccent: '#c084fc',
+  },
+];
+
+export const DIFFICULTY_MODE_OPTIONS: Array<{
+  id: DifficultyMode;
+  label: string;
+  multiplierLabel: string;
+  cssAccent: string;
+}> = [
+  { id: 'auto', label: 'Auto', multiplierLabel: 'LVL', cssAccent: '#38bdf8' },
+  { id: 'chill', label: 'Chill', multiplierLabel: '1.0x', cssAccent: '#34d399' },
+  { id: 'classic', label: 'Classic', multiplierLabel: '1.0x', cssAccent: '#38bdf8' },
+  { id: 'turbo', label: 'Turbo', multiplierLabel: '1.35x', cssAccent: '#f59e0b' },
+  { id: 'extreme', label: 'Extreme', multiplierLabel: '1.75x', cssAccent: '#f43f5e' },
+  { id: 'apex', label: 'Apex', multiplierLabel: '2.25x', cssAccent: '#c084fc' },
 ];
 
 export const WEATHER_OPTIONS: Array<{ id: WeatherMode; label: string }> = [
@@ -213,15 +241,17 @@ export function resolveDifficultyForLevel(level: number): DifficultyConfig {
         ? 'classic'
         : safeLevel <= 9
           ? 'turbo'
-          : 'extreme';
+          : safeLevel <= 15
+            ? 'extreme'
+            : 'apex';
   const base = getDifficultyConfig(tierId);
   const normProgress = (safeLevel - 1) / 99; // 0.0 at Level 1 -> 1.0 at Level 100
-  const baseSpeed = Math.min(40, +(base.baseSpeed + normProgress * 6.0).toFixed(2));
-  const maxSpeed = Math.min(92, +(base.maxSpeed + normProgress * 14.0).toFixed(2));
-  const accelPerSec = Math.min(0.85, +(base.accelPerSec + normProgress * 0.22).toFixed(3));
-  const trafficSpeedScale = Math.min(1.75, +(base.trafficSpeedScale + normProgress * 0.35).toFixed(3));
-  const twoLaneBaseChance = Math.min(0.76, +(base.twoLaneBaseChance + normProgress * 0.12).toFixed(3));
-  const gapMin = Math.max(20, +(base.gapMin - normProgress * 3.0).toFixed(2));
+  const baseSpeed = Math.min(43, +(base.baseSpeed + normProgress * 5.0).toFixed(2));
+  const maxSpeed = Math.min(98, +(base.maxSpeed + normProgress * 12.0).toFixed(2));
+  const accelPerSec = Math.min(0.92, +(base.accelPerSec + normProgress * 0.2).toFixed(3));
+  const trafficSpeedScale = Math.min(1.85, +(base.trafficSpeedScale + normProgress * 0.3).toFixed(3));
+  const twoLaneBaseChance = Math.min(0.8, +(base.twoLaneBaseChance + normProgress * 0.1).toFixed(3));
+  const gapMin = Math.max(19, +(base.gapMin - normProgress * 2.5).toFixed(2));
   const scoreMultiplier = +(base.scoreMultiplier + (safeLevel - 1) * 0.05).toFixed(2);
   return {
     ...base,
@@ -233,6 +263,45 @@ export function resolveDifficultyForLevel(level: number): DifficultyConfig {
     twoLaneBaseChance,
     gapMin,
     scoreMultiplier,
+  };
+}
+
+/**
+ * Resolves the active gameplay difficulty config from save data:
+ * - 'auto' (default): dynamically scales with Runner Level 1..100.
+ * - Explicit preset ('chill' | 'classic' | 'turbo' | 'extreme' | 'apex'): uses the chosen challenge tier.
+ */
+export function resolveEffectiveDifficulty(
+  save: Pick<PersistentSaveData, 'totalDistance' | 'difficultyMode'>,
+): DifficultyConfig {
+  const mode = save.difficultyMode ?? 'auto';
+  if (mode === 'auto') {
+    return resolveDifficultyForLevel(computeRunnerLevel(save.totalDistance));
+  }
+  return getDifficultyConfig(mode);
+}
+
+export function setDifficultyMode(
+  save: PersistentSaveData,
+  mode: DifficultyMode,
+): PersistentSaveData {
+  const validMode: DifficultyMode =
+    mode === 'auto' ||
+    mode === 'chill' ||
+    mode === 'classic' ||
+    mode === 'turbo' ||
+    mode === 'extreme' ||
+    mode === 'apex'
+      ? mode
+      : 'auto';
+  const resolved = resolveEffectiveDifficulty({
+    totalDistance: save.totalDistance,
+    difficultyMode: validMode,
+  });
+  return {
+    ...save,
+    difficultyMode: validMode,
+    difficulty: resolved.id,
   };
 }
 
@@ -312,6 +381,7 @@ export function createDefaultSaveData(): PersistentSaveData {
     unlockedAvatarFrames: [DEFAULT_AVATAR_FRAME_ID],
     equippedAvatarFrameId: DEFAULT_AVATAR_FRAME_ID,
     difficulty: 'chill',
+    difficultyMode: 'auto',
     weatherMode: 'auto',
     timeOfDay: 'auto',
     handStyle: DEFAULT_GAME_SETTINGS.handStyle,
@@ -328,6 +398,10 @@ export function createDefaultSaveData(): PersistentSaveData {
     welcomeCoinClaimed: false,
     welcomeBundleClaimed: false,
     welcomeRewardDismissed: false,
+    totalNearMisses: 0,
+    totalEventsSurvived: 0,
+    bestStuntCombo: 0,
+    totalCoinsCollected: 0,
   };
 }
 
@@ -450,7 +524,19 @@ export function loadSaveData(): PersistentSaveData {
     const hoverboardLevel = clampLevel(parsed.hoverboardLevel, defaults.hoverboardLevel);
     const boardSpeedLevel = clampLevel(parsed.boardSpeedLevel, defaults.boardSpeedLevel);
     const autoLevel = computeRunnerLevel(totalDistance);
-    const difficulty = resolveDifficultyForLevel(autoLevel).id;
+    const difficultyMode: DifficultyMode =
+      parsed.difficultyMode === 'auto' ||
+      parsed.difficultyMode === 'chill' ||
+      parsed.difficultyMode === 'classic' ||
+      parsed.difficultyMode === 'turbo' ||
+      parsed.difficultyMode === 'extreme' ||
+      parsed.difficultyMode === 'apex'
+        ? parsed.difficultyMode
+        : 'auto';
+    const difficulty =
+      difficultyMode === 'auto'
+        ? resolveDifficultyForLevel(autoLevel).id
+        : difficultyMode;
 
     const controlSensitivity =
       typeof parsed.controlSensitivity === 'number' && Number.isFinite(parsed.controlSensitivity)
@@ -533,6 +619,7 @@ export function loadSaveData(): PersistentSaveData {
       unlockedAvatarFrames: validAvatarFrames,
       equippedAvatarFrameId,
       difficulty,
+      difficultyMode,
       weatherMode: 'auto',
       timeOfDay: 'auto',
       handStyle,
@@ -555,6 +642,22 @@ export function loadSaveData(): PersistentSaveData {
       welcomeCoinClaimed: Boolean(parsed.welcomeCoinClaimed),
       welcomeBundleClaimed: Boolean(parsed.welcomeBundleClaimed),
       welcomeRewardDismissed: Boolean(parsed.welcomeRewardDismissed),
+      totalNearMisses:
+        typeof parsed.totalNearMisses === 'number' && Number.isFinite(parsed.totalNearMisses)
+          ? Math.max(0, Math.floor(parsed.totalNearMisses))
+          : 0,
+      totalEventsSurvived:
+        typeof parsed.totalEventsSurvived === 'number' && Number.isFinite(parsed.totalEventsSurvived)
+          ? Math.max(0, Math.floor(parsed.totalEventsSurvived))
+          : 0,
+      bestStuntCombo:
+        typeof parsed.bestStuntCombo === 'number' && Number.isFinite(parsed.bestStuntCombo)
+          ? Math.max(0, Math.floor(parsed.bestStuntCombo))
+          : 0,
+      totalCoinsCollected:
+        typeof parsed.totalCoinsCollected === 'number' && Number.isFinite(parsed.totalCoinsCollected)
+          ? Math.max(0, Math.floor(parsed.totalCoinsCollected))
+          : 0,
     };
   } catch {
     return defaults;
@@ -1720,6 +1823,90 @@ export function computeRunnerAchievements(save: PersistentSaveData): RunnerAchie
       unlocked: level >= 50 || save.bestDistance >= 15000,
       tier: 'emerald',
     },
+    {
+      id: 'near_miss_ace',
+      title: 'RAZOR REFLEX',
+      subtitle: 'Pull off 15 close-call Near Misses past oncoming traffic',
+      category: 'COMBAT',
+      rarity: 'silver',
+      icon: 'bolt',
+      code: 'BDG-15',
+      current: Math.min(15, Math.floor(save.totalNearMisses ?? 0)),
+      target: 15,
+      unit: 'evades',
+      unlocked: (save.totalNearMisses ?? 0) >= 15,
+      tier: 'cyan',
+    },
+    {
+      id: 'phantom_drifter',
+      title: 'PHANTOM DRIFTER',
+      subtitle: 'Weave through 75 highway Near Misses at top speed',
+      category: 'COMBAT',
+      rarity: 'gold',
+      icon: 'speed',
+      code: 'BDG-16',
+      current: Math.min(75, Math.floor(save.totalNearMisses ?? 0)),
+      target: 75,
+      unit: 'evades',
+      unlocked: (save.totalNearMisses ?? 0) >= 75,
+      tier: 'gold',
+    },
+    {
+      id: 'storm_survivor',
+      title: 'STORM SURVIVOR',
+      subtitle: 'Survive 10 Live Highway Zone Events in career runs',
+      category: 'MASTERY',
+      rarity: 'gold',
+      icon: 'shield',
+      code: 'BDG-17',
+      current: Math.min(10, Math.floor(save.totalEventsSurvived ?? 0)),
+      target: 10,
+      unit: 'events',
+      unlocked: (save.totalEventsSurvived ?? 0) >= 10,
+      tier: 'gold',
+    },
+    {
+      id: 'stunt_virtuoso',
+      title: 'STUNT VIRTUOSO',
+      subtitle: 'Chain a 6x Stunt Combo of near-misses & barrier vaults',
+      category: 'SPRINT',
+      rarity: 'platinum',
+      icon: 'flame',
+      code: 'BDG-18',
+      current: Math.min(6, Math.floor(save.bestStuntCombo ?? 0)),
+      target: 6,
+      unit: 'combo',
+      unlocked: (save.bestStuntCombo ?? 0) >= 6,
+      tier: 'cyan',
+    },
+    {
+      id: 'gold_baron',
+      title: 'HIGHWAY GOLD BARON',
+      subtitle: 'Collect 5,000 lifetime coins across highway sprints',
+      category: 'WEALTH',
+      rarity: 'platinum',
+      icon: 'coins',
+      code: 'BDG-19',
+      current: Math.min(5000, Math.floor(save.totalCoinsCollected ?? 0)),
+      target: 5000,
+      unit: 'c',
+      unlocked: (save.totalCoinsCollected ?? 0) >= 5000,
+      tier: 'gold',
+    },
+    {
+      id: 'apex_unstoppable',
+      title: 'APEX UNSTOPPABLE',
+      subtitle: 'Survive 30 Zone Events & hit a 10x Stunt Combo chain',
+      category: 'COMBAT',
+      rarity: 'mythic',
+      icon: 'crown',
+      code: 'BDG-20',
+      current: Math.min(30, Math.floor(save.totalEventsSurvived ?? 0)),
+      target: 30,
+      unit: 'events',
+      unlocked: (save.totalEventsSurvived ?? 0) >= 30 && (save.bestStuntCombo ?? 0) >= 10,
+      tier: 'emerald',
+    },
   ];
 }
 
@@ -1806,6 +1993,12 @@ export function getFeaturedAchievements(
   return [...unlocked, ...locked].slice(0, limit);
 }
 
+export interface RunAchievementMetrics {
+  nearMisses?: number;
+  eventsSurvived?: number;
+  bestStuntCombo?: number;
+}
+
 export function recordRunOutcome(
   save: PersistentSaveData,
   score: number,
@@ -1813,16 +2006,23 @@ export function recordRunOutcome(
   coinsEarned: number,
   todayKey = getTodayDateKey(),
   topSpeedKmh = 0,
+  runMetrics?: RunAchievementMetrics,
 ): { save: PersistentSaveData; isNewHighScore: boolean } {
   const cleanScore = Math.max(0, Math.round(score));
   const cleanDist = Math.max(0, Math.round(distance));
   const cleanCoins = Math.max(0, Math.floor(coinsEarned));
   const cleanTopSpeed = Math.max(0, Math.round(topSpeedKmh));
+  const cleanNearMisses = Math.max(0, Math.floor(runMetrics?.nearMisses ?? 0));
+  const cleanEventsSurvived = Math.max(0, Math.floor(runMetrics?.eventsSurvived ?? 0));
+  const cleanBestCombo = Math.max(0, Math.floor(runMetrics?.bestStuntCombo ?? 0));
   const isNewHighScore = cleanScore > save.highScore && cleanScore > 0;
   const baseTodayDist = save.todayDateKey === todayKey ? save.todayDistance : 0;
   const nextBestDistance = Math.max(save.bestDistance, cleanDist);
   const nextTotalDistance = Math.max(0, Math.floor(save.totalDistance || 0)) + cleanDist;
-  const nextLevel = computeRunnerLevel(nextTotalDistance);
+  const effectiveDiff = resolveEffectiveDifficulty({
+    totalDistance: nextTotalDistance,
+    difficultyMode: save.difficultyMode ?? 'auto',
+  });
   return {
     save: {
       ...save,
@@ -1833,9 +2033,14 @@ export function recordRunOutcome(
       bestDistance: nextBestDistance,
       bestTopSpeedKmh: Math.max(save.bestTopSpeedKmh || 0, cleanTopSpeed),
       totalDistance: nextTotalDistance,
-      difficulty: resolveDifficultyForLevel(nextLevel).id,
+      difficulty: effectiveDiff.id,
+      difficultyMode: save.difficultyMode ?? 'auto',
       weatherMode: 'auto',
       timeOfDay: 'auto',
+      totalNearMisses: Math.max(0, Math.floor(save.totalNearMisses ?? 0)) + cleanNearMisses,
+      totalEventsSurvived: Math.max(0, Math.floor(save.totalEventsSurvived ?? 0)) + cleanEventsSurvived,
+      bestStuntCombo: Math.max(Math.floor(save.bestStuntCombo ?? 0), cleanBestCombo),
+      totalCoinsCollected: Math.max(0, Math.floor(save.totalCoinsCollected ?? 0)) + cleanCoins,
     },
     isNewHighScore,
   };

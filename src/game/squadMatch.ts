@@ -1,4 +1,4 @@
-import type { AvatarStyle } from './types';
+import type { AvatarSource, AvatarStyle } from './types';
 
 export type SquadTeamId = 'alpha' | 'bravo';
 export type SquadSlot = 1 | 2 | 3 | 4;
@@ -15,6 +15,10 @@ export interface RemoteSquadMember {
   playerName: string;
   title: string;
   avatarId: AvatarStyle;
+  photoUrl?: string;
+  avatarSource?: AvatarSource;
+  equippedAvatarId?: string;
+  equippedAvatarFrameId?: string;
   distance: number;
   alive: boolean;
   ready: boolean;
@@ -27,6 +31,10 @@ export interface SquadRunner {
   playerName: string;
   title: string;
   avatarId: AvatarStyle;
+  photoUrl?: string;
+  avatarSource?: AvatarSource;
+  equippedAvatarId?: string;
+  equippedAvatarFrameId?: string;
   level: number;
   badgeLabel: string;
   powerRatio: number;
@@ -232,6 +240,10 @@ export function createSquadRoster(params: {
   userSlot: SquadSlot;
   userName: string;
   userAvatar: AvatarStyle;
+  userPhotoUrl?: string;
+  userAvatarSource?: AvatarSource;
+  userEquippedAvatarId?: string;
+  userEquippedAvatarFrameId?: string;
   userLevel?: number;
   userBestDistance?: number;
   remoteMembers?: RemoteSquadMember[];
@@ -253,6 +265,10 @@ export function createSquadRoster(params: {
         playerName: params.userName,
         title: getRunnerRankTitle(0, localBest),
         avatarId: params.userAvatar,
+        photoUrl: params.userPhotoUrl ?? '',
+        avatarSource: params.userAvatarSource ?? (params.userPhotoUrl ? 'google' : 'preset'),
+        equippedAvatarId: params.userEquippedAvatarId,
+        equippedAvatarFrameId: params.userEquippedAvatarFrameId,
         level: localLevel,
         badgeLabel: 'READY',
         powerRatio: Math.min(0.96, 0.56 + localLevel * 0.018),
@@ -278,6 +294,10 @@ export function createSquadRoster(params: {
         playerName: remoteMatch.playerName,
         title: remoteMatch.title || getRunnerRankTitle(remoteMatch.distance),
         avatarId: remoteMatch.avatarId,
+        photoUrl: remoteMatch.photoUrl ?? '',
+        avatarSource: remoteMatch.avatarSource ?? (remoteMatch.photoUrl ? 'google' : 'preset'),
+        equippedAvatarId: remoteMatch.equippedAvatarId,
+        equippedAvatarFrameId: remoteMatch.equippedAvatarFrameId,
         level: derivedLevel,
         badgeLabel: 'RIVAL',
         powerRatio: Math.min(0.96, 0.54 + derivedLevel * 0.018),
@@ -309,6 +329,10 @@ export function createSoloAiMatchRoster(params: {
   userTeam?: SquadTeamId;
   userName: string;
   userAvatar: AvatarStyle;
+  userPhotoUrl?: string;
+  userAvatarSource?: AvatarSource;
+  userEquippedAvatarId?: string;
+  userEquippedAvatarFrameId?: string;
   userLevel?: number;
   userBestDistance?: number;
   previousAiId?: string | null;
@@ -333,6 +357,10 @@ export function createSoloAiMatchRoster(params: {
     playerName: params.userName,
     title: getRunnerRankTitle(0, localBest),
     avatarId: params.userAvatar,
+    photoUrl: params.userPhotoUrl ?? '',
+    avatarSource: params.userAvatarSource ?? (params.userPhotoUrl ? 'google' : 'preset'),
+    equippedAvatarId: params.userEquippedAvatarId,
+    equippedAvatarFrameId: params.userEquippedAvatarFrameId,
     level: localLevel,
     badgeLabel: 'READY',
     powerRatio: Math.min(0.96, 0.56 + localLevel * 0.018),
@@ -439,6 +467,11 @@ export function stepSquadMatch(
     let title = runner.title;
     let playerName = runner.playerName;
 
+    let photoUrl = runner.photoUrl;
+    let avatarSource = runner.avatarSource;
+    let equippedAvatarId = runner.equippedAvatarId;
+    let equippedAvatarFrameId = runner.equippedAvatarFrameId;
+
     if (runner.isLocalPlayer) {
       distance = Math.max(distance, Math.round(localDistance));
       if (!localAlive && alive) {
@@ -471,6 +504,12 @@ export function stepSquadMatch(
       if (remote) {
         distance = Math.max(distance, Math.round(remote.distance));
         playerName = remote.playerName || playerName;
+        if (remote.photoUrl !== undefined) photoUrl = remote.photoUrl;
+        if (remote.avatarSource !== undefined) avatarSource = remote.avatarSource;
+        if (remote.equippedAvatarId !== undefined) equippedAvatarId = remote.equippedAvatarId;
+        if (remote.equippedAvatarFrameId !== undefined) {
+          equippedAvatarFrameId = remote.equippedAvatarFrameId;
+        }
         if ((!remote.alive || !remote.ready) && alive) {
           alive = false;
           eliminatedAtSec = nextElapsed;
@@ -495,6 +534,10 @@ export function stepSquadMatch(
     return {
       ...runner,
       playerName,
+      photoUrl,
+      avatarSource,
+      equippedAvatarId,
+      equippedAvatarFrameId,
       title,
       distance,
       alive,
@@ -597,9 +640,9 @@ export function computeMatchEndSummary(params: {
     ? {
         playerName: oppMember.playerName,
         avatarStyle: oppMember.avatarId,
-        avatarCatalogId: oppMember.aiCatalogAvatarId,
-        frameId: oppMember.aiFrameId,
-        photoUrl: '',
+        avatarCatalogId: oppMember.equippedAvatarId || oppMember.aiCatalogAvatarId,
+        frameId: oppMember.equippedAvatarFrameId || oppMember.aiFrameId,
+        photoUrl: oppMember.avatarSource === 'preset' ? '' : (oppMember.photoUrl ?? ''),
         distance: Math.max(0, Math.round(oppMember.distance)),
         isLocal: false,
         isAi: Boolean(oppMember.isAi),

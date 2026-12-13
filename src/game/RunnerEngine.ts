@@ -275,6 +275,8 @@ const CameraMotionBlurShader = {
     uGradeCyber: { value: 0.24 },
     uChromaticAberration: { value: 0.0 },
     uChromaticOffset: { value: new THREE.Vector2(0, 0) },
+    uSharpen: { value: 0.22 },
+    uTexelSize: { value: new THREE.Vector2(1 / 1280, 1 / 720) },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -294,6 +296,8 @@ const CameraMotionBlurShader = {
     uniform float uGradeCyber;
     uniform float uChromaticAberration;
     uniform vec2 uChromaticOffset;
+    uniform float uSharpen;
+    uniform vec2 uTexelSize;
     varying vec2 vUv;
 
     vec3 extractBright(vec3 c) {
@@ -324,6 +328,15 @@ const CameraMotionBlurShader = {
         accum += texture2D(tDiffuse, clamp(vUv + blurVec * 0.58, 0.001, 0.999)).rgb * 0.09;
         accum += texture2D(tDiffuse, clamp(vUv + blurVec * 0.92, 0.001, 0.999)).rgb * 0.07;
         col = accum;
+      } else if (uSharpen > 0.005) {
+        // Lightweight 4-tap Contrast-Adaptive HD Sharpening (crisp car edges, signage & skyline with zero ringing)
+        vec3 n = texture2D(tDiffuse, clamp(vUv + vec2(0.0, uTexelSize.y), 0.001, 0.999)).rgb;
+        vec3 s = texture2D(tDiffuse, clamp(vUv - vec2(0.0, uTexelSize.y), 0.001, 0.999)).rgb;
+        vec3 e = texture2D(tDiffuse, clamp(vUv + vec2(uTexelSize.x, 0.0), 0.001, 0.999)).rgb;
+        vec3 w = texture2D(tDiffuse, clamp(vUv - vec2(uTexelSize.x, 0.0), 0.001, 0.999)).rgb;
+        vec3 avg = (n + s + e + w) * 0.25;
+        vec3 detail = col - avg;
+        col = clamp(col + clamp(detail, -0.09, 0.09) * uSharpen, 0.0, 1.0);
       }
 
       // Screen-space chromatic aberration RGB split during death impact shake
@@ -353,11 +366,11 @@ const CameraMotionBlurShader = {
       vec3 warmTint = vec3(1.015, 1.002, 0.982);
       vec3 cyberTint = mix(vec3(0.965, 1.005, 1.045), vec3(1.02, 0.99, 1.03), smoothstep(0.5, 0.92, lum));
       vec3 grade = mix(vec3(1.0), warmTint, uGradeWarmth * 0.38) * mix(vec3(1.0), cyberTint, uGradeCyber * 0.38);
-      col = (col - 0.5) * 1.02 + 0.5;
+      col = (col - 0.5) * 1.025 + 0.5;
       col *= grade;
 
       // Subtle cinematic edge vignette to frame the 3-lane highway
-      float vig = 1.0 - smoothstep(0.60, 1.12, r) * 0.11;
+      float vig = 1.0 - smoothstep(0.62, 1.14, r) * 0.10;
       col = clamp(col * vig, 0.0, 1.0);
 
       gl_FragColor = vec4(col, centerSample.a);
@@ -458,6 +471,8 @@ export class RunnerEngine {
   private stuntComboCount = 0;
   private stuntComboTimer = 0;
   private stuntComboReason: StuntComboReason = '';
+  private runNearMissCount = 0;
+  private runBestStuntCombo = 0;
   private prevTargetLane = 0;
   private lastFootstepIndex = 0;
   private currentActiveWeather: ActiveWeather = 'clear';
@@ -575,8 +590,13 @@ export class RunnerEngine {
   private keysDown = new Set<string>();
   private touchStartX = 0;
   private touchStartY = 0;
+  private touchOriginX = 0;
+  private touchOriginY = 0;
   private touchSwiped = false;
+  private lastSwipeAxis: 'x' | 'y' | null = null;
+  private lastSwipeTime = 0;
   private lastTapTime = 0;
+  private webglContextLost = false;
 
   constructor(
     container: HTMLElement,
@@ -632,27 +652,25 @@ export class RunnerEngine {
     const width = Math.max(1, this.container.clientWidth || window.innerWidth);
     const height = Math.max(1, this.container.clientHeight || window.innerHeight);
 
-    // Disable MSAA, stencil buffer & dynamic shadow pass on Mobile/Capacitor Android APK for locked 60 FPS
+    const startupMemProfile = this.textureManager.getMemoryProfile();
+    const isUltraLowRamPhone = this.isMobileDevice && startupMemProfile.tier === 'ultra-low';
+    // Enable crisp hardware MSAA on desktop & 4GB+ Android phones; disable only on software GL or <=2GB ultra-low-RAM phones
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isSoftwareGl && !this.isMobileDevice,
+      antialias: !this.isSoftwareGl && !isUltraLowRamPhone,
       stencil: false,
       preserveDrawingBuffer: false,
       powerPreference: 'high-performance',
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.15;
-    const startupMemProfile = this.textureManager.getMemoryProfile();
+    this.renderer.toneMappingExposure = 0.96;
     const baseOptimalDpr = resolveOptimalDpr(
       this.graphicsQuality,
       window.devicePixelRatio || 1,
       this.isSoftwareGl,
       this.isMobileDevice,
     );
-    const startupDpr =
-      this.isMobileDevice && startupMemProfile.isLowMemoryDevice
-        ? Math.min(baseOptimalDpr, 1.2)
-        : baseOptimalDpr;
+    const startupDpr = isUltraLowRamPhone ? Math.min(baseOptimalDpr, 1.35) : baseOptimalDpr;
     this.renderer.setPixelRatio(startupDpr);
     this.renderer.setSize(width, height);
     this.renderer.shadowMap.enabled =
@@ -675,15 +693,16 @@ export class RunnerEngine {
     _sunVec.setFromSphericalCoords(1, phi, theta);
     this.skyDome.uniforms.uSunDir.value.copy(_sunVec);
 
-    // Full HD first-person camera framing (crisp 68° real-world cinematic FOV with extended horizon depth)
-    this.camera = new THREE.PerspectiveCamera(68, width / height, 0.1, this.isMobileDevice ? 320 : 460);
+    // Cinema 35mm HD first-person camera framing (60° portrait / 64° landscape eliminates fisheye distortion so ahead objects look crisp & full-scale)
+    const initialFov = width < height ? 60 : 64;
+    this.camera = new THREE.PerspectiveCamera(initialFov, width / height, 0.14, this.isMobileDevice ? 380 : 460);
     this.camera.position.set(0, 2.2, 0);
     this.scene.add(this.camera);
 
-    // Mandatory studio PBR environment map (crisp architectural glass, wet asphalt & metallic vehicle reflections)
+    // Balanced studio PBR environment map (crisp metallic reflections without white glare blowout)
     const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 1.28;
+    this.scene.environmentIntensity = 0.92;
     pmremGenerator.dispose();
 
     // Warm golden dusk sunlight key light + cool sky / urban ground HemisphereLight fill
@@ -730,13 +749,28 @@ export class RunnerEngine {
     const memProfile = this.textureManager.getMemoryProfile();
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
     const effectiveAniso = Math.min(
-      this.isMobileDevice ? 4 : 8,
-      memProfile.maxAnisotropyCap,
+      memProfile.tier === 'ultra-low' ? 2 : memProfile.tier === 'low' ? 8 : 16,
       maxAniso,
     );
-    const useCompactTextures = this.isMobileDevice || memProfile.isLowMemoryDevice;
-    this.textures = createProceduralTextures(effectiveAniso, useCompactTextures);
+    // Keep full HD 1024px+ asphalt, building & object textures on 4GB+ Android & desktop; compact only on <=2GB ultra-low phones
+    const useCompactTextures = memProfile.tier === 'ultra-low';
+    this.textures = createProceduralTextures(
+      effectiveAniso,
+      useCompactTextures,
+      memProfile.maxTextureDimension,
+    );
     this.textureManager.registerProceduralBundle(this.textures);
+    // Preserve high anisotropic filtering on grazing road/sidewalk textures after TextureManager registration
+    if (memProfile.tier !== 'ultra-low') {
+      const roadAniso = Math.min(memProfile.tier === 'low' ? 8 : 16, maxAniso);
+      this.textures.roadAlbedo.anisotropy = roadAniso;
+      this.textures.roadBump.anisotropy = roadAniso;
+      this.textures.roadRoughness.anisotropy = roadAniso;
+      this.textures.sidewalkAlbedo.anisotropy = roadAniso;
+      this.textures.sidewalkBump.anisotropy = roadAniso;
+      this.textures.buildingGlass.anisotropy = roadAniso;
+      this.textures.buildingConcrete.anisotropy = roadAniso;
+    }
     if (this.scene.environment) {
       this.textureManager.register({
         key: 'studioEnvironmentPmrem',
@@ -874,14 +908,13 @@ export class RunnerEngine {
       });
     }
 
-    // High-Altitude Real-World 3D Sky Airplanes cruising cleanly inside the visible upper sky canyon
+    // High-Altitude Real-World 3D Commercial Sky Airplanes cruising visibly across the upper sky corridor (all 3 active on mobile APK & desktop)
     const planeSpawnConfigs = [
-      { x: -22, y: 48, z: -126, vx: 7.4, vz: -2.0, scale: 0.62, bank: -0.08 },
-      { x: 18, y: 56, z: -146, vx: -6.8, vz: -1.6, scale: 0.58, bank: 0.08 },
-      { x: -4, y: 63, z: -164, vx: 6.2, vz: 1.5, scale: 0.54, bank: -0.07 },
+      { x: -16, y: 34, z: -88, vx: 8.6, vz: -1.8, scale: 0.94, bank: -0.075 },
+      { x: 18, y: 42, z: -108, vx: -7.8, vz: -1.4, scale: 0.86, bank: 0.08 },
+      { x: -4, y: 50, z: -132, vx: 7.2, vz: 1.4, scale: 0.80, bank: -0.065 },
     ];
-    const activeAirplanes = this.isMobileDevice ? 1 : SKY_AIRPLANE_COUNT;
-    for (let i = 0; i < activeAirplanes; i++) {
+    for (let i = 0; i < SKY_AIRPLANE_COUNT; i++) {
       const cfg = planeSpawnConfigs[i % planeSpawnConfigs.length];
       const plane = buildSkyAirplaneGroup(this.assets, i);
       plane.scale.setScalar(cfg.scale);
@@ -1273,6 +1306,10 @@ export class RunnerEngine {
     this.composer.setSize(width, height);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.motionBlurPass = new ShaderPass(CameraMotionBlurShader);
+    this.motionBlurPass.uniforms.uTexelSize.value.set(
+      1 / Math.max(1, Math.floor(width * dpr)),
+      1 / Math.max(1, Math.floor(height * dpr)),
+    );
     this.composer.addPass(this.motionBlurPass);
     this.composer.addPass(new OutputPass());
     return this.composer;
@@ -2087,16 +2124,16 @@ export class RunnerEngine {
     const fog = this.scene.fog as THREE.FogExp2;
     const weatherFogFloor =
       activeWeather === 'fog'
-        ? 0.0028
+        ? 0.0017
         : activeWeather === 'storm'
-          ? 0.0019
+          ? 0.0013
           : activeWeather === 'rain'
-            ? 0.0015
+            ? 0.00105
             : activeWeather === 'snow'
-              ? 0.0015
+              ? 0.00105
               : 0;
     const baseFogDensity = Math.max(skyTheme.fogDensity, weatherFogFloor);
-    const targetFogDensity = Math.min(0.0034, baseFogDensity * skyPreset.fogDensityMultiplier);
+    const targetFogDensity = Math.min(0.0019, baseFogDensity * skyPreset.fogDensityMultiplier);
     // Compute proximity to the nearest metro Neon Gate / tunnel section for depth-based volumetric tunnel fog
     let nearestTunnelDist = Number.POSITIVE_INFINITY;
     for (let i = 0; i < this.trackSegments.length; i++) {
@@ -2113,8 +2150,8 @@ export class RunnerEngine {
       speedKmh,
       tunnelProximity,
     );
-    const eventFogExtra = activeEventCfg ? 0.00055 * eventBlend : 0;
-    fog.density += (Math.min(0.0038, tunnelFogParams.sceneFogDensity + eventFogExtra) - fog.density) * blend;
+    const eventFogExtra = activeEventCfg ? 0.00028 * eventBlend : 0;
+    fog.density += (Math.min(0.0022, tunnelFogParams.sceneFogDensity + eventFogExtra) - fog.density) * blend;
     if (activeEventCfg && eventBlend > 0.02) {
       fog.color.lerp(_targetColor.setHex(activeEventCfg.fogTintHex), 0.58 * eventBlend * Math.min(1, dt * 4.5));
       this.skyDome.uniforms.uThemeGlow.value.lerp(
@@ -2775,25 +2812,40 @@ export class RunnerEngine {
       }
     }
 
-    // Cruise High-Altitude Real-World 3D Sky Airplanes continuously across the visible upper sky window
+    // Cruise High-Altitude Real-World 3D Commercial Airplanes continuously across the visible upper sky window
     for (const ap of this.skyAirplanes) {
+      const prevX = ap.x;
       ap.x += ap.vx * dt;
       ap.zOffset += ap.vz * dt;
-      if (ap.x > 48) ap.x = -48;
-      if (ap.x < -48) ap.x = 48;
-      if (ap.zOffset > -118) ap.zOffset = -176;
-      if (ap.zOffset < -178) ap.zOffset = -120;
-      const altBob = Math.sin(timeSec * 0.55 + ap.strobePhase) * 0.4;
+      if (ap.x > 52) ap.x = -52;
+      if (ap.x < -52) ap.x = 52;
+      if (ap.zOffset > -80) ap.zOffset = -142;
+      if (ap.zOffset < -146) ap.zOffset = -84;
+      const altBob = Math.sin(timeSec * 0.55 + ap.strobePhase) * 0.42;
       ap.mesh.position.set(ap.x, ap.y + altBob, refZ + ap.zOffset);
       ap.mesh.rotation.z = ap.bankRad + Math.sin(timeSec * 0.45 + ap.strobePhase) * 0.025;
 
+      // Trigger subtle realistic distant jet flyby hum when a low-corridor airliner crosses near center sky during gameplay
+      if (
+        this.gameState === 'playing' &&
+        ap.y <= 44 &&
+        ((prevX < 0 && ap.x >= 0) || (prevX > 0 && ap.x <= 0))
+      ) {
+        soundEngine.playJetFlyby(ap.vx > 0 ? -0.25 : 0.25);
+      }
+
       const strobes = ap.mesh.userData.strobeMeshes as THREE.Mesh[] | undefined;
       if (strobes) {
-        const blink = Math.sin(timeSec * 7.5 + ap.strobePhase) > 0.3;
+        const blink = Math.sin(timeSec * 7.5 + ap.strobePhase) > 0.35;
+        const bellyBlink = Math.sin(timeSec * 4.8 + ap.strobePhase + 1.2) > 0.55;
         for (let i = 0; i < strobes.length; i++) {
-          strobes[i].visible = i < 2 ? true : blink;
           if (i < 2) {
+            strobes[i].visible = true;
             strobes[i].scale.setScalar(blink ? 1.35 : 0.9);
+          } else if (i === 2) {
+            strobes[i].visible = blink;
+          } else {
+            strobes[i].visible = bellyBlink;
           }
         }
       }
@@ -2886,6 +2938,7 @@ export class RunnerEngine {
             this.lastNearMissTimeSec = timeSec;
             const stereoPan = THREE.MathUtils.clamp((laneX - player.x) / 4.2, -0.95, 0.95);
             soundEngine.playNearMissWhoosh(stereoPan, speedRatio);
+            this.runNearMissCount += 1;
             this.recordStuntCombo('NEAR MISS');
             this.callbacks.onNearMiss?.();
           }
@@ -3246,9 +3299,7 @@ export class RunnerEngine {
     soundEngine.setAudioPreferences(save.musicEnabled ?? !save.muted, save.sfxEnabled ?? !save.muted);
     this.refreshRandomizedBillboards('all');
     if (this.gameState === 'playing') {
-      this.callbacks.onHUDUpdate(
-        extractHUDState(this.world.player, 'auto', 'auto', this.runElapsedSec),
-      );
+      this.callbacks.onHUDUpdate(this.buildCurrentHUDState());
     }
   }
 
@@ -3386,6 +3437,8 @@ export class RunnerEngine {
     this.deathSlumpProgress = 0;
     this.resetDeathBlast();
     this.resetStuntCombo();
+    this.runNearMissCount = 0;
+    this.runBestStuntCombo = 0;
     this.prevTargetLane = 0;
     this.carFlashTimers.clear();
     if (this.dipperFlashLight) this.dipperFlashLight.intensity = 0;
@@ -3424,11 +3477,15 @@ export class RunnerEngine {
         timer: this.stuntComboTimer,
         reason: this.stuntComboReason,
       },
+      this.world.eventsSurvived,
     );
   }
 
   private recordStuntCombo(reason: Exclude<StuntComboReason, ''>): void {
     this.stuntComboCount += 1;
+    if (this.stuntComboCount > this.runBestStuntCombo) {
+      this.runBestStuntCombo = this.stuntComboCount;
+    }
     this.stuntComboTimer = STUNT_COMBO_DECAY_SEC;
     this.stuntComboReason = reason;
     const bonusPoints = computeStuntComboBonusPoints(
@@ -3460,7 +3517,15 @@ export class RunnerEngine {
 
   public getCurrentRunStats(): RunStats {
     const p = this.world.player;
-    const hud = extractHUDState(p, 'auto', 'auto', this.runElapsedSec);
+    const hud = extractHUDState(
+      p,
+      'auto',
+      'auto',
+      this.runElapsedSec,
+      this.cachedClockDate,
+      undefined,
+      this.world.eventsSurvived,
+    );
     return {
       score: hud.score,
       distance: hud.distance,
@@ -3468,6 +3533,9 @@ export class RunnerEngine {
       topSpeedKmh: Math.max(this.peakSpeedKmh, hud.speedKmh),
       isNewHighScore: hud.score > this.saveData.highScore && hud.score > 0,
       revivedOnce: p.revivedOnce,
+      nearMisses: this.runNearMissCount,
+      eventsSurvived: this.world.eventsSurvived,
+      bestStuntCombo: this.runBestStuntCombo,
     };
   }
 
@@ -3656,13 +3724,22 @@ export class RunnerEngine {
         }
         if (events.slid) {
           soundEngine.playSlide();
+          triggerHaptic(10);
+        }
+        if (events.fastFell) {
+          soundEngine.playFastFallDive();
+          triggerHaptic(12);
         }
         if (events.landed) {
-          soundEngine.playLandingThud(0.88);
+          const impact = events.landingImpact || 0.88;
+          soundEngine.playLandingThud(impact);
+          if (impact >= 0.95) {
+            triggerHaptic(14);
+          }
           if (this.collisionShakeTimer <= 0.04) {
             this.collisionShakeDuration = 0.14;
             this.collisionShakeTimer = 0.14;
-            this.collisionShakeMagnitude = 0.052 * this.screenShakeScale;
+            this.collisionShakeMagnitude = (0.042 + impact * 0.024) * this.screenShakeScale;
           }
         }
         if (events.coinsCollected > 0) {
@@ -3786,6 +3863,9 @@ export class RunnerEngine {
             topSpeedKmh: Math.max(this.peakSpeedKmh, hud.speedKmh),
             isNewHighScore: hud.score > this.saveData.highScore && hud.score > 0,
             revivedOnce: p.revivedOnce,
+            nearMisses: this.runNearMissCount,
+            eventsSurvived: this.world.eventsSurvived,
+            bestStuntCombo: this.runBestStuntCombo,
           };
 
           // Brief snappy impact beat before transitioning directly to Game Over results
@@ -4117,37 +4197,45 @@ export class RunnerEngine {
         const speedRatio = Math.max(0, (p.speed - p.baseSpeed) / speedRange);
         const activeEventCfg = getZoneEventConfig(p.activeZoneEvent);
 
-        // Gimbal-stabilized look-ahead framing keeps central lanes razor-steady during jumps, slides & rapid lane cuts
-        const lookAlphaX = 1 - Math.exp(-15 * dt);
-        const lookAlphaY = 1 - Math.exp(-12 * dt);
-        const rollAlpha = 1 - Math.exp(-13 * dt);
-        const targetLookX = p.x * 0.94 + camMotion.offsetX * 0.28 + (laneToX(p.targetLane) - p.x) * 0.14;
-        const speedHorizonDip = speedRatio * 0.085;
-        const targetLookY = eyeY * 0.9 - 0.12 - speedHorizonDip + camMotion.pitchOffset * 7.2;
+        // Cinema-Stabilized HD Horizon Framing: showcases photorealistic HD sky + overhead airliners & razor-crisp oncoming traffic
+        const lookAlphaX = 1 - Math.exp(-16.5 * dt);
+        const lookAlphaY = 1 - Math.exp(-13.5 * dt);
+        const rollAlpha = 1 - Math.exp(-14.5 * dt);
+        const targetLookX = p.x * 0.94 + camMotion.offsetX * 0.24 + (laneToX(p.targetLane) - p.x) * 0.15;
+        const speedHorizonDip = speedRatio * 0.045;
+        const targetLookY = eyeY * 0.97 - 0.01 - speedHorizonDip + camMotion.pitchOffset * 5.8;
         const targetRoll = p.cameraRoll + camMotion.rollOffset + camMotion.shakeRoll;
 
         this.camSmoothLookX += (targetLookX - this.camSmoothLookX) * lookAlphaX;
         this.camSmoothLookY += (targetLookY - this.camSmoothLookY) * lookAlphaY;
         this.camSmoothRoll += (targetRoll - this.camSmoothRoll) * rollAlpha;
 
-        const lookAheadDist = 18.5 + speedRatio * 5.5;
+        const lookAheadDist = 25.0 + speedRatio * 6.5;
         this.camera.position.set(
           p.x + camMotion.offsetX + camMotion.shakeX + impactX,
           eyeY + camMotion.offsetY + camMotion.shakeY + impactY,
           p.z,
         );
         this.camera.lookAt(
-          this.camSmoothLookX + impactX * 0.36,
-          this.camSmoothLookY + impactY * 0.32,
+          this.camSmoothLookX + impactX * 0.34,
+          this.camSmoothLookY + impactY * 0.30,
           p.z - lookAheadDist,
         );
         this.camera.rotation.z += this.camSmoothRoll + impactRoll;
 
-        // Dynamically widen Field of View (FOV) silky-smoothly as player speed climbs or Zone Event surges
-        const fovHighSpeedRatio = THREE.MathUtils.clamp((speedKmh - 70) / 120, 0, 1);
-        const zoneEventFovKick = (activeEventCfg?.fovBoostDeg ?? 0) * p.zoneSpeedBlend;
-        const targetFov = 68 + fovHighSpeedRatio * 12 + (p.hoverboardTimer > 0 ? 3.5 : 0) + zoneEventFovKick;
-        const nextFov = this.camera.fov + (targetFov - this.camera.fov) * (1 - Math.exp(-7 * dt));
+        // Cinema 35mm Optical Field of View: crisp telephoto-balanced framing keeps HD sky, aeroplanes, clearcoat cars & lanes razor-sharp
+        const isPortraitView = this.camera.aspect < 1;
+        const baseFov = isPortraitView ? 61 : 64;
+        const fovHighSpeedRatio = THREE.MathUtils.clamp((speedKmh - 70) / 125, 0, 1);
+        const zoneEventFovKick = (activeEventCfg?.fovBoostDeg ?? 0) * p.zoneSpeedBlend * 0.65;
+        const slideFovPulse = p.slideBlend * 1.4;
+        const targetFov =
+          baseFov +
+          fovHighSpeedRatio * (isPortraitView ? 8.0 : 9.2) +
+          (p.hoverboardTimer > 0 ? 2.2 : 0) +
+          slideFovPulse +
+          zoneEventFovKick;
+        const nextFov = this.camera.fov + (targetFov - this.camera.fov) * (1 - Math.exp(-8.0 * dt));
         if (Math.abs(nextFov - this.camera.fov) > 0.08) {
           this.camera.fov = nextFov;
           this.camera.updateProjectionMatrix();
@@ -4313,6 +4401,11 @@ export class RunnerEngine {
         this.updateScrapMetalParticles(dt);
       }
 
+      if (this.webglContextLost) {
+        this.scheduleNextTick(this.isSoftwareGl);
+        return;
+      }
+
       if (this.isSoftwareGl) {
         this.renderer.render(this.scene, this.camera);
         this.afterDraw(tick);
@@ -4415,32 +4508,92 @@ export class RunnerEngine {
     const t = e.touches[0];
     this.touchStartX = t.clientX;
     this.touchStartY = t.clientY;
+    this.touchOriginX = t.clientX;
+    this.touchOriginY = t.clientY;
     this.touchSwiped = false;
-
-    const now = performance.now();
-    if (now - this.lastTapTime < 280) {
-      queueHoverboard(this.world);
-      this.lastTapTime = 0;
-    } else {
-      this.lastTapTime = now;
-    }
+    this.lastSwipeAxis = null;
   };
 
   private handleTouchMove = (e: TouchEvent): void => {
-    if (this.gameState !== 'playing' || this.touchSwiped || e.touches.length === 0) return;
+    if (this.gameState !== 'playing' || e.touches.length === 0) return;
     const t = e.touches[0];
     const dx = t.clientX - this.touchStartX;
     const dy = t.clientY - this.touchStartY;
-    // Higher sensitivity (100%) -> snappy 16px swipe; lower sensitivity (10%) -> deliberate 48px swipe; 50% -> 30px
-    const threshold = Math.round(52 - (this.controlSensitivity / 100) * 36);
+    // Higher sensitivity (100%) -> snappy 15px swipe; lower sensitivity (10%) -> deliberate 46px swipe; 50% -> 28px
+    const threshold = Math.round(49 - (this.controlSensitivity / 100) * 34);
     if (Math.abs(dx) < threshold && Math.abs(dy) < threshold) return;
 
+    const axis: 'x' | 'y' = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+    const now = performance.now();
+    // Allow instant fluid perpendicular combo swipes (e.g., lane-switch -> jump/slide) without lifting thumb;
+    // guard same-axis repeats with a crisp 150ms cooldown so one swipe never double-fires.
+    if (this.touchSwiped) {
+      const cooldownMs = this.lastSwipeAxis === axis ? 150 : 65;
+      if (now - this.lastSwipeTime < cooldownMs) return;
+    }
+
     this.touchSwiped = true;
-    if (Math.abs(dx) > Math.abs(dy)) {
+    this.lastSwipeAxis = axis;
+    this.lastSwipeTime = now;
+    this.touchStartX = t.clientX;
+    this.touchStartY = t.clientY;
+
+    if (axis === 'x') {
       queueLaneSwitch(this.world, dx > 0 ? 1 : -1);
     } else {
       if (dy < 0) queueJump(this.world);
       else queueSlide(this.world);
+      triggerHaptic(10);
+    }
+  };
+
+  private handleTouchEnd = (e: TouchEvent): void => {
+    if (this.gameState !== 'playing') return;
+    const changed = e.changedTouches[0];
+    if (!changed) return;
+    const dx = changed.clientX - this.touchOriginX;
+    const dy = changed.clientY - this.touchOriginY;
+    const totalDx = Math.abs(dx);
+    const totalDy = Math.abs(dy);
+
+    // Ultra-responsive APK micro-flick capture: if thumb flicked sharply & lifted before touchmove crossed threshold, fire immediately!
+    if (!this.touchSwiped && (totalDx >= 14 || totalDy >= 14)) {
+      if (totalDx > totalDy) {
+        queueLaneSwitch(this.world, dx > 0 ? 1 : -1);
+      } else {
+        if (dy < 0) queueJump(this.world);
+        else queueSlide(this.world);
+        triggerHaptic(10);
+      }
+      this.touchSwiped = true;
+      return;
+    }
+
+    // Only register genuine non-swiping taps toward double-tap Hoverboard so rapid swipes never waste a board
+    if (!this.touchSwiped && totalDx < 14 && totalDy < 14) {
+      const now = performance.now();
+      if (now - this.lastTapTime < 300) {
+        queueHoverboard(this.world);
+        this.lastTapTime = 0;
+      } else {
+        this.lastTapTime = now;
+      }
+    }
+  };
+
+  private handleWebGLContextLost = (e: Event): void => {
+    e.preventDefault();
+    this.webglContextLost = true;
+    if (this.gameState === 'playing') {
+      this.setPaused(true);
+    }
+  };
+
+  private handleWebGLContextRestored = (): void => {
+    this.webglContextLost = false;
+    this.handleResize();
+    if (this.scene && this.camera && this.renderer) {
+      this.renderer.render(this.scene, this.camera);
     }
   };
 
@@ -4475,6 +4628,9 @@ export class RunnerEngine {
     window.addEventListener('resize', this.handleResize);
     this.renderer.domElement.addEventListener('touchstart', this.handleTouchStart, { passive: true });
     this.renderer.domElement.addEventListener('touchmove', this.handleTouchMove, { passive: true });
+    this.renderer.domElement.addEventListener('touchend', this.handleTouchEnd, { passive: true });
+    this.renderer.domElement.addEventListener('webglcontextlost', this.handleWebGLContextLost);
+    this.renderer.domElement.addEventListener('webglcontextrestored', this.handleWebGLContextRestored);
   }
 
   public getScreenShakeIntensity(): number {
@@ -4677,6 +4833,9 @@ export class RunnerEngine {
     window.removeEventListener('resize', this.handleResize);
     this.renderer.domElement.removeEventListener('touchstart', this.handleTouchStart);
     this.renderer.domElement.removeEventListener('touchmove', this.handleTouchMove);
+    this.renderer.domElement.removeEventListener('touchend', this.handleTouchEnd);
+    this.renderer.domElement.removeEventListener('webglcontextlost', this.handleWebGLContextLost);
+    this.renderer.domElement.removeEventListener('webglcontextrestored', this.handleWebGLContextRestored);
 
     this.clearDynamicMeshes();
     this.trackGenerator?.dispose();

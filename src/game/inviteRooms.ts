@@ -163,6 +163,13 @@ export function buildDuelRosterFromInviteRoom(
   const isHost = selfUid === room.hostUid;
   const selfLevel = computeRunnerLevel(selfSave.totalDistance);
 
+  const hostPhoto = isHost
+    ? (selfSave.avatarSource === 'google' ? (selfSave.photoUrl || room.hostPhotoUrl) : '')
+    : room.hostPhotoUrl;
+  const guestPhoto = !isHost
+    ? (selfSave.avatarSource === 'google' ? (selfSave.photoUrl || room.guestPhotoUrl) : '')
+    : room.guestPhotoUrl;
+
   const hostRunner: SquadRunner = {
     id: room.hostUid,
     team: 'alpha',
@@ -172,6 +179,10 @@ export function buildDuelRosterFromInviteRoom(
       ? getRunnerRankTitle(selfSave.matchesWon, selfSave.bestDistance)
       : `LVL ${Math.max(1, room.hostLevel)} HOST`,
     avatarId: room.hostAvatarId,
+    photoUrl: hostPhoto,
+    avatarSource: hostPhoto ? 'google' : 'preset',
+    equippedAvatarId: isHost ? selfSave.equippedAvatarId : undefined,
+    equippedAvatarFrameId: isHost ? selfSave.equippedAvatarFrameId : undefined,
     level: Math.max(1, room.hostLevel),
     badgeLabel: isHost ? 'YOU' : 'HOST',
     powerRatio: 1.0,
@@ -194,6 +205,10 @@ export function buildDuelRosterFromInviteRoom(
       ? getRunnerRankTitle(selfSave.matchesWon, selfSave.bestDistance)
       : `LVL ${Math.max(1, guestLevel)} RIVAL`,
     avatarId: room.guestAvatarId || selfSave.avatarStyle,
+    photoUrl: guestPhoto,
+    avatarSource: guestPhoto ? 'google' : 'preset',
+    equippedAvatarId: !isHost ? selfSave.equippedAvatarId : undefined,
+    equippedAvatarFrameId: !isHost ? selfSave.equippedAvatarFrameId : undefined,
     level: Math.max(1, guestLevel),
     badgeLabel: !isHost ? 'YOU' : 'RIVAL',
     powerRatio: 1.0,

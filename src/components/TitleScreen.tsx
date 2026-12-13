@@ -17,6 +17,8 @@ import type { DailyLeaderboardRow, LobbyChatMessage } from '../game/community';
 import {
   canClaimDailyAdReward,
   computeRunnerAchievements,
+  DIFFICULTY_MODE_OPTIONS,
+  resolveEffectiveDifficulty,
   sanitizePhotoUrl,
 } from '../game/economy';
 import { filterVisibleChatMessages, type InviteRoomRecord } from '../game/inviteRooms';
@@ -24,6 +26,7 @@ import { SHOP_RARITY_META } from '../game/shopCatalog';
 import type {
   AvatarSource,
   AvatarStyle,
+  DifficultyMode,
   GameSettingsPatch,
   PersistentSaveData,
 } from '../game/types';
@@ -60,6 +63,7 @@ interface TitleScreenProps {
   onToggleMute: () => void;
   onApplySettings: (patch: GameSettingsPatch) => void;
   onResetSettings: () => void;
+  onChangeDifficultyMode: (mode: DifficultyMode) => void;
   onUpdateProfile: (
     playerName: string,
     avatarStyle: AvatarStyle,
@@ -93,12 +97,15 @@ export function TitleScreen({
   onToggleMute,
   onApplySettings,
   onResetSettings,
+  onChangeDifficultyMode,
   onUpdateProfile,
   onSendChatMessage,
   onCreate1v1Invite,
   onJoin1v1Room,
   onCancelHostedRoom,
 }: TitleScreenProps) {
+  const activeDifficultyMode: DifficultyMode = save.difficultyMode ?? 'auto';
+  const effectiveDifficulty = resolveEffectiveDifficulty(save);
   const [activePanel, setActivePanel] = useState<ActivePanel>(null);
   const [profileInitialTab, setProfileInitialTab] = useState<ProfileTab>('stats');
   const [seenMsgCount, setSeenMsgCount] = useState(chatMessages.length);
@@ -426,23 +433,68 @@ export function TitleScreen({
 
       {/* Professional Frosted Action Dock Layered Cleanly Above the Live Video Background */}
       <div className="relative z-10 w-full max-w-5xl mx-auto flex flex-col items-center gap-2 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:items-end sm:gap-5">
-        {/* Center Hero Metallic Yellow START 1V1 MATCH / PLAY Button */}
-        <button
-          type="button"
-          data-start="true"
-          onClick={(e) => {
-            e.currentTarget.blur();
-            onStart();
-          }}
-          className="order-1 sm:order-2 pointer-events-auto w-full max-w-[270px] sm:w-auto sm:max-w-none px-6 py-3 sm:px-10 sm:py-4 rounded-2xl bg-gradient-to-b from-[#ffe566] via-[#facc15] to-[#eab308] hover:from-[#fef08a] hover:via-[#fde047] hover:to-[#f59e0b] active:scale-[0.98] border-2 border-[#fef9c3] shadow-[inset_0_2px_0_rgba(255,255,255,0.85),inset_0_-3px_0_rgba(161,98,7,0.55),0_0_28px_rgba(250,204,21,0.55),0_10px_28px_rgba(0,0,0,0.68)] flex flex-col items-center justify-center leading-none transition-all cursor-pointer"
-        >
-          <span className="text-[10px] sm:text-xs font-black tracking-[0.18em] uppercase text-amber-950/90 whitespace-nowrap">
-            START 1V1 MATCH
-          </span>
-          <span className="mt-1 text-xl sm:text-2xl font-black tracking-[0.16em] uppercase text-slate-950 drop-shadow-[0_1px_0_rgba(255,255,255,0.55)]">
-            PLAY
-          </span>
-        </button>
+        {/* Center Column: Difficulty Mode Selector + Hero START 1V1 MATCH / PLAY Button */}
+        <div className="order-1 sm:order-2 pointer-events-auto w-full max-w-[340px] sm:w-auto sm:max-w-none flex flex-col items-center gap-2">
+          <div
+            data-testid="lobby-difficulty-selector"
+            className="flex flex-col items-center gap-1 w-full"
+          >
+            <div className="flex items-center justify-center gap-1 p-1 rounded-xl bg-slate-950/80 border border-white/20 shadow-[0_6px_18px_rgba(0,0,0,0.65)]">
+              {DIFFICULTY_MODE_OPTIONS.map((opt) => {
+                const selected = activeDifficultyMode === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    data-testid={`difficulty-btn-${opt.id}`}
+                    aria-pressed={selected}
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      onChangeDifficultyMode(opt.id);
+                    }}
+                    className={`px-2 py-1 sm:px-2.5 sm:py-1 rounded-lg text-[9px] sm:text-[10px] font-black uppercase tracking-wider whitespace-nowrap transition-all cursor-pointer ${
+                      selected
+                        ? 'text-slate-950 shadow-[0_0_12px_rgba(255,255,255,0.28)]'
+                        : 'text-slate-200/85 hover:text-white hover:bg-white/10'
+                    }`}
+                    style={
+                      selected
+                        ? { backgroundColor: opt.cssAccent }
+                        : undefined
+                    }
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+            <span
+              data-testid="lobby-difficulty-caption"
+              className="text-[9px] sm:text-[10px] font-bold uppercase tracking-[0.16em] text-slate-200/90 [text-shadow:0_1px_6px_rgba(0,0,0,0.95)] whitespace-nowrap"
+            >
+              {activeDifficultyMode === 'auto'
+                ? `AUTO · ${effectiveDifficulty.label.toUpperCase()} (${effectiveDifficulty.tagline})`
+                : `${effectiveDifficulty.label.toUpperCase()} · ${effectiveDifficulty.tagline}`}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            data-start="true"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onStart();
+            }}
+            className="w-full max-w-[270px] sm:w-auto sm:min-w-[244px] sm:max-w-none px-6 py-3 sm:px-10 sm:py-4 rounded-2xl bg-gradient-to-b from-[#ffe566] via-[#facc15] to-[#eab308] hover:from-[#fef08a] hover:via-[#fde047] hover:to-[#f59e0b] active:scale-[0.98] border-2 border-[#fef9c3] shadow-[inset_0_2px_0_rgba(255,255,255,0.85),inset_0_-3px_0_rgba(161,98,7,0.55),0_0_28px_rgba(250,204,21,0.55),0_10px_28px_rgba(0,0,0,0.68)] flex flex-col items-center justify-center leading-none transition-all cursor-pointer"
+          >
+            <span className="text-[10px] sm:text-xs font-black tracking-[0.18em] uppercase text-amber-950/90 whitespace-nowrap">
+              START 1V1 MATCH
+            </span>
+            <span className="mt-1 text-xl sm:text-2xl font-black tracking-[0.16em] uppercase text-slate-950 drop-shadow-[0_1px_0_rgba(255,255,255,0.55)]">
+              PLAY
+            </span>
+          </button>
+        </div>
 
         {/* Bottom-Left (Desktop) / Bottom Row (Portrait): INVENTORY / SHOP */}
         <div className="order-3 sm:order-1 pointer-events-auto w-full sm:w-auto sm:min-w-[196px] sm:justify-self-start grid grid-cols-2 gap-2 sm:flex sm:flex-col">

@@ -19,6 +19,9 @@ const fallbackIconPath = path.join(
 );
 const sourceIconPath = fs.existsSync(primaryIconPath) ? primaryIconPath : fallbackIconPath;
 
+const primarySplashPath = path.join(rootDir, 'public', 'assets', 'clean', 'intro_splash.jpg');
+const sourceSplashPath = fs.existsSync(primarySplashPath) ? primarySplashPath : sourceIconPath;
+
 const APP_VERSION_CODE = 10400;
 const APP_VERSION_NAME = '1.4.0';
 
@@ -52,9 +55,66 @@ function writeResizedPng(src, dest, sizePx, canResize) {
   fs.copyFileSync(src, dest);
 }
 
-// 1. Apply custom RGM App Icon across all Android mipmap launcher folders (full adaptive + round + legacy)
+function writeAdaptiveForegroundPng(src, dest, canvasSizePx, canResize) {
+  if (canResize) {
+    try {
+      // Keep artwork cleanly inside Android's 66% adaptive icon safe zone so circles/squircles never crop the RGM emblem
+      const innerPx = Math.max(32, Math.round(canvasSizePx * 0.68));
+      execFileSync(
+        'convert',
+        [
+          src,
+          '-resize',
+          `${innerPx}x${innerPx}`,
+          '-background',
+          'none',
+          '-gravity',
+          'center',
+          '-extent',
+          `${canvasSizePx}x${canvasSizePx}`,
+          '-strip',
+          `PNG32:${dest}`,
+        ],
+        { stdio: 'ignore' },
+      );
+      return;
+    } catch {
+      // Fallback to direct copy below
+    }
+  }
+  fs.copyFileSync(src, dest);
+}
+
+function writeSplashPng(src, dest, widthPx, heightPx, canResize) {
+  if (canResize) {
+    try {
+      execFileSync(
+        'convert',
+        [
+          src,
+          '-resize',
+          `${widthPx}x${heightPx}^`,
+          '-gravity',
+          'center',
+          '-extent',
+          `${widthPx}x${heightPx}`,
+          '-strip',
+          `PNG24:${dest}`,
+        ],
+        { stdio: 'ignore' },
+      );
+      return;
+    } catch {
+      // Fallback to direct copy below
+    }
+  }
+  fs.copyFileSync(src, dest);
+}
+
+const canResize = hasImageMagickConvert();
+
+// 1. Apply custom RGM App Icon across all Android mipmap launcher folders (safe-zone adaptive + round + legacy)
 if (fs.existsSync(sourceIconPath)) {
-  const canResize = hasImageMagickConvert();
   const mipmapSpecs = [
     { density: 'mipmap-mdpi', iconSize: 48, fgSize: 108 },
     { density: 'mipmap-hdpi', iconSize: 72, fgSize: 162 },
@@ -73,13 +133,25 @@ if (fs.existsSync(sourceIconPath)) {
       iconSize,
       canResize,
     );
-    writeResizedPng(
+    writeAdaptiveForegroundPng(
       sourceIconPath,
       path.join(targetDir, 'ic_launcher_foreground.png'),
       fgSize,
       canResize,
     );
   }
+
+  // Write Android 8.0+ (API 26+) Adaptive Icon XML definitions so launcher masks frame RGM cleanly
+  const adaptiveDir = path.join(resDir, 'mipmap-anydpi-v26');
+  fs.mkdirSync(adaptiveDir, { recursive: true });
+  const adaptiveIconXml = `<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_background" />
+    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
+</adaptive-icon>
+`;
+  fs.writeFileSync(path.join(adaptiveDir, 'ic_launcher.xml'), adaptiveIconXml, 'utf8');
+  fs.writeFileSync(path.join(adaptiveDir, 'ic_launcher_round.xml'), adaptiveIconXml, 'utf8');
 
   // Set adaptive icon background color to match RGM deep dark cyber navy (#060913)
   const valuesDir = path.join(resDir, 'values');
@@ -91,10 +163,32 @@ if (fs.existsSync(sourceIconPath)) {
 `;
   fs.writeFileSync(path.join(valuesDir, 'ic_launcher_background.xml'), bgColorXml, 'utf8');
   console.log(
-    `Applied RGM custom launcher icon to Android mipmap directories (${canResize ? 'resized per density' : 'direct copy'}).`,
+    `Applied RGM custom adaptive & legacy launcher icons (${canResize ? 'resized with safe-zone inset' : 'direct copy'}).`,
   );
 } else {
   console.warn('Custom RGM icon not found at:', sourceIconPath);
+}
+
+// 1b. Replace default Capacitor splash screens with custom native RGM splash artwork across portrait densities
+if (fs.existsSync(sourceSplashPath)) {
+  const splashTargets = [
+    { dir: 'drawable', width: 720, height: 1280 },
+    { dir: 'drawable-port-mdpi', width: 320, height: 480 },
+    { dir: 'drawable-port-hdpi', width: 480, height: 800 },
+    { dir: 'drawable-port-xhdpi', width: 720, height: 1280 },
+    { dir: 'drawable-port-xxhdpi', width: 960, height: 1600 },
+    { dir: 'drawable-port-xxxhdpi', width: 1280, height: 1920 },
+  ];
+  for (const { dir, width, height } of splashTargets) {
+    const targetDir = path.join(resDir, dir);
+    fs.mkdirSync(targetDir, { recursive: true });
+    writeSplashPng(sourceSplashPath, path.join(targetDir, 'splash.png'), width, height, canResize);
+  }
+  console.log(
+    `Generated custom RGM native Android splash drawables (${canResize ? 'portrait-cropped per density' : 'direct copy'}).`,
+  );
+} else {
+  console.warn('Custom RGM splash artwork not found at:', sourceSplashPath);
 }
 
 // 2. Write strict HTTPS-only Network Security Config (Uptodown / Play Protect security compliance)
@@ -112,24 +206,36 @@ const networkSecurityXml = `<?xml version="1.0" encoding="utf-8"?>
 fs.writeFileSync(path.join(xmlDir, 'network_security_config.xml'), networkSecurityXml, 'utf8');
 console.log('Configured strict HTTPS-only network_security_config.xml.');
 
-// 3. Configure AndroidManifest.xml for Uptodown compliance (minimal safe permissions, HTTPS-only, hardware acceleration, portrait, vibrate)
+// 3. Configure AndroidManifest.xml for Uptodown compliance (game classification, minimal safe permissions, HTTPS-only, hardware acceleration, portrait, vibrate)
 if (fs.existsSync(manifestPath)) {
   let manifest = fs.readFileSync(manifestPath, 'utf8');
 
-  // Ensure portrait orientation on MainActivity
-  if (!manifest.includes('android:screenOrientation=')) {
-    manifest = manifest.replace(
-      /(<activity\b[^>]*android:name="[^"]*MainActivity")/,
-      '$1\n            android:screenOrientation="portrait"',
-    );
+  // Ensure portrait orientation, singleTask launchMode & clean keyboard handling on MainActivity
+  const activityAttrs = [
+    ['android:screenOrientation=', 'android:screenOrientation="portrait"'],
+    ['android:launchMode=', 'android:launchMode="singleTask"'],
+    ['android:windowSoftInputMode=', 'android:windowSoftInputMode="adjustResize"'],
+  ];
+  for (const [key, attr] of activityAttrs) {
+    if (manifest.includes(key)) {
+      manifest = manifest.replace(new RegExp(`${key}"[^"]*"`), attr);
+    } else {
+      manifest = manifest.replace(
+        /(<activity\b[^>]*android:name="[^"]*MainActivity")/,
+        `$1\n            ${attr}`,
+      );
+    }
   }
 
-  // Harden <application> attributes for store distribution (no cleartext HTTP, no backup leakage, HW WebGL enabled)
+  // Harden <application> attributes for store distribution (classified as Game, no cleartext HTTP, no backup leakage, HW WebGL & largeHeap enabled)
   const appAttrs = [
     ['android:usesCleartextTraffic=', 'android:usesCleartextTraffic="false"'],
     ['android:networkSecurityConfig=', 'android:networkSecurityConfig="@xml/network_security_config"'],
     ['android:allowBackup=', 'android:allowBackup="false"'],
     ['android:hardwareAccelerated=', 'android:hardwareAccelerated="true"'],
+    ['android:isGame=', 'android:isGame="true"'],
+    ['android:appCategory=', 'android:appCategory="game"'],
+    ['android:largeHeap=', 'android:largeHeap="true"'],
   ];
   for (const [key, attr] of appAttrs) {
     if (manifest.includes(key)) {
@@ -172,19 +278,31 @@ if (fs.existsSync(manifestPath)) {
     }
   }
 
-  // Declare OpenGL ES 2.0+ feature cleanly for store device compatibility
+  // Declare hardware features cleanly so Uptodown/Android doesn't exclude tablets or mic-less devices
   if (!manifest.includes('android:glEsVersion')) {
     manifest = manifest.replace(
       /<\/manifest>/,
       `    <uses-feature android:glEsVersion="0x00020000" android:required="true" />\n</manifest>`,
     );
   }
+  if (!manifest.includes('android.hardware.microphone')) {
+    manifest = manifest.replace(
+      /<\/manifest>/,
+      `    <uses-feature android:name="android.hardware.microphone" android:required="false" />\n</manifest>`,
+    );
+  }
+  if (!manifest.includes('android.hardware.touchscreen')) {
+    manifest = manifest.replace(
+      /<\/manifest>/,
+      `    <uses-feature android:name="android.hardware.touchscreen" android:required="true" />\n</manifest>`,
+    );
+  }
 
   fs.writeFileSync(manifestPath, manifest, 'utf8');
-  console.log('Hardened AndroidManifest.xml for Uptodown release & AdMob compliance.');
+  console.log('Hardened AndroidManifest.xml for Uptodown game release & AdMob compliance.');
 }
 
-// 4. Configure android/app/build.gradle with semantic versionCode/versionName & production release signing
+// 4. Configure android/app/build.gradle with semantic versionCode/versionName & production V1+V2+V3 release signing
 if (fs.existsSync(appGradlePath)) {
   let gradle = fs.readFileSync(appGradlePath, 'utf8');
 
@@ -216,6 +334,7 @@ if (fs.existsSync(appGradlePath)) {
                 keyPassword System.getenv("RGM_KEY_PASSWORD")
                 enableV1Signing true
                 enableV2Signing true
+                enableV3Signing true
             }
         }
     }
@@ -225,7 +344,7 @@ if (fs.existsSync(appGradlePath)) {
 
   fs.writeFileSync(appGradlePath, gradle, 'utf8');
   console.log(
-    `Configured android/app/build.gradle (versionCode=${APP_VERSION_CODE}, versionName=${APP_VERSION_NAME}, release signing).`,
+    `Configured android/app/build.gradle (versionCode=${APP_VERSION_CODE}, versionName=${APP_VERSION_NAME}, V1+V2+V3 release signing).`,
   );
 }
 
@@ -241,17 +360,17 @@ const proguardRules = `# Keep Capacitor Bridge, AdMob Plugin & Plugin annotation
 `;
 fs.writeFileSync(proguardPath, proguardRules, 'utf8');
 
-// 6. Enable edge-to-edge full-screen mode & cutout support (no black bar on notched phones)
+// 6. Enable edge-to-edge full-screen mode, dark obsidian launch theme & cutout support (no white flash or black bar on notched phones)
 const stylesPath = path.join(resDir, 'values', 'styles.xml');
 if (fs.existsSync(stylesPath)) {
   let styles = fs.readFileSync(stylesPath, 'utf8');
   if (!styles.includes('android:windowFullscreen')) {
     styles = styles.replace(
       /(<style name="AppTheme\.NoActionBar"[^>]*>)/,
-      `$1\n        <item name="android:windowFullscreen">true</item>\n        <item name="android:statusBarColor">#060913</item>\n        <item name="android:navigationBarColor">#060913</item>`,
+      `$1\n        <item name="android:windowBackground">#060913</item>\n        <item name="android:windowFullscreen">true</item>\n        <item name="android:statusBarColor">#060913</item>\n        <item name="android:navigationBarColor">#060913</item>`,
     );
     fs.writeFileSync(stylesPath, styles, 'utf8');
-    console.log('Enabled full-screen edge-to-edge mode in Android values/styles.xml.');
+    console.log('Enabled full-screen dark edge-to-edge mode in Android values/styles.xml.');
   }
 }
 
@@ -262,7 +381,17 @@ const stylesV28Xml = `<?xml version="1.0" encoding="utf-8"?>
     <style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
+        <item name="android:windowBackground">#060913</item>
         <item name="android:background">@null</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <item name="android:statusBarColor">#060913</item>
+        <item name="android:navigationBarColor">#060913</item>
+    </style>
+
+    <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
+        <item name="android:background">@drawable/splash</item>
+        <item name="android:windowBackground">#060913</item>
         <item name="android:windowFullscreen">true</item>
         <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
         <item name="android:statusBarColor">#060913</item>
@@ -271,9 +400,9 @@ const stylesV28Xml = `<?xml version="1.0" encoding="utf-8"?>
 </resources>
 `;
 fs.writeFileSync(path.join(valuesV28Dir, 'styles.xml'), stylesV28Xml, 'utf8');
-console.log('Configured API 28+ edge-to-edge display cutout mode in values-v28/styles.xml.');
+console.log('Configured API 28+ edge-to-edge display cutout & native launch theme in values-v28/styles.xml.');
 
-// 7. Patch MainActivity.java to enable Android Sticky Immersive Full-Screen mode AND native WebRTC microphone permission support for live gameplay voice chat
+// 7. Patch MainActivity.java for AAA native Android game feel: Sticky Immersive mode, FLAG_KEEP_SCREEN_ON, Back-button JS routing, background auto-pause lifecycle, WebGL hardware acceleration & live voice-chat mic permissions
 const mainActivityPath = path.join(
   appDir,
   'src',
@@ -288,17 +417,31 @@ if (fs.existsSync(mainActivityPath)) {
   const immersiveMainActivity = `package com.rgmstudio.runnerground;
 
 import android.Manifest;
+import android.app.Dialog;
 import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Message;
+import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.PermissionRequest;
+import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
 import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.widget.TextView;
+import androidx.activity.OnBackPressedCallback;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.view.WindowCompat;
@@ -312,12 +455,38 @@ public class MainActivity extends BridgeActivity {
     private static final int REQ_RECORD_AUDIO = 4091;
     private PermissionRequest pendingAudioPermissionRequest = null;
     private long lastLocal404RecoveryMs = 0L;
+    private Dialog oauthPopupDialog = null;
+    private WebView oauthPopupWebView = null;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // Bind hardware volume buttons directly to game media audio stream (true native Android game behavior)
+        setVolumeControlStream(AudioManager.STREAM_MUSIC);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         applyImmersiveSystemBars();
         configureWebViewForSmoothAudioAndWebGL();
+        registerNativeBackHandler();
+    }
+
+    @Override
+    public void onPause() {
+        CookieManager.getInstance().flush();
+        dispatchJsLifecycleEvent("rgm:app-background");
+        super.onPause();
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        applyImmersiveSystemBars();
+        dispatchJsLifecycleEvent("rgm:app-foreground");
+    }
+
+    @Override
+    public void onDestroy() {
+        dismissOAuthPopup();
+        super.onDestroy();
     }
 
     @Override
@@ -326,6 +495,44 @@ public class MainActivity extends BridgeActivity {
         if (hasFocus) {
             applyImmersiveSystemBars();
         }
+    }
+
+    private void dispatchJsLifecycleEvent(String eventName) {
+        if (this.bridge == null || this.bridge.getWebView() == null) return;
+        WebView webView = this.bridge.getWebView();
+        webView.post(() -> webView.evaluateJavascript(
+                "window.dispatchEvent(new CustomEvent('" + eventName + "'));",
+                null
+        ));
+    }
+
+    private void registerNativeBackHandler() {
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                if (oauthPopupDialog != null && oauthPopupDialog.isShowing()) {
+                    if (oauthPopupWebView != null && oauthPopupWebView.canGoBack()) {
+                        oauthPopupWebView.goBack();
+                    } else {
+                        dismissOAuthPopup();
+                    }
+                    return;
+                }
+                if (bridge != null && bridge.getWebView() != null) {
+                    WebView webView = bridge.getWebView();
+                    webView.post(() -> webView.evaluateJavascript(
+                            "(function(){var ev=new CustomEvent('rgm:android-back',{cancelable:true});window.dispatchEvent(ev);return ev.defaultPrevented?'handled':'exit';})();",
+                            result -> {
+                                if (result != null && result.contains("exit")) {
+                                    moveTaskToBack(true);
+                                }
+                            }
+                    ));
+                } else {
+                    moveTaskToBack(true);
+                }
+            }
+        });
     }
 
     private boolean isLocalAppHost(Uri uri) {
@@ -345,28 +552,150 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private void dismissOAuthPopup() {
+        CookieManager.getInstance().flush();
+        if (oauthPopupWebView != null) {
+            try {
+                oauthPopupWebView.stopLoading();
+                oauthPopupWebView.loadUrl("about:blank");
+                oauthPopupWebView.onPause();
+                oauthPopupWebView.removeAllViews();
+                oauthPopupWebView.destroy();
+            } catch (Exception ignored) {
+            }
+            oauthPopupWebView = null;
+        }
+        if (oauthPopupDialog != null) {
+            try {
+                if (oauthPopupDialog.isShowing()) {
+                    oauthPopupDialog.dismiss();
+                }
+            } catch (Exception ignored) {
+            }
+            oauthPopupDialog = null;
+        }
+    }
+
+    private boolean openOAuthPopupWindow(Message resultMsg) {
+        if (resultMsg == null || !(resultMsg.obj instanceof WebView.WebViewTransport)) {
+            return false;
+        }
+        dismissOAuthPopup();
+
+        WebView popupWebView = new WebView(MainActivity.this);
+        popupWebView.setBackgroundColor(Color.WHITE);
+        android.webkit.WebSettings popupSettings = popupWebView.getSettings();
+        popupSettings.setJavaScriptEnabled(true);
+        popupSettings.setDomStorageEnabled(true);
+        popupSettings.setDatabaseEnabled(true);
+        popupSettings.setSupportMultipleWindows(true);
+        popupSettings.setJavaScriptCanOpenWindowsAutomatically(true);
+        String popupUa = popupSettings.getUserAgentString();
+        if (popupUa != null && popupUa.contains("; wv")) {
+            popupSettings.setUserAgentString(popupUa.replace("; wv", ""));
+        }
+
+        CookieManager cookieManager = CookieManager.getInstance();
+        cookieManager.setAcceptCookie(true);
+        cookieManager.setAcceptThirdPartyCookies(popupWebView, true);
+
+        popupWebView.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                if (request == null || request.getUrl() == null) return false;
+                String scheme = request.getUrl().getScheme();
+                // Keep all HTTPS OAuth redirects inside the popup WebView so window.opener stays intact
+                return !("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme));
+            }
+        });
+
+        popupWebView.setWebChromeClient(new WebChromeClient() {
+            @Override
+            public void onCloseWindow(WebView window) {
+                runOnUiThread(() -> dismissOAuthPopup());
+            }
+        });
+
+        Dialog dialog = new Dialog(MainActivity.this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+
+        FrameLayout container = new FrameLayout(MainActivity.this);
+        container.setBackgroundColor(Color.parseColor("#060913"));
+        container.addView(
+                popupWebView,
+                new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                )
+        );
+
+        TextView closeBtn = new TextView(MainActivity.this);
+        closeBtn.setText("✕");
+        closeBtn.setTextColor(Color.WHITE);
+        closeBtn.setTextSize(18f);
+        closeBtn.setGravity(Gravity.CENTER);
+        closeBtn.setBackgroundColor(Color.parseColor("#CC0F172A"));
+        float density = getResources().getDisplayMetrics().density;
+        int btnSize = Math.round(42 * density);
+        int margin = Math.round(14 * density);
+        FrameLayout.LayoutParams closeParams = new FrameLayout.LayoutParams(btnSize, btnSize);
+        closeParams.gravity = Gravity.TOP | Gravity.END;
+        closeParams.setMargins(margin, margin, margin, margin);
+        closeBtn.setOnClickListener(v -> dismissOAuthPopup());
+        container.addView(closeBtn, closeParams);
+
+        dialog.setContentView(container);
+        dialog.setCancelable(true);
+        dialog.setOnCancelListener(d -> dismissOAuthPopup());
+        dialog.setOnDismissListener(d -> {
+            CookieManager.getInstance().flush();
+            applyImmersiveSystemBars();
+        });
+
+        oauthPopupWebView = popupWebView;
+        oauthPopupDialog = dialog;
+        dialog.show();
+
+        WebView.WebViewTransport transport = (WebView.WebViewTransport) resultMsg.obj;
+        transport.setWebView(popupWebView);
+        resultMsg.sendToTarget();
+        return true;
+    }
+
     private void configureWebViewForSmoothAudioAndWebGL() {
         if (this.bridge == null || this.bridge.getWebView() == null) return;
         WebView webView = this.bridge.getWebView();
+        webView.setBackgroundColor(Color.parseColor("#060913"));
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
         webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        webView.setVerticalScrollBarEnabled(false);
+        webView.setHorizontalScrollBarEnabled(false);
         webView.setLongClickable(false);
         webView.setOnLongClickListener(v -> true);
-        android.webkit.WebSettings settings = webView.getSettings();
+        webView.setHapticFeedbackEnabled(true);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true);
+        }
+        WebSettings settings = webView.getSettings();
+        settings.setCacheMode(WebSettings.LOAD_DEFAULT);
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setDomStorageEnabled(true);
         settings.setDatabaseEnabled(true);
+        settings.setSupportMultipleWindows(true);
         settings.setJavaScriptCanOpenWindowsAutomatically(true);
-        // Enable cookies + 3P cookies so first-time Firebase Google OAuth redirect succeeds cleanly on Android WebView
+        settings.setSupportZoom(false);
+        settings.setBuiltInZoomControls(false);
+        settings.setDisplayZoomControls(false);
+        // Enable cookies + 3P cookies so first-time Firebase Google OAuth succeeds cleanly on Android WebView
         CookieManager cookieManager = CookieManager.getInstance();
         cookieManager.setAcceptCookie(true);
         cookieManager.setAcceptThirdPartyCookies(webView, true);
-        // Strip "; wv" token so Google OAuth redirect flows are accepted cleanly inside Android APK
+        // Strip "; wv" token so Google OAuth popup & redirect flows are accepted cleanly inside Android APK
         String ua = settings.getUserAgentString();
         if (ua != null && ua.contains("; wv")) {
             settings.setUserAgentString(ua.replace("; wv", ""));
         }
-        // Intercept any local Capacitor 404 (e.g. post-OAuth callback landing on a non-root path) and route cleanly to app root
+        // Intercept any local Capacitor 404 (e.g. non-root subpath on localhost) and route cleanly to app root
         webView.setWebViewClient(new BridgeWebViewClient(this.bridge) {
             @Override
             public void onReceivedHttpError(
@@ -378,8 +707,7 @@ public class MainActivity extends BridgeActivity {
                 if (request != null && request.isForMainFrame() && errorResponse != null) {
                     int status = errorResponse.getStatusCode();
                     Uri uri = request.getUrl();
-                    String path = uri != null && uri.getPath() != null ? uri.getPath() : "";
-                    if (status == 404 && (isLocalAppHost(uri) || path.contains("/__/auth/"))) {
+                    if (status == 404 && isLocalAppHost(uri)) {
                         recoverToAppRootIfNeeded(view);
                     }
                 }
@@ -398,6 +726,22 @@ public class MainActivity extends BridgeActivity {
             }
         });
         webView.setWebChromeClient(new BridgeWebChromeClient(this.bridge) {
+            @Override
+            public boolean onCreateWindow(
+                    WebView view,
+                    boolean isDialog,
+                    boolean isUserGesture,
+                    Message resultMsg
+            ) {
+                return openOAuthPopupWindow(resultMsg);
+            }
+
+            @Override
+            public void onCloseWindow(WebView window) {
+                runOnUiThread(() -> dismissOAuthPopup());
+                super.onCloseWindow(window);
+            }
+
             @Override
             public void onPermissionRequest(final PermissionRequest request) {
                 if (request == null) return;
@@ -490,7 +834,7 @@ public class MainActivity extends BridgeActivity {
 }
 `;
   fs.writeFileSync(mainActivityPath, immersiveMainActivity, 'utf8');
-  console.log('Enabled Sticky Immersive mode, WebGL hardware layer & live voice-chat mic permissions in MainActivity.java.');
+  console.log('Enabled Sticky Immersive mode, FLAG_KEEP_SCREEN_ON, Back-button handler, background pause lifecycle & live voice-chat mic permissions in MainActivity.java.');
 }
 
 console.log('Uptodown-compliant Android Capacitor configuration complete.');

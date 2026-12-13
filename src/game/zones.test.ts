@@ -51,8 +51,8 @@ test('all 4 environmental skybox themes have distinct palettes and valid fog/lig
   assert.ok(SKYBOX_THEMES.cyber_midnight.starOpacity > SKYBOX_THEMES.sunset_neon.starOpacity);
 });
 
-test('all 5 professional gameplay events exist and avoid back-to-back repeats', () => {
-  assert.equal(ZONE_EVENT_ORDER.length, 5);
+test('all 8 professional gameplay events exist and avoid back-to-back repeats', () => {
+  assert.equal(ZONE_EVENT_ORDER.length, 8);
   for (const id of ZONE_EVENT_ORDER) {
     const cfg = ZONE_EVENTS[id];
     assert.ok(cfg.name.length > 0);
@@ -63,6 +63,9 @@ test('all 5 professional gameplay events exist and avoid back-to-back repeats', 
   }
   assert.equal(ZONE_EVENTS.drone_blitz.scoreMultiplier, 2.5);
   assert.equal(ZONE_EVENTS.mag_rush.name, 'MAGNETIC RUSH');
+  assert.equal(ZONE_EVENTS.traffic_frenzy.name, 'RUSH HOUR CONVOY');
+  assert.equal(ZONE_EVENTS.zero_g_surge.name, 'ZERO-G PARKOUR');
+  assert.equal(ZONE_EVENTS.golden_jackpot.name, 'GOLDEN JACKPOT');
 });
 
 test('mag_rush automatically magnetizes side-lane coins and grants 2x coin value without magnet powerup', () => {
@@ -99,4 +102,67 @@ test('drone_blitz accelerates tactical overhead drone strikes while keeping safe
   }
   assert.ok(warned, 'drone_blitz should spawn an overhead drone strike within 1 second');
   assert.ok(world.droneLasers.length >= 1 && world.droneLasers.length <= 2, 'always leaves at least 1 safe escape lane');
+});
+
+test('golden_jackpot spawns a triple-lane coin shower and awards 3x coin value per coin', () => {
+  const world = createRunnerWorld(createDefaultSaveData(), 123);
+  world.obstacles = [];
+  world.coins = [];
+  world.player.magnetTimer = 0;
+  world.player.multiplierTimer = 0;
+
+  triggerZoneEvent(world, 'golden_jackpot');
+  assert.equal(world.player.activeZoneEvent, 'golden_jackpot');
+  assert.ok(world.coins.length >= 18, 'golden_jackpot should spawn dense 3-lane coin shower');
+  assert.ok(world.powerUps.length >= 1, 'golden_jackpot should drop a guaranteed bonus power-up');
+
+  for (let i = 0; i < 90; i++) {
+    world.player.invulnTimer = 2;
+    stepRunnerSimulation(world, 1 / 60);
+  }
+  assert.ok(world.player.runCoins >= 6, 'golden_jackpot should collect jackpot shower coins');
+  assert.equal(world.player.runCoins % 3, 0, 'golden_jackpot coins should award 3x value each');
+});
+
+test('traffic_frenzy spawns an oncoming convoy with a guaranteed escape lane and increments eventsSurvived on completion', () => {
+  const world = createRunnerWorld(createDefaultSaveData(), 202);
+  world.obstacles = [];
+  triggerZoneEvent(world, 'traffic_frenzy');
+  assert.equal(world.player.activeZoneEvent, 'traffic_frenzy');
+  assert.ok(world.obstacles.length >= 2, 'traffic_frenzy should spawn a staggered express convoy');
+  assert.ok(world.obstacles.length <= 2, 'traffic_frenzy always leaves a guaranteed open escape lane');
+
+  // Fast-forward event timer near expiration and verify eventsSurvived increments when alive
+  world.player.zoneEventTimer = 0.05;
+  world.player.invulnTimer = 2;
+  stepRunnerSimulation(world, 0.1);
+  assert.equal(world.player.activeZoneEvent, null);
+  assert.equal(world.eventsSurvived, 1);
+});
+
+test('zero_g_surge spawns aerial coin arcs and reduces effective gravity during jumps', () => {
+  const normalWorld = createRunnerWorld(createDefaultSaveData(), 303);
+  normalWorld.obstacles = [];
+  normalWorld.player.vy = 12;
+  normalWorld.player.y = 0.2;
+  normalWorld.player.isGrounded = false;
+
+  const zeroGWorld = createRunnerWorld(createDefaultSaveData(), 303);
+  zeroGWorld.obstacles = [];
+  triggerZoneEvent(zeroGWorld, 'zero_g_surge');
+  assert.ok(zeroGWorld.coins.some((c) => c.y >= 2.2), 'zero_g_surge should spawn elevated aerial coin arcs');
+  zeroGWorld.player.vy = 12;
+  zeroGWorld.player.y = 0.2;
+  zeroGWorld.player.isGrounded = false;
+
+  for (let i = 0; i < 30; i++) {
+    normalWorld.player.invulnTimer = 2;
+    zeroGWorld.player.invulnTimer = 2;
+    stepRunnerSimulation(normalWorld, 1 / 60);
+    stepRunnerSimulation(zeroGWorld, 1 / 60);
+  }
+  assert.ok(
+    zeroGWorld.player.y > normalWorld.player.y,
+    'zero_g_surge should give noticeably higher floaty jump altitude',
+  );
 });

@@ -35,10 +35,15 @@ test('configure-android.mjs injects debuggable false and signingConfig strictly 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rgm-android-test-'));
   try {
     const appDir = path.join(tmpDir, 'android', 'app');
-    const resValuesDir = path.join(appDir, 'src', 'main', 'res', 'values');
+    const resDir = path.join(appDir, 'src', 'main', 'res');
+    const resValuesDir = path.join(resDir, 'values');
     const javaPkgDir = path.join(appDir, 'src', 'main', 'java', 'com', 'rgmstudio', 'runnerground');
     fs.mkdirSync(resValuesDir, { recursive: true });
     fs.mkdirSync(javaPkgDir, { recursive: true });
+    fs.mkdirSync(path.join(tmpDir, 'resources'), { recursive: true });
+    fs.mkdirSync(path.join(tmpDir, 'public', 'assets', 'clean'), { recursive: true });
+    fs.writeFileSync(path.join(tmpDir, 'resources', 'icon.png'), Buffer.from([137, 80, 78, 71]));
+    fs.writeFileSync(path.join(tmpDir, 'public', 'assets', 'clean', 'intro_splash.jpg'), Buffer.from([255, 216, 255]));
     fs.writeFileSync(
       path.join(javaPkgDir, 'MainActivity.java'),
       `package com.rgmstudio.runnerground;\nimport com.getcapacitor.BridgeActivity;\npublic class MainActivity extends BridgeActivity {}\n`,
@@ -99,6 +104,10 @@ test('configure-android.mjs injects debuggable false and signingConfig strictly 
     );
     assert.ok(patchedGradle.includes('versionCode 10400'));
     assert.ok(patchedGradle.includes('versionName "1.4.0"'));
+    assert.ok(
+      patchedGradle.includes('enableV3Signing true'),
+      'build.gradle must enable APK Signature Scheme v3 alongside v1/v2 for modern Android stores',
+    );
 
     const patchedManifest = fs.readFileSync(path.join(appDir, 'src', 'main', 'AndroidManifest.xml'), 'utf8');
     assert.ok(
@@ -116,6 +125,34 @@ test('configure-android.mjs injects debuggable false and signingConfig strictly 
     assert.ok(
       patchedManifest.includes('com.google.android.gms.permission.AD_ID'),
       'AndroidManifest.xml must declare AD_ID for Android 13+ Google AdMob ad serving',
+    );
+    assert.ok(
+      patchedManifest.includes('android:isGame="true"') &&
+        patchedManifest.includes('android:appCategory="game"') &&
+        patchedManifest.includes('android:largeHeap="true"'),
+      'AndroidManifest.xml must declare game classification and largeHeap for native Android game store QA',
+    );
+    assert.ok(
+      patchedManifest.includes('android.hardware.microphone') &&
+        patchedManifest.includes('android:required="false"'),
+      'AndroidManifest.xml must mark microphone hardware optional so devices without mics remain compatible',
+    );
+
+    // Verify adaptive icon XML and custom native splash drawables are written (no generic Capacitor placeholder)
+    const adaptiveIconXmlPath = path.join(resDir, 'mipmap-anydpi-v26', 'ic_launcher.xml');
+    assert.ok(
+      fs.existsSync(adaptiveIconXmlPath),
+      'configure-android.mjs must generate mipmap-anydpi-v26/ic_launcher.xml adaptive icon definition',
+    );
+    const adaptiveXml = fs.readFileSync(adaptiveIconXmlPath, 'utf8');
+    assert.ok(
+      adaptiveXml.includes('<adaptive-icon') && adaptiveXml.includes('@mipmap/ic_launcher_foreground'),
+      'Adaptive icon XML must reference ic_launcher_foreground',
+    );
+    assert.ok(
+      fs.existsSync(path.join(resDir, 'drawable', 'splash.png')) &&
+        fs.existsSync(path.join(resDir, 'drawable-port-xxhdpi', 'splash.png')),
+      'configure-android.mjs must generate custom RGM native splash drawables',
     );
 
     const patchedProguard = fs.readFileSync(path.join(appDir, 'proguard-rules.pro'), 'utf8');
@@ -138,6 +175,20 @@ test('configure-android.mjs injects debuggable false and signingConfig strictly 
       'MainActivity.java must include legacy SYSTEM_UI_FLAG_HIDE_NAVIGATION fallback',
     );
     assert.ok(
+      patchedMainActivity.includes('FLAG_KEEP_SCREEN_ON'),
+      'MainActivity.java must keep the screen awake during gameplay runs',
+    );
+    assert.ok(
+      patchedMainActivity.includes('OnBackPressedCallback') &&
+        patchedMainActivity.includes('rgm:android-back'),
+      'MainActivity.java must route hardware Back button presses to JS gameplay/modal navigation',
+    );
+    assert.ok(
+      patchedMainActivity.includes('rgm:app-background') &&
+        patchedMainActivity.includes('rgm:app-foreground'),
+      'MainActivity.java must dispatch background/foreground lifecycle events for auto-pause',
+    );
+    assert.ok(
       patchedMainActivity.includes('RESOURCE_AUDIO_CAPTURE'),
       'MainActivity.java must forward WebView audio capture permissions for live voice chat',
     );
@@ -157,8 +208,25 @@ test('configure-android.mjs injects debuggable false and signingConfig strictly 
       patchedMainActivity.includes('onReceivedHttpError') && patchedMainActivity.includes('recoverToAppRootIfNeeded'),
       'MainActivity.java must intercept post-login 404 HTTP errors on local Capacitor host and recover to app root',
     );
+    assert.ok(
+      patchedMainActivity.includes('setSupportMultipleWindows(true)') &&
+        patchedMainActivity.includes('onCreateWindow') &&
+        patchedMainActivity.includes('openOAuthPopupWindow'),
+      'MainActivity.java must support multi-window OAuth popup Dialog preserving window.opener for Google Sign-In inside Android APK',
+    );
+    assert.ok(
+      patchedMainActivity.includes('CookieManager.getInstance().flush()'),
+      'MainActivity.java must flush WebView cookies so Google OAuth sessions persist across APK launches',
+    );
+    assert.ok(
+      patchedMainActivity.includes('setVolumeControlStream(AudioManager.STREAM_MUSIC)'),
+      'MainActivity.java must bind hardware volume keys to STREAM_MUSIC for true native gaming APK behavior',
+    );
+    assert.ok(
+      patchedMainActivity.includes('RENDERER_PRIORITY_IMPORTANT'),
+      'MainActivity.java must elevate WebView renderer priority on Android O+ for smooth 60 FPS gameplay',
+    );
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });
-

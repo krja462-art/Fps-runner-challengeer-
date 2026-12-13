@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { RefreshCw, Wifi, X } from 'lucide-react';
 import { soundEngine } from '../game/audio';
-import { AVATAR_FRAMES, AVATAR_ITEMS } from '../game/avatarCatalog';
+import { sanitizePhotoUrl } from '../game/economy';
 import {
   computeRunnerLevel,
   computeTeamSummary,
@@ -57,54 +57,44 @@ function RgShieldCrestSvg({ className = 'w-10 h-10' }: { className?: string }) {
   );
 }
 
-function resolveRivalVisual(seedKey: string, variantIndex: number): {
-  avatarId: string;
-  frameId: string;
-} {
-  let hash = variantIndex * 17;
-  for (let i = 0; i < seedKey.length; i++) {
-    hash = (hash * 31 + seedKey.charCodeAt(i)) >>> 0;
-  }
-  return {
-    avatarId: AVATAR_ITEMS[hash % AVATAR_ITEMS.length].id,
-    frameId: AVATAR_FRAMES[(hash >>> 3) % AVATAR_FRAMES.length].id,
-  };
-}
-
 function RunnerPortrait({
   member,
   save,
-  mirrored,
-  variantIndex,
+  authUser,
 }: {
   member: SquadRunner;
   save: PersistentSaveData;
-  mirrored: boolean;
-  variantIndex: number;
+  authUser: User | null;
 }) {
   if (member.isLocalPlayer) {
+    const googlePhotoUrl = sanitizePhotoUrl(save.photoUrl || authUser?.photoURL);
+    const livePhotoUrl = save.avatarSource === 'google' ? googlePhotoUrl : '';
     return (
       <div className="relative w-11 h-11 sm:w-14 sm:h-14 shrink-0">
         <PlayerAvatarSvg
-          className={`w-full h-full rounded-lg ${mirrored ? '-scale-x-100' : ''}`}
-          avatarStyle={member.avatarId}
+          className="w-full h-full rounded-lg"
+          avatarStyle={save.avatarStyle}
           avatarId={save.equippedAvatarId}
           frameId={save.equippedAvatarFrameId}
-          photoUrl={save.avatarSource === 'google' ? save.photoUrl : ''}
+          photoUrl={livePhotoUrl}
         />
       </div>
     );
   }
 
-  const visual = resolveRivalVisual(member.id || member.playerName, variantIndex);
+  const remotePhotoUrl =
+    member.avatarSource === 'preset' ? '' : sanitizePhotoUrl(member.photoUrl);
+  const resolvedAvatarId = member.equippedAvatarId || member.aiCatalogAvatarId || undefined;
+  const resolvedFrameId = member.equippedAvatarFrameId || member.aiFrameId || undefined;
 
   return (
     <div className="relative w-11 h-11 sm:w-14 sm:h-14 shrink-0">
       <PlayerAvatarSvg
-        className={`w-full h-full rounded-lg ${mirrored ? '-scale-x-100' : ''}`}
+        className="w-full h-full rounded-lg"
         avatarStyle={member.avatarId}
-        avatarId={visual.avatarId}
-        frameId={visual.frameId}
+        avatarId={resolvedAvatarId}
+        frameId={resolvedFrameId}
+        photoUrl={remotePhotoUrl}
       />
     </div>
   );
@@ -243,12 +233,7 @@ export function SquadMatchModal({
             #{member.slot}
           </span>
 
-          <RunnerPortrait
-            member={member}
-            save={save}
-            mirrored={false}
-            variantIndex={idx}
-          />
+          <RunnerPortrait member={member} save={save} authUser={authUser} />
 
           <div className="flex-1 min-w-0 flex flex-col justify-center leading-tight">
             <span className="text-[11px] sm:text-sm font-black uppercase tracking-wide text-white truncate pr-2">
@@ -352,12 +337,7 @@ export function SquadMatchModal({
             </div>
           </div>
 
-          <RunnerPortrait
-            member={member}
-            save={save}
-            mirrored={true}
-            variantIndex={idx + 4}
-          />
+          <RunnerPortrait member={member} save={save} authUser={authUser} />
         </div>
 
         <span className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded bg-rose-500 text-white text-[9px] sm:text-[10px] font-black uppercase tracking-widest shadow">

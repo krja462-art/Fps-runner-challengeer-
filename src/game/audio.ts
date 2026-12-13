@@ -166,6 +166,12 @@ export class SoundEngine {
   private defeatMusicRequested = false;
   private defeatMusicPlaying = false;
   private lastSfxTimeByKey = new Map<string, number>();
+  private stereoPanPool: Array<{ pan: number; node: StereoPannerNode }> = [];
+  private lastRainScheduledGain = -1;
+  private lastSpeedParamScheduleTime = -1;
+  private lastSpeedScheduledFactor = -1;
+  private lastHoverParamScheduleTime = -1;
+  private lastHoverScheduledRatio = -1;
 
   /**
    * Prevents overlapping identical SFX voices from stacking and clipping on mobile speakers.
@@ -211,11 +217,16 @@ export class SoundEngine {
         window.AudioContext ||
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return null;
-      this.ctx = new AudioCtx();
+      // Use 'playback' latencyHint so Android WebView / mobile Chromium allocates a smooth hardware ring buffer (zero SFX buffering/crackling under 60 FPS WebGL)
+      try {
+        this.ctx = new AudioCtx({ latencyHint: 'playback' });
+      } catch {
+        this.ctx = new AudioCtx();
+      }
       this.masterGain = this.ctx.createGain();
       this.masterGain.gain.value = this.muted ? 0 : 0.80;
 
-      // Studio 2-stage mastering bus: warm ultrasonic rolloff + soft-knee limiter prevents any SFX clipping/distortion on mobile speakers
+      // Studio 2-stage mastering bus: warm ultrasonic rolloff + transparent soft-knee limiter (zero clipping or pumping artifacts)
       const masterWarmth = this.ctx.createBiquadFilter();
       masterWarmth.type = 'lowpass';
       masterWarmth.frequency.value = 14200;
@@ -224,11 +235,11 @@ export class SoundEngine {
 
       if (typeof this.ctx.createDynamicsCompressor === 'function') {
         const limiter = this.ctx.createDynamicsCompressor();
-        limiter.threshold.value = -16;
-        limiter.knee.value = 20;
-        limiter.ratio.value = 8;
-        limiter.attack.value = 0.003;
-        limiter.release.value = 0.14;
+        limiter.threshold.value = -12;
+        limiter.knee.value = 18;
+        limiter.ratio.value = 4.5;
+        limiter.attack.value = 0.005;
+        limiter.release.value = 0.10;
         masterWarmth.connect(limiter);
         limiter.connect(this.ctx.destination);
       } else {
@@ -246,6 +257,18 @@ export class SoundEngine {
       this.sfxGain = this.ctx.createGain();
       this.sfxGain.gain.value = this.sfxEnabled ? 0.78 : 0;
       this.sfxGain.connect(this.masterGain);
+
+      // Pre-allocate 7 static stereo panner buses once so spatial SFX never leak permanent StereoPannerNodes into the audio graph
+      this.stereoPanPool = [];
+      if (typeof this.ctx.createStereoPanner === 'function') {
+        const panSlots = [-0.75, -0.45, -0.18, 0, 0.18, 0.45, 0.75];
+        for (const panVal of panSlots) {
+          const panner = this.ctx.createStereoPanner();
+          panner.pan.value = panVal;
+          panner.connect(this.sfxGain);
+          this.stereoPanPool.push({ pan: panVal, node: panner });
+        }
+      }
     }
     if (this.ctx.state === 'suspended') {
       this.attachAudioUnlockListeners();
@@ -1221,7 +1244,9 @@ export class SoundEngine {
       };
 
       this.rainChannel = { gainNode: channelGain, cleanup, cleanupTimer: null };
-    } else {
+      this.lastRainScheduledGain = targetGain;
+    } else if (Math.abs(targetGain - this.lastRainScheduledGain) > 0.008) {
+      this.lastRainScheduledGain = targetGain;
       this.rainChannel.gainNode.gain.setTargetAtTime(targetGain, now, 0.25);
     }
   }
@@ -1232,6 +1257,8 @@ export class SoundEngine {
 
   private stopSpeedWindChannel(): void {
     this.speedWindLevel = 0;
+    this.lastSpeedParamScheduleTime = -1;
+    this.lastSpeedScheduledFactor = -1;
     if (!this.speedWindChannel) return;
     const ch = this.speedWindChannel;
     this.speedWindChannel = null;
@@ -1327,14 +1354,25 @@ export class SoundEngine {
     }
 
     const ch = this.speedWindChannel;
+    // Throttle continuous audio-thread AudioParam scheduling to ~12 Hz (every 80ms) to prevent mobile audio buffer underruns
+    if (
+      this.lastSpeedParamScheduleTime >= 0 &&
+      now >= this.lastSpeedParamScheduleTime &&
+      now - this.lastSpeedParamScheduleTime < 0.08 &&
+      Math.abs(speedFactor - this.lastSpeedScheduledFactor) < 0.03
+    ) {
+      return;
+    }
+    this.lastSpeedParamScheduleTime = now;
+    this.lastSpeedScheduledFactor = speedFactor;
     // Subtle city air hum even at base 70 km/h, scaling strongly as speed climbs above 70 km/h
-    const targetGain = 0.055 + speedFactor * 0.24;
+    const targetGain = 0.055 + speedFactor * 0.22;
     const targetCutoff = 420 + speedFactor * 1850;
     const targetHumHz = 74 + speedFactor * 52;
     ch.gainNode.gain.setTargetAtTime(targetGain, now, 0.14);
     ch.windFilter.frequency.setTargetAtTime(targetCutoff, now, 0.14);
     ch.humOsc.frequency.setTargetAtTime(targetHumHz, now, 0.14);
-    ch.humGain.gain.setTargetAtTime(0.12 + speedFactor * 0.16, now, 0.14);
+    ch.humGain.gain.setTargetAtTime(0.12 + speedFactor * 0.15, now, 0.14);
   }
 
   public getSpeedWindLevel(): number {
@@ -1346,6 +1384,8 @@ export class SoundEngine {
    */
   public setHoverboardHum(active: boolean, speedRatio = 0.5): void {
     if (!active || this.muted || !this.sfxEnabled) {
+      this.lastHoverParamScheduleTime = -1;
+      this.lastHoverScheduledRatio = -1;
       if (this.hoverHumChannel) {
         const ch = this.hoverHumChannel;
         this.hoverHumChannel = null;
@@ -1411,20 +1451,37 @@ export class SoundEngine {
     }
 
     const ch = this.hoverHumChannel;
+    if (
+      this.lastHoverParamScheduleTime >= 0 &&
+      now >= this.lastHoverParamScheduleTime &&
+      now - this.lastHoverParamScheduleTime < 0.08 &&
+      Math.abs(clamped - this.lastHoverScheduledRatio) < 0.03
+    ) {
+      return;
+    }
+    this.lastHoverParamScheduleTime = now;
+    this.lastHoverScheduledRatio = clamped;
     ch.oscA.frequency.setTargetAtTime(116 + clamped * 44, now, 0.1);
     ch.oscB.frequency.setTargetAtTime(234 + clamped * 92, now, 0.1);
     ch.gainNode.gain.setTargetAtTime(0.095 + clamped * 0.045, now, 0.12);
   }
 
-  private createStereoOut(ctx: AudioContext, out: AudioNode, pan: number): AudioNode {
+  private createStereoOut(_ctx: AudioContext, out: AudioNode, pan: number): AudioNode {
     const clampedPan = Math.max(-1, Math.min(1, Number.isFinite(pan) ? pan : 0));
-    if (Math.abs(clampedPan) < 0.03 || typeof ctx.createStereoPanner !== 'function') {
+    if (Math.abs(clampedPan) < 0.05 || this.stereoPanPool.length === 0 || out !== this.sfxGain) {
       return out;
     }
-    const panner = ctx.createStereoPanner();
-    panner.pan.setValueAtTime(clampedPan, ctx.currentTime);
-    panner.connect(out);
-    return panner;
+    // Route through pre-allocated static stereo panner bus (zero node allocation & zero permanent graph leaks)
+    let best = this.stereoPanPool[0];
+    let bestDist = Math.abs(clampedPan - best.pan);
+    for (let i = 1; i < this.stereoPanPool.length; i++) {
+      const dist = Math.abs(clampedPan - this.stereoPanPool[i].pan);
+      if (dist < bestDist) {
+        best = this.stereoPanPool[i];
+        bestDist = dist;
+      }
+    }
+    return best.node;
   }
 
   private triggerBeatStep(step: number): void {
@@ -1736,6 +1793,8 @@ export class SoundEngine {
     const ctx = this.ensureContext();
     const baseOut = this.sfxGain ?? this.masterGain;
     if (!ctx || !baseOut || this.muted || !this.sfxEnabled) return;
+    const passKey = `car_pass_${isDrone ? 'drone' : isWet ? 'wet' : 'dry'}`;
+    if (!this.allowSfxVoice(passKey, ctx, 0.14)) return;
     const out = this.createStereoOut(ctx, baseOut, pan);
     const now = ctx.currentTime;
     const clamped = Math.max(0, Math.min(1, speedRatio));
@@ -2167,6 +2226,74 @@ export class SoundEngine {
       return;
     }
 
+    if (eventId === 'traffic_frenzy') {
+      // Twin-tone expressway convoy horn + turbocharged rev sweep
+      const hornFreqs = [349.23, 440.0];
+      hornFreqs.forEach((freq) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        const flt = ctx.createBiquadFilter();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(freq, now);
+        flt.type = 'lowpass';
+        flt.frequency.setValueAtTime(1400, now);
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(0.14, now + 0.025);
+        g.gain.setValueAtTime(0.13, now + 0.24);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+        osc.connect(flt);
+        flt.connect(g);
+        g.connect(out);
+        osc.start(now);
+        osc.stop(now + 0.44);
+      });
+      this.playSpeedBoostSurge(1.06);
+      return;
+    }
+
+    if (eventId === 'zero_g_surge') {
+      // Anti-gravity ethereal harmonic lift shimmer + sub swell
+      const liftNotes = [293.66, 440.0, 587.33, 880.0, 1174.66];
+      liftNotes.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        const t = now + idx * 0.045;
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq * 0.86, t);
+        osc.frequency.exponentialRampToValueAtTime(freq * 1.12, t + 0.36);
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(0.14, t + 0.04);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.44);
+        osc.connect(g);
+        g.connect(out);
+        osc.start(t);
+        osc.stop(t + 0.46);
+      });
+      this.playSpeedBoostSurge(0.95);
+      return;
+    }
+
+    if (eventId === 'golden_jackpot') {
+      // Vault breach golden triad chime + cascading high-register sparkle
+      const jackpotNotes = [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98, 2093.0];
+      jackpotNotes.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        const t = now + idx * 0.038;
+        osc.type = idx < 4 ? 'triangle' : 'sine';
+        osc.frequency.setValueAtTime(freq, t);
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(0.15, t + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.38);
+        osc.connect(g);
+        g.connect(out);
+        osc.start(t);
+        osc.stop(t + 0.4);
+      });
+      this.playSpeedBoostSurge(1.0);
+      return;
+    }
+
     // 'overdrive_surge': Solar flare ignition chord + speed surge
     const flareNotes = [440, 659.25, 880, 1108.73];
     flareNotes.forEach((freq, idx) => {
@@ -2218,6 +2345,7 @@ export class SoundEngine {
     const ctx = this.ensureContext();
     const baseOut = this.sfxGain ?? this.masterGain;
     if (!ctx || !baseOut || this.muted || !this.sfxEnabled) return;
+    if (!this.allowSfxVoice('lane_switch', ctx, 0.055)) return;
     const out = this.createStereoOut(ctx, baseOut, pan);
     const now = ctx.currentTime;
 
@@ -2265,6 +2393,7 @@ export class SoundEngine {
     const ctx = this.ensureContext();
     const out = this.sfxGain ?? this.masterGain;
     if (!ctx || !out || this.muted || !this.sfxEnabled) return;
+    if (!this.allowSfxVoice('jump', ctx, 0.08)) return;
     const now = ctx.currentTime;
 
     // 1. Grounded forefoot push-off thump + crisp kinetic rise
@@ -2380,6 +2509,7 @@ export class SoundEngine {
     const ctx = this.ensureContext();
     const out = this.sfxGain ?? this.masterGain;
     if (!ctx || !out || this.muted || !this.sfxEnabled) return;
+    if (!this.allowSfxVoice('landing', ctx, 0.08)) return;
     const now = ctx.currentTime;
     const amp = Math.max(0.35, Math.min(1.15, impactStrength));
 
@@ -2441,6 +2571,7 @@ export class SoundEngine {
     const ctx = this.ensureContext();
     const baseOut = this.sfxGain ?? this.masterGain;
     if (!ctx || !baseOut || this.muted || !this.sfxEnabled) return;
+    if (!this.allowSfxVoice('near_miss', ctx, 0.12)) return;
     const out = this.createStereoOut(ctx, baseOut, pan);
     const now = ctx.currentTime;
     const clamped = Math.max(0, Math.min(1, speedRatio));
@@ -2500,6 +2631,7 @@ export class SoundEngine {
     const ctx = this.ensureContext();
     const out = this.sfxGain ?? this.masterGain;
     if (!ctx || !out || this.muted || !this.sfxEnabled) return;
+    if (!this.allowSfxVoice('slide', ctx, 0.1)) return;
     const now = ctx.currentTime;
 
     // 1. Initial drop-in knee/heel contact weight thump
@@ -2554,6 +2686,101 @@ export class SoundEngine {
     sGain.connect(out);
     skid.start(now);
     skid.stop(now + 0.27);
+  }
+
+  /**
+   * Crisp downward aerodynamic dive whoosh when slamming down out of a jump into a fast-fall slide.
+   */
+  public playFastFallDive(): void {
+    const ctx = this.ensureContext();
+    const out = this.sfxGain ?? this.masterGain;
+    if (!ctx || !out || this.muted || !this.sfxEnabled) return;
+    if (!this.allowSfxVoice('fast_fall', ctx, 0.12)) return;
+    const now = ctx.currentTime;
+
+    // 1. Downward air-cut pressure sweep
+    const src = ctx.createBufferSource();
+    src.buffer = this.getSfxNoiseBuffer(ctx);
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(2400, now);
+    bp.frequency.exponentialRampToValueAtTime(520, now + 0.15);
+    bp.Q.setValueAtTime(1.3, now);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0008, now);
+    g.gain.linearRampToValueAtTime(0.19, now + 0.014);
+    g.gain.exponentialRampToValueAtTime(0.0008, now + 0.16);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(out);
+    src.start(now);
+    src.stop(now + 0.17);
+
+    // 2. Crisp downward kinetic pitch drop
+    const osc = ctx.createOscillator();
+    const oGain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(310, now);
+    osc.frequency.exponentialRampToValueAtTime(88, now + 0.13);
+    oGain.gain.setValueAtTime(0.0008, now);
+    oGain.gain.linearRampToValueAtTime(0.14, now + 0.01);
+    oGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.14);
+    osc.connect(oGain);
+    oGain.connect(out);
+    osc.start(now);
+    osc.stop(now + 0.15);
+  }
+
+  /**
+   * Realistic distant commercial airliner overhead flyby hum & atmospheric jetwash Doppler sweep.
+   * Gently mixed beneath gameplay audio with cooldown gating so it feels cinematic without clutter.
+   */
+  public playJetFlyby(pan = 0): void {
+    const ctx = this.ensureContext();
+    const baseOut = this.sfxGain ?? this.masterGain;
+    if (!ctx || !baseOut || this.muted || !this.sfxEnabled) return;
+    if (!this.allowSfxVoice('jet_flyby', ctx, 11.5)) return;
+    const now = ctx.currentTime;
+    const clampedPan = Math.max(-0.75, Math.min(0.75, pan));
+    const out = this.createStereoOut(ctx, baseOut, clampedPan);
+
+    // 1. Distant high-altitude turbofan jetwash roar (warm band-shaped noise swell)
+    const jetSrc = ctx.createBufferSource();
+    jetSrc.buffer = this.getSfxNoiseBuffer(ctx);
+    jetSrc.loop = true;
+    const jetFilt = ctx.createBiquadFilter();
+    jetFilt.type = 'bandpass';
+    jetFilt.frequency.setValueAtTime(340, now);
+    jetFilt.frequency.exponentialRampToValueAtTime(620, now + 0.65);
+    jetFilt.frequency.exponentialRampToValueAtTime(210, now + 1.85);
+    jetFilt.Q.setValueAtTime(0.85, now);
+    const jetGain = ctx.createGain();
+    jetGain.gain.setValueAtTime(0.0006, now);
+    jetGain.gain.linearRampToValueAtTime(0.075, now + 0.58);
+    jetGain.gain.exponentialRampToValueAtTime(0.0006, now + 1.92);
+    jetSrc.connect(jetFilt);
+    jetFilt.connect(jetGain);
+    jetGain.connect(out);
+    jetSrc.start(now);
+    jetSrc.stop(now + 1.96);
+
+    // 2. Subtle twin-engine low turbine Doppler hum
+    const humOsc = ctx.createOscillator();
+    const humFilt = ctx.createBiquadFilter();
+    const humGain = ctx.createGain();
+    humOsc.type = 'sawtooth';
+    humOsc.frequency.setValueAtTime(118, now);
+    humOsc.frequency.exponentialRampToValueAtTime(82, now + 1.82);
+    humFilt.type = 'lowpass';
+    humFilt.frequency.setValueAtTime(220, now);
+    humGain.gain.setValueAtTime(0.0005, now);
+    humGain.gain.linearRampToValueAtTime(0.032, now + 0.55);
+    humGain.gain.exponentialRampToValueAtTime(0.0005, now + 1.86);
+    humOsc.connect(humFilt);
+    humFilt.connect(humGain);
+    humGain.connect(out);
+    humOsc.start(now);
+    humOsc.stop(now + 1.9);
   }
 
   public playPowerUp(): void {
@@ -3091,6 +3318,7 @@ export class SoundEngine {
     if (!ctx || !out || this.muted || !this.sfxEnabled) return;
     const prox = Math.max(0, Math.min(1, proximity));
     if (prox <= 0.04) return;
+    if (!this.allowSfxVoice('traffic_beep', ctx, 0.18)) return;
 
     const now = ctx.currentTime;
     const isCaution = mode === 'amber_caution';
@@ -3155,6 +3383,7 @@ export class SoundEngine {
     const ctx = this.ensureContext();
     const out = this.sfxGain ?? this.masterGain;
     if (!ctx || !out || this.muted || !this.sfxEnabled) return;
+    if (!this.allowSfxVoice('metal_scrape', ctx, 0.14)) return;
     const clamped = Math.max(0.15, Math.min(1, intensity));
     const now = ctx.currentTime;
     const dur = 0.095 + clamped * 0.06;

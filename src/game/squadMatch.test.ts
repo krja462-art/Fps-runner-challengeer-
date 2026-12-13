@@ -354,3 +354,76 @@ test('Solo vs AI match always rotates to a different AI opponent and simulates l
   assert.equal(state.winningTeam, 'alpha', 'surviving local player wins 1v1 against Solo AI rival');
 });
 
+test('createSquadRoster, stepSquadMatch, and computeMatchEndSummary preserve real Google photoUrl and equipped avatar/frame IDs', () => {
+  const remoteGoogleRival: RemoteSquadMember = {
+    memberId: 'u_rival_real',
+    uid: 'u_rival_real',
+    team: 'bravo',
+    slot: 1,
+    playerName: 'AARAV_PRO',
+    title: 'Apex Vanguard',
+    avatarId: 'human',
+    photoUrl: 'https://lh3.googleusercontent.com/a/rival-photo=s256-c',
+    avatarSource: 'google',
+    equippedAvatarId: 'cyber_samurai',
+    equippedAvatarFrameId: 'frame_obsidian_gold',
+    distance: 20,
+    alive: true,
+    ready: true,
+  };
+
+  let roster = createSquadRoster({
+    matchId: 'duel_avatar_sync',
+    userUid: 'u_local_real',
+    userTeam: 'alpha',
+    userSlot: 1,
+    userName: 'KARTIK',
+    userAvatar: 'robot',
+    userPhotoUrl: 'https://lh3.googleusercontent.com/a/local-photo=s256-c',
+    userAvatarSource: 'google',
+    userEquippedAvatarId: 'nova_vanguard',
+    userEquippedAvatarFrameId: 'frame_cyber_wings',
+    userLevel: 8,
+    userBestDistance: 640,
+    remoteMembers: [remoteGoogleRival],
+  });
+
+  const localRunner = roster.runners.find((r) => r.isLocalPlayer)!;
+  const rivalRunner = roster.runners.find((r) => !r.isLocalPlayer)!;
+
+  assert.equal(localRunner.photoUrl, 'https://lh3.googleusercontent.com/a/local-photo=s256-c');
+  assert.equal(localRunner.avatarSource, 'google');
+  assert.equal(localRunner.equippedAvatarId, 'nova_vanguard');
+  assert.equal(localRunner.equippedAvatarFrameId, 'frame_cyber_wings');
+
+  assert.equal(rivalRunner.photoUrl, 'https://lh3.googleusercontent.com/a/rival-photo=s256-c');
+  assert.equal(rivalRunner.avatarSource, 'google');
+  assert.equal(rivalRunner.equippedAvatarId, 'cyber_samurai');
+  assert.equal(rivalRunner.equippedAvatarFrameId, 'frame_obsidian_gold');
+
+  // Verify live update if remote rival equips a new frame/avatar mid-sync and loses
+  roster = stepSquadMatch(roster, 0.2, 500, true, [
+    {
+      ...remoteGoogleRival,
+      equippedAvatarFrameId: 'frame_dragon_scale',
+      distance: 420,
+      alive: false,
+    },
+  ]);
+
+  const summary = computeMatchEndSummary({
+    squadMatch: roster,
+    distance: 500,
+    coinsEarned: 80,
+    localPlayerName: 'KARTIK',
+    localAvatarStyle: 'robot',
+    localPhotoUrl: 'https://lh3.googleusercontent.com/a/local-photo=s256-c',
+  });
+
+  assert.equal(summary.outcome, 'victory');
+  assert.equal(summary.defeated?.photoUrl, 'https://lh3.googleusercontent.com/a/rival-photo=s256-c');
+  assert.equal(summary.defeated?.avatarCatalogId, 'cyber_samurai');
+  assert.equal(summary.defeated?.frameId, 'frame_dragon_scale');
+});
+
+

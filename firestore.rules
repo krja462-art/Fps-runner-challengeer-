@@ -52,8 +52,12 @@ service cloud.firestore {
       return url is string && url.size() <= 512 && (url == '' || url.matches('^https://.+'));
     }
 
+    function isValidCatalogId(id) {
+      return id is string && id.size() <= 40 && (id == '' || id.matches('^[a-zA-Z0-9_\\-]+$'));
+    }
+
     function isValidDifficulty(diff) {
-      return diff is string && diff.size() <= 16 && (diff == 'chill' || diff == 'classic' || diff == 'turbo' || diff == 'extreme');
+      return diff is string && diff.size() <= 16 && (diff == 'chill' || diff == 'classic' || diff == 'turbo' || diff == 'extreme' || diff == 'apex');
     }
 
     function isValidTeam(team) {
@@ -294,6 +298,10 @@ service cloud.firestore {
           'playerName',
           'title',
           'avatarId',
+          'photoUrl',
+          'avatarSource',
+          'equippedAvatarId',
+          'equippedAvatarFrameId',
           'distance',
           'alive',
           'ready',
@@ -307,6 +315,10 @@ service cloud.firestore {
         && data.playerName is string && data.playerName.size() >= 1 && data.playerName.size() <= 24
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 32
         && isValidAvatar(data.avatarId)
+        && (!('photoUrl' in data) || isValidPhotoUrl(data.photoUrl))
+        && (!('avatarSource' in data) || isValidAvatarSource(data.avatarSource))
+        && (!('equippedAvatarId' in data) || isValidCatalogId(data.equippedAvatarId))
+        && (!('equippedAvatarFrameId' in data) || isValidCatalogId(data.equippedAvatarFrameId))
         && data.distance is number && data.distance >= 0 && data.distance <= 5000000
         && data.alive is bool
         && data.ready is bool
@@ -577,6 +589,10 @@ service cloud.firestore {
             'playerName',
             'title',
             'avatarId',
+            'photoUrl',
+            'avatarSource',
+            'equippedAvatarId',
+            'equippedAvatarFrameId',
             'distance',
             'alive',
             'ready',

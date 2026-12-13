@@ -4,6 +4,7 @@ import {
   detectPowerUpPickupsBox3,
 } from './collision';
 import {
+  getDifficultyConfig,
   getHoverboardDuration,
   getHoverboardSpeedMultiplier,
   getMagnetDuration,
@@ -11,6 +12,7 @@ import {
   getRunnerLevelFromSave,
   getStartingHoverboardCharges,
   resolveDifficultyForLevel,
+  resolveEffectiveDifficulty,
 } from './economy';
 import type {
   CoinEntity,
@@ -81,6 +83,15 @@ export function resolveVaultProfileForDifficulty(
   barrierId: number,
 ): ParkourVaultProfile {
   const handSide: -1 | 1 = Math.abs(barrierId) % 2 === 0 ? 1 : -1;
+  if (difficulty === 'apex') {
+    return {
+      style: 'dash_vault',
+      durationSec: 0.24,
+      vaultVelocity: 16.0,
+      speedBoost: 3.8,
+      rollSign: 0,
+    };
+  }
   if (difficulty === 'extreme') {
     return {
       style: 'dash_vault',
@@ -148,7 +159,7 @@ export function laneToX(lane: Lane): number {
 
 export function createInitialPlayerState(save: PersistentSaveData): PlayerSimState {
   const runnerLevel = getRunnerLevelFromSave(save);
-  const diff = resolveDifficultyForLevel(runnerLevel);
+  const diff = resolveEffectiveDifficulty(save);
   return {
     lane: 0,
     targetLane: 0,
@@ -238,10 +249,12 @@ export interface RunnerWorld {
   powerUps: PowerUpEntity[];
   droneLasers: DroneLaserAttack[];
   droneAttackCooldown: number;
+  eventsSurvived: number;
   nextEntityId: number;
   nextSpawnZ: number;
   rngState: number;
   pendingLaneDelta: -1 | 0 | 1;
+  laneQueue: (-1 | 1)[];
   pendingJump: boolean;
   pendingSlide: boolean;
   pendingHoverboard: boolean;
@@ -257,10 +270,12 @@ export function createRunnerWorld(save: PersistentSaveData, seed = 1337): Runner
     powerUps: [],
     droneLasers: [],
     droneAttackCooldown: 9.5,
+    eventsSurvived: 0,
     nextEntityId: 1,
     nextSpawnZ: -44,
     rngState: seed >>> 0,
     pendingLaneDelta: 0,
+    laneQueue: [],
     pendingJump: false,
     pendingSlide: false,
     pendingHoverboard: false,
@@ -281,16 +296,21 @@ export function nextRandom(world: RunnerWorld): number {
 
 export function queueLaneSwitch(world: RunnerWorld, delta: -1 | 1): void {
   world.pendingLaneDelta = delta;
+  if (world.laneQueue.length < 2) {
+    world.laneQueue.push(delta);
+  } else {
+    world.laneQueue[1] = delta;
+  }
 }
 
 export function queueJump(world: RunnerWorld): void {
   world.pendingJump = true;
-  world.player.jumpBufferTimer = 0.14;
+  world.player.jumpBufferTimer = 0.16;
 }
 
 export function queueSlide(world: RunnerWorld): void {
   world.pendingSlide = true;
-  world.player.slideBufferTimer = 0.14;
+  world.player.slideBufferTimer = 0.16;
 }
 
 export function queueHoverboard(world: RunnerWorld): void {
@@ -552,8 +572,85 @@ export function triggerZoneEvent(world: RunnerWorld, forcedId?: ZoneEventId): Zo
   } else if (nextId === 'drone_blitz') {
     // Prime an immediate tactical overhead drone lock-on wave
     world.droneAttackCooldown = Math.min(world.droneAttackCooldown, 0.45);
+  } else if (nextId === 'traffic_frenzy') {
+    // Staggered express convoy ahead with a guaranteed safe coin-lined overtaking lane
+    const startZ = p.z - 22;
+    const safeLane: Lane = p.targetLane === 0 ? 1 : 0;
+    const convoyLanes = LANES.filter((l) => l !== safeLane);
+    convoyLanes.forEach((lane, idx) => {
+      const carZ = startZ - 20 - idx * 9.5;
+      if (canSpawnInLaneWithoutClipping(world, 'car', lane, carZ, 1.35)) {
+        world.obstacles.push(createObstacle(world.nextEntityId++, 'car', lane, carZ, 1.35));
+      }
+    });
+    spawnCoinLine(world, safeLane, startZ, 8, 2.2, false);
+  } else if (nextId === 'zero_g_surge') {
+    // Low-gravity aerial parkour coin arcs across all 3 lanes
+    const startZ = p.z - 16;
+    spawnCoinLine(world, p.targetLane, startZ, 7, 2.3, true);
+    const altLane: Lane = p.targetLane === 0 ? -1 : 0;
+    spawnCoinLine(world, altLane, startZ - 14, 7, 2.3, true);
+  } else if (nextId === 'golden_jackpot') {
+    // Highway vault breach: triple-lane coin shower + guaranteed power-up drop directly ahead!
+    const startZ = p.z - 15;
+    spawnCoinLine(world, -1, startZ, 6, 2.0, false);
+    spawnCoinLine(world, 0, startZ - 4, 7, 2.0, false);
+    spawnCoinLine(world, 1, startZ - 8, 6, 2.0, false);
+    world.powerUps.push({
+      id: world.nextEntityId++,
+      type: nextRandom(world) < 0.5 ? 'magnet' : 'multiplier',
+      lane: p.targetLane,
+      y: 1.05,
+      z: startZ - 20,
+      collected: false,
+    });
   }
   return nextId;
+}
+
+export interface HighwayStageInfo {
+  stage: number;
+  label: string;
+  scoreBonus: number;
+}
+
+const HIGHWAY_STAGE_LABELS: readonly string[] = [
+  'METRO CRUISE',
+  'EXPRESS RUSH',
+  'TURBO LOCKDOWN',
+  'EXTREME OVERDRIVE',
+  'APEX HYPERDRIVE',
+];
+
+/**
+ * Escalates live in-run highway difficulty every 350m (Stages 1..5), starting higher
+ * when the player chooses Turbo, Extreme, or Apex difficulty modes.
+ */
+export function computeHighwayStage(distance: number, difficulty: DifficultyId): HighwayStageInfo {
+  const safeDist = Math.max(0, Number.isFinite(distance) ? distance : 0);
+  const baseStageOffset =
+    difficulty === 'apex'
+      ? 3
+      : difficulty === 'extreme'
+        ? 2
+        : difficulty === 'turbo'
+          ? 1
+          : 0;
+  const distStages = Math.floor(safeDist / 350);
+  const stage = Math.max(1, Math.min(5, 1 + baseStageOffset + distStages));
+  return {
+    stage,
+    label: HIGHWAY_STAGE_LABELS[stage - 1] ?? 'APEX HYPERDRIVE',
+    scoreBonus: +((stage - 1) * 0.15).toFixed(2),
+  };
+}
+
+function resolveActiveDifficultyConfig(player: Pick<PlayerSimState, 'runnerLevel' | 'difficulty'>) {
+  const autoCfg = resolveDifficultyForLevel(player.runnerLevel);
+  if (autoCfg.id === player.difficulty) {
+    return autoCfg;
+  }
+  return getDifficultyConfig(player.difficulty);
 }
 
 /**
@@ -569,7 +666,7 @@ export function computeRoadDifficultyIntensity(distance: number, runnerLevel: nu
 }
 
 export function ensureSpawnedAhead(world: RunnerWorld): void {
-  const diffCfg = resolveDifficultyForLevel(world.player.runnerLevel);
+  const diffCfg = resolveActiveDifficultyConfig(world.player);
   const roadIntensity = computeRoadDifficultyIntensity(world.player.distance, world.player.runnerLevel);
   const horizonZ = world.player.z - 165;
   while (world.nextSpawnZ > horizonZ) {
@@ -580,7 +677,7 @@ export function ensureSpawnedAhead(world: RunnerWorld): void {
         Math.max(1, world.player.maxSpeed - world.player.baseSpeed),
     );
     const tightenedGap = Math.max(
-      17.5,
+      17.0,
       diffCfg.gapMin - progressRatio * 5.2 - roadIntensity * 3.2,
     );
     const gap = tightenedGap + nextRandom(world) * (5.8 - roadIntensity * 1.6);
@@ -627,10 +724,14 @@ function pickSafeObstacleForLane(
 }
 
 function spawnTrackPattern(world: RunnerWorld, z: number): void {
-  const diffCfg = resolveDifficultyForLevel(world.player.runnerLevel);
+  const diffCfg = resolveActiveDifficultyConfig(world.player);
   const progress = Math.min(1, world.player.distance / 1200);
   const roadIntensity = computeRoadDifficultyIntensity(world.player.distance, world.player.runnerLevel);
-  const speedScale = (1 + progress * 0.42 + roadIntensity * 0.14) * diffCfg.trafficSpeedScale;
+  const isTrafficFrenzy = world.player.activeZoneEvent === 'traffic_frenzy';
+  const speedScale =
+    (1 + progress * 0.42 + roadIntensity * 0.14) *
+    diffCfg.trafficSpeedScale *
+    (isTrafficFrenzy ? 1.24 : 1);
   const roll = nextRandom(world);
 
   // Pick a guaranteed clearable lane that NEVER gets blocked by an un-clearable vehicle wall
@@ -638,7 +739,12 @@ function spawnTrackPattern(world: RunnerWorld, z: number): void {
   const safeLane = LANES[safeLaneIdx];
 
   // Decide how many lanes have full obstacles (1 or 2, never 3 full vehicle walls at the same Z)
-  const twoLanes = roll < Math.min(0.88, diffCfg.twoLaneBaseChance + progress * 0.34 + roadIntensity * 0.18);
+  const twoLanes =
+    roll <
+    Math.min(
+      0.9,
+      diffCfg.twoLaneBaseChance + progress * 0.34 + roadIntensity * 0.18 + (isTrafficFrenzy ? 0.14 : 0),
+    );
   const blockedLanes = LANES.filter((l) => l !== safeLane);
 
   const activeEventCfg = getZoneEventConfig(world.player.activeZoneEvent);
@@ -762,6 +868,8 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     vaultStyle: 'none',
     slid: false,
     landed: false,
+    landingImpact: 0,
+    fastFell: false,
     laneSwitched: false,
     hoverboardActivated: false,
     zoneEventStarted: null,
@@ -794,16 +902,17 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
   if (p.multiplierTimer > 0) p.multiplierTimer = Math.max(0, p.multiplierTimer - dt);
   if (p.hoverboardTimer > 0) p.hoverboardTimer = Math.max(0, p.hoverboardTimer - dt);
 
-  // Dynamic Random Zone Event Scheduler (Cyber-Storm, Neon-Leak, Solar Overdrive)
+  // Dynamic Random Zone Event Scheduler (8 live highway events)
   if (p.activeZoneEvent) {
     p.zoneEventTimer = Math.max(0, p.zoneEventTimer - dt);
     if (p.zoneEventTimer <= 0) {
       events.zoneEventEnded = p.activeZoneEvent;
+      world.eventsSurvived += 1;
       p.activeZoneEvent = null;
       p.zoneEventDuration = 0;
-      p.zoneEventCooldown = 16 + nextRandom(world) * 8;
+      p.zoneEventCooldown = 14 + nextRandom(world) * 7;
     }
-  } else if (p.distance >= 120) {
+  } else if (p.distance >= 110) {
     p.zoneEventCooldown = Math.max(0, p.zoneEventCooldown - dt);
     if (p.zoneEventCooldown <= 0) {
       const startedId = triggerZoneEvent(world);
@@ -829,22 +938,27 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     }
   }
 
-  // Lane switching
-  if (world.pendingLaneDelta !== 0) {
-    const nextLane = Math.max(-1, Math.min(1, p.targetLane + world.pendingLaneDelta)) as Lane;
-    if (nextLane !== p.targetLane) {
-      p.targetLane = nextLane;
-      p.lane = nextLane;
-      p.cameraRoll += world.pendingLaneDelta * -0.15;
-      p.slideSide = world.pendingLaneDelta > 0 ? 1 : -1;
-      events.laneSwitched = true;
+  // Responsive lane switching with rapid double-swipe input queue (so fast left->right double-swipes never drop)
+  if (world.laneQueue.length > 0 || world.pendingLaneDelta !== 0) {
+    const queuedDelta: -1 | 1 | 0 =
+      world.laneQueue.length > 0 ? world.laneQueue.shift()! : world.pendingLaneDelta;
+    world.pendingLaneDelta = world.laneQueue.length > 0 ? world.laneQueue[0] : 0;
+    if (queuedDelta !== 0) {
+      const nextLane = Math.max(-1, Math.min(1, p.targetLane + queuedDelta)) as Lane;
+      if (nextLane !== p.targetLane) {
+        p.targetLane = nextLane;
+        p.lane = nextLane;
+        // Crisp athletic cornering body lean (stronger when mid-slide or sprinting)
+        p.cameraRoll += queuedDelta * (p.isSliding ? -0.17 : -0.145);
+        p.slideSide = queuedDelta > 0 ? 1 : -1;
+        events.laneSwitched = true;
+      }
     }
-    world.pendingLaneDelta = 0;
   }
 
   // Coyote time tracks brief grace window after leaving ground
   if (p.isGrounded) {
-    p.coyoteTimer = 0.095;
+    p.coyoteTimer = 0.105;
   } else {
     p.coyoteTimer = Math.max(0, p.coyoteTimer - dt);
   }
@@ -857,12 +971,13 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     }
   }
 
-  // Jump execution (buffered + coyote time + difficulty-adaptive real human parkour barrier vault!)
+  // Jump execution (buffered + coyote time + athletic slide-to-jump spring cancel + real parkour barrier vault!)
   if ((world.pendingJump || p.jumpBufferTimer > 0) && (p.isGrounded || p.coyoteTimer > 0)) {
-    const vaultBarrier = findVaultableLowBarrier(p, world.obstacles, 8.2);
+    const wasSliding = p.isSliding;
+    const vaultBarrier = findVaultableLowBarrier(p, world.obstacles, 8.4);
     if (vaultBarrier) {
       const profile = resolveVaultProfileForDifficulty(p.difficulty, vaultBarrier.id);
-      p.vy = profile.vaultVelocity;
+      p.vy = profile.vaultVelocity + (wasSliding ? 0.45 : 0);
       p.vaultDuration = profile.durationSec;
       p.vaultTimer = profile.durationSec;
       p.vaultStyle = profile.style;
@@ -876,14 +991,21 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     } else {
       // Difficulty-tuned athletic human jump pop (crisper at higher speeds/difficulties)
       const diffPop =
-        p.difficulty === 'extreme'
-          ? 0.55
-          : p.difficulty === 'turbo'
-            ? 0.35
-            : p.difficulty === 'classic'
-              ? 0.15
-              : 0;
-      p.vy = JUMP_VELOCITY + diffPop;
+        p.difficulty === 'apex'
+          ? 0.72
+          : p.difficulty === 'extreme'
+            ? 0.55
+            : p.difficulty === 'turbo'
+              ? 0.35
+              : p.difficulty === 'classic'
+                ? 0.15
+                : 0;
+      // Crouched slide-to-jump parkour spring cancel adds explosive athletic takeoff snap
+      const slideSpringPop = wasSliding ? 0.55 : 0;
+      p.vy = JUMP_VELOCITY + diffPop + slideSpringPop;
+      if (wasSliding) {
+        p.speed = Math.min(p.maxSpeed, p.speed + 1.15);
+      }
       p.vaultTimer = 0;
       p.vaultStyle = 'none';
     }
@@ -894,7 +1016,7 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     p.coyoteTimer = 0;
     p.jumpBufferTimer = 0;
     p.jumpElapsed = 0;
-    p.jumpTakeoffImpulse = 1.0;
+    p.jumpTakeoffImpulse = wasSliding ? 1.15 : 1.0;
     p.slideRecoveryTimer = 0;
     // Alternate lead takeoff leg for authentic human jump asymmetry
     p.jumpSide = p.jumpSide === 1 ? -1 : 1;
@@ -922,15 +1044,16 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
   }
   world.pendingJump = false;
 
-  // Slide execution (real athletic parkour hip-slide on ground, or aerodynamic fast-fall dive in mid-air!)
+  // Slide execution (real athletic parkour hip-slide on ground with momentum entry burst, or aerodynamic fast-fall slam dive in mid-air!)
   if (world.pendingSlide || p.slideBufferTimer > 0) {
     if (p.isGrounded) {
       if (!p.isSliding) {
         p.isSliding = true;
         p.slideTimer = SLIDE_DURATION;
-        // Crisp athletic hip-drop camera roll impulse on slide entry
-        p.cameraRoll += p.slideSide * -0.085;
-        p.landingImpulse = Math.max(p.landingImpulse, 0.22);
+        // Authentic athletic slide drop-in forward momentum & hip-drop camera roll impulse
+        p.speed = Math.min(p.maxSpeed, p.speed + 0.9);
+        p.cameraRoll += p.slideSide * -0.088;
+        p.landingImpulse = Math.max(p.landingImpulse, 0.24);
         events.slid = true;
       } else {
         p.slideTimer = SLIDE_DURATION;
@@ -938,10 +1061,13 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
       p.isFastFalling = false;
       p.slideBufferTimer = 0;
     } else if (world.pendingSlide) {
-      // Mid-air slam dive smoothly pulls runner down and chains into slide on touchdown
+      // Mid-air slam dive pulls runner briskly to asphalt and chains cleanly into ground slide
+      if (!p.isFastFalling) {
+        events.fastFell = true;
+      }
       p.isFastFalling = true;
-      p.vy = Math.min(p.vy, -25.5);
-      p.slideBufferTimer = 0.28;
+      p.vy = Math.min(p.vy, -27.5);
+      p.slideBufferTimer = 0.30;
     }
   }
   world.pendingSlide = false;
@@ -956,43 +1082,59 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     }
   }
 
-  // Smooth exponential crouch blend for snappier physical camera drop & quick stand-up recovery
-  const targetSlideBlend = p.isSliding ? 1 : p.isFastFalling ? 0.32 : 0;
-  const slideRate = targetSlideBlend > p.slideBlend ? 26 : 20;
+  // Smooth exponential crouch blend for snappier physical camera drop & athletic stand-up recovery
+  const targetSlideBlend = p.isSliding ? 1 : p.isFastFalling ? 0.36 : 0;
+  const slideRate = targetSlideBlend > p.slideBlend ? 28 : 21;
   p.slideBlend += (targetSlideBlend - p.slideBlend) * (1 - Math.exp(-slideRate * dt));
 
-  // Lateral exponential damping & camera roll recovery
+  // Speed-adaptive athletic lateral spring damping & natural body-lean recovery
+  const speedNormForSpring = Math.max(
+    0,
+    Math.min(1, (p.speed - p.baseSpeed) / Math.max(1, p.maxSpeed - p.baseSpeed)),
+  );
+  const dynamicLaneK = LANE_SPRING_K + speedNormForSpring * 3.8;
   const targetX = laneToX(p.targetLane);
-  const lateralBlend = 1 - Math.exp(-LANE_SPRING_K * dt);
+  const lateralBlend = 1 - Math.exp(-dynamicLaneK * dt);
+  const prevX = p.x;
   p.x += (targetX - p.x) * lateralBlend;
-  p.cameraRoll += (0 - p.cameraRoll) * (1 - Math.exp(-12 * dt));
+  // Subtle lateral traction counter-lean as the runner plants feet into the new lane
+  const lateralSpeed = dt > 0.0001 ? (p.x - prevX) / dt : 0;
+  const targetRollFromVel = Math.max(-0.045, Math.min(0.045, -lateralSpeed * 0.0022));
+  p.cameraRoll += (targetRollFromVel - p.cameraRoll) * (1 - Math.exp(-12.5 * dt));
 
-  // Snappy realistic human ballistic jump arc: athletic takeoff, brief apex control, decisive landing
+  // Snappy realistic human ballistic jump arc (plus Zero-G Parkour anti-grav float during zero_g_surge!)
   if (!p.isGrounded) {
     p.jumpElapsed += dt;
     let gravityScale = 1.0;
     if (p.isFastFalling) {
-      gravityScale = 1.65;
-    } else if (Math.abs(p.vy) < 3.0) {
-      gravityScale = 0.74;
+      gravityScale = 1.78;
+    } else if (Math.abs(p.vy) < 3.2) {
+      // Natural athletic hang-time poise at jump apex for crisp obstacle clearance readability
+      gravityScale = 0.72;
     } else if (p.vy < 0) {
-      gravityScale = 1.28;
+      gravityScale = 1.30;
+    }
+    if (p.activeZoneEvent === 'zero_g_surge' && !p.isFastFalling) {
+      gravityScale *= 0.70;
     }
     p.y += p.vy * dt;
     p.vy -= GRAVITY * gravityScale * dt;
     if (p.y <= 0) {
-      const impactIntensity = Math.min(1, Math.abs(p.vy) / 21);
+      const impactIntensity = Math.min(1.15, Math.max(0.35, Math.abs(p.vy) / 21));
+      const wasFastFall = p.isFastFalling;
       p.y = 0;
       p.vy = 0;
       p.isGrounded = true;
       p.isFastFalling = false;
       p.jumpElapsed = 0;
-      p.coyoteTimer = 0.095;
+      p.coyoteTimer = 0.105;
       // Authentic human knee-compression shock absorption + subtle forward head-nod on landing
-      p.landingImpulse = Math.max(p.landingImpulse, 0.46 + impactIntensity * 0.42);
-      p.landingPitchKick = Math.max(p.landingPitchKick, 0.42 + impactIntensity * 0.45);
-      p.trauma = Math.max(p.trauma, 0.11 + impactIntensity * 0.11);
+      const slamBoost = wasFastFall ? 0.2 : 0;
+      p.landingImpulse = Math.max(p.landingImpulse, 0.44 + impactIntensity * 0.40 + slamBoost);
+      p.landingPitchKick = Math.max(p.landingPitchKick, 0.38 + impactIntensity * 0.42 + slamBoost);
+      p.trauma = Math.max(p.trauma, 0.09 + impactIntensity * 0.10 + slamBoost * 0.5);
       events.landed = true;
+      events.landingImpact = Math.min(1.15, impactIntensity + slamBoost);
     }
   }
 
@@ -1052,15 +1194,17 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
   p.z -= dz;
   p.distance += dz;
 
-  // Distance-synced FPS head-bobbing phase
+  // Realistic athletic stride cadence (stride length stretches naturally at top speed so footsteps feel crisp, not frantic)
   if (p.isGrounded && !p.isSliding && p.hoverboardTimer <= 0) {
-    p.bobPhase += dz * 1.48;
+    const strideFreqScale = 1.44 / (1 + speedNormForSpring * 0.18);
+    p.bobPhase += dz * strideFreqScale;
   }
 
-  // Score accumulation (with 2x multiplier, Zone Event bonus & difficulty bonus)
+  // Score accumulation (with 2x multiplier, Zone Event bonus, Highway Stage bonus & difficulty bonus)
   const mult = p.multiplierTimer > 0 ? 2 : 1;
   const zoneScoreMult = activeZoneCfg?.scoreMultiplier ?? 1;
-  p.score += dz * 2.5 * mult * zoneScoreMult * p.difficultyScoreScale;
+  const stageInfo = computeHighwayStage(p.distance, p.difficulty);
+  p.score += dz * 2.5 * mult * zoneScoreMult * (p.difficultyScoreScale + stageInfo.scoreBonus);
 
   // Advance moving vehicles toward +Z while strictly preventing clipping through banners/barriers or slower cars
   for (const obs of world.obstacles) {
@@ -1118,7 +1262,12 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
   for (let i = 0; i < pickedCoinCount; i++) {
     const coin = world.coins[_coinPickupScratch[i]];
     coin.collected = true;
-    const coinValue = p.multiplierTimer > 0 || p.activeZoneEvent === 'mag_rush' ? 2 : 1;
+    const coinValue =
+      p.activeZoneEvent === 'golden_jackpot'
+        ? 3
+        : p.multiplierTimer > 0 || p.activeZoneEvent === 'mag_rush'
+          ? 2
+          : 1;
     p.runCoins += coinValue;
     p.score += 15 * coinValue * p.difficultyScoreScale;
     p.comboCount += 1;
@@ -1594,6 +1743,7 @@ export function extractHUDState(
   elapsedSec = 0,
   now: Date = new Date(),
   stuntCombo?: StuntComboSnapshot,
+  eventsSurvived = 0,
 ): HUDState {
   const zoneIndex = getZoneIndexForDistance(p.distance);
   const zone = getZoneForDistance(p.distance);
@@ -1604,6 +1754,7 @@ export function extractHUDState(
     p.zoneEventTimer,
     p.zoneEventDuration,
   );
+  const stageInfo = computeHighwayStage(p.distance, p.difficulty);
   const baseWeather = resolveActiveWeather(weatherMode, zoneIndex, elapsedSec, p.distance);
   const effectiveWeather = activeZoneEvent?.weatherOverride ?? baseWeather;
   const comboCount = Math.max(0, Math.floor(stuntCombo?.count ?? 0));
@@ -1637,6 +1788,9 @@ export function extractHUDState(
     skyThemeName: skyTheme.name,
     activeZoneEvent,
     difficulty: p.difficulty,
+    highwayStage: stageInfo.stage,
+    highwayStageLabel: stageInfo.label,
+    eventsSurvived,
   };
 }
 

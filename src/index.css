@@ -28,6 +28,11 @@
     -webkit-touch-callout: none;
   }
 
+  canvas {
+    touch-action: none;
+    overscroll-behavior: none;
+  }
+
   button,
   [role="button"] {
     touch-action: manipulation;

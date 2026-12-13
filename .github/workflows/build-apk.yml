@@ -52,7 +52,13 @@ jobs:
             npx cap add android
           fi
 
-      - name: Apply Uptodown Release Config, Icons, AdMob & Manifest Hardening
+      - name: Ensure ImageMagick is available for density-scaled adaptive icons & splash drawables
+        run: |
+          if ! command -v convert >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y imagemagick
+          fi
+
+      - name: Apply Uptodown Release Config, Adaptive Icons, Splash, AdMob & Manifest Hardening
         env:
           ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
         run: node scripts/configure-android.mjs
@@ -98,7 +104,7 @@ jobs:
         working-directory: android
         run: ./gradlew assembleRelease --no-daemon --stacktrace
 
-      - name: Verify Release APK Signature & Alignment
+      - name: Verify Release APK Signature, Zipalign & Store Metadata
         run: |
           APK_PATH="android/app/build/outputs/apk/release/app-release.apk"
           if [ ! -f "$APK_PATH" ]; then
@@ -108,11 +114,16 @@ jobs:
           fi
           SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
           APKSIGNER_BIN=$(find "$SDK_DIR/build-tools" -maxdepth 2 -name apksigner | sort -V | tail -n 1)
+          ZIPALIGN_BIN=$(find "$SDK_DIR/build-tools" -maxdepth 2 -name zipalign | sort -V | tail -n 1)
           if [ -z "$APKSIGNER_BIN" ]; then
             echo "apksigner not found under $SDK_DIR/build-tools"
             exit 1
           fi
+          if [ -n "$ZIPALIGN_BIN" ]; then
+            "$ZIPALIGN_BIN" -c -v 4 "$APK_PATH"
+          fi
           "$APKSIGNER_BIN" verify --verbose "$APK_PATH"
+          ls -lh "$APK_PATH"
           cp "$APK_PATH" "RGM-Runner-Ground-Mobile-v1.4.0-release.apk"
 
       - name: Upload Uptodown-Ready Release APK artifact

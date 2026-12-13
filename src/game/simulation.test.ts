@@ -1200,9 +1200,49 @@ test('real athletic jump triggers takeoff spring impulse and slide exit triggers
   assert.equal(sawSlideRecovery, true, 'exiting a slide should trigger athletic push-up slideRecoveryTimer');
 });
 
+test('rapid double-swipe lane queue, slide-to-jump spring cancel, and fast-fall slam landingImpact work smoothly', () => {
+  // 1. Rapid double-swipe from left (-1) to right (+1) via laneQueue never drops the second swipe
+  const laneWorld = createRunnerWorld(createDefaultSaveData(), 501);
+  laneWorld.obstacles = [];
+  laneWorld.player.lane = -1;
+  laneWorld.player.targetLane = -1;
+  laneWorld.player.x = laneToX(-1);
+  queueLaneSwitch(laneWorld, 1);
+  queueLaneSwitch(laneWorld, 1);
+  stepRunnerSimulation(laneWorld, 1 / 60);
+  assert.equal(laneWorld.player.targetLane, 0, 'first queued swipe shifts from left to center');
+  stepRunnerSimulation(laneWorld, 1 / 60);
+  assert.equal(laneWorld.player.targetLane, 1, 'second queued swipe shifts from center to right without dropping');
 
+  // 2. Jumping out of a ground slide cancels slide with athletic spring pop & forward burst
+  const comboWorld = createRunnerWorld(createDefaultSaveData(), 502);
+  comboWorld.obstacles = [];
+  queueSlide(comboWorld);
+  stepRunnerSimulation(comboWorld, 1 / 60);
+  assert.equal(comboWorld.player.isSliding, true);
+  const speedWhileSliding = comboWorld.player.speed;
+  queueJump(comboWorld);
+  const jumpEv = stepRunnerSimulation(comboWorld, 1 / 60);
+  assert.equal(jumpEv.jumped, true);
+  assert.equal(comboWorld.player.isSliding, false);
+  assert.ok(comboWorld.player.speed > speedWhileSliding, 'slide-to-jump cancel should add athletic forward momentum');
+  assert.ok(comboWorld.player.jumpTakeoffImpulse > 1.0, 'slide-to-jump cancel should amplify takeoff spring impulse');
 
-
-
-
-
+  // 3. Mid-air fast-fall slam from jump height emits fastFell event and produces stronger landingImpact on touchdown
+  for (let i = 0; i < 8; i++) {
+    stepRunnerSimulation(comboWorld, 1 / 60);
+  }
+  assert.ok(comboWorld.player.y > 1.0, 'runner should be cleanly mid-air before fast-fall dive');
+  queueSlide(comboWorld);
+  const diveEv = stepRunnerSimulation(comboWorld, 1 / 60);
+  assert.equal(diveEv.fastFell, true, 'mid-air slide input should trigger aerodynamic fast-fall dive');
+  let landImpact = diveEv.landed ? diveEv.landingImpact : 0;
+  for (let i = 0; i < 40 && landImpact === 0; i++) {
+    const ev = stepRunnerSimulation(comboWorld, 1 / 60);
+    if (ev.landed) {
+      landImpact = ev.landingImpact;
+      break;
+    }
+  }
+  assert.ok(landImpact >= 0.9, `fast-fall slam landingImpact (${landImpact.toFixed(2)}) should reflect high-energy touchdown`);
+});

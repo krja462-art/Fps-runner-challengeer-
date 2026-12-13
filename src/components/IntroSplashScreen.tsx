@@ -79,7 +79,7 @@ export function IntroSplashScreen({
     <div
       data-testid="intro-splash-screen"
       data-exiting={exiting ? 'true' : 'false'}
-      className={`fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-[#020305] transition-all duration-[560ms] ease-[cubic-bezier(0.16,1,0.3,1)] ${
+      className={`fixed inset-0 w-screen h-screen z-50 flex items-center justify-center overflow-hidden bg-[#020305] transition-all duration-[560ms] ease-[cubic-bezier(0.16,1,0.3,1)] ${
         exiting
           ? 'opacity-0 scale-105 -translate-y-3 blur-[3px] pointer-events-none'
           : 'opacity-100 scale-100 translate-y-0 blur-0'
@@ -88,12 +88,12 @@ export function IntroSplashScreen({
       <button
         type="button"
         data-testid="intro-skip-btn"
-        aria-label="Continue to Runner Sign-In"
+        aria-label="Continue"
         onClick={triggerAnimatedExit}
         className="relative w-full h-full flex items-center justify-center p-0 border-0 bg-transparent cursor-pointer focus-visible:outline-2 focus-visible:outline-amber-300"
       >
         {!imgFailed ? (
-          <div className="relative h-full max-w-full aspect-[1536/2752] flex items-center justify-center">
+          <div className="relative w-full h-full overflow-hidden flex items-center justify-center">
             <img
               src="/assets/clean/intro_splash.jpg"
               alt="RGM - Runner Ground Mobile"
@@ -103,22 +103,20 @@ export function IntroSplashScreen({
                 setImgFailed(true);
                 setImgReady(true);
               }}
-              style={{
-                maskImage:
-                  'radial-gradient(ellipse 96% 98% at 50% 50%, black 76%, transparent 100%)',
-                WebkitMaskImage:
-                  'radial-gradient(ellipse 96% 98% at 50% 50%, black 76%, transparent 100%)',
-              }}
-              className="w-full h-full object-contain select-none pointer-events-none"
+              className="w-full h-full object-cover object-center select-none pointer-events-none"
             />
             <div
               aria-hidden="true"
-              className="absolute inset-x-0 bottom-5 sm:bottom-7 flex flex-col items-center justify-center text-center pointer-events-none select-none px-4"
+              className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[#020305]/95 via-[#020305]/55 to-transparent pointer-events-none"
+            />
+            <div
+              aria-hidden="true"
+              className="absolute inset-x-0 bottom-[max(1.25rem,env(safe-area-inset-bottom))] flex flex-col items-center justify-center text-center pointer-events-none select-none px-4"
             >
-              <span className="text-[10px] sm:text-xs font-bold uppercase tracking-[0.22em] text-slate-400/90">
+              <span className="text-[10px] sm:text-xs font-bold uppercase tracking-[0.22em] text-slate-200/95 drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]">
                 © 2026 RGM STUDIO · ALL RIGHTS RESERVED
               </span>
-              <span className="mt-1 text-[9px] sm:text-[10px] font-semibold uppercase tracking-[0.26em] text-slate-500">
+              <span className="mt-1 text-[9px] sm:text-[10px] font-semibold uppercase tracking-[0.26em] text-cyan-300/85 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
                 FIGHT FOR SURVIVAL
               </span>
             </div>

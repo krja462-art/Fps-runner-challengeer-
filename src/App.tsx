@@ -1,7 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { DailyRewardModal, WelcomeGiftModal } from './components/DailyAndWelcomeRewardsModal';
-import { GameHUD, type CoinEarnPopupEvent } from './components/GameHUD';
+import {
+  GameHUD,
+  type CoinEarnPopupEvent,
+  type LiveAchievementToast,
+} from './components/GameHUD';
 import { GameOverModal } from './components/GameOverModal';
 import { IntroSplashScreen } from './components/IntroSplashScreen';
 import { LevelUpBannerOverlay } from './components/LevelUpBannerOverlay';
@@ -71,6 +75,7 @@ import {
   claimWelcomeAvatarBundle,
   claimWelcomeCoinBonus,
   clearGoogleAvatarOnSignOut,
+  computeRunnerAchievements,
   dismissWelcomeGiftModal,
   getRunnerLevelFromSave,
   getTodayDateKey,
@@ -85,6 +90,9 @@ import {
   recordSquadMatchResult,
   resetGameSettings,
   resolveDifficultyForLevel,
+  resolveEffectiveDifficulty,
+  sanitizePhotoUrl,
+  setDifficultyMode,
   shouldShowWelcomeGiftModal,
   updatePlayerProfile,
 } from './game/economy';
@@ -181,13 +189,10 @@ export default function App() {
         return 'loading';
       }
     }
-    if (
-      initialAuthRedirectPendingRef.current ||
-      Boolean(auth.currentUser) ||
-      Boolean(initialSaveRef.current?.hasEnteredLobby)
-    ) {
+    if (initialAuthRedirectPendingRef.current) {
       return 'loading';
     }
+    // Always show full-screen Intro first before either Login (first-time) or Loading (already signed in)
     return 'intro';
   }, []);
 
@@ -214,6 +219,13 @@ export default function App() {
   const coinEarnPendingAmountRef = useRef(0);
   const [nearMissAlert, setNearMissAlert] = useState(false);
   const nearMissTimerRef = useRef<number | null>(null);
+  const [recentAchievement, setRecentAchievement] = useState<LiveAchievementToast | null>(null);
+  const recentAchievementTimerRef = useRef<number | null>(null);
+  const announcedAchievementIdsRef = useRef<Set<string>>(
+    new Set(computeRunnerAchievements(save).filter((a) => a.unlocked).map((a) => a.id)),
+  );
+  const runNearMissLiveRef = useRef(0);
+  const runBestComboLiveRef = useRef(0);
   const [levelUpQueue, setLevelUpQueue] = useState<LevelUpNotificationEvent[]>([]);
   const lastAnnouncedRankTierRef = useRef(1);
   const lastAnnouncedLevelRef = useRef(computeRunnerLevel(save.totalDistance));
@@ -454,6 +466,11 @@ export default function App() {
             liveStats.coinsEarned,
             undefined,
             liveStats.topSpeedKmh,
+            {
+              nearMisses: liveStats.nearMisses,
+              eventsSurvived: liveStats.eventsSurvived,
+              bestStuntCombo: liveStats.bestStuntCombo,
+            },
           );
           updateSave(outcome.save);
           resolvedStats = {
@@ -565,7 +582,8 @@ export default function App() {
         );
         const syncedSave = markLobbySessionEntered(withAuth);
         updateSave(syncedSave);
-        if (gameStateRef.current === 'splash' || gameStateRef.current === 'intro') {
+        // Never interrupt the full-screen Intro while it plays; only auto-advance out of Login ('splash')
+        if (gameStateRef.current === 'splash') {
           setLoadingMode('startup');
           gameStateRef.current = 'loading';
           setGameState('loading');
@@ -608,7 +626,8 @@ export default function App() {
         ) {
           updateSave(syncedSave);
         }
-        if (gameStateRef.current === 'splash' || gameStateRef.current === 'intro') {
+        // Once signed in on Login screen, immediately remove Login page and move to Loading; never cut off Intro
+        if (gameStateRef.current === 'splash') {
           setLoadingMode('startup');
           gameStateRef.current = 'loading';
           setGameState('loading');
@@ -791,6 +810,8 @@ export default function App() {
     setLevelUpQueue([]);
 
     const s = saveRef.current;
+    const localLivePhoto =
+      s.avatarSource === 'google' ? sanitizePhotoUrl(s.photoUrl || auth.currentUser?.photoURL) : '';
     const hasRealOpponent = remoteMembersRef.current.some(
       (m) => m.uid !== auth.currentUser?.uid && m.team !== preferredTeamRef.current,
     );
@@ -806,6 +827,10 @@ export default function App() {
         userSlot: preferredSlotRef.current,
         userName: s.playerName,
         userAvatar: s.avatarStyle,
+        userPhotoUrl: localLivePhoto,
+        userAvatarSource: s.avatarSource,
+        userEquippedAvatarId: s.equippedAvatarId,
+        userEquippedAvatarFrameId: s.equippedAvatarFrameId,
         userLevel: computeRunnerLevel(s.totalDistance),
         userBestDistance: s.bestDistance,
         remoteMembers: remoteMembersRef.current,
@@ -817,6 +842,10 @@ export default function App() {
         userTeam: preferredTeamRef.current,
         userName: s.playerName,
         userAvatar: s.avatarStyle,
+        userPhotoUrl: localLivePhoto,
+        userAvatarSource: s.avatarSource,
+        userEquippedAvatarId: s.equippedAvatarId,
+        userEquippedAvatarFrameId: s.equippedAvatarFrameId,
         userLevel: computeRunnerLevel(s.totalDistance),
         userBestDistance: s.bestDistance,
         previousAiId: lastSoloAiIdRef.current,
@@ -878,6 +907,8 @@ export default function App() {
     }
 
     const s = saveRef.current;
+    const localLivePhoto =
+      s.avatarSource === 'google' ? sanitizePhotoUrl(s.photoUrl || auth.currentUser?.photoURL) : '';
     const localLevel = computeRunnerLevel(s.totalDistance);
     const initialRoster = createSquadRoster({
       userUid: auth.currentUser?.uid,
@@ -885,6 +916,10 @@ export default function App() {
       userSlot: preferredSlotRef.current,
       userName: s.playerName,
       userAvatar: s.avatarStyle,
+      userPhotoUrl: localLivePhoto,
+      userAvatarSource: s.avatarSource,
+      userEquippedAvatarId: s.equippedAvatarId,
+      userEquippedAvatarFrameId: s.equippedAvatarFrameId,
       userLevel: localLevel,
       userBestDistance: s.bestDistance,
     });
@@ -896,11 +931,15 @@ export default function App() {
     if (auth.currentUser && auth.currentUser.emailVerified) {
       setConnectingRoom(true);
       void findOrJoinOpenSquadRoom({
-        difficulty: saveRef.current.difficulty,
+        difficulty: resolveEffectiveDifficulty(saveRef.current).id,
         preferredTeam: preferredTeamRef.current,
         preferredSlot: preferredSlotRef.current,
         playerName: saveRef.current.playerName,
         avatarId: saveRef.current.avatarStyle,
+        photoUrl: localLivePhoto,
+        avatarSource: saveRef.current.avatarSource,
+        equippedAvatarId: saveRef.current.equippedAvatarId,
+        equippedAvatarFrameId: saveRef.current.equippedAvatarFrameId,
         bestDistance: saveRef.current.bestDistance,
       })
         .then((res) => {
@@ -931,15 +970,24 @@ export default function App() {
                 setRemoteMembers(members);
                 remoteMembersRef.current = members;
                 if (gameStateRef.current === 'matchmaking') {
+                  const curSave = saveRef.current;
+                  const curPhoto =
+                    curSave.avatarSource === 'google'
+                      ? sanitizePhotoUrl(curSave.photoUrl || auth.currentUser?.photoURL)
+                      : '';
                   const syncedRoster = createSquadRoster({
                     matchId: res.matchId,
                     userUid: auth.currentUser?.uid,
                     userTeam: preferredTeamRef.current,
                     userSlot: preferredSlotRef.current,
-                    userName: saveRef.current.playerName,
-                    userAvatar: saveRef.current.avatarStyle,
+                    userName: curSave.playerName,
+                    userAvatar: curSave.avatarStyle,
+                    userPhotoUrl: curPhoto,
+                    userAvatarSource: curSave.avatarSource,
+                    userEquippedAvatarId: curSave.equippedAvatarId,
+                    userEquippedAvatarFrameId: curSave.equippedAvatarFrameId,
                     userLevel: localLevel,
-                    userBestDistance: saveRef.current.bestDistance,
+                    userBestDistance: curSave.bestDistance,
                     remoteMembers: members,
                   });
                   squadMatchRef.current = syncedRoster;
@@ -976,6 +1024,8 @@ export default function App() {
     preferredSlotRef.current = slot;
 
     const s = saveRef.current;
+    const localLivePhoto =
+      s.avatarSource === 'google' ? sanitizePhotoUrl(s.photoUrl || auth.currentUser?.photoURL) : '';
     const updatedRoster = createSquadRoster({
       matchId: activeRoomIdRef.current,
       userUid: auth.currentUser?.uid,
@@ -983,6 +1033,10 @@ export default function App() {
       userSlot: slot,
       userName: s.playerName,
       userAvatar: s.avatarStyle,
+      userPhotoUrl: localLivePhoto,
+      userAvatarSource: s.avatarSource,
+      userEquippedAvatarId: s.equippedAvatarId,
+      userEquippedAvatarFrameId: s.equippedAvatarFrameId,
       userLevel: computeRunnerLevel(s.totalDistance),
       userBestDistance: s.bestDistance,
       remoteMembers: remoteMembersRef.current,
@@ -997,6 +1051,10 @@ export default function App() {
         slot,
         playerName: saveRef.current.playerName,
         avatarId: saveRef.current.avatarStyle,
+        photoUrl: localLivePhoto,
+        avatarSource: saveRef.current.avatarSource,
+        equippedAvatarId: saveRef.current.equippedAvatarId,
+        equippedAvatarFrameId: saveRef.current.equippedAvatarFrameId,
         bestDistance: saveRef.current.bestDistance,
       }).catch(() => {});
     }
@@ -1073,6 +1131,14 @@ export default function App() {
     const next = resetGameSettings(saveRef.current);
     updateSave(next);
   }, [updateSave]);
+
+  const handleChangeDifficultyMode = useCallback(
+    (mode: PersistentSaveData['difficultyMode']) => {
+      const next = setDifficultyMode(saveRef.current, mode ?? 'auto');
+      updateSave(next);
+    },
+    [updateSave],
+  );
 
   const handleUpdateProfile = useCallback(
     (
@@ -1668,6 +1734,81 @@ export default function App() {
     engineRef.current?.setRenderActive(stateManagerRef.current.isRender3DActive());
   }, [gameState, showShop]);
 
+  // Native Android APK lifecycle: auto-pause active gameplay on background/call & route hardware Back button cleanly
+  useEffect(() => {
+    const pauseOnBackground = () => {
+      if (gameStateRef.current === 'playing') {
+        handlePause();
+      }
+      soundEngine.stopLobbyMusic();
+      soundEngine.stopMusic();
+    };
+    const handleVisibilityChange = () => {
+      if (document.hidden) {
+        pauseOnBackground();
+      }
+    };
+    const handleAndroidBack = (evt: Event) => {
+      if (showExitConfirm) {
+        evt.preventDefault();
+        setShowExitConfirm(false);
+        return;
+      }
+      if (showShop) {
+        evt.preventDefault();
+        setShowShop(false);
+        return;
+      }
+      if (showDailyReward) {
+        evt.preventDefault();
+        setShowDailyReward(false);
+        return;
+      }
+      if (showWelcomeGift) {
+        evt.preventDefault();
+        setShowWelcomeGift(false);
+        return;
+      }
+      if (gameStateRef.current === 'playing') {
+        evt.preventDefault();
+        handlePause();
+        return;
+      }
+      if (gameStateRef.current === 'paused') {
+        evt.preventDefault();
+        handleResume();
+        return;
+      }
+      if (gameStateRef.current === 'matchmaking') {
+        evt.preventDefault();
+        handleCancelMatchmaking();
+        return;
+      }
+      if (gameStateRef.current === 'gameover') {
+        evt.preventDefault();
+        handleConfirmExit();
+      }
+    };
+
+    window.addEventListener('rgm:app-background', pauseOnBackground);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('rgm:android-back', handleAndroidBack);
+    return () => {
+      window.removeEventListener('rgm:app-background', pauseOnBackground);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('rgm:android-back', handleAndroidBack);
+    };
+  }, [
+    handleCancelMatchmaking,
+    handleConfirmExit,
+    handlePause,
+    handleResume,
+    showDailyReward,
+    showExitConfirm,
+    showShop,
+    showWelcomeGift,
+  ]);
+
   // First-time user login Welcome Gift Modal (triggers once on entering Lobby)
   useEffect(() => {
     if (gameState !== 'title') return;
@@ -1794,10 +1935,52 @@ export default function App() {
     );
 
     const engine = new RunnerEngine(mountEl, saveRef.current, {
-      onHUDUpdate: (nextHud) => setHud(nextHud),
+      onHUDUpdate: (nextHud) => {
+        setHud(nextHud);
+        if (nextHud.distance <= 5) {
+          runNearMissLiveRef.current = 0;
+          runBestComboLiveRef.current = 0;
+        }
+        if (nextHud.stuntComboCount > runBestComboLiveRef.current) {
+          runBestComboLiveRef.current = nextHud.stuntComboCount;
+        }
+        // Lightweight live achievement unlock check during gameplay (checks projected save metrics)
+        const base = saveRef.current;
+        const projected: PersistentSaveData = {
+          ...base,
+          highScore: Math.max(base.highScore, nextHud.score),
+          bestDistance: Math.max(base.bestDistance, nextHud.distance),
+          totalDistance: base.totalDistance + nextHud.distance,
+          bestTopSpeedKmh: Math.max(base.bestTopSpeedKmh ?? 0, nextHud.speedKmh),
+          totalNearMisses: (base.totalNearMisses ?? 0) + runNearMissLiveRef.current,
+          totalEventsSurvived: (base.totalEventsSurvived ?? 0) + (nextHud.eventsSurvived ?? 0),
+          bestStuntCombo: Math.max(base.bestStuntCombo ?? 0, runBestComboLiveRef.current),
+          totalCoinsCollected: (base.totalCoinsCollected ?? 0) + nextHud.runCoins,
+        };
+        const newlyUnlocked = computeRunnerAchievements(projected).find(
+          (a) => a.unlocked && !announcedAchievementIdsRef.current.has(a.id),
+        );
+        if (newlyUnlocked) {
+          announcedAchievementIdsRef.current.add(newlyUnlocked.id);
+          soundEngine.playAchievementUnlock(newlyUnlocked.rarity);
+          setRecentAchievement({
+            id: newlyUnlocked.id,
+            code: newlyUnlocked.code,
+            title: newlyUnlocked.title,
+            subtitle: newlyUnlocked.subtitle,
+          });
+          if (recentAchievementTimerRef.current) {
+            window.clearTimeout(recentAchievementTimerRef.current);
+          }
+          recentAchievementTimerRef.current = window.setTimeout(() => {
+            setRecentAchievement(null);
+          }, 3200);
+        }
+      },
       onHitFlash: triggerHitFlash,
       onCoinEarned: triggerCoinEarned,
       onNearMiss: () => {
+        runNearMissLiveRef.current += 1;
         setNearMissAlert(true);
         if (nearMissTimerRef.current) window.clearTimeout(nearMissTimerRef.current);
         nearMissTimerRef.current = window.setTimeout(() => setNearMissAlert(false), 780);
@@ -1816,6 +1999,11 @@ export default function App() {
           stats.coinsEarned,
           undefined,
           stats.topSpeedKmh,
+          {
+            nearMisses: stats.nearMisses,
+            eventsSurvived: stats.eventsSurvived,
+            bestStuntCombo: stats.bestStuntCombo,
+          },
         );
         updateSave(outcome.save);
         if (auth.currentUser?.emailVerified) {
@@ -2066,7 +2254,11 @@ export default function App() {
       />
 
       {(gameState === 'splash' ||
-        (gameState === 'intro' && introExiting && !authUser && !save.hasEnteredLobby)) && (
+        (gameState === 'intro' &&
+          introExiting &&
+          !auth.currentUser &&
+          !authUser &&
+          !save.hasEnteredLobby)) && (
         <SplashScreen
           revealImmediately={gameState === 'intro'}
           save={save}
@@ -2084,7 +2276,9 @@ export default function App() {
       )}
 
       {(gameState === 'loading' ||
-        (gameState === 'intro' && introExiting && (Boolean(authUser) || save.hasEnteredLobby))) && (
+        (gameState === 'intro' &&
+          introExiting &&
+          (Boolean(auth.currentUser) || Boolean(authUser) || save.hasEnteredLobby))) && (
         <LoadingScreen
           save={save}
           authUser={authUser}
@@ -2123,6 +2317,7 @@ export default function App() {
           onToggleMute={handleToggleMute}
           onApplySettings={handleApplySettings}
           onResetSettings={handleResetSettings}
+          onChangeDifficultyMode={handleChangeDifficultyMode}
           onUpdateProfile={handleUpdateProfile}
           onSendChatMessage={handleSendChatMessage}
           onCreate1v1Invite={handleCreate1v1Invite}
@@ -2137,7 +2332,7 @@ export default function App() {
           roster={squadMatch}
           authUser={authUser}
           connectingRoom={connectingRoom}
-          difficulty={save.difficulty}
+          difficulty={resolveEffectiveDifficulty(save).id}
           onSelectTeamSlot={handleSelectTeamSlot}
           onLaunchMatch={handleLaunchSquadMatch}
           onCancel={handleCancelMatchmaking}
@@ -2151,12 +2346,17 @@ export default function App() {
           hud={hud}
           squadMatch={squadMatch}
           equippedTrail={save.equippedTrail}
-          localPhotoUrl={save.avatarSource === 'google' ? save.photoUrl : ''}
+          localPhotoUrl={
+            save.avatarSource === 'google'
+              ? sanitizePhotoUrl(save.photoUrl || authUser?.photoURL)
+              : ''
+          }
           localAvatarId={save.equippedAvatarId}
           localFrameId={save.equippedAvatarFrameId}
           hitFlash={hitFlash}
           coinEarnEvent={coinEarnEvent}
           nearMissAlert={nearMissAlert}
+          recentAchievement={recentAchievement}
           localEliminatedWhileTeamAlive={localEliminatedWhileTeamAlive}
           revivedOnce={localRevivedOnce}
           voiceState={voiceState}

@@ -944,3 +944,32 @@ test('action cinematic SFX (stinger, stunt combo, rarity achievement unlock) lay
   }
 });
 
+test('playFastFallDive and playJetFlyby synthesize realistic aerodynamic dive and overhead jet flyby audio', () => {
+  const mock = installMockWebAudio();
+  const sfx = new SoundEngine();
+  try {
+    sfx.setAudioPreferences(true, true);
+    sfx.setMuted(false);
+
+    const oscBeforeDive = mock.createdOscs.length;
+    const srcBeforeDive = mock.createdSources.length;
+    sfx.playFastFallDive();
+    assert.ok(mock.createdOscs.length >= oscBeforeDive + 1, 'fast-fall dive should emit kinetic drop oscillator');
+    assert.ok(mock.createdSources.length >= srcBeforeDive + 1, 'fast-fall dive should emit downward air-cut swoosh');
+
+    const oscBeforeJet = mock.createdOscs.length;
+    const srcBeforeJet = mock.createdSources.length;
+    sfx.playJetFlyby(-0.25);
+    assert.ok(mock.createdOscs.length >= oscBeforeJet + 1, 'jet flyby should emit distant turbine Doppler hum');
+    assert.ok(mock.createdSources.length >= srcBeforeJet + 1, 'jet flyby should emit high-altitude jetwash swell');
+
+    // Immediate duplicate jet flyby is cooldown-gated so overhead planes never stack loudly
+    const srcAfterFirstJet = mock.createdSources.length;
+    sfx.playJetFlyby(0.25);
+    assert.equal(mock.createdSources.length, srcAfterFirstJet);
+  } finally {
+    sfx.setSfxEnabled(true);
+    sfx.setMuted(false);
+    mock.restore();
+  }
+});

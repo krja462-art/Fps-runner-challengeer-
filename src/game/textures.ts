@@ -620,14 +620,20 @@ export function updateApexArenaBillboard(
   texture.needsUpdate = true;
 }
 
-export function createProceduralTextures(maxAnisotropy: number, isMobile = false): ProceduralTextures {
+export function createProceduralTextures(
+  maxAnisotropy: number,
+  isMobile = false,
+  maxTextureDimension = 2048,
+): ProceduralTextures {
   const hdScale = isMobile ? 1 : 2;
-  // 1. Ultra-HD Rain-Slicked 3-Lane Cyber-Metro Asphalt Road Albedo (1024x2048 desktop / 512x1024 mobile)
+  // On 4GB Android phones (1024px maxTextureDimension), build road maps at native 1024x1024 so TextureManager never halves horizontal lane sharpness
+  const roadScaleY = hdScale === 2 && maxTextureDimension <= 1024 ? 1 : hdScale;
+  // 1. Ultra-HD Rain-Slicked 3-Lane Cyber-Metro Asphalt Road Albedo (1024x2048 high / 1024x1024 4GB mobile / 512x1024 ultra-low)
   const roadCanvas = document.createElement('canvas');
   roadCanvas.width = 512 * hdScale;
-  roadCanvas.height = 1024 * hdScale;
+  roadCanvas.height = 1024 * roadScaleY;
   const rctx = roadCanvas.getContext('2d')!;
-  rctx.scale(hdScale, hdScale);
+  rctx.scale(hdScale, roadScaleY);
   const roadBaseGrad = rctx.createLinearGradient(0, 0, 512, 0);
   roadBaseGrad.addColorStop(0, '#0d121c');
   roadBaseGrad.addColorStop(0.14, '#131926');
@@ -769,38 +775,38 @@ export function createProceduralTextures(maxAnisotropy: number, isMobile = false
   rctx.fillStyle = 'rgba(14, 18, 24, 0.42)';
   rctx.fillRect(491, 0, 4, 1024);
 
-  // Razor-sharp weathered thermoplastic white highway dashed lane dividers + reflective Cat's-Eye studs
+  // Razor-sharp thermoplastic pure-white highway dashed lane dividers + high-contrast dark bevels & Cat's-Eye studs
   for (let y = 24; y < 1024; y += 128) {
-    rctx.fillStyle = 'rgba(241, 245, 249, 0.94)';
+    rctx.fillStyle = 'rgba(4, 7, 12, 0.58)';
+    rctx.fillRect(179.5, y - 1, 11, 74);
+    rctx.fillRect(323.5, y - 1, 11, 74);
+    rctx.fillStyle = '#f8fafc';
     rctx.fillRect(181, y, 8, 72);
     rctx.fillRect(325, y, 8, 72);
-    // Raised thermoplastic paint catchlight bevel
-    rctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
-    rctx.fillRect(181, y, 2, 72);
-    rctx.fillRect(325, y, 2, 72);
-    rctx.fillStyle = 'rgba(6, 10, 16, 0.35)';
-    rctx.fillRect(188.5, y, 1.5, 72);
-    rctx.fillRect(332.5, y, 1.5, 72);
+    // Raised thermoplastic paint crisp edge catchlight
+    rctx.fillStyle = '#ffffff';
+    rctx.fillRect(181, y, 2.2, 72);
+    rctx.fillRect(325, y, 2.2, 72);
     // Subtle dark rubber tire-scuff wear over painted lane dashes
-    rctx.fillStyle = 'rgba(12, 16, 22, 0.22)';
-    rctx.fillRect(181, y + 18, 8, 10);
-    rctx.fillRect(325, y + 44, 8, 12);
+    rctx.fillStyle = 'rgba(12, 16, 22, 0.14)';
+    rctx.fillRect(181, y + 18, 8, 8);
+    rctx.fillRect(325, y + 44, 8, 9);
 
     // Photorealistic raised Cat's-Eye highway reflector studs between lane dashes & shoulders
     const studY = (y + 98) % 1024;
     for (const sx of [185, 329]) {
-      rctx.fillStyle = '#090e18';
-      rctx.fillRect(sx - 4.5, studY - 3.5, 9, 7);
-      rctx.fillStyle = '#64748b';
+      rctx.fillStyle = '#060a12';
+      rctx.fillRect(sx - 4.8, studY - 3.6, 9.6, 7.2);
+      rctx.fillStyle = '#94a3b8';
       rctx.fillRect(sx - 3.5, studY - 2.5, 7, 5);
-      rctx.fillStyle = '#f0f9ff';
+      rctx.fillStyle = '#ffffff';
       rctx.fillRect(sx - 2.5, studY - 1.3, 5, 2.6);
     }
     // Amber outer shoulder reflector studs
-    rctx.fillStyle = '#0f172a';
+    rctx.fillStyle = '#0a101d';
     rctx.fillRect(19, studY - 3.2, 7.5, 6.4);
     rctx.fillRect(485.5, studY - 3.2, 7.5, 6.4);
-    rctx.fillStyle = '#fbbf24';
+    rctx.fillStyle = '#fde047';
     rctx.fillRect(20.5, studY - 1.5, 4.5, 3);
     rctx.fillRect(487, studY - 1.5, 4.5, 3);
   }
@@ -882,11 +888,12 @@ export function createProceduralTextures(maxAnisotropy: number, isMobile = false
   roadAlbedo.magFilter = THREE.LinearFilter;
   roadAlbedo.anisotropy = maxAnisotropy;
 
-  // 2. 512x1024 Wet Rainwater Sheen & Glossy Paint Roughness Map (1:1 UV aligned, 75% lower VRAM bandwidth)
+  // 2. HD Wet Rainwater Sheen & Glossy Paint Roughness Map (1:1 UV aligned to roadAlbedo)
   const roughCanvas = document.createElement('canvas');
-  roughCanvas.width = 512;
-  roughCanvas.height = 1024;
+  roughCanvas.width = 512 * hdScale;
+  roughCanvas.height = 1024 * roadScaleY;
   const rgctx = roughCanvas.getContext('2d')!;
+  rgctx.scale(hdScale, roadScaleY);
   // Coarse dry asphalt base
   rgctx.fillStyle = '#c8c8c8';
   rgctx.fillRect(0, 0, 512, 1024);
@@ -937,11 +944,12 @@ export function createProceduralTextures(maxAnisotropy: number, isMobile = false
   roadRoughness.repeat.set(1, 1);
   roadRoughness.anisotropy = maxAnisotropy;
 
-  // 3. 512x1024 Aligned Asphalt Relief Bump Map (raised thermoplastic paint, ruts, joints, grates & embossed manholes)
+  // 3. HD Aligned Asphalt Relief Bump Map (raised thermoplastic paint, ruts, joints, grates & embossed manholes)
   const bumpCanvas = document.createElement('canvas');
-  bumpCanvas.width = 512;
-  bumpCanvas.height = 1024;
+  bumpCanvas.width = 512 * hdScale;
+  bumpCanvas.height = 1024 * roadScaleY;
   const bctx = bumpCanvas.getContext('2d')!;
+  bctx.scale(hdScale, roadScaleY);
   bctx.fillStyle = '#808080';
   bctx.fillRect(0, 0, 512, 1024);
   // Fine mineral granite micro-relief
@@ -1077,10 +1085,10 @@ export function createProceduralTextures(maxAnisotropy: number, isMobile = false
   sidewalkAlbedo.anisotropy = maxAnisotropy;
 
   const swBumpCanvas = document.createElement('canvas');
-  swBumpCanvas.width = 512;
-  swBumpCanvas.height = 512;
+  swBumpCanvas.width = 512 * hdScale;
+  swBumpCanvas.height = 512 * hdScale;
   const swb = swBumpCanvas.getContext('2d')!;
-  swb.scale(2, 2);
+  swb.scale(2 * hdScale, 2 * hdScale);
   swb.fillStyle = '#a4a4a4';
   swb.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 2400; i++) {
@@ -1185,12 +1193,12 @@ export function createProceduralTextures(maxAnisotropy: number, isMobile = false
   busSide.colorSpace = THREE.SRGBColorSpace;
   busSide.anisotropy = maxAnisotropy;
 
-  // 6. Photorealistic Weathered Industrial Safety Hazard Steel Plate (512x256 HD)
+  // 6. Photorealistic HD Industrial Safety Hazard Steel Plate (1024x512 HD / 512x256 compact)
   const hazCanvas = document.createElement('canvas');
-  hazCanvas.width = 512;
-  hazCanvas.height = 256;
+  hazCanvas.width = 512 * hdScale;
+  hazCanvas.height = 256 * hdScale;
   const hctx = hazCanvas.getContext('2d')!;
-  hctx.scale(2, 2);
+  hctx.scale(2 * hdScale, 2 * hdScale);
   // Dark brushed carbon-steel base plate
   const hazBaseGrad = hctx.createLinearGradient(0, 0, 0, 128);
   hazBaseGrad.addColorStop(0, '#222731');
@@ -1198,11 +1206,11 @@ export function createProceduralTextures(maxAnisotropy: number, isMobile = false
   hazBaseGrad.addColorStop(1, '#10141c');
   hctx.fillStyle = hazBaseGrad;
   hctx.fillRect(0, 0, 256, 128);
-  // Weathered reflective safety amber-yellow diagonal hazard chevrons
+  // Crisp high-visibility retro-reflective amber-gold diagonal hazard chevrons
   const stripeGrad = hctx.createLinearGradient(0, 0, 0, 128);
-  stripeGrad.addColorStop(0, '#e5a928');
-  stripeGrad.addColorStop(0.55, '#c98818');
-  stripeGrad.addColorStop(1, '#9a6310');
+  stripeGrad.addColorStop(0, '#fbbf24');
+  stripeGrad.addColorStop(0.5, '#f59e0b');
+  stripeGrad.addColorStop(1, '#b45309');
   hctx.fillStyle = stripeGrad;
   for (let x = -128; x < 384; x += 48) {
     hctx.beginPath();
@@ -1212,6 +1220,10 @@ export function createProceduralTextures(maxAnisotropy: number, isMobile = false
     hctx.lineTo(x + 42, 116);
     hctx.closePath();
     hctx.fill();
+    // Crisp dark edge outline & bright reflective sheen lip on each chevron
+    hctx.strokeStyle = 'rgba(8, 10, 16, 0.72)';
+    hctx.lineWidth = 1.25;
+    hctx.stroke();
   }
   // Brushed industrial gunmetal top/bottom steel frame rails & rivets
   hctx.fillStyle = '#2d3542';
@@ -1363,18 +1375,20 @@ export function createProceduralTextures(maxAnisotropy: number, isMobile = false
   buildingGlass.magFilter = THREE.LinearFilter;
   buildingGlass.anisotropy = maxAnisotropy;
 
-  // 7b. 512x512 Glass Curtain-Wall Extruded Mullion Bump & Specular Roughness Maps (1:1 UV matched)
+  // 7b. HD Glass Curtain-Wall Extruded Mullion Bump & Specular Roughness Maps (1:1 UV matched)
   const glassBumpCanvas = document.createElement('canvas');
-  glassBumpCanvas.width = 512;
-  glassBumpCanvas.height = 512;
+  glassBumpCanvas.width = 512 * hdScale;
+  glassBumpCanvas.height = 512 * hdScale;
   const gbctx = glassBumpCanvas.getContext('2d')!;
+  gbctx.scale(hdScale, hdScale);
   gbctx.fillStyle = '#202020'; // Deeply recessed glass panes
   gbctx.fillRect(0, 0, 512, 512);
 
   const glassRoughCanvas = document.createElement('canvas');
-  glassRoughCanvas.width = 512;
-  glassRoughCanvas.height = 512;
+  glassRoughCanvas.width = 512 * hdScale;
+  glassRoughCanvas.height = 512 * hdScale;
   const grctx = glassRoughCanvas.getContext('2d')!;
+  grctx.scale(hdScale, hdScale);
   grctx.fillStyle = '#101010'; // Mirror-smooth architectural curtain glass
   grctx.fillRect(0, 0, 512, 512);
 
@@ -1492,18 +1506,20 @@ export function createProceduralTextures(maxAnisotropy: number, isMobile = false
   buildingConcrete.magFilter = THREE.LinearFilter;
   buildingConcrete.anisotropy = maxAnisotropy;
 
-  // 8b. 512x512 Architectural Masonry Relief Bump & Window-Glass Roughness Maps (1:1 UV matched)
+  // 8b. HD Architectural Masonry Relief Bump & Window-Glass Roughness Maps (1:1 UV matched)
   const concBumpCanvas = document.createElement('canvas');
-  concBumpCanvas.width = 512;
-  concBumpCanvas.height = 512;
+  concBumpCanvas.width = 512 * hdScale;
+  concBumpCanvas.height = 512 * hdScale;
   const cbctx = concBumpCanvas.getContext('2d')!;
+  cbctx.scale(hdScale, hdScale);
   cbctx.fillStyle = '#9a9a9a'; // Masonry wall surface
   cbctx.fillRect(0, 0, 512, 512);
 
   const concRoughCanvas = document.createElement('canvas');
-  concRoughCanvas.width = 512;
-  concRoughCanvas.height = 512;
+  concRoughCanvas.width = 512 * hdScale;
+  concRoughCanvas.height = 512 * hdScale;
   const crctx = concRoughCanvas.getContext('2d')!;
+  crctx.scale(hdScale, hdScale);
   crctx.fillStyle = '#c8c8c8'; // Matte architectural stone
   crctx.fillRect(0, 0, 512, 512);
 
@@ -1561,21 +1577,36 @@ export function createProceduralTextures(maxAnisotropy: number, isMobile = false
   ];
   const neonSigns = signSpecs.map((spec) => {
     const sc = document.createElement('canvas');
-    sc.width = 512;
-    sc.height = 256;
+    sc.width = 512 * hdScale;
+    sc.height = 256 * hdScale;
     const sctx = sc.getContext('2d')!;
-    sctx.scale(2, 2);
-    sctx.fillStyle = spec.bg;
+    sctx.scale(2 * hdScale, 2 * hdScale);
+    const panelGrad = sctx.createLinearGradient(0, 0, 0, 128);
+    panelGrad.addColorStop(0, spec.bg);
+    panelGrad.addColorStop(0.5, '#070c18');
+    panelGrad.addColorStop(1, spec.bg);
+    sctx.fillStyle = panelGrad;
     sctx.fillRect(0, 0, 256, 128);
+    // Crisp brushed aluminum micro-scan grid & double LED neon bezel
+    sctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+    for (let gy = 14; gy < 114; gy += 6) {
+      sctx.fillRect(14, gy, 228, 1);
+    }
     sctx.strokeStyle = spec.border;
-    sctx.lineWidth = 6;
-    sctx.strokeRect(8, 8, 240, 112);
-    sctx.fillStyle = spec.accent;
-    sctx.font = 'bold 34px sans-serif';
+    sctx.lineWidth = 5;
+    sctx.strokeRect(7, 7, 242, 114);
+    sctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+    sctx.lineWidth = 1.25;
+    sctx.strokeRect(13, 13, 230, 102);
+    // Razor-sharp shadowed typography
     sctx.textAlign = 'center';
-    sctx.fillText(spec.label, 128, 62);
+    sctx.font = '900 32px sans-serif';
+    sctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
+    sctx.fillText(spec.label, 129.5, 64.5);
+    sctx.fillStyle = spec.accent;
+    sctx.fillText(spec.label, 128, 63);
     sctx.fillStyle = '#f8fafc';
-    sctx.font = 'bold 18px sans-serif';
+    sctx.font = '800 17px monospace';
     sctx.fillText(spec.sub, 128, 96);
     const tex = new THREE.CanvasTexture(sc);
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -1688,11 +1719,12 @@ export function createProceduralTextures(maxAnisotropy: number, isMobile = false
   const nailAlbedo = new THREE.CanvasTexture(nailCanvas);
   nailAlbedo.colorSpace = THREE.SRGBColorSpace;
 
-  // 11. Athletic Tech-Jacket Ripstop Sleeve Fabric Texture (256x256)
+  // 11. Athletic Tech-Jacket Ripstop Sleeve Fabric Texture (512x512 HD / 256x256 compact)
   const slCanvas = document.createElement('canvas');
-  slCanvas.width = 256;
-  slCanvas.height = 256;
+  slCanvas.width = 256 * hdScale;
+  slCanvas.height = 256 * hdScale;
   const slctx = slCanvas.getContext('2d')!;
+  slctx.scale(hdScale, hdScale);
   slctx.fillStyle = '#1b2434';
   slctx.fillRect(0, 0, 256, 256);
   slctx.fillStyle = 'rgba(255,255,255,0.045)';
@@ -1717,11 +1749,12 @@ export function createProceduralTextures(maxAnisotropy: number, isMobile = false
   sleeveAlbedo.wrapS = THREE.RepeatWrapping;
   sleeveAlbedo.wrapT = THREE.RepeatWrapping;
 
-  // 12. Cyber-Runner Smartwatch Dial Texture
+  // 12. Cyber-Runner Smartwatch Dial Texture (256x256 HD)
   const wCanvas = document.createElement('canvas');
-  wCanvas.width = 128;
-  wCanvas.height = 128;
+  wCanvas.width = 128 * hdScale;
+  wCanvas.height = 128 * hdScale;
   const wctx = wCanvas.getContext('2d')!;
+  wctx.scale(hdScale, hdScale);
   wctx.fillStyle = '#061224';
   wctx.fillRect(0, 0, 128, 128);
   wctx.strokeStyle = '#00f0ff';
@@ -1739,11 +1772,12 @@ export function createProceduralTextures(maxAnisotropy: number, isMobile = false
   const watchFace = new THREE.CanvasTexture(wCanvas);
   watchFace.colorSpace = THREE.SRGBColorSpace;
 
-  // 13. Realistic Furrowed Tree Bark Albedo & Bump Maps (256x256)
+  // 13. Realistic Furrowed Tree Bark Albedo & Bump Maps (512x512 HD)
   const barkCanvas = document.createElement('canvas');
-  barkCanvas.width = 256;
-  barkCanvas.height = 256;
+  barkCanvas.width = 256 * hdScale;
+  barkCanvas.height = 256 * hdScale;
   const bkctx = barkCanvas.getContext('2d')!;
+  bkctx.scale(hdScale, hdScale);
   bkctx.fillStyle = '#4e372a';
   bkctx.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 420; i++) {
@@ -1760,9 +1794,10 @@ export function createProceduralTextures(maxAnisotropy: number, isMobile = false
   barkAlbedo.repeat.set(2, 2);
 
   const barkBumpCanvas = document.createElement('canvas');
-  barkBumpCanvas.width = 256;
-  barkBumpCanvas.height = 256;
+  barkBumpCanvas.width = 256 * hdScale;
+  barkBumpCanvas.height = 256 * hdScale;
   const bkb = barkBumpCanvas.getContext('2d')!;
+  bkb.scale(hdScale, hdScale);
   bkb.fillStyle = '#808080';
   bkb.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 420; i++) {
@@ -1777,17 +1812,19 @@ export function createProceduralTextures(maxAnisotropy: number, isMobile = false
   barkBump.wrapT = THREE.RepeatWrapping;
   barkBump.repeat.set(2, 2);
 
-  // 14. Botanical Leaf Cluster Albedo & Bump Maps (crisp dense individual leaves over shaded interior gaps)
+  // 14. Botanical Leaf Cluster Albedo & Bump Maps (512x512 HD crisp individual leaves)
   const folCanvas = document.createElement('canvas');
-  folCanvas.width = 256;
-  folCanvas.height = 256;
+  folCanvas.width = 256 * hdScale;
+  folCanvas.height = 256 * hdScale;
   const fctx = folCanvas.getContext('2d')!;
+  fctx.scale(hdScale, hdScale);
   fctx.fillStyle = '#222824';
   fctx.fillRect(0, 0, 256, 256);
   const folBumpCanvas = document.createElement('canvas');
-  folBumpCanvas.width = 256;
-  folBumpCanvas.height = 256;
+  folBumpCanvas.width = 256 * hdScale;
+  folBumpCanvas.height = 256 * hdScale;
   const fbctx = folBumpCanvas.getContext('2d')!;
+  fbctx.scale(hdScale, hdScale);
   fbctx.fillStyle = '#2c2c2c';
   fbctx.fillRect(0, 0, 256, 256);
 
@@ -1980,9 +2017,10 @@ export function createProceduralTextures(maxAnisotropy: number, isMobile = false
   robotArmorAlbedo.anisotropy = maxAnisotropy;
 
   const robBumpCanvas = document.createElement('canvas');
-  robBumpCanvas.width = 512;
-  robBumpCanvas.height = 512;
+  robBumpCanvas.width = 512 * hdScale;
+  robBumpCanvas.height = 512 * hdScale;
   const rbb = robBumpCanvas.getContext('2d')!;
+  rbb.scale(hdScale, hdScale);
   rbb.fillStyle = '#929292';
   rbb.fillRect(0, 0, 512, 512);
   // Brushed grain + recessed hex band in bump heightmap
@@ -2241,11 +2279,12 @@ export function createProceduralTextures(maxAnisotropy: number, isMobile = false
   runicGlyph.wrapS = THREE.RepeatWrapping;
   runicGlyph.wrapT = THREE.RepeatWrapping;
 
-  // 21. Colorful Classic Sidewalk Cafe Striped Umbrella Canopy Texture
+  // 21. Colorful Classic Sidewalk Cafe Striped Umbrella Canopy Texture (512x256 HD)
   const umbCanvas = document.createElement('canvas');
-  umbCanvas.width = 256;
-  umbCanvas.height = 128;
+  umbCanvas.width = 256 * hdScale;
+  umbCanvas.height = 128 * hdScale;
   const uctx = umbCanvas.getContext('2d')!;
+  uctx.scale(hdScale, hdScale);
   const stripeColors = ['#dc2626', '#fffbeb', '#0284c7', '#fffbeb', '#16a34a', '#fffbeb', '#f59e0b', '#fffbeb'];
   const sw = 256 / stripeColors.length;
   for (let i = 0; i < stripeColors.length; i++) {
@@ -2258,11 +2297,12 @@ export function createProceduralTextures(maxAnisotropy: number, isMobile = false
   cafeUmbrella.colorSpace = THREE.SRGBColorSpace;
   cafeUmbrella.wrapS = THREE.RepeatWrapping;
 
-  // 21b. Classic Colorful Striped Storefront Awning Texture
+  // 21b. Classic Colorful Striped Storefront Awning Texture (512x128 HD)
   const awnCanvas = document.createElement('canvas');
-  awnCanvas.width = 256;
-  awnCanvas.height = 64;
+  awnCanvas.width = 256 * hdScale;
+  awnCanvas.height = 64 * hdScale;
   const actx = awnCanvas.getContext('2d')!;
+  actx.scale(hdScale, hdScale);
   for (let i = 0; i < 8; i++) {
     actx.fillStyle = i % 2 === 0 ? '#ffffff' : '#e2e8f0';
     actx.fillRect(i * 32, 0, 16, 64);
@@ -2286,11 +2326,12 @@ export function createProceduralTextures(maxAnisotropy: number, isMobile = false
   sectorBillboard.colorSpace = THREE.SRGBColorSpace;
   sectorBillboard.anisotropy = maxAnisotropy;
 
-  // 23. Holographic Metro Information Kiosk Display Texture (256x384)
+  // 23. Holographic Metro Information Kiosk Display Texture (512x768 HD)
   const holoCanvas = document.createElement('canvas');
-  holoCanvas.width = 256;
-  holoCanvas.height = 384;
+  holoCanvas.width = 256 * hdScale;
+  holoCanvas.height = 384 * hdScale;
   const hktx = holoCanvas.getContext('2d')!;
+  hktx.scale(hdScale, hdScale);
   const hkGrad = hktx.createLinearGradient(0, 0, 0, 384);
   hkGrad.addColorStop(0, 'rgba(8, 36, 72, 0.92)');
   hkGrad.addColorStop(0.5, 'rgba(12, 62, 108, 0.85)');
@@ -2602,11 +2643,12 @@ export function createProceduralTextures(maxAnisotropy: number, isMobile = false
     monorailDigitalSide,
   ];
 
-  // 28. Showroom Forged Diagonal 2x2 Twill Carbon-Fiber Weave (256x256 seamless tiling for car aero parts)
+  // 28. Showroom Forged Diagonal 2x2 Twill Carbon-Fiber Weave (512x512 HD seamless tiling for car aero parts)
   const cfCanvas = document.createElement('canvas');
-  cfCanvas.width = 256;
-  cfCanvas.height = 256;
+  cfCanvas.width = 256 * hdScale;
+  cfCanvas.height = 256 * hdScale;
   const cfctx = cfCanvas.getContext('2d')!;
+  cfctx.scale(hdScale, hdScale);
   cfctx.fillStyle = '#0b0e14';
   cfctx.fillRect(0, 0, 256, 256);
   const cell = 8;
@@ -2615,14 +2657,14 @@ export function createProceduralTextures(maxAnisotropy: number, isMobile = false
       const diag = ((x / cell + y / cell) & 3);
       if (diag === 0 || diag === 1) {
         const g = cfctx.createLinearGradient(x, y, x + cell, y + cell);
-        g.addColorStop(0, '#303948');
-        g.addColorStop(0.5, '#1d2430');
+        g.addColorStop(0, '#384355');
+        g.addColorStop(0.5, '#1f2735');
         g.addColorStop(1, '#10141c');
         cfctx.fillStyle = g;
       } else {
         const g = cfctx.createLinearGradient(x + cell, y, x, y + cell);
-        g.addColorStop(0, '#222936');
-        g.addColorStop(0.5, '#121720');
+        g.addColorStop(0, '#262e3d');
+        g.addColorStop(0.5, '#131922');
         g.addColorStop(1, '#090c12');
         cfctx.fillStyle = g;
       }
@@ -2635,11 +2677,12 @@ export function createProceduralTextures(maxAnisotropy: number, isMobile = false
   carbonWeave.wrapT = THREE.RepeatWrapping;
   carbonWeave.repeat.set(4, 2);
 
-  // 29. Reflective Metropolitan License Plate Texture (256x64 crisp automotive plate)
+  // 29. Reflective Metropolitan License Plate Texture (512x128 HD crisp automotive plate)
   const lpPlateCanvas = document.createElement('canvas');
-  lpPlateCanvas.width = 256;
-  lpPlateCanvas.height = 64;
+  lpPlateCanvas.width = 256 * hdScale;
+  lpPlateCanvas.height = 64 * hdScale;
   const lpp = lpPlateCanvas.getContext('2d')!;
+  lpp.scale(hdScale, hdScale);
   const plateGrad = lpp.createLinearGradient(0, 0, 0, 64);
   plateGrad.addColorStop(0, '#f8fafc');
   plateGrad.addColorStop(0.5, '#e2e8f0');
