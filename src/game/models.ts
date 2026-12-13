@@ -5355,7 +5355,10 @@ function buildRunicPylon(
  * Merges static child meshes sharing identical (material, castShadow, receiveShadow) into single
  * BufferGeometry batches so each 32m segment renders in ~10x fewer WebGL draw calls.
  */
-export function batchStaticSegmentGroup(group: THREE.Group): void {
+export function batchStaticSegmentGroup(
+  group: THREE.Group,
+  ignoreShadowFlags = false,
+): void {
   group.updateMatrixWorld(true);
   const buckets = new Map<
     string,
@@ -5413,13 +5416,15 @@ export function batchStaticSegmentGroup(group: THREE.Group): void {
     }
     cloned.applyMatrix4(obj.matrixWorld);
 
-    const key = `${mId}|${obj.castShadow ? 1 : 0}|${obj.receiveShadow ? 1 : 0}`;
+    const cast = ignoreShadowFlags ? false : obj.castShadow;
+    const recv = ignoreShadowFlags ? false : obj.receiveShadow;
+    const key = ignoreShadowFlags ? `${mId}` : `${mId}|${cast ? 1 : 0}|${recv ? 1 : 0}`;
     let bucket = buckets.get(key);
     if (!bucket) {
       bucket = {
         material: mat,
-        castShadow: obj.castShadow,
-        receiveShadow: obj.receiveShadow,
+        castShadow: cast,
+        receiveShadow: recv,
         geometries: [],
       };
       buckets.set(key, bucket);
@@ -5428,16 +5433,35 @@ export function batchStaticSegmentGroup(group: THREE.Group): void {
     meshesToRemove.push(obj);
   });
 
-  // Remove original individual static meshes and attach merged batches directly to segment root
+  // Remove original individual static meshes and prune now-empty static ancestor Groups
   for (const m of meshesToRemove) {
     m.parent?.remove(m);
   }
+  const pruneEmptyGroups = (node: THREE.Object3D): boolean => {
+    for (let i = node.children.length - 1; i >= 0; i--) {
+      const child = node.children[i];
+      if (pruneEmptyGroups(child)) {
+        node.remove(child);
+      }
+    }
+    return (
+      node !== group &&
+      node instanceof THREE.Group &&
+      node.children.length === 0 &&
+      !node.userData?.animated
+    );
+  };
+  pruneEmptyGroups(group);
+
   for (const b of buckets.values()) {
     const merged = b.geometries.length === 1 ? b.geometries[0] : mergeGeometries(b.geometries, false);
     if (merged) {
+      merged.computeBoundingSphere();
       const batchMesh = new THREE.Mesh(merged, b.material);
       batchMesh.castShadow = b.castShadow;
       batchMesh.receiveShadow = b.receiveShadow;
+      batchMesh.matrixAutoUpdate = false;
+      batchMesh.updateMatrix();
       group.add(batchMesh);
       if (b.geometries.length > 1) {
         for (const g of b.geometries) g.dispose();
@@ -5447,6 +5471,8 @@ export function batchStaticSegmentGroup(group: THREE.Group): void {
         const m = new THREE.Mesh(g, b.material);
         m.castShadow = b.castShadow;
         m.receiveShadow = b.receiveShadow;
+        m.matrixAutoUpdate = false;
+        m.updateMatrix();
         group.add(m);
       }
     }
@@ -5493,6 +5519,7 @@ export function buildTrackSegmentGroup(
   textures: ProceduralTextures,
   assets: SharedAssets,
   index: number,
+  isMobile = false,
 ): THREE.Group {
   const group = new THREE.Group();
 
@@ -5675,18 +5702,20 @@ export function buildTrackSegmentGroup(
     { x: 10.6, y: 0.17, z: 4.4, kind: 'kiosk', useSecondary: true },
   ];
 
-  if (index % 2 === 0) {
-    const holoRightB = buildHolographicKiosk(assets, 1, districtPrimaryMat, districtSecondaryMat, index + 2);
-    holoRightB.position.set(10.6, 0.17, -4.4);
-    holoRightB.rotation.y = -0.42;
-    group.add(holoRightB);
-    furnitureLightAnchors.push({ x: 10.6, y: 0.17, z: -4.4, kind: 'kiosk', useSecondary: false });
-  } else {
-    const holoLeftB = buildHolographicKiosk(assets, -1, districtSecondaryMat, districtPrimaryMat, index + 3);
-    holoLeftB.position.set(-10.6, 0.17, 4.4);
-    holoLeftB.rotation.y = 0.42;
-    group.add(holoLeftB);
-    furnitureLightAnchors.push({ x: -10.6, y: 0.17, z: 4.4, kind: 'kiosk', useSecondary: true });
+  if (!isMobile) {
+    if (index % 2 === 0) {
+      const holoRightB = buildHolographicKiosk(assets, 1, districtPrimaryMat, districtSecondaryMat, index + 2);
+      holoRightB.position.set(10.6, 0.17, -4.4);
+      holoRightB.rotation.y = -0.42;
+      group.add(holoRightB);
+      furnitureLightAnchors.push({ x: 10.6, y: 0.17, z: -4.4, kind: 'kiosk', useSecondary: false });
+    } else {
+      const holoLeftB = buildHolographicKiosk(assets, -1, districtSecondaryMat, districtPrimaryMat, index + 3);
+      holoLeftB.position.set(-10.6, 0.17, 4.4);
+      holoLeftB.rotation.y = 0.42;
+      group.add(holoLeftB);
+      furnitureLightAnchors.push({ x: -10.6, y: 0.17, z: 4.4, kind: 'kiosk', useSecondary: true });
+    }
   }
 
   // Paired Neon Benches & Digital Dustbins creating lived-in seating pockets on both footpaths every segment
@@ -5696,97 +5725,98 @@ export function buildTrackSegmentGroup(
   binLeftA.position.set(-7.15, 0.17, -2.5);
   binLeftA.rotation.y = 0.24;
 
-  const benchLeftB = buildNeonBench(assets, -1, districtSecondaryMat, districtPrimaryMat);
-  benchLeftB.position.set(-7.55, 0.17, -12.0);
-  const binLeftB = buildDigitalDustbin(assets, -1, districtSecondaryMat, index + 1);
-  binLeftB.position.set(-7.15, 0.17, 6.2);
-  binLeftB.rotation.y = 0.24;
-
   const benchRightA = buildNeonBench(assets, 1, districtSecondaryMat, districtPrimaryMat);
   benchRightA.position.set(7.55, 0.17, -4.6);
   const binRightA = buildDigitalDustbin(assets, 1, districtSecondaryMat, index + 2);
   binRightA.position.set(7.15, 0.17, -2.5);
   binRightA.rotation.y = -0.24;
 
-  const benchRightB = buildNeonBench(assets, 1, districtPrimaryMat, districtSecondaryMat);
-  benchRightB.position.set(7.55, 0.17, -12.0);
-  const binRightB = buildDigitalDustbin(assets, 1, districtPrimaryMat, index + 3);
-  binRightB.position.set(7.15, 0.17, 6.2);
-  binRightB.rotation.y = -0.24;
-
-  group.add(
-    benchLeftA,
-    binLeftA,
-    benchLeftB,
-    binLeftB,
-    benchRightA,
-    binRightA,
-    benchRightB,
-    binRightB,
-  );
+  group.add(benchLeftA, binLeftA, benchRightA, binRightA);
 
   furnitureLightAnchors.push(
     { x: -7.55, y: 0.17, z: -4.6, kind: 'bench', useSecondary: false },
     { x: -7.15, y: 0.17, z: -2.5, kind: 'bin', useSecondary: false },
-    { x: -7.55, y: 0.17, z: -12.0, kind: 'bench', useSecondary: true },
-    { x: -7.15, y: 0.17, z: 6.2, kind: 'bin', useSecondary: true },
     { x: 7.55, y: 0.17, z: -4.6, kind: 'bench', useSecondary: true },
     { x: 7.15, y: 0.17, z: -2.5, kind: 'bin', useSecondary: true },
-    { x: 7.55, y: 0.17, z: -12.0, kind: 'bench', useSecondary: false },
-    { x: 7.15, y: 0.17, z: 6.2, kind: 'bin', useSecondary: false },
   );
+
+  if (!isMobile) {
+    const benchLeftB = buildNeonBench(assets, -1, districtSecondaryMat, districtPrimaryMat);
+    benchLeftB.position.set(-7.55, 0.17, -12.0);
+    const binLeftB = buildDigitalDustbin(assets, -1, districtSecondaryMat, index + 1);
+    binLeftB.position.set(-7.15, 0.17, 6.2);
+    binLeftB.rotation.y = 0.24;
+
+    const benchRightB = buildNeonBench(assets, 1, districtPrimaryMat, districtSecondaryMat);
+    benchRightB.position.set(7.55, 0.17, -12.0);
+    const binRightB = buildDigitalDustbin(assets, 1, districtPrimaryMat, index + 3);
+    binRightB.position.set(7.15, 0.17, 6.2);
+    binRightB.rotation.y = -0.24;
+
+    group.add(benchLeftB, binLeftB, benchRightB, binRightB);
+    furnitureLightAnchors.push(
+      { x: -7.55, y: 0.17, z: -12.0, kind: 'bench', useSecondary: true },
+      { x: -7.15, y: 0.17, z: 6.2, kind: 'bin', useSecondary: true },
+      { x: 7.55, y: 0.17, z: -12.0, kind: 'bench', useSecondary: false },
+      { x: 7.15, y: 0.17, z: 6.2, kind: 'bin', useSecondary: false },
+    );
+  }
   group.userData.furnitureLightAnchors = furnitureLightAnchors;
 
-  // Soft color-matched radial ground glow pools under each street furniture asset (batched by material into 3 draw calls)
-  const kioskPoolGeo = new THREE.PlaneGeometry(4.6, 4.6);
-  const benchPoolGeo = new THREE.PlaneGeometry(3.8, 4.2);
-  const binPoolGeo = new THREE.PlaneGeometry(3.1, 3.3);
-  for (const anchor of furnitureLightAnchors) {
-    const poolGeo =
-      anchor.kind === 'kiosk'
-        ? kioskPoolGeo
-        : anchor.kind === 'bench'
-          ? benchPoolGeo
-          : binPoolGeo;
-    const poolMat =
-      anchor.kind === 'bin'
-        ? furnitureBinPoolMat
-        : anchor.useSecondary
-          ? furnitureSecondaryPoolMat
-          : furniturePrimaryPoolMat;
-    const poolMesh = new THREE.Mesh(poolGeo, poolMat);
-    poolMesh.rotation.x = -Math.PI / 2;
-    // Slight inward offset toward curb so soft ambient glow kisses the footpath and curb edge
-    const poolX = anchor.kind === 'kiosk' ? anchor.x * 0.94 : anchor.x * 0.92;
-    poolMesh.position.set(poolX, 0.19, anchor.z);
-    group.add(poolMesh);
+  // Soft color-matched radial ground glow pools under street furniture (skipped on mobile to eliminate heavy alpha overdraw)
+  if (!isMobile) {
+    const kioskPoolGeo = new THREE.PlaneGeometry(4.6, 4.6);
+    const benchPoolGeo = new THREE.PlaneGeometry(3.8, 4.2);
+    const binPoolGeo = new THREE.PlaneGeometry(3.1, 3.3);
+    for (const anchor of furnitureLightAnchors) {
+      const poolGeo =
+        anchor.kind === 'kiosk'
+          ? kioskPoolGeo
+          : anchor.kind === 'bench'
+            ? benchPoolGeo
+            : binPoolGeo;
+      const poolMat =
+        anchor.kind === 'bin'
+          ? furnitureBinPoolMat
+          : anchor.useSecondary
+            ? furnitureSecondaryPoolMat
+            : furniturePrimaryPoolMat;
+      const poolMesh = new THREE.Mesh(poolGeo, poolMat);
+      poolMesh.rotation.x = -Math.PI / 2;
+      // Slight inward offset toward curb so soft ambient glow kisses the footpath and curb edge
+      const poolX = anchor.kind === 'kiosk' ? anchor.x * 0.94 : anchor.x * 0.92;
+      poolMesh.position.set(poolX, 0.19, anchor.z);
+      group.add(poolMesh);
+    }
   }
 
-  // Curbside reflective safety bollards & classic red fire hydrant
-  for (const bz of [-12, -3.2, 5.2, 12.6]) {
-    const bolL = buildCurbBollard(assets, bz < 0);
-    bolL.position.set(-6.05, 0.17, bz);
-    const bolR = buildCurbBollard(assets, bz > 0);
-    bolR.position.set(6.05, 0.17, -bz);
-    group.add(bolL, bolR);
-  }
-  const hydrant = buildFireHydrant(assets);
-  hydrant.position.set(index % 2 === 0 ? -6.32 : 6.32, 0.17, -11.5);
-  group.add(hydrant);
+  // Curbside reflective safety bollards & classic red fire hydrant (trimmed on mobile for locked 60 FPS)
+  if (!isMobile) {
+    for (const bz of [-12, -3.2, 5.2, 12.6]) {
+      const bolL = buildCurbBollard(assets, bz < 0);
+      bolL.position.set(-6.05, 0.17, bz);
+      const bolR = buildCurbBollard(assets, bz > 0);
+      bolR.position.set(6.05, 0.17, -bz);
+      group.add(bolL, bolR);
+    }
+    const hydrant = buildFireHydrant(assets);
+    hydrant.position.set(index % 2 === 0 ? -6.32 : 6.32, 0.17, -11.5);
+    group.add(hydrant);
 
-  // Outdoor footpath Cafe Table & Striped Umbrella + Smart Vending Machines along storefront zone
-  if (index % 2 === 0) {
-    const cafeL = buildSidewalkCafeSet(assets, index);
-    cafeL.position.set(-12.2, 0.17, 10.6);
-    const vmR = buildVendingMachine(assets, 1, index);
-    vmR.position.set(12.6, 0.17, -9.8);
-    group.add(cafeL, vmR);
-  } else {
-    const cafeR = buildSidewalkCafeSet(assets, index + 1);
-    cafeR.position.set(12.2, 0.17, -10.6);
-    const vmL = buildVendingMachine(assets, -1, index + 1);
-    vmL.position.set(-12.6, 0.17, 9.8);
-    group.add(cafeR, vmL);
+    // Outdoor footpath Cafe Table & Striped Umbrella + Smart Vending Machines along storefront zone
+    if (index % 2 === 0) {
+      const cafeL = buildSidewalkCafeSet(assets, index);
+      cafeL.position.set(-12.2, 0.17, 10.6);
+      const vmR = buildVendingMachine(assets, 1, index);
+      vmR.position.set(12.6, 0.17, -9.8);
+      group.add(cafeL, vmR);
+    } else {
+      const cafeR = buildSidewalkCafeSet(assets, index + 1);
+      cafeR.position.set(12.2, 0.17, -10.6);
+      const vmL = buildVendingMachine(assets, -1, index + 1);
+      vmL.position.set(-12.6, 0.17, 9.8);
+      group.add(cafeR, vmL);
+    }
   }
 
   // Futuristic Cyber-Runic Energy Pylons flanking avenue plazas
@@ -5843,40 +5873,45 @@ export function buildTrackSegmentGroup(
   rightTower.position.set(19.5, 0, 4);
   group.add(leftTower, rightTower);
 
-  // 5. Second-Row Background Skyline Towers (no shadow casting for fast GPU shadow pass)
-  const bgLeftH = 42 + ((index * 23) % 28);
-  const bgRightH = 46 + ((index * 29) % 26);
-  const bgLeft = buildRealisticBuilding(
-    assets,
-    15,
-    bgLeftH,
-    20,
-    index % 3 === 0,
-    index + 3,
-    -1,
-    districtPrimaryMat,
-    districtSecondaryMat,
-  );
-  bgLeft.position.set(-37, 0, 6);
-  bgLeft.traverse((o) => {
-    if (o instanceof THREE.Mesh) o.castShadow = false;
-  });
-  const bgRight = buildRealisticBuilding(
-    assets,
-    15,
-    bgRightH,
-    20,
-    index % 3 !== 0,
-    index + 5,
-    1,
-    districtPrimaryMat,
-    districtSecondaryMat,
-  );
-  bgRight.position.set(37, 0, -6);
-  bgRight.traverse((o) => {
-    if (o instanceof THREE.Mesh) o.castShadow = false;
-  });
-  group.add(bgLeft, bgRight);
+  // 5. Second-Row Background Skyline Towers (no shadow casting; alternated on mobile to halve distant city geometry)
+  if (!isMobile || index % 2 === 0) {
+    const bgLeftH = 42 + ((index * 23) % 28);
+    const bgLeft = buildRealisticBuilding(
+      assets,
+      15,
+      bgLeftH,
+      20,
+      index % 3 === 0,
+      index + 3,
+      -1,
+      districtPrimaryMat,
+      districtSecondaryMat,
+    );
+    bgLeft.position.set(-37, 0, 6);
+    bgLeft.traverse((o) => {
+      if (o instanceof THREE.Mesh) o.castShadow = false;
+    });
+    group.add(bgLeft);
+  }
+  if (!isMobile || index % 2 === 1) {
+    const bgRightH = 46 + ((index * 29) % 26);
+    const bgRight = buildRealisticBuilding(
+      assets,
+      15,
+      bgRightH,
+      20,
+      index % 3 !== 0,
+      index + 5,
+      1,
+      districtPrimaryMat,
+      districtSecondaryMat,
+    );
+    bgRight.position.set(37, 0, -6);
+    bgRight.traverse((o) => {
+      if (o instanceof THREE.Mesh) o.castShadow = false;
+    });
+    group.add(bgRight);
+  }
 
   // 6. Technical City Overhead Cyber-Banner Arch, Dynamic Sector King Billboards & Illuminated Skybridge
   if (index % 3 === 1) {
@@ -5953,7 +5988,7 @@ export function buildTrackSegmentGroup(
   }
 
   // Batch all static meshes in the segment by material & shadow state for ultra-smooth 60fps rendering
-  batchStaticSegmentGroup(group);
+  batchStaticSegmentGroup(group, isMobile);
 
   // Attach lightweight dynamic/animated props AFTER static batching so they animate cleanly
   const floatingSigns: THREE.Group[] = [];
@@ -6270,11 +6305,7 @@ export function buildNeonGateGroup(
   group.userData.haloMat = haloMat;
   group.userData.floorGlowMat = floorGlowMat;
 
-  const frameArmorMat = new THREE.MeshStandardMaterial({
-    color: 0x151b28,
-    roughness: 0.38,
-    metalness: 0.78,
-  });
+  const frameArmorMat = assets.darkTrimMat;
 
   // 1. Left & Right Armored Sidewalk Footings + Heavy Tunnel Pylons (grounded flush at y = 0)
   const footingGeo = new THREE.BoxGeometry(1.18, 0.56, 2.35);
@@ -6416,32 +6447,11 @@ export function buildTrafficSignalGroup(
   const group = new THREE.Group();
   const dir = -side; // Points inward toward the roadway centerline
 
-  const poleMat = new THREE.MeshStandardMaterial({
-    color: 0x3b4454,
-    roughness: 0.34,
-    metalness: 0.78,
-  });
-  const housingMat = new THREE.MeshStandardMaterial({
-    color: 0x171b23,
-    roughness: 0.62,
-    metalness: 0.32,
-  });
-  const visorMat = new THREE.MeshStandardMaterial({
-    color: 0x131720,
-    roughness: 0.68,
-    metalness: 0.28,
-    side: THREE.DoubleSide,
-  });
-  const backplateBorderMat = new THREE.MeshStandardMaterial({
-    color: 0xeab308,
-    roughness: 0.44,
-    metalness: 0.25,
-  });
-  const hazardYellowMat = new THREE.MeshStandardMaterial({
-    color: 0xfacc15,
-    roughness: 0.42,
-    metalness: 0.15,
-  });
+  const poleMat = assets.steelMat;
+  const housingMat = assets.darkTrimMat;
+  const visorMat = assets.darkTrimMat;
+  const backplateBorderMat = assets.hazardMat;
+  const hazardYellowMat = assets.hazardMat;
 
   // Always-lit glowing RED signal lens + hot LED core + volumetric glow flare + subtle road red wash
   const redLensMat = new THREE.MeshStandardMaterial({
@@ -6695,16 +6705,8 @@ export function buildHazardWarningLightGroup(
 ): THREE.Group {
   const group = new THREE.Group();
 
-  const housingMat = new THREE.MeshStandardMaterial({
-    color: 0x1a1f2c,
-    roughness: 0.55,
-    metalness: 0.45,
-  });
-  const stripeMat = new THREE.MeshStandardMaterial({
-    color: 0xfacc15,
-    roughness: 0.42,
-    metalness: 0.15,
-  });
+  const housingMat = assets.darkTrimMat;
+  const stripeMat = assets.hazardMat;
 
   const makeStrobeMats = () => ({
     lens: new THREE.MeshStandardMaterial({

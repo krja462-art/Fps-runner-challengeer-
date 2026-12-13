@@ -1725,6 +1725,7 @@ export default function App() {
 
   useEffect(() => {
     if (!activeLevelUpId) return undefined;
+    soundEngine.unlock();
     soundEngine.playLevelUpFanfare(activeLevelUpTier);
     if (levelUpTimerRef.current !== null) {
       window.clearTimeout(levelUpTimerRef.current);

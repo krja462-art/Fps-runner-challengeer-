@@ -2318,7 +2318,7 @@ export class SoundEngine {
   }
 
   /**
-   * Tactile parkour hand-grab palm slap on barrier steel rail + athletic spring push-off whoosh.
+   * Tactile parkour hand-grab palm slap on barrier steel rail + cinematic athletic push-off sub-punch & air-cut whoosh.
    */
   public playBarrierVault(isTwoHand = false): void {
     const ctx = this.ensureContext();
@@ -2326,47 +2326,51 @@ export class SoundEngine {
     if (!ctx || !out || this.muted || !this.sfxEnabled) return;
     const now = ctx.currentTime;
 
-    // 1. Crisp palm-on-metal grip contact slap
+    // 1. Crisp palm-on-metal grip contact slap + athletic air-cut whoosh
     const slap = ctx.createBufferSource();
     slap.buffer = this.getSfxNoiseBuffer(ctx);
     const slapFilter = ctx.createBiquadFilter();
     slapFilter.type = 'bandpass';
     slapFilter.frequency.setValueAtTime(isTwoHand ? 1450 : 1750, now);
-    slapFilter.Q.setValueAtTime(1.8, now);
+    slapFilter.frequency.exponentialRampToValueAtTime(2800, now + 0.11);
+    slapFilter.Q.setValueAtTime(1.6, now);
     const slapGain = ctx.createGain();
-    slapGain.gain.setValueAtTime(isTwoHand ? 0.3 : 0.24, now);
-    slapGain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+    slapGain.gain.setValueAtTime(0.0008, now);
+    slapGain.gain.linearRampToValueAtTime(isTwoHand ? 0.28 : 0.23, now + 0.008);
+    slapGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.12);
     slap.connect(slapFilter);
     slapFilter.connect(slapGain);
     slapGain.connect(out);
     slap.start(now);
-    slap.stop(now + 0.085);
+    slap.stop(now + 0.13);
 
-    // 2. Solid metallic rail resonance thump
+    // 2. Solid metallic rail resonance + cinematic kinetic sub-punch
     const rail = ctx.createOscillator();
     const railGain = ctx.createGain();
     rail.type = 'triangle';
-    rail.frequency.setValueAtTime(isTwoHand ? 230 : 280, now);
-    rail.frequency.exponentialRampToValueAtTime(92, now + 0.08);
-    railGain.gain.setValueAtTime(0.24, now);
-    railGain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+    rail.frequency.setValueAtTime(isTwoHand ? 220 : 268, now);
+    rail.frequency.exponentialRampToValueAtTime(64, now + 0.11);
+    railGain.gain.setValueAtTime(0.0008, now);
+    railGain.gain.linearRampToValueAtTime(0.24, now + 0.008);
+    railGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.125);
     rail.connect(railGain);
     railGain.connect(out);
     rail.start(now);
-    rail.stop(now + 0.095);
+    rail.stop(now + 0.135);
 
     // 3. Athletic upward vault push-off surge
     const surge = ctx.createOscillator();
     const surgeGain = ctx.createGain();
     surge.type = 'sine';
-    surge.frequency.setValueAtTime(240, now + 0.03);
-    surge.frequency.exponentialRampToValueAtTime(isTwoHand ? 760 : 680, now + 0.17);
-    surgeGain.gain.setValueAtTime(0.2, now + 0.03);
-    surgeGain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+    surge.frequency.setValueAtTime(240, now + 0.025);
+    surge.frequency.exponentialRampToValueAtTime(isTwoHand ? 780 : 690, now + 0.18);
+    surgeGain.gain.setValueAtTime(0.0008, now + 0.025);
+    surgeGain.gain.linearRampToValueAtTime(0.18, now + 0.042);
+    surgeGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.2);
     surge.connect(surgeGain);
     surgeGain.connect(out);
-    surge.start(now + 0.03);
-    surge.stop(now + 0.2);
+    surge.start(now + 0.025);
+    surge.stop(now + 0.21);
   }
 
   /**
@@ -2463,14 +2467,28 @@ export class SoundEngine {
     src.start(now);
     src.stop(endT + 0.02);
 
-    // 2. Crisp electric near-miss harmonic flash ping
+    // 2. Cinematic Doppler air-pressure sub-thump (gives thrilling movie close-call punch)
+    const pressure = ctx.createOscillator();
+    const prGain = ctx.createGain();
+    pressure.type = 'sine';
+    pressure.frequency.setValueAtTime(118 + clamped * 28, now + 0.01);
+    pressure.frequency.exponentialRampToValueAtTime(42, now + 0.16);
+    prGain.gain.setValueAtTime(0.0008, now + 0.01);
+    prGain.gain.linearRampToValueAtTime(0.18, now + 0.025);
+    prGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.175);
+    pressure.connect(prGain);
+    prGain.connect(out);
+    pressure.start(now + 0.01);
+    pressure.stop(now + 0.185);
+
+    // 3. Crisp electric near-miss harmonic flash ping
     const ping = ctx.createOscillator();
     const pGain = ctx.createGain();
     ping.type = 'triangle';
     ping.frequency.setValueAtTime(1320 + clamped * 280, now + 0.02);
     ping.frequency.exponentialRampToValueAtTime(780, now + 0.14);
     pGain.gain.setValueAtTime(0.001, now + 0.02);
-    pGain.gain.linearRampToValueAtTime(0.14, now + 0.035);
+    pGain.gain.linearRampToValueAtTime(0.13, now + 0.035);
     pGain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
     ping.connect(pGain);
     pGain.connect(out);
@@ -2563,18 +2581,60 @@ export class SoundEngine {
     const ctx = this.ensureContext();
     const out = this.sfxGain ?? this.masterGain;
     if (!ctx || !out || this.muted || !this.sfxEnabled) return;
+    if (!this.allowSfxVoice('shield_save', ctx, 0.15)) return;
     const now = ctx.currentTime;
+
+    // 1. Cinematic plasma shockwave sub-boom
+    const sub = ctx.createOscillator();
+    const subGain = ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(148, now);
+    sub.frequency.exponentialRampToValueAtTime(38, now + 0.34);
+    subGain.gain.setValueAtTime(0.0008, now);
+    subGain.gain.linearRampToValueAtTime(0.26, now + 0.01);
+    subGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.36);
+    sub.connect(subGain);
+    subGain.connect(out);
+    sub.start(now);
+    sub.stop(now + 0.38);
+
+    // 2. Filtered resonant energy-shield deflection sweep (zero raw clipping)
     const osc = ctx.createOscillator();
+    const lp = ctx.createBiquadFilter();
     const gain = ctx.createGain();
     osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(620, now);
-    osc.frequency.exponentialRampToValueAtTime(110, now + 0.28);
-    gain.gain.setValueAtTime(0.32, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
-    osc.connect(gain);
+    osc.frequency.setValueAtTime(640, now);
+    osc.frequency.exponentialRampToValueAtTime(118, now + 0.3);
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(2400, now);
+    lp.frequency.exponentialRampToValueAtTime(360, now + 0.3);
+    lp.Q.setValueAtTime(2.2, now);
+    gain.gain.setValueAtTime(0.0008, now);
+    gain.gain.linearRampToValueAtTime(0.18, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.32);
+    osc.connect(lp);
+    lp.connect(gain);
     gain.connect(out);
     osc.start(now);
-    osc.stop(now + 0.31);
+    osc.stop(now + 0.34);
+
+    // 3. Crystalline plasma-glass disperse shimmer
+    const disperse = ctx.createBufferSource();
+    disperse.buffer = this.getSfxNoiseBuffer(ctx);
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(3200, now + 0.02);
+    bp.frequency.exponentialRampToValueAtTime(980, now + 0.28);
+    bp.Q.setValueAtTime(1.8, now + 0.02);
+    const dGain = ctx.createGain();
+    dGain.gain.setValueAtTime(0.0008, now + 0.02);
+    dGain.gain.linearRampToValueAtTime(0.14, now + 0.038);
+    dGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.3);
+    disperse.connect(bp);
+    bp.connect(dGain);
+    dGain.connect(out);
+    disperse.start(now + 0.02);
+    disperse.stop(now + 0.32);
   }
 
   public playCrownDethrone(): void {
@@ -2607,9 +2667,11 @@ export class SoundEngine {
   }
 
   /**
-   * Celebratory multi-layered Web Audio rank-up / level-up fanfare:
-   * warm rising sub-bass lift + ascending heroic major-9th arpeggio + airy shimmer sweep.
-   * Respects mute and SFX settings toggles cleanly.
+   * Studio Action-Cinematic Level-Up / Rank-Up Fanfare SFX:
+   * - Tight ascending air riser slamming into a Hollywood theatrical sub-bass drop
+   * - Detuned filtered orchestral brass fifth/octave power swell
+   * - Ascending heroic major-9th victory arpeggio scaled by rank tier
+   * - Triumphant power-chord bloom + crystalline stardust shimmer tail
    */
   public playLevelUpFanfare(tierIndex = 2): void {
     const ctx = this.ensureContext();
@@ -2617,46 +2679,79 @@ export class SoundEngine {
     if (!ctx || !out || this.muted || !this.sfxEnabled) return;
     const now = ctx.currentTime;
     const clampedTier = Math.max(2, Math.min(6, Math.floor(tierIndex)));
-    const pitchShift = 1 + (clampedTier - 2) * 0.04;
+    const pitchShift = 1 + (clampedTier - 2) * 0.038;
 
-    // 0. Tight tactical sub-impact transient for authoritative action punch
+    // 0a. Tight cinematic air riser leading into Beat-1 impact
+    const riser = ctx.createBufferSource();
+    riser.buffer = this.getSfxNoiseBuffer(ctx);
+    const riserBp = ctx.createBiquadFilter();
+    riserBp.type = 'bandpass';
+    riserBp.frequency.setValueAtTime(420, now);
+    riserBp.frequency.exponentialRampToValueAtTime(2800, now + 0.085);
+    riserBp.Q.setValueAtTime(1.8, now);
+    const riserGain = ctx.createGain();
+    riserGain.gain.setValueAtTime(0.0008, now);
+    riserGain.gain.linearRampToValueAtTime(0.11, now + 0.072);
+    riserGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.11);
+    riser.connect(riserBp);
+    riserBp.connect(riserGain);
+    riserGain.connect(out);
+    riser.start(now);
+    riser.stop(now + 0.12);
+
+    // 0b. Blockbuster theatrical sub-bass drop boom on Beat 1
+    const hitT = now + 0.055;
     const impact = ctx.createOscillator();
     const impactGain = ctx.createGain();
     impact.type = 'sine';
-    impact.frequency.setValueAtTime(165 * pitchShift, now);
-    impact.frequency.exponentialRampToValueAtTime(54, now + 0.19);
-    impactGain.gain.setValueAtTime(0.001, now);
-    impactGain.gain.linearRampToValueAtTime(0.18, now + 0.012);
-    impactGain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+    impact.frequency.setValueAtTime(172 * pitchShift, hitT);
+    impact.frequency.exponentialRampToValueAtTime(38, hitT + 0.34);
+    impactGain.gain.setValueAtTime(0.0008, hitT);
+    impactGain.gain.linearRampToValueAtTime(0.24, hitT + 0.012);
+    impactGain.gain.exponentialRampToValueAtTime(0.0008, hitT + 0.38);
     impact.connect(impactGain);
     impactGain.connect(out);
-    impact.start(now);
-    impact.stop(now + 0.24);
+    impact.start(hitT);
+    impact.stop(hitT + 0.4);
 
-    // 1. Warm sub-bass celebratory lift
-    const bass = ctx.createOscillator();
-    const bassGain = ctx.createGain();
-    bass.type = 'sine';
-    bass.frequency.setValueAtTime(110 * pitchShift, now);
-    bass.frequency.exponentialRampToValueAtTime(220 * pitchShift, now + 0.36);
-    bassGain.gain.setValueAtTime(0.001, now);
-    bassGain.gain.linearRampToValueAtTime(0.22, now + 0.06);
-    bassGain.gain.exponentialRampToValueAtTime(0.001, now + 0.56);
-    bass.connect(bassGain);
-    bassGain.connect(out);
-    bass.start(now);
-    bass.stop(now + 0.58);
+    // 1. Warm Orchestral Brass Power Swell (filtered detuned fifth + octave)
+    const brassFreqs = [146.83, 220.0, 293.66]; // D3, A3, D4
+    brassFreqs.forEach((bf, idx) => {
+      const osc = ctx.createOscillator();
+      const lp = ctx.createBiquadFilter();
+      const g = ctx.createGain();
+      const dest = this.createStereoOut(ctx, out, idx === 0 ? 0 : idx === 1 ? -0.32 : 0.32);
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(bf * pitchShift, hitT);
+      osc.detune.setValueAtTime(idx === 1 ? -6 : idx === 2 ? 6 : 0, hitT);
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(420, hitT);
+      lp.frequency.exponentialRampToValueAtTime(2100, hitT + 0.24);
+      lp.frequency.exponentialRampToValueAtTime(980, hitT + 0.72);
+      lp.Q.setValueAtTime(1.1, hitT);
+      g.gain.setValueAtTime(0.0008, hitT);
+      g.gain.linearRampToValueAtTime(idx === 0 ? 0.075 : 0.055, hitT + 0.07);
+      g.gain.exponentialRampToValueAtTime(0.0008, hitT + 0.76);
+      osc.connect(lp);
+      lp.connect(g);
+      g.connect(dest);
+      osc.start(hitT);
+      osc.stop(hitT + 0.78);
+    });
 
     // 2. Ascending heroic major-9th arpeggio (D5 -> F#5 -> A5 -> C#6 -> D6 -> F#6)
     const arpeggio = [587.33, 739.99, 880.0, 1108.73, 1174.66, 1479.98];
     arpeggio.forEach((baseFreq, idx) => {
       const freq = baseFreq * pitchShift;
-      const t = now + idx * 0.064;
+      const t = hitT + 0.03 + idx * 0.068;
       const isFinalChord = idx >= arpeggio.length - 2;
-      const dur = isFinalChord ? 0.54 : 0.21;
+      const dur = isFinalChord ? 0.64 : 0.24;
+      const pan = ((idx % 2 === 0 ? -1 : 1) * (0.14 + idx * 0.05));
+      const dest = this.createStereoOut(ctx, out, pan);
 
       const lead = ctx.createOscillator();
       const harmonic = ctx.createOscillator();
+      const lp = ctx.createBiquadFilter();
       const noteGain = ctx.createGain();
 
       lead.type = 'triangle';
@@ -2664,66 +2759,65 @@ export class SoundEngine {
       lead.frequency.setValueAtTime(freq, t);
       harmonic.frequency.setValueAtTime(freq * 0.5, t);
 
-      noteGain.gain.setValueAtTime(0.001, t);
-      noteGain.gain.linearRampToValueAtTime(isFinalChord ? 0.23 : 0.18, t + 0.015);
-      noteGain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(4400, t);
+      lp.frequency.exponentialRampToValueAtTime(1900, t + dur);
 
-      lead.connect(noteGain);
-      harmonic.connect(noteGain);
-      noteGain.connect(out);
+      noteGain.gain.setValueAtTime(0.0008, t);
+      noteGain.gain.linearRampToValueAtTime(isFinalChord ? 0.2 : 0.155, t + 0.014);
+      noteGain.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+
+      lead.connect(lp);
+      harmonic.connect(lp);
+      lp.connect(noteGain);
+      noteGain.connect(dest);
 
       lead.start(t);
       harmonic.start(t);
-      lead.stop(t + dur + 0.02);
-      harmonic.stop(t + dur + 0.02);
+      lead.stop(t + dur + 0.03);
+      harmonic.stop(t + dur + 0.03);
     });
 
-    // 3. Celebratory octave power-chord bloom on final crest
-    const bloomTime = now + 0.34;
-    const bloomNotes = [293.66, 440.0, 587.33, 880.0];
-    bloomNotes.forEach((baseFreq) => {
+    // 3. Celebratory octave power-chord & crystalline bell bloom on final crest
+    const bloomTime = hitT + 0.36;
+    const bloomNotes = [293.66, 440.0, 587.33, 880.0, 1760.0];
+    bloomNotes.forEach((baseFreq, idx) => {
       const osc = ctx.createOscillator();
       const lp = ctx.createBiquadFilter();
       const g = ctx.createGain();
-      osc.type = 'triangle';
+      osc.type = idx === bloomNotes.length - 1 ? 'sine' : 'triangle';
       osc.frequency.setValueAtTime(baseFreq * pitchShift, bloomTime);
       lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(2800, bloomTime);
-      lp.frequency.exponentialRampToValueAtTime(1150, bloomTime + 0.58);
+      lp.frequency.setValueAtTime(3400, bloomTime);
+      lp.frequency.exponentialRampToValueAtTime(1200, bloomTime + 0.68);
       g.gain.setValueAtTime(0.0008, bloomTime);
-      g.gain.linearRampToValueAtTime(0.055, bloomTime + 0.035);
-      g.gain.exponentialRampToValueAtTime(0.0008, bloomTime + 0.62);
+      g.gain.linearRampToValueAtTime(idx === bloomNotes.length - 1 ? 0.048 : 0.052, bloomTime + 0.035);
+      g.gain.exponentialRampToValueAtTime(0.0008, bloomTime + 0.72);
       osc.connect(lp);
       lp.connect(g);
       g.connect(out);
       osc.start(bloomTime);
-      osc.stop(bloomTime + 0.64);
+      osc.stop(bloomTime + 0.75);
     });
 
-    // 4. Crisp ascending holographic shimmer burst
-    const shimmerLen = Math.floor(ctx.sampleRate * 0.36);
-    const shimmerBuf = ctx.createBuffer(1, shimmerLen, ctx.sampleRate);
-    const shimmerData = shimmerBuf.getChannelData(0);
-    for (let i = 0; i < shimmerLen; i++) {
-      const env = Math.sin((i / shimmerLen) * Math.PI);
-      shimmerData[i] = (Math.random() * 2 - 1) * env;
-    }
+    // 4. Crisp ascending holographic shimmer burst (zero-GC pooled noise buffer)
     const shimmerSrc = ctx.createBufferSource();
-    shimmerSrc.buffer = shimmerBuf;
+    shimmerSrc.buffer = this.getSfxNoiseBuffer(ctx);
     const shimmerFilter = ctx.createBiquadFilter();
     shimmerFilter.type = 'bandpass';
-    shimmerFilter.Q.value = 2.8;
-    shimmerFilter.frequency.setValueAtTime(1400, now + 0.08);
-    shimmerFilter.frequency.exponentialRampToValueAtTime(5400, now + 0.42);
+    shimmerFilter.Q.value = 2.6;
+    shimmerFilter.frequency.setValueAtTime(1600, hitT + 0.14);
+    shimmerFilter.frequency.exponentialRampToValueAtTime(5800, hitT + 0.68);
     const shimmerGain = ctx.createGain();
-    shimmerGain.gain.setValueAtTime(0.001, now + 0.08);
-    shimmerGain.gain.linearRampToValueAtTime(0.11, now + 0.22);
-    shimmerGain.gain.exponentialRampToValueAtTime(0.001, now + 0.44);
+    shimmerGain.gain.setValueAtTime(0.0008, hitT + 0.14);
+    shimmerGain.gain.linearRampToValueAtTime(0.085, hitT + 0.34);
+    shimmerGain.gain.exponentialRampToValueAtTime(0.0008, hitT + 0.74);
 
     shimmerSrc.connect(shimmerFilter);
     shimmerFilter.connect(shimmerGain);
     shimmerGain.connect(out);
-    shimmerSrc.start(now + 0.08);
+    shimmerSrc.start(hitT + 0.14);
+    shimmerSrc.stop(hitT + 0.76);
   }
 
   public playCrash(): void {
@@ -2887,25 +2981,48 @@ export class SoundEngine {
     const now = ctx.currentTime;
 
     if (isGo) {
-      // Energetic dual-oscillator launch surge
+      // Cinematic action launch surge: dual filtered oscillators + high-velocity air-cut punch
       const osc = ctx.createOscillator();
       const hi = ctx.createOscillator();
+      const lp = ctx.createBiquadFilter();
       const gain = ctx.createGain();
       osc.type = 'sawtooth';
       hi.type = 'triangle';
-      osc.frequency.setValueAtTime(440, now);
-      osc.frequency.exponentialRampToValueAtTime(880, now + 0.24);
-      hi.frequency.setValueAtTime(880, now);
-      hi.frequency.exponentialRampToValueAtTime(1318.51, now + 0.24);
-      gain.gain.setValueAtTime(0.24, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
-      osc.connect(gain);
-      hi.connect(gain);
+      osc.frequency.setValueAtTime(220, now);
+      osc.frequency.exponentialRampToValueAtTime(880, now + 0.26);
+      hi.frequency.setValueAtTime(660, now);
+      hi.frequency.exponentialRampToValueAtTime(1318.51, now + 0.26);
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(1100, now);
+      lp.frequency.exponentialRampToValueAtTime(3600, now + 0.16);
+      gain.gain.setValueAtTime(0.0008, now);
+      gain.gain.linearRampToValueAtTime(0.22, now + 0.014);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.34);
+      osc.connect(lp);
+      hi.connect(lp);
+      lp.connect(gain);
       gain.connect(out);
       osc.start(now);
       hi.start(now);
-      osc.stop(now + 0.33);
-      hi.stop(now + 0.33);
+      osc.stop(now + 0.36);
+      hi.stop(now + 0.36);
+
+      const air = ctx.createBufferSource();
+      air.buffer = this.getSfxNoiseBuffer(ctx);
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(720, now);
+      bp.frequency.exponentialRampToValueAtTime(3200, now + 0.18);
+      bp.Q.setValueAtTime(1.5, now);
+      const aGain = ctx.createGain();
+      aGain.gain.setValueAtTime(0.0008, now);
+      aGain.gain.linearRampToValueAtTime(0.14, now + 0.03);
+      aGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.24);
+      air.connect(bp);
+      bp.connect(aGain);
+      aGain.connect(out);
+      air.start(now);
+      air.stop(now + 0.26);
       return;
     }
 
@@ -3216,49 +3333,103 @@ export class SoundEngine {
   }
 
   /**
-   * High-impact tactical Lobby Achievement Unlock action fanfare SFX.
-   * Layered low-end punch + metallic shimmer lock-in + rising heroic chord (zero clipping).
+   * Blockbuster Action-Cinematic Achievement Unlock Fanfare SFX.
+   * Layered theatrical sub-boom + warm brass "Braaam" swell + metallic crest lock-in +
+   * rarity-scaled heroic victory arpeggio + airy stereo shimmer (zero clipping).
    */
-  public playAchievementUnlock(): void {
+  public playAchievementUnlock(
+    rarity: 'bronze' | 'silver' | 'gold' | 'platinum' | 'mythic' = 'gold',
+  ): void {
     const ctx = this.ensureContext();
     const baseOut = this.sfxGain ?? this.masterGain;
     if (!ctx || !baseOut || this.muted || !this.sfxEnabled) return;
-    if (!this.allowSfxVoice('achievement_unlock', ctx, 0.35)) return;
+    if (!this.allowSfxVoice('achievement_unlock', ctx, 0.32)) return;
     const now = ctx.currentTime;
+    const isElite = rarity === 'gold' || rarity === 'platinum' || rarity === 'mythic';
+    const isMythic = rarity === 'platinum' || rarity === 'mythic';
 
-    // 1. Tactical action impact punch (warm sub drop)
+    // 1. Theatrical action sub-bass impact drop (movie trailer boom)
     const punch = ctx.createOscillator();
     const punchGain = ctx.createGain();
     punch.type = 'sine';
-    punch.frequency.setValueAtTime(152, now);
-    punch.frequency.exponentialRampToValueAtTime(50, now + 0.25);
+    punch.frequency.setValueAtTime(158, now);
+    punch.frequency.exponentialRampToValueAtTime(36, now + 0.34);
     punchGain.gain.setValueAtTime(0.0008, now);
-    punchGain.gain.linearRampToValueAtTime(0.19, now + 0.012);
-    punchGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.28);
+    punchGain.gain.linearRampToValueAtTime(isMythic ? 0.25 : 0.22, now + 0.012);
+    punchGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.38);
     punch.connect(punchGain);
     punchGain.connect(baseOut);
     punch.start(now);
-    punch.stop(now + 0.3);
+    punch.stop(now + 0.4);
 
-    // 1b. Crisp metallic badge lock-in chime attack
+    // 1b. Crisp metallic crest lock-in snap + high sheen chime
+    const snap = ctx.createBufferSource();
+    snap.buffer = this.getSfxNoiseBuffer(ctx);
+    const snapBp = ctx.createBiquadFilter();
+    snapBp.type = 'bandpass';
+    snapBp.frequency.setValueAtTime(2200, now);
+    snapBp.Q.setValueAtTime(2.2, now);
+    const snapGain = ctx.createGain();
+    snapGain.gain.setValueAtTime(0.0008, now);
+    snapGain.gain.linearRampToValueAtTime(0.14, now + 0.006);
+    snapGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.075);
+    snap.connect(snapBp);
+    snapBp.connect(snapGain);
+    snapGain.connect(baseOut);
+    snap.start(now);
+    snap.stop(now + 0.085);
+
     const lockChime = ctx.createOscillator();
     const lockGain = ctx.createGain();
     lockChime.type = 'sine';
-    lockChime.frequency.setValueAtTime(1760, now + 0.015);
+    lockChime.frequency.setValueAtTime(1760, now + 0.012);
     lockChime.frequency.exponentialRampToValueAtTime(2349.32, now + 0.085);
-    lockGain.gain.setValueAtTime(0.0008, now + 0.015);
-    lockGain.gain.linearRampToValueAtTime(0.07, now + 0.024);
-    lockGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.14);
+    lockGain.gain.setValueAtTime(0.0008, now + 0.012);
+    lockGain.gain.linearRampToValueAtTime(0.072, now + 0.022);
+    lockGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.16);
     lockChime.connect(lockGain);
     lockGain.connect(baseOut);
-    lockChime.start(now + 0.015);
-    lockChime.stop(now + 0.16);
+    lockChime.start(now + 0.012);
+    lockChime.stop(now + 0.175);
 
-    // 2. Heroic rising brassy-synth arpeggio (D5 -> F#5 -> A5 -> D6)
-    const notes = [587.33, 739.99, 880.0, 1174.66];
+    // 1c. Warm Cinematic Brass "Braaam" Fifth Swell (D3 + A3 + D4, stereo detuned & smoothly lowpass-swept)
+    const brassNotes = [146.83, 220.0, 293.66];
+    brassNotes.forEach((bf, idx) => {
+      const bOsc = ctx.createOscillator();
+      const bLp = ctx.createBiquadFilter();
+      const bGain = ctx.createGain();
+      const dest = this.createStereoOut(ctx, baseOut, idx === 0 ? 0 : idx === 1 ? -0.35 : 0.35);
+      bOsc.type = 'sawtooth';
+      bOsc.frequency.setValueAtTime(bf, now + 0.01);
+      bOsc.detune.setValueAtTime(idx === 1 ? -7 : idx === 2 ? 7 : 0, now + 0.01);
+      bLp.type = 'lowpass';
+      bLp.frequency.setValueAtTime(520, now + 0.01);
+      bLp.frequency.exponentialRampToValueAtTime(2400, now + 0.26);
+      bLp.frequency.exponentialRampToValueAtTime(920, now + 0.72);
+      bLp.Q.setValueAtTime(1.15, now + 0.01);
+      bGain.gain.setValueAtTime(0.0008, now + 0.01);
+      bGain.gain.linearRampToValueAtTime(idx === 0 ? 0.078 : 0.056, now + 0.065);
+      bGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.76);
+      bOsc.connect(bLp);
+      bLp.connect(bGain);
+      bGain.connect(dest);
+      bOsc.start(now + 0.01);
+      bOsc.stop(now + 0.78);
+    });
+
+    // 2. Heroic rising brassy-synth arpeggio scaled by achievement rarity
+    const notes = isMythic
+      ? [587.33, 739.99, 880.0, 1174.66, 1479.98, 1760.0]
+      : isElite
+        ? [587.33, 739.99, 880.0, 1174.66, 1479.98]
+        : [587.33, 739.99, 880.0, 1174.66];
     notes.forEach((freq, idx) => {
-      const t = now + 0.04 + idx * 0.078;
-      const dur = idx === notes.length - 1 ? 0.58 : 0.22;
+      const t = now + 0.045 + idx * 0.072;
+      const isLast = idx === notes.length - 1;
+      const dur = isLast ? 0.66 : 0.23;
+      const pan = (idx % 2 === 0 ? -1 : 1) * (0.14 + idx * 0.05);
+      const dest = this.createStereoOut(ctx, baseOut, pan);
+
       const osc = ctx.createOscillator();
       const harm = ctx.createOscillator();
       const lp = ctx.createBiquadFilter();
@@ -3270,12 +3441,12 @@ export class SoundEngine {
       harm.frequency.setValueAtTime(freq * 2, t);
 
       lp.type = 'lowpass';
-      lp.frequency.setValueAtTime(3600, t);
-      lp.frequency.exponentialRampToValueAtTime(1650, t + dur);
+      lp.frequency.setValueAtTime(4200, t);
+      lp.frequency.exponentialRampToValueAtTime(1750, t + dur);
 
-      const peak = idx === notes.length - 1 ? 0.145 : 0.105;
+      const peak = isLast ? 0.155 : 0.105;
       g.gain.setValueAtTime(0.0008, t);
-      g.gain.linearRampToValueAtTime(peak, t + 0.016);
+      g.gain.linearRampToValueAtTime(peak, t + 0.015);
       g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
 
       const harmGain = ctx.createGain();
@@ -3285,7 +3456,7 @@ export class SoundEngine {
       harm.connect(harmGain);
       harmGain.connect(lp);
       lp.connect(g);
-      g.connect(baseOut);
+      g.connect(dest);
 
       osc.start(t);
       harm.start(t);
@@ -3293,21 +3464,22 @@ export class SoundEngine {
       harm.stop(t + dur + 0.03);
     });
 
-    // 2b. Bright triumphant fifth sparkle on final crest (A6 + D7 soft sine bell)
-    const crestTime = now + 0.32;
+    // 2b. Bright triumphant crystalline fifth sparkle on final crest (A6 + D7 soft sine bell)
+    const crestTime = now + 0.045 + (notes.length - 1) * 0.072;
     [1760.0, 2349.32].forEach((freq, idx) => {
       const bell = ctx.createOscillator();
       const bellGain = ctx.createGain();
-      const t = crestTime + idx * 0.032;
+      const dest = this.createStereoOut(ctx, baseOut, idx === 0 ? -0.25 : 0.25);
+      const t = crestTime + idx * 0.03;
       bell.type = 'sine';
       bell.frequency.setValueAtTime(freq, t);
       bellGain.gain.setValueAtTime(0.0008, t);
-      bellGain.gain.linearRampToValueAtTime(0.055, t + 0.015);
-      bellGain.gain.exponentialRampToValueAtTime(0.0008, t + 0.44);
+      bellGain.gain.linearRampToValueAtTime(isMythic ? 0.065 : 0.052, t + 0.015);
+      bellGain.gain.exponentialRampToValueAtTime(0.0008, t + 0.52);
       bell.connect(bellGain);
-      bellGain.connect(baseOut);
+      bellGain.connect(dest);
       bell.start(t);
-      bell.stop(t + 0.46);
+      bell.stop(t + 0.54);
     });
 
     // 3. Crisp metallic sweep shimmer on final crest
@@ -3315,18 +3487,162 @@ export class SoundEngine {
     shimmerSrc.buffer = this.getSfxNoiseBuffer(ctx);
     const bp = ctx.createBiquadFilter();
     bp.type = 'bandpass';
-    bp.frequency.setValueAtTime(2400, now + 0.22);
-    bp.frequency.exponentialRampToValueAtTime(5200, now + 0.58);
-    bp.Q.setValueAtTime(2.6, now + 0.22);
+    bp.frequency.setValueAtTime(2200, now + 0.22);
+    bp.frequency.exponentialRampToValueAtTime(5600, now + 0.68);
+    bp.Q.setValueAtTime(2.5, now + 0.22);
     const sGain = ctx.createGain();
     sGain.gain.setValueAtTime(0.0008, now + 0.22);
-    sGain.gain.linearRampToValueAtTime(0.055, now + 0.29);
-    sGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.64);
+    sGain.gain.linearRampToValueAtTime(0.065, now + 0.31);
+    sGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.72);
     shimmerSrc.connect(bp);
     bp.connect(sGain);
     sGain.connect(baseOut);
     shimmerSrc.start(now + 0.22);
-    shimmerSrc.stop(now + 0.68);
+    shimmerSrc.stop(now + 0.75);
+  }
+
+  /**
+   * Hollywood Action-Cinema Stinger SFX for match launch, epic transitions & dramatic milestones.
+   * Layered sub-bass theatrical drop + filtered brass braaam + stereo high-velocity air-cut whoosh.
+   */
+  public playCinematicActionStinger(intensity = 0.85): void {
+    const ctx = this.ensureContext();
+    const baseOut = this.sfxGain ?? this.masterGain;
+    if (!ctx || !baseOut || this.muted || !this.sfxEnabled) return;
+    if (!this.allowSfxVoice('cinematic_stinger', ctx, 0.28)) return;
+    const now = ctx.currentTime;
+    const amp = Math.max(0.4, Math.min(1.15, intensity));
+
+    // 1. Deep action trailer sub-bass impact drop
+    const sub = ctx.createOscillator();
+    const subGain = ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(142, now);
+    sub.frequency.exponentialRampToValueAtTime(34, now + 0.42);
+    subGain.gain.setValueAtTime(0.0008, now);
+    subGain.gain.linearRampToValueAtTime(0.24 * amp, now + 0.012);
+    subGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.46);
+    sub.connect(subGain);
+    subGain.connect(baseOut);
+    sub.start(now);
+    sub.stop(now + 0.48);
+
+    // 2. Warm lowpass-filtered cinematic brass fifth braaam (D2 + A2)
+    [73.42, 110.0].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const lp = ctx.createBiquadFilter();
+      const g = ctx.createGain();
+      const dest = this.createStereoOut(ctx, baseOut, idx === 0 ? -0.22 : 0.22);
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, now + 0.01);
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(980, now + 0.01);
+      lp.frequency.exponentialRampToValueAtTime(240, now + 0.52);
+      lp.Q.setValueAtTime(1.3, now + 0.01);
+      g.gain.setValueAtTime(0.0008, now + 0.01);
+      g.gain.linearRampToValueAtTime(0.085 * amp, now + 0.045);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + 0.56);
+      osc.connect(lp);
+      lp.connect(g);
+      g.connect(dest);
+      osc.start(now + 0.01);
+      osc.stop(now + 0.58);
+    });
+
+    // 3. Stereo high-velocity metallic air-cut whoosh
+    const whoosh = ctx.createBufferSource();
+    whoosh.buffer = this.getSfxNoiseBuffer(ctx);
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(620, now);
+    bp.frequency.exponentialRampToValueAtTime(3400, now + 0.18);
+    bp.frequency.exponentialRampToValueAtTime(740, now + 0.38);
+    bp.Q.setValueAtTime(1.6, now);
+    const wGain = ctx.createGain();
+    wGain.gain.setValueAtTime(0.0008, now);
+    wGain.gain.linearRampToValueAtTime(0.14 * amp, now + 0.06);
+    wGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.4);
+    whoosh.connect(bp);
+    bp.connect(wGain);
+    wGain.connect(baseOut);
+    whoosh.start(now);
+    whoosh.stop(now + 0.42);
+  }
+
+  /**
+   * Escalating Action-Cinema Stunt Combo Accent SFX (Near Miss / Obstacle Jump / Parkour Vault streaks).
+   * Climbs cleanly along a heroic D-major pentatonic scale with cinematic sub-punch & brass stab.
+   */
+  public playStuntComboCinematic(comboCount = 1): void {
+    const ctx = this.ensureContext();
+    const baseOut = this.sfxGain ?? this.masterGain;
+    if (!ctx || !baseOut || this.muted || !this.sfxEnabled) return;
+    if (!this.allowSfxVoice('stunt_combo', ctx, 0.14)) return;
+    const now = ctx.currentTime;
+    const step = Math.max(0, Math.min(9, Math.floor(comboCount) - 1));
+    // Heroic D-major pentatonic climb (D5 -> E5 -> F#5 -> A5 -> B5 -> D6 -> E6 -> F#6 -> A6 -> B6)
+    const scale = [587.33, 659.25, 739.99, 880.0, 987.77, 1174.66, 1318.51, 1479.98, 1760.0, 1975.53];
+    const leadFreq = scale[step];
+    const isMilestone = comboCount >= 3;
+
+    // 1. Tight cinematic sub-punch
+    const punch = ctx.createOscillator();
+    const pGain = ctx.createGain();
+    punch.type = 'sine';
+    punch.frequency.setValueAtTime(132 + step * 6, now);
+    punch.frequency.exponentialRampToValueAtTime(46, now + 0.14);
+    pGain.gain.setValueAtTime(0.0008, now);
+    pGain.gain.linearRampToValueAtTime(isMilestone ? 0.18 : 0.13, now + 0.008);
+    pGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.16);
+    punch.connect(pGain);
+    pGain.connect(baseOut);
+    punch.start(now);
+    punch.stop(now + 0.175);
+
+    // 2. Heroic filtered synth/brass combo stab + octave sheen
+    const stab = ctx.createOscillator();
+    const harm = ctx.createOscillator();
+    const lp = ctx.createBiquadFilter();
+    const sGain = ctx.createGain();
+    const dest = this.createStereoOut(ctx, baseOut, (step % 2 === 0 ? -1 : 1) * 0.24);
+    stab.type = 'triangle';
+    harm.type = 'sine';
+    stab.frequency.setValueAtTime(leadFreq, now + 0.01);
+    harm.frequency.setValueAtTime(leadFreq * (isMilestone ? 1.5 : 0.5), now + 0.01);
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(3600, now + 0.01);
+    lp.frequency.exponentialRampToValueAtTime(1400, now + 0.24);
+    sGain.gain.setValueAtTime(0.0008, now + 0.01);
+    sGain.gain.linearRampToValueAtTime(isMilestone ? 0.145 : 0.11, now + 0.02);
+    sGain.gain.exponentialRampToValueAtTime(0.0008, now + (isMilestone ? 0.28 : 0.2));
+    stab.connect(lp);
+    harm.connect(lp);
+    lp.connect(sGain);
+    sGain.connect(dest);
+    stab.start(now + 0.01);
+    harm.start(now + 0.01);
+    stab.stop(now + 0.3);
+    harm.stop(now + 0.3);
+
+    // 3. Extra air-shimmer swoosh on 3+ combo streak milestones
+    if (isMilestone) {
+      const air = ctx.createBufferSource();
+      air.buffer = this.getSfxNoiseBuffer(ctx);
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1600, now);
+      bp.frequency.exponentialRampToValueAtTime(4200, now + 0.18);
+      bp.Q.setValueAtTime(2.0, now);
+      const aGain = ctx.createGain();
+      aGain.gain.setValueAtTime(0.0008, now);
+      aGain.gain.linearRampToValueAtTime(0.075, now + 0.03);
+      aGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.2);
+      air.connect(bp);
+      bp.connect(aGain);
+      aGain.connect(baseOut);
+      air.start(now);
+      air.stop(now + 0.22);
+    }
   }
 
   /**

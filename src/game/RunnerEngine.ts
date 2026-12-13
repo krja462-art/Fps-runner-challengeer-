@@ -632,22 +632,28 @@ export class RunnerEngine {
     const width = Math.max(1, this.container.clientWidth || window.innerWidth);
     const height = Math.max(1, this.container.clientHeight || window.innerHeight);
 
-    // Disable MSAA & dynamic shadow pass on Mobile/Capacitor Android APK for locked 60 FPS
+    // Disable MSAA, stencil buffer & dynamic shadow pass on Mobile/Capacitor Android APK for locked 60 FPS
     this.renderer = new THREE.WebGLRenderer({
       antialias: !this.isSoftwareGl && !this.isMobileDevice,
+      stencil: false,
+      preserveDrawingBuffer: false,
       powerPreference: 'high-performance',
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.15;
-    this.renderer.setPixelRatio(
-      resolveOptimalDpr(
-        this.graphicsQuality,
-        window.devicePixelRatio || 1,
-        this.isSoftwareGl,
-        this.isMobileDevice,
-      ),
+    const startupMemProfile = this.textureManager.getMemoryProfile();
+    const baseOptimalDpr = resolveOptimalDpr(
+      this.graphicsQuality,
+      window.devicePixelRatio || 1,
+      this.isSoftwareGl,
+      this.isMobileDevice,
     );
+    const startupDpr =
+      this.isMobileDevice && startupMemProfile.isLowMemoryDevice
+        ? Math.min(baseOptimalDpr, 1.2)
+        : baseOptimalDpr;
+    this.renderer.setPixelRatio(startupDpr);
     this.renderer.setSize(width, height);
     this.renderer.shadowMap.enabled =
       !this.isSoftwareGl && !this.isMobileDevice && this.graphicsQuality !== 'low';
@@ -773,7 +779,13 @@ export class RunnerEngine {
       spawnAheadDistance: (activeSegmentCount - 1) * SEGMENT_LENGTH,
       despawnBehindDistance: SEGMENT_LENGTH * 1.5,
       createSegment: (segIdx) => {
-        const seg = buildTrackSegmentGroup(SEGMENT_LENGTH, this.textures, this.assets, segIdx);
+        const seg = buildTrackSegmentGroup(
+          SEGMENT_LENGTH,
+          this.textures,
+          this.assets,
+          segIdx,
+          this.isMobileDevice,
+        );
 
         // Attach pre-built procedural Neon Gate & roadside Red Traffic Signal assemblies (zero mid-run GC)
         const neonGate = buildNeonGateGroup(this.assets, this.textures);
@@ -791,15 +803,18 @@ export class RunnerEngine {
         const hazardLights = buildHazardWarningLightGroup(this.assets, this.textures);
         seg.add(hazardLights);
 
-        const tunnelFog = buildTunnelVolumetricFogGroup();
-        tunnelFog.visible = false;
-        seg.add(tunnelFog);
+        // Skip multi-plane additive volumetric tunnel fog shader on mobile GPUs to eliminate full-screen overdraw stalls
+        if (!this.isMobileDevice) {
+          const tunnelFog = buildTunnelVolumetricFogGroup();
+          tunnelFog.visible = false;
+          seg.add(tunnelFog);
+          seg.userData.tunnelFog = tunnelFog;
+        }
 
         seg.userData.neonGate = neonGate;
         seg.userData.trafficSignalRight = trafficSignalRight;
         seg.userData.trafficSignalLeft = trafficSignalLeft;
         seg.userData.hazardLights = hazardLights;
-        seg.userData.tunnelFog = tunnelFog;
         seg.userData.gatePhase = segIdx * 1.15;
         return seg;
       },
@@ -811,7 +826,7 @@ export class RunnerEngine {
     this.trackSegments = this.trackGenerator.getActiveSegments();
 
     // Procedural 3D Sky Clouds drifting across upper city sky (scaled for locked 60 FPS)
-    const cloudCount = this.isMobileDevice ? 6 : 10;
+    const cloudCount = this.isMobileDevice ? 4 : 10;
     for (let i = 0; i < cloudCount; i++) {
       const cloud = buildCloudCluster(this.assets, i);
       const sideX = (i % 2 === 0 ? -1 : 1) * (14 + ((i * 7) % 34));
@@ -825,7 +840,7 @@ export class RunnerEngine {
     this.scene.add(this.celestialRig.group);
 
     // Sleek 3D Sky-Traffic Fleet: Flying Cars, Hover Cyber-Bikes & Patrol Drones (batched for minimal draw calls)
-    const activeSkyCars = this.isMobileDevice ? 4 : SKY_CAR_COUNT;
+    const activeSkyCars = this.isMobileDevice ? 3 : SKY_CAR_COUNT;
     for (let i = 0; i < activeSkyCars; i++) {
       const isDrone = i % 2 === 0;
       const isSkyBike = !isDrone && i % 4 === 1;
@@ -865,7 +880,8 @@ export class RunnerEngine {
       { x: 18, y: 56, z: -146, vx: -6.8, vz: -1.6, scale: 0.58, bank: 0.08 },
       { x: -4, y: 63, z: -164, vx: 6.2, vz: 1.5, scale: 0.54, bank: -0.07 },
     ];
-    for (let i = 0; i < SKY_AIRPLANE_COUNT; i++) {
+    const activeAirplanes = this.isMobileDevice ? 1 : SKY_AIRPLANE_COUNT;
+    for (let i = 0; i < activeAirplanes; i++) {
       const cfg = planeSpawnConfigs[i % planeSpawnConfigs.length];
       const plane = buildSkyAirplaneGroup(this.assets, i);
       plane.scale.setScalar(cfg.scale);
@@ -1197,6 +1213,7 @@ export class RunnerEngine {
     this.coinMetalInstanced.count = 0;
     this.coinDiscInstanced.count = 0;
     this.coinShadowInstanced.count = 0;
+    this.coinShadowInstanced.visible = !this.isMobileDevice;
     this.scene.add(this.coinMetalInstanced, this.coinDiscInstanced, this.coinShadowInstanced);
 
     // Pre-warm reusable obstacle, power-up & overhead tactical drone laser beam pools before initial render
@@ -2182,6 +2199,8 @@ export class RunnerEngine {
       this.assets.roadMat.roughness += (targetRoadRoughness - this.assets.roadMat.roughness) * blend;
     }
     for (const seg of this.trackSegments) {
+      // Skip per-frame material uniform mutations for segments already behind the camera or far past visibility
+      if (seg.position.z > refZ + 24 || seg.position.z < refZ - 140) continue;
       const pMat = seg.userData.districtPrimaryMat as THREE.MeshStandardMaterial | undefined;
       const sMat = seg.userData.districtSecondaryMat as THREE.MeshStandardMaterial | undefined;
       if (pMat) pMat.emissiveIntensity = 1.65 * neonScale;
@@ -2456,9 +2475,11 @@ export class RunnerEngine {
       this.weatherInstanced.instanceMatrix.needsUpdate = true;
     }
 
-    // 4. Rain Road-Splash Droplet Bursts on wet asphalt during rain/storm
+    // 4. Rain Road-Splash Droplet Bursts on wet asphalt during rain/storm (skipped on mobile & degraded GPUs to avoid per-frame particle buffer uploads)
     if (
       this.gameState === 'playing' &&
+      !this.isMobileDevice &&
+      !govSnap.degraded &&
       (activeWeather === 'rain' || activeWeather === 'storm')
     ) {
       this.rainSplashTimer += dt;
@@ -2554,10 +2575,11 @@ export class RunnerEngine {
       }
     }
 
-    // 7. Rising Steam Wisps from Road Manhole Grates (pooled InstancedMesh, paused when GPU governor degrades)
+    // 7. Rising Steam Wisps from Road Manhole Grates (skipped on mobile & degraded GPUs for zero extra overdraw)
     if (this.steamInstanced) {
-      this.steamInstanced.visible = !govSnap.degraded;
-      if (govSnap.degraded) {
+      const showSteam = !this.isMobileDevice && !govSnap.degraded;
+      this.steamInstanced.visible = showSteam;
+      if (!showSteam) {
         return;
       }
       this.steamEmitTimer += dt;
@@ -2665,6 +2687,8 @@ export class RunnerEngine {
     this.trackGenerator.update(refZ);
     this.trackSegments = this.trackGenerator.getActiveSegments();
     for (const seg of this.trackSegments) {
+      // Distance-cull secondary segment animations behind camera or beyond 120m to save CPU matrix work
+      if (seg.position.z > refZ + 18 || seg.position.z < refZ - 122) continue;
 
       const elevators = seg.userData.animatedElevators as THREE.Mesh[] | undefined;
       if (elevators) {
@@ -2875,7 +2899,6 @@ export class RunnerEngine {
         if (dz < 2.35 && dx < 1.35 && player.y > 0.55) {
           this.jumpedObstacleIds.add(obs.id);
           this.recordStuntCombo('OBSTACLE JUMP');
-          soundEngine.playCoin(Math.min(12, this.stuntComboCount + 1));
         }
       }
 
@@ -2991,8 +3014,9 @@ export class RunnerEngine {
       }
     }
 
-    // 3. Sync spinning 3D gold coins via 3 InstancedMeshes (rim+emblem, core disc, grounded road shadow)
+    // 3. Sync spinning 3D gold coins via InstancedMeshes (skip coin ground shadow uploads on mobile for extra FPS headroom)
     let visibleCoins = 0;
+    const renderCoinShadows = !this.isMobileDevice;
     for (const coin of this.world.coins) {
       if (coin.collected || visibleCoins >= MAX_COIN_INSTANCES) continue;
       const bobY = coin.y + Math.sin(timeSec * 4 + coin.id) * 0.08;
@@ -3003,20 +3027,24 @@ export class RunnerEngine {
       this.coinMetalInstanced.setMatrixAt(visibleCoins, _dummy.matrix);
       this.coinDiscInstanced.setMatrixAt(visibleCoins, _dummy.matrix);
 
-      _dummy.position.set(coin.x, 0.024, coin.z);
-      _dummy.rotation.set(0, 0, 0);
-      _dummy.scale.set(1.05, 1, 1.05);
-      _dummy.updateMatrix();
-      this.coinShadowInstanced.setMatrixAt(visibleCoins, _dummy.matrix);
+      if (renderCoinShadows) {
+        _dummy.position.set(coin.x, 0.024, coin.z);
+        _dummy.rotation.set(0, 0, 0);
+        _dummy.scale.set(1.05, 1, 1.05);
+        _dummy.updateMatrix();
+        this.coinShadowInstanced.setMatrixAt(visibleCoins, _dummy.matrix);
+      }
       visibleCoins++;
     }
     this.coinMetalInstanced.count = visibleCoins;
     this.coinDiscInstanced.count = visibleCoins;
-    this.coinShadowInstanced.count = visibleCoins;
+    this.coinShadowInstanced.count = renderCoinShadows ? visibleCoins : 0;
     if (visibleCoins > 0 || this.lastCoinInstanceCount > 0) {
       this.coinMetalInstanced.instanceMatrix.needsUpdate = true;
       this.coinDiscInstanced.instanceMatrix.needsUpdate = true;
-      this.coinShadowInstanced.instanceMatrix.needsUpdate = true;
+      if (renderCoinShadows) {
+        this.coinShadowInstanced.instanceMatrix.needsUpdate = true;
+      }
     }
     this.lastCoinInstanceCount = visibleCoins;
 
@@ -3363,9 +3391,12 @@ export class RunnerEngine {
     if (this.dipperFlashLight) this.dipperFlashLight.intensity = 0;
     this.robotLegs.group.visible = false;
     this.camera.rotation.set(0, 0, 0);
-    this.refreshRandomizedBillboards('all');
+    if (!this.isMobileDevice) {
+      this.refreshRandomizedBillboards('all');
+    }
     soundEngine.unlock();
     soundEngine.startMusic();
+    soundEngine.playCinematicActionStinger(0.85);
     this.callbacks.onHUDUpdate(this.buildCurrentHUDState());
   }
 
@@ -3406,6 +3437,7 @@ export class RunnerEngine {
       this.world.player.multiplierTimer > 0,
     );
     this.world.player.score += bonusPoints;
+    soundEngine.playStuntComboCinematic(this.stuntComboCount);
     this.callbacks.onHUDUpdate(this.buildCurrentHUDState());
   }
 
@@ -3535,21 +3567,10 @@ export class RunnerEngine {
         this.perfGovernor.recordFrameMs(rawFrameMs);
       }
       const govSnap = this.perfGovernor.getSnapshot();
-      // Step DPR down at most ONCE per run on sustained frame drops (avoids mid-run WebGL backbuffer thrashing)
+      // Shed optional FX smoothly via govSnap.degraded without resizing the WebGL backbuffer mid-run (prevents GPU freeze hitches)
       if (!this.isSoftwareGl && govSnap.degraded && !this.hasDownscaledDprThisRun) {
         this.hasDownscaledDprThisRun = true;
         this.lastAdaptiveDegraded = true;
-        const baseDpr = resolveOptimalDpr(
-          this.graphicsQuality,
-          window.devicePixelRatio || 1,
-          false,
-          this.isMobileDevice,
-        );
-        const adaptedDpr = Math.max(0.95, baseDpr * 0.82);
-        this.renderer.setPixelRatio(adaptedDpr);
-        if (this.composer) {
-          this.composer.setPixelRatio(adaptedDpr);
-        }
       }
       // Smoothly clamp and EMA-filter dt to eliminate micro-jitter feel during high-speed forward track scrolling
       const clampedDt = Math.min(Math.max(rawDt, 0.001), 0.033);
@@ -4213,7 +4234,7 @@ export class RunnerEngine {
         this.syncWorldMeshes(timeSec, dt);
 
         this.hudSyncTimer += dt;
-        const hudSyncInterval = this.isMobileDevice ? 0.15 : 0.12;
+        const hudSyncInterval = this.isMobileDevice ? 0.18 : 0.13;
         if (this.hudSyncTimer >= hudSyncInterval) {
           this.hudSyncTimer = 0;
           this.callbacks.onHUDUpdate(this.buildCurrentHUDState());

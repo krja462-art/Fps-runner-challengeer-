@@ -881,3 +881,66 @@ test('playAchievementUnlock and playDailyRewardClaim synthesize studio fanfares 
     mock.restore();
   }
 });
+
+test('action cinematic SFX (stinger, stunt combo, rarity achievement unlock) layer cinematic audio and respect SFX mute', () => {
+  const mock = installMockWebAudio();
+  const sfx = new SoundEngine();
+  try {
+    sfx.setAudioPreferences(true, true);
+    sfx.setMuted(false);
+
+    // 1. Cinematic action trailer stinger (sub-boom + brass fifth braaam + stereo whoosh)
+    const oscBeforeStinger = mock.createdOscs.length;
+    const srcBeforeStinger = mock.createdSources.length;
+    sfx.playCinematicActionStinger(0.95);
+    assert.ok(
+      mock.createdOscs.length >= oscBeforeStinger + 3,
+      'playCinematicActionStinger should layer sub-drop + dual brass braaam oscillators',
+    );
+    assert.ok(
+      mock.createdSources.length >= srcBeforeStinger + 1,
+      'playCinematicActionStinger should include stereo metallic air-cut whoosh',
+    );
+
+    // 2. Escalating stunt combo cinematic accent (combo 3+ adds air-shimmer swoosh)
+    const oscBeforeCombo = mock.createdOscs.length;
+    const srcBeforeCombo = mock.createdSources.length;
+    sfx.playStuntComboCinematic(4);
+    assert.ok(
+      mock.createdOscs.length >= oscBeforeCombo + 3,
+      'playStuntComboCinematic should layer sub-punch + heroic synth stab + harmonic sheen',
+    );
+    assert.ok(
+      mock.createdSources.length >= srcBeforeCombo + 1,
+      'playStuntComboCinematic(4) should include milestone air-shimmer swoosh',
+    );
+
+    // 3. Mythic achievement unlock layers richer brass + extended heroic arpeggio
+    const oscBeforeMythic = mock.createdOscs.length;
+    const srcBeforeMythic = mock.createdSources.length;
+    sfx.playAchievementUnlock('mythic');
+    assert.ok(
+      mock.createdOscs.length >= oscBeforeMythic + 16,
+      'mythic achievement unlock should synthesize full cinematic brass + 6-note arpeggio + bells',
+    );
+    assert.ok(
+      mock.createdSources.length >= srcBeforeMythic + 2,
+      'achievement unlock should layer metallic crest lock-in snap + crest shimmer sweep',
+    );
+
+    // Muted or SFX-disabled state cleanly blocks all cinematic action SFX
+    sfx.setSfxEnabled(false);
+    const blockedOsc = mock.createdOscs.length;
+    const blockedSrc = mock.createdSources.length;
+    sfx.playCinematicActionStinger(1.0);
+    sfx.playStuntComboCinematic(5);
+    sfx.playAchievementUnlock('platinum');
+    assert.equal(mock.createdOscs.length, blockedOsc);
+    assert.equal(mock.createdSources.length, blockedSrc);
+  } finally {
+    sfx.setSfxEnabled(true);
+    sfx.setMuted(false);
+    mock.restore();
+  }
+});
+

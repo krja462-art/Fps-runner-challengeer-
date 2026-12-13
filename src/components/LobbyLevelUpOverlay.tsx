@@ -114,6 +114,7 @@ export function LobbyLevelUpOverlay({
 
   useEffect(() => {
     if (!celebration) return;
+    soundEngine.unlock();
     soundEngine.playLevelUpFanfare(celebration.tierIndex);
     if (hapticsEnabled && hapticIntensity !== 'off') {
       triggerLevelUpHaptic(

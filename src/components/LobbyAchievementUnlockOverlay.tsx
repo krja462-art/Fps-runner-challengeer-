@@ -172,14 +172,16 @@ export function LobbyAchievementUnlockOverlay({
 
   const active = paused ? null : (queue[0] ?? null);
   const activeId = active?.id ?? null;
+  const activeRarity = active?.rarity ?? 'gold';
 
   useEffect(() => {
     if (!activeId) return;
     if (lastSoundIdRef.current === activeId) return;
     lastSoundIdRef.current = activeId;
-    soundEngine.playAchievementUnlock();
+    soundEngine.unlock();
+    soundEngine.playAchievementUnlock(activeRarity);
     triggerHaptic([28, 36, 62]);
-  }, [activeId]);
+  }, [activeId, activeRarity]);
 
   const handleAdvance = useCallback(() => {
     setQueue((prev) => prev.slice(1));
