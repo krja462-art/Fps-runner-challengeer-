@@ -52,17 +52,42 @@ export function shouldRunComposerPass(input: ComposerDecisionInput): boolean {
   return input.motionBlurStrength >= 0.012;
 }
 
+export interface BloomComposerDecisionInput {
+  hasComposer: boolean;
+  isSoftwareGl: boolean;
+  isMobileOrCapacitor?: boolean;
+  quality: GraphicsQuality;
+  degraded: boolean;
+  deathChromaticActive?: boolean;
+}
+
+/**
+ * Decide whether the half-resolution UnrealBloomPass EffectComposer should run this frame.
+ * - Never runs on Software WebGL, Low quality, or when AdaptivePerformanceGovernor detects sustained lag.
+ * - Runs on Desktop Medium/High and Mobile High for crisp neon cyberpunk bloom with zero stutter.
+ */
+export function shouldRunBloomComposer(input: BloomComposerDecisionInput): boolean {
+  if (!input.hasComposer || input.isSoftwareGl || input.degraded) {
+    return false;
+  }
+  if (input.quality === 'low') return false;
+  if (input.isMobileOrCapacitor && input.quality !== 'high') return false;
+  return true;
+}
+
 /**
  * Half-rate shadow map refresh halves directional shadow pass draw calls while keeping
- * moving shadows visually fluid at 60 FPS.
+ * moving shadows visually fluid at 60 FPS; at extreme high speed (> 118 km/h) refreshes
+ * every 3rd frame to eliminate GPU shadow-pass stutter.
  */
 export function shouldUpdateShadowMapThisFrame(
   frameIndex: number,
   shadowsEnabled: boolean,
   isSoftwareGl: boolean,
+  highSpeed = false,
 ): boolean {
   if (!shadowsEnabled || isSoftwareGl) return false;
-  return frameIndex % 2 === 0;
+  return frameIndex % (highSpeed ? 3 : 2) === 0;
 }
 
 export interface PerformanceGovernorSnapshot {

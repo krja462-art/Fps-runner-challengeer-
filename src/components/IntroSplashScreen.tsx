@@ -116,9 +116,6 @@ export function IntroSplashScreen({
               <span className="text-[10px] sm:text-xs font-bold uppercase tracking-[0.22em] text-slate-200/95 drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]">
                 © 2026 RGM STUDIO · ALL RIGHTS RESERVED
               </span>
-              <span className="mt-1 text-[9px] sm:text-[10px] font-semibold uppercase tracking-[0.26em] text-cyan-300/85 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
-                FIGHT FOR SURVIVAL
-              </span>
             </div>
           </div>
         ) : (

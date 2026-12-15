@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  claimAchievementReward,
+  claimDailyMissionReward,
+  computeDailyMissions,
   computeRunnerAchievements,
+  countClaimableShopRewards,
   createDefaultSaveData,
   getFeaturedAchievements,
   recordRunOutcome,
@@ -11,18 +15,19 @@ import {
 } from './economy';
 import { computeHighwayStage } from './simulation';
 
-test('computeRunnerAchievements returns 20 tiered badges with accurate unlock thresholds', () => {
+test('computeRunnerAchievements returns 26 tiered badges with accurate unlock thresholds and coin rewards', () => {
   const defaultSave = createDefaultSaveData();
   const base = computeRunnerAchievements(defaultSave);
-  assert.equal(base.length, 20);
-  assert.equal(base.every((a) => !a.unlocked), true);
+  assert.equal(base.length, 26);
+  assert.equal(base.every((a) => !a.unlocked && !a.claimed && a.rewardCoins > 0), true);
 
   const proSave = {
     ...defaultSave,
     bestDistance: 15000,
     bestTopSpeedKmh: 152,
     coins: 2000,
-    highScore: 18500,
+    highScore: 55_000,
+    matchesPlayed: 28,
     matchesWon: 12,
     totalDistance: 500_000, // Level 51
     magnetLevel: 2,
@@ -32,12 +37,19 @@ test('computeRunnerAchievements returns 20 tiered badges with accurate unlock th
     totalEventsSurvived: 35,
     bestStuntCombo: 12,
     totalCoinsCollected: 6000,
+    totalObstaclesJumped: 180,
   };
   const unlocked = computeRunnerAchievements(proSave);
-  assert.equal(unlocked.filter((a) => a.unlocked).length, 20);
+  assert.equal(unlocked.filter((a) => a.unlocked).length, 26);
   assert.equal(unlocked.find((a) => a.id === 'marathon_runner')?.rarity, 'mythic');
   assert.equal(unlocked.find((a) => a.id === 'apex_unstoppable')?.rarity, 'mythic');
   assert.equal(unlocked.find((a) => a.id === 'king_sector')?.rarity, 'platinum');
+  assert.equal(unlocked.find((a) => a.id === 'velocity_ace')?.code, 'BDG-21');
+  assert.equal(unlocked.find((a) => a.id === 'iron_veteran')?.code, 'BDG-22');
+  assert.equal(unlocked.find((a) => a.id === 'grand_master_score')?.code, 'BDG-23');
+  assert.equal(unlocked.find((a) => a.id === 'highway_centurion')?.code, 'BDG-24');
+  assert.equal(unlocked.find((a) => a.id === 'hurdle_jumper')?.code, 'BDG-25');
+  assert.equal(unlocked.find((a) => a.id === 'parkour_legend')?.code, 'BDG-26');
 });
 
 test('getFeaturedAchievements prioritizes highest-rarity unlocked badges first', () => {
@@ -55,23 +67,65 @@ test('getFeaturedAchievements prioritizes highest-rarity unlocked badges first',
   assert.equal(featured[2].id, 'first_sprint');
 });
 
-test('recordRunOutcome accumulates nearMisses, eventsSurvived, bestStuntCombo, and lifetime coins for BDG-15..20', () => {
-  const start = createDefaultSaveData();
-  const { save } = recordRunOutcome(start, 6200, 950, 140, undefined, 142, {
+test('recordRunOutcome accumulates nearMisses, eventsSurvived, bestStuntCombo, obstaclesJumped, and daily mission stats', () => {
+  const day1 = '2026-12-15';
+  const start = { ...createDefaultSaveData(), todayDateKey: day1 };
+  const { save } = recordRunOutcome(start, 6200, 1600, 140, day1, 142, {
     nearMisses: 18,
     eventsSurvived: 11,
     bestStuntCombo: 7,
+    obstaclesJumped: 26,
   });
   assert.equal(save.totalNearMisses, 18);
   assert.equal(save.totalEventsSurvived, 11);
   assert.equal(save.bestStuntCombo, 7);
   assert.equal(save.totalCoinsCollected, 140);
+  assert.equal(save.totalObstaclesJumped, 26);
+  assert.equal(save.todayDistance, 1600);
+  assert.equal(save.todayCoinsCollected, 140);
+  assert.equal(save.todayObstaclesJumped, 26);
 
   const badges = computeRunnerAchievements(save);
   assert.equal(badges.find((b) => b.id === 'near_miss_ace')?.unlocked, true);
   assert.equal(badges.find((b) => b.id === 'storm_survivor')?.unlocked, true);
   assert.equal(badges.find((b) => b.id === 'stunt_virtuoso')?.unlocked, true);
-  assert.equal(badges.find((b) => b.id === 'phantom_drifter')?.unlocked, false);
+  assert.equal(badges.find((b) => b.id === 'hurdle_jumper')?.unlocked, true);
+  assert.equal(badges.find((b) => b.id === 'parkour_legend')?.unlocked, false);
+
+  // Daily missions complete and pay coins cleanly once per day
+  const missions = computeDailyMissions(save, day1);
+  assert.equal(missions.find((m) => m.id === 'daily_distance_1500')?.completed, true);
+  assert.equal(missions.find((m) => m.id === 'daily_coins_100')?.completed, true);
+  assert.equal(missions.find((m) => m.id === 'daily_jumps_12')?.completed, true);
+  assert.equal(missions.find((m) => m.id === 'daily_distance_4000')?.completed, false);
+  assert.ok(countClaimableShopRewards(save, day1) >= 4);
+
+  const claimRes = claimDailyMissionReward(save, 'daily_jumps_12', day1);
+  assert.equal(claimRes.claimed, true);
+  assert.equal(claimRes.rewardCoins, 275);
+  assert.equal(claimRes.save.coins, save.coins + 275);
+
+  // Double-claim prevented on same day
+  const dupMission = claimDailyMissionReward(claimRes.save, 'daily_jumps_12', day1);
+  assert.equal(dupMission.claimed, false);
+  assert.equal(dupMission.rewardCoins, 0);
+
+  // Achievement reward claimable once
+  const achClaim = claimAchievementReward(claimRes.save, 'hurdle_jumper');
+  assert.equal(achClaim.claimed, true);
+  assert.equal(achClaim.rewardCoins, 300);
+  assert.equal(achClaim.save.coins, claimRes.save.coins + 300);
+
+  const dupAch = claimAchievementReward(achClaim.save, 'hurdle_jumper');
+  assert.equal(dupAch.claimed, false);
+
+  // New calendar day resets daily missions while preserving lifetime stats & claimed achievements
+  const nextDayMissions = computeDailyMissions(achClaim.save, '2026-12-16');
+  assert.equal(nextDayMissions.every((m) => m.current === 0 && !m.completed && !m.claimed), true);
+  assert.equal(
+    computeRunnerAchievements(achClaim.save).find((b) => b.id === 'hurdle_jumper')?.claimed,
+    true,
+  );
 });
 
 test('DifficultyMode supports manual Apex selection and Auto progression while Highway Stage escalates with distance', () => {

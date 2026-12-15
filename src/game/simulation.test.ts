@@ -504,30 +504,37 @@ test('computeAfterburnerIntensity stays inactive at low speeds, ramps cleanly to
   assert.equal(dead, 0);
 });
 
-test('player speed increases noticeably with distance covered and respects maxSpeed cap', () => {
-  const s0 = computeTargetSpeedForDistance(0, 20, 46, 1.0);
-  const s150 = computeTargetSpeedForDistance(150, 20, 46, 1.0);
-  const s500 = computeTargetSpeedForDistance(500, 20, 46, 1.0);
-  const s1500 = computeTargetSpeedForDistance(1500, 20, 46, 1.0);
-  const s9000 = computeTargetSpeedForDistance(9000, 20, 46, 1.0);
+test('player speed increases smoothly with both elapsed time and distance covered without abrupt early spikes', () => {
+  const s0 = computeTargetSpeedForDistance(0, 20, 46, 1.0, 0);
+  const s10s = computeTargetSpeedForDistance(220, 20, 46, 1.0, 10);
+  const s30s = computeTargetSpeedForDistance(720, 20, 46, 1.0, 30);
+  const s90s = computeTargetSpeedForDistance(2600, 20, 46, 1.0, 90);
+  const sMax = computeTargetSpeedForDistance(18000, 20, 46, 1.0, 480);
 
   assert.equal(s0, 20);
-  assert.ok(s150 > s0 + 3.5, `speed at 150m (${s150.toFixed(2)}) should visibly exceed base speed`);
-  assert.ok(s500 > s150 + 5.0);
-  assert.ok(s1500 > s500 + 5.0);
-  assert.ok(s9000 <= 46 && s9000 >= 45.8);
+  // Opening 10 seconds warms up gently instead of jumping abruptly
+  assert.ok(s10s > s0 + 0.8 && s10s < s0 + 3.8, `10s warm-up speed (${s10s.toFixed(2)}) should ramp smoothly`);
+  assert.ok(s30s > s10s + 3.0, `30s speed (${s30s.toFixed(2)}) should climb steadily over time + distance`);
+  assert.ok(s90s > s30s + 6.0, `90s speed (${s90s.toFixed(2)}) should build strong highway momentum`);
+  assert.ok(sMax <= 46 && sMax >= 45.2, `long-run speed (${sMax.toFixed(2)}) should approach maxSpeed cap cleanly`);
 
-  // Verify live simulation integrates distance-driven speed ramp smoothly
+  // Higher elapsed time at the same distance increases speed (proves time + distance coupling)
+  const sameDistEarly = computeTargetSpeedForDistance(600, 20, 46, 1.0, 15);
+  const sameDistLater = computeTargetSpeedForDistance(600, 20, 46, 1.0, 60);
+  assert.ok(sameDistLater > sameDistEarly + 1.5, 'elapsed run time should contribute smoothly to speed progression');
+
+  // Verify live simulation integrates balanced time + distance speed ramp without early spike
   const world = createRunnerWorld(createDefaultSaveData(), 2026);
   const startSpeed = world.player.speed;
   for (let i = 0; i < 600; i++) {
     world.player.invulnTimer = 5;
     stepRunnerSimulation(world, 1 / 60);
   }
-  assert.ok(world.player.distance > 220);
+  assert.ok(world.player.runElapsedSec >= 9.9, 'runElapsedSec should track elapsed gameplay seconds');
+  assert.ok(world.player.distance > 200);
   assert.ok(
-    world.player.speed > startSpeed + 5.5,
-    `simulation speed (${world.player.speed.toFixed(2)}) should climb noticeably over distance`,
+    world.player.speed > startSpeed + 0.8 && world.player.speed < startSpeed + 4.5,
+    `10s live speed (${world.player.speed.toFixed(2)}) should increase gradually over time and distance`,
   );
 });
 
@@ -1246,3 +1253,64 @@ test('rapid double-swipe lane queue, slide-to-jump spring cancel, and fast-fall 
   }
   assert.ok(landImpact >= 0.9, `fast-fall slam landingImpact (${landImpact.toFixed(2)}) should reflect high-energy touchdown`);
 });
+
+test('collectible nitro booster grants hypersonic speed burst, full invulnerability, smashes obstacles safely, and updates HUD', () => {
+  const world = createRunnerWorld(createDefaultSaveData(), 777);
+  world.obstacles = [];
+  world.powerUps = [
+    {
+      id: 9001,
+      type: 'nitro',
+      lane: 0,
+      y: 1.05,
+      z: world.player.z - 0.5,
+      collected: false,
+    },
+  ];
+  const baseSpeedBefore = world.player.speed;
+
+  // Step to collect the Nitro Booster item on track
+  const pickupEvents = stepRunnerSimulation(world, 1 / 60);
+  assert.equal(pickupEvents.nitroActivated, true, 'collecting nitro canister should emit nitroActivated');
+  assert.ok(pickupEvents.powerUpsCollected.includes('nitro'));
+  assert.ok(world.player.nitroTimer > 4.0, 'nitro booster should activate multi-second hypersonic timer');
+  assert.ok(world.player.invulnTimer >= world.player.nitroTimer, 'nitro booster should grant full invulnerability');
+
+  // Run 0.5s into nitro burst so hypersonic speed engages cleanly
+  for (let i = 0; i < 30; i++) {
+    stepRunnerSimulation(world, 1 / 60);
+  }
+  assert.ok(
+    world.player.speed > baseSpeedBefore * 1.38,
+    `nitro hypersonic speed (${world.player.speed.toFixed(2)}) should surge strongly above cruise speed (${baseSpeedBefore.toFixed(2)})`,
+  );
+
+  // Place an oncoming car directly in the player's lane during Nitro — player must smash through invulnerably!
+  const scoreBeforeSmash = world.player.score;
+  const targetCar = {
+    id: 9002,
+    type: 'car' as const,
+    lane: 0 as const,
+    z: world.player.z - 0.6,
+    length: 4.2,
+    width: 1.9,
+    minY: 0,
+    maxY: 1.6,
+    speedZ: 0,
+    destroyed: false,
+  };
+  world.obstacles = [targetCar];
+  const smashEvents = stepRunnerSimulation(world, 1 / 60);
+  assert.equal(smashEvents.crashed, false, 'runner must be completely invulnerable during Nitro Booster');
+  assert.equal(world.player.alive, true);
+  assert.equal(smashEvents.nitroSmashedCount, 1, 'smashing through traffic during Nitro should increment nitroSmashedCount');
+  assert.equal(targetCar.destroyed, true, 'collided obstacle should be demolished during Nitro');
+  assert.ok(world.player.score > scoreBeforeSmash + 70, 'smashing traffic during Nitro should award bonus points');
+
+  // Verify HUD snapshot reports active Nitro state
+  const hud = extractHUDState(world.player);
+  assert.equal(hud.nitroActive, true);
+  assert.ok(hud.nitroRemaining > 0 && hud.nitroMax >= 4.0);
+  assert.equal(hud.invulnActive, true);
+});
+

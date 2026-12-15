@@ -721,12 +721,18 @@ export function createProceduralTextures(
     rctx.fill();
   }
 
+  // Subtle longitudinal highway tining grooves & polished tire-track sheen for crisp HD road depth
+  for (let gx = 28; gx < 484; gx += 12) {
+    rctx.fillStyle = gx % 24 === 0 ? 'rgba(255, 255, 255, 0.028)' : 'rgba(4, 7, 12, 0.09)';
+    rctx.fillRect(gx, 0, 1.4, 1024);
+  }
+
   // Crisp transverse asphalt slab expansion joints + subtle bitumen sealant
   for (let jy = 128; jy < 1024; jy += 256) {
-    rctx.fillStyle = 'rgba(4, 6, 10, 0.72)';
-    rctx.fillRect(14, jy, 484, 2.2);
-    rctx.fillStyle = 'rgba(148, 163, 184, 0.12)';
-    rctx.fillRect(14, jy + 2.2, 484, 1.1);
+    rctx.fillStyle = 'rgba(4, 6, 10, 0.78)';
+    rctx.fillRect(14, jy, 484, 2.4);
+    rctx.fillStyle = 'rgba(160, 178, 200, 0.16)';
+    rctx.fillRect(14, jy + 2.4, 484, 1.2);
   }
 
   // Realistic sealed asphalt tar micro-cracks
@@ -1357,12 +1363,13 @@ export function createProceduralTextures(
     }
   }
 
-  // Subtle architectural glass sky reflection band
+  // Crisp dual-band architectural glass sky & cloud reflection sweep
   const diagReflect = gctx.createLinearGradient(0, 0, 512, 512);
   diagReflect.addColorStop(0, 'rgba(255, 255, 255, 0.0)');
-  diagReflect.addColorStop(0.44, 'rgba(186, 218, 242, 0.09)');
-  diagReflect.addColorStop(0.5, 'rgba(235, 245, 255, 0.19)');
-  diagReflect.addColorStop(0.56, 'rgba(148, 192, 224, 0.07)');
+  diagReflect.addColorStop(0.32, 'rgba(186, 218, 242, 0.08)');
+  diagReflect.addColorStop(0.46, 'rgba(235, 246, 255, 0.22)');
+  diagReflect.addColorStop(0.54, 'rgba(148, 192, 224, 0.09)');
+  diagReflect.addColorStop(0.76, 'rgba(224, 240, 255, 0.11)');
   diagReflect.addColorStop(1, 'rgba(255, 255, 255, 0.0)');
   gctx.fillStyle = diagReflect;
   gctx.fillRect(0, 0, 512, 512);

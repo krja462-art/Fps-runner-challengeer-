@@ -51,8 +51,8 @@ test('all 4 environmental skybox themes have distinct palettes and valid fog/lig
   assert.ok(SKYBOX_THEMES.cyber_midnight.starOpacity > SKYBOX_THEMES.sunset_neon.starOpacity);
 });
 
-test('all 8 professional gameplay events exist and avoid back-to-back repeats', () => {
-  assert.equal(ZONE_EVENT_ORDER.length, 8);
+test('all 10 professional gameplay events exist and avoid back-to-back repeats', () => {
+  assert.equal(ZONE_EVENT_ORDER.length, 10);
   for (const id of ZONE_EVENT_ORDER) {
     const cfg = ZONE_EVENTS[id];
     assert.ok(cfg.name.length > 0);
@@ -66,6 +66,9 @@ test('all 8 professional gameplay events exist and avoid back-to-back repeats', 
   assert.equal(ZONE_EVENTS.traffic_frenzy.name, 'RUSH HOUR CONVOY');
   assert.equal(ZONE_EVENTS.zero_g_surge.name, 'ZERO-G PARKOUR');
   assert.equal(ZONE_EVENTS.golden_jackpot.name, 'GOLDEN JACKPOT');
+  assert.equal(ZONE_EVENTS.nitro_rush.name, 'NITRO EXPRESSWAY');
+  assert.equal(ZONE_EVENTS.eclipse_blackout.name, 'BLACKOUT SPRINT');
+  assert.equal(ZONE_EVENTS.eclipse_blackout.scoreMultiplier, 3.0);
 });
 
 test('mag_rush automatically magnetizes side-lane coins and grants 2x coin value without magnet powerup', () => {
@@ -165,4 +168,37 @@ test('zero_g_surge spawns aerial coin arcs and reduces effective gravity during 
     zeroGWorld.player.y > normalWorld.player.y,
     'zero_g_surge should give noticeably higher floaty jump altitude',
   );
+});
+
+test('nitro_rush drops a guaranteed Nitro booster ahead and spawns hypersonic coin trails', () => {
+  const world = createRunnerWorld(createDefaultSaveData(), 404);
+  world.obstacles = [];
+  world.coins = [];
+  world.powerUps = [];
+
+  triggerZoneEvent(world, 'nitro_rush');
+  assert.equal(world.player.activeZoneEvent, 'nitro_rush');
+  assert.ok(world.coins.length >= 14, 'nitro_rush should spawn twin coin lines ahead');
+  assert.ok(
+    world.powerUps.some((pu) => pu.type === 'nitro' && pu.lane === world.player.targetLane),
+    'nitro_rush should drop a guaranteed Nitro Booster canister on the player lane',
+  );
+});
+
+test('eclipse_blackout awards 2x coin value and 3x score multiplier during sprint', () => {
+  const world = createRunnerWorld(createDefaultSaveData(), 505);
+  world.obstacles = [];
+  world.coins = [];
+  world.player.multiplierTimer = 0;
+
+  triggerZoneEvent(world, 'eclipse_blackout');
+  assert.equal(world.player.activeZoneEvent, 'eclipse_blackout');
+  assert.ok(world.coins.length >= 15, 'eclipse_blackout should spawn dense twin express coin streams');
+
+  for (let i = 0; i < 80; i++) {
+    world.player.invulnTimer = 2;
+    stepRunnerSimulation(world, 1 / 60);
+  }
+  assert.ok(world.player.runCoins >= 4, 'eclipse_blackout should collect spawned expressway coins');
+  assert.equal(world.player.runCoins % 2, 0, 'eclipse_blackout coins should award 2x value each');
 });

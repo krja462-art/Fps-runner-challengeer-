@@ -183,6 +183,7 @@ export function createInitialPlayerState(save: PersistentSaveData): PlayerSimSta
     difficulty: diff.id,
     difficultyScoreScale: diff.scoreMultiplier,
     distance: 0,
+    runElapsedSec: 0,
     score: 0,
     runCoins: 0,
     comboCount: 0,
@@ -196,6 +197,9 @@ export function createInitialPlayerState(save: PersistentSaveData): PlayerSimSta
     boardSpeedLevel: save.boardSpeedLevel ?? 1,
     boardSpeedMultiplier: getHoverboardSpeedMultiplier(save.boardSpeedLevel ?? 1),
     boardSpeedBlend: 0,
+    nitroTimer: 0,
+    nitroMaxDuration: 4.6,
+    nitroSpeedBlend: 0,
     invulnTimer: 0,
     hitstopTimer: 0,
     trauma: 0,
@@ -258,6 +262,8 @@ export interface RunnerWorld {
   pendingJump: boolean;
   pendingSlide: boolean;
   pendingHoverboard: boolean;
+  collectedCoinCoords: Float32Array;
+  collectedCoinEventCount: number;
 }
 
 export function createRunnerWorld(save: PersistentSaveData, seed = 1337): RunnerWorld {
@@ -279,6 +285,8 @@ export function createRunnerWorld(save: PersistentSaveData, seed = 1337): Runner
     pendingJump: false,
     pendingSlide: false,
     pendingHoverboard: false,
+    collectedCoinCoords: new Float32Array(24),
+    collectedCoinEventCount: 0,
   };
   // Spawn initial runway coins so the player immediately sees gleaming rewards ahead,
   // while keeping the first ~44m completely safe so the opening 1.8s survives without input.
@@ -604,6 +612,26 @@ export function triggerZoneEvent(world: RunnerWorld, forcedId?: ZoneEventId): Zo
       z: startZ - 20,
       collected: false,
     });
+  } else if (nextId === 'nitro_rush') {
+    // Nitro Expressway: guaranteed Nitro Booster canister ahead + twin hypersonic coin lines!
+    const startZ = p.z - 16;
+    spawnCoinLine(world, p.targetLane, startZ, 7, 2.2, false);
+    const sideLane: Lane = p.targetLane === 0 ? 1 : 0;
+    spawnCoinLine(world, sideLane, startZ - 12, 7, 2.2, false);
+    world.powerUps.push({
+      id: world.nextEntityId++,
+      type: 'nitro',
+      lane: p.targetLane,
+      y: 1.1,
+      z: startZ - 22,
+      collected: false,
+    });
+  } else if (nextId === 'eclipse_blackout') {
+    // Blackout Sprint: high-stakes expressway sprint with 3x score & twin 2x coin streams
+    const startZ = p.z - 15;
+    spawnCoinLine(world, p.targetLane, startZ, 8, 2.1, false);
+    const altLane: Lane = p.targetLane === 0 ? -1 : 0;
+    spawnCoinLine(world, altLane, startZ - 10, 7, 2.1, false);
   }
   return nextId;
 }
@@ -842,16 +870,22 @@ function spawnTrackPattern(world: RunnerWorld, z: number): void {
     }
   }
 
-  // Power-up spawn chance (~16%, boosted slightly during Neon-Leak)
-  if (nextRandom(world) < (isCoinSurge ? 0.22 : 0.16)) {
+  // Power-up spawn chance (~19%, boosted during Neon-Leak) including Collectible Nitro Booster
+  if (nextRandom(world) < (isCoinSurge ? 0.25 : 0.19)) {
     const pRoll = nextRandom(world);
     const pType: PowerUpType =
-      pRoll < 0.38 ? 'magnet' : pRoll < 0.74 ? 'multiplier' : 'hoverboard';
+      pRoll < 0.27
+        ? 'magnet'
+        : pRoll < 0.54
+          ? 'multiplier'
+          : pRoll < 0.76
+            ? 'hoverboard'
+            : 'nitro';
     world.powerUps.push({
       id: world.nextEntityId++,
       type: pType,
       lane: safeLane,
-      y: 1.05,
+      y: 1.08,
       z: z - 12,
       collected: false,
     });
@@ -872,6 +906,8 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     fastFell: false,
     laneSwitched: false,
     hoverboardActivated: false,
+    nitroActivated: false,
+    nitroSmashedCount: 0,
     zoneEventStarted: null,
     zoneEventEnded: null,
     speedSurgeTriggered: false,
@@ -883,6 +919,9 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
 
   const p = world.player;
   if (!p.alive) return events;
+
+  // Track total active run time for balanced Time + Distance speed progression
+  p.runElapsedSec += dt;
 
   // Decay trauma, landing thud impulse, takeoff spring impulse, slide recovery, and knee-compression pitch kick
   p.trauma = Math.max(0, p.trauma - dt * 1.9);
@@ -901,6 +940,7 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
   if (p.magnetTimer > 0) p.magnetTimer = Math.max(0, p.magnetTimer - dt);
   if (p.multiplierTimer > 0) p.multiplierTimer = Math.max(0, p.multiplierTimer - dt);
   if (p.hoverboardTimer > 0) p.hoverboardTimer = Math.max(0, p.hoverboardTimer - dt);
+  if (p.nitroTimer > 0) p.nitroTimer = Math.max(0, p.nitroTimer - dt);
 
   // Dynamic Random Zone Event Scheduler (8 live highway events)
   if (p.activeZoneEvent) {
@@ -1138,13 +1178,21 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     }
   }
 
-  // Smooth Hoverboard Turbo Speed engagement + Active Zone Event Speed Surge (e.g. Cyber-Storm +24%)
+  // Smooth Hoverboard Turbo, Hypersonic Nitro Booster & Active Zone Event Speed Blends
   const targetBoardBlend = p.hoverboardTimer > 0 ? 1 : 0;
   const boardBlendRate = targetBoardBlend > p.boardSpeedBlend ? 7.5 : 4.2;
   p.boardSpeedBlend +=
     (targetBoardBlend - p.boardSpeedBlend) * (1 - Math.exp(-boardBlendRate * dt));
   if (p.boardSpeedBlend < 0.002 && targetBoardBlend === 0) {
     p.boardSpeedBlend = 0;
+  }
+
+  const targetNitroBlend = p.nitroTimer > 0 ? 1 : 0;
+  const nitroBlendRate = targetNitroBlend > p.nitroSpeedBlend ? 9.5 : 3.8;
+  p.nitroSpeedBlend +=
+    (targetNitroBlend - p.nitroSpeedBlend) * (1 - Math.exp(-nitroBlendRate * dt));
+  if (p.nitroSpeedBlend < 0.002 && targetNitroBlend === 0) {
+    p.nitroSpeedBlend = 0;
   }
 
   const activeZoneCfg = getZoneEventConfig(p.activeZoneEvent);
@@ -1155,31 +1203,40 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     p.zoneSpeedBlend = 0;
   }
 
-  // Distance-driven progressive speed ramp + Hoverboard Turbo Speed + Zone Event Speed Surge
+  // Balanced Time + Distance progressive speed ramp + Hoverboard Turbo + Hypersonic Nitro + Zone Event Surge
   const accelScale = p.accelPerSec / 0.36;
-  const distTargetSpeed = computeTargetSpeedForDistance(
+  const cruiseTargetSpeed = computeTargetSpeedForDistance(
     p.distance,
     p.baseSpeed,
     p.maxSpeed,
     accelScale,
+    p.runElapsedSec,
   );
   const activeBoardMult = 1 + (Math.max(1.1, p.boardSpeedMultiplier || 1.18) - 1) * p.boardSpeedBlend;
+  const activeNitroMult = 1 + 0.52 * p.nitroSpeedBlend;
   const rawZoneSpeedMult = activeZoneCfg?.speedMultiplier ?? 1;
   const activeZoneSpeedMult = 1 + (rawZoneSpeedMult - 1) * p.zoneSpeedBlend;
-  const totalSpeedMult = activeBoardMult * activeZoneSpeedMult;
-  const boostedTargetSpeed = distTargetSpeed * totalSpeedMult;
+  const totalSpeedMult = activeBoardMult * activeNitroMult * activeZoneSpeedMult;
+  const boostedTargetSpeed = cruiseTargetSpeed * totalSpeedMult;
   const boostedMaxSpeed = p.maxSpeed * totalSpeedMult;
 
-  if (p.hoverboardTimer > 0 || (activeZoneCfg && activeZoneCfg.speedMultiplier > 1)) {
-    // Surge smoothly up to the hoverboard / Zone Event boosted speed!
-    p.speed += (boostedTargetSpeed - p.speed) * (1 - Math.exp(-6.2 * dt));
-    p.speed = Math.min(boostedMaxSpeed, Math.max(p.speed, distTargetSpeed));
-  } else if (p.speed > distTargetSpeed + 0.25) {
-    // Ease smoothly back from turbo speed after board / Zone Event ends
-    p.speed += (distTargetSpeed - p.speed) * (1 - Math.exp(-3.8 * dt));
+  if (
+    p.nitroTimer > 0 ||
+    p.hoverboardTimer > 0 ||
+    (activeZoneCfg && activeZoneCfg.speedMultiplier > 1)
+  ) {
+    const surgeRate = p.nitroTimer > 0 ? 8.8 : 5.8;
+    p.speed += (boostedTargetSpeed - p.speed) * (1 - Math.exp(-surgeRate * dt));
+    p.speed = Math.min(boostedMaxSpeed, Math.max(p.speed, cruiseTargetSpeed));
+  } else if (p.speed > cruiseTargetSpeed + 0.15) {
+    // Ease smoothly back from hypersonic / turbo speed, while letting athletic parkour vault bursts carry naturally
+    const excessSpeed = p.speed - cruiseTargetSpeed;
+    const easeRate = excessSpeed > 2.4 ? 3.2 : 0.48;
+    p.speed += (cruiseTargetSpeed - p.speed) * (1 - Math.exp(-easeRate * dt));
   } else {
-    const timeFloorSpeed = Math.min(p.maxSpeed, p.speed + p.accelPerSec * dt * 0.45);
-    p.speed = Math.min(p.maxSpeed, Math.max(timeFloorSpeed, distTargetSpeed));
+    // Smooth, controlled progression strictly governed by elapsed run time + distance covered
+    p.speed += (cruiseTargetSpeed - p.speed) * (1 - Math.exp(-3.2 * dt));
+    p.speed = Math.min(p.maxSpeed, Math.max(p.baseSpeed, p.speed));
   }
 
   // Detect natural high-speed tier crossings (every +20 km/h) so speed increase sound FX fire dynamically
@@ -1194,17 +1251,20 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
   p.z -= dz;
   p.distance += dz;
 
-  // Realistic athletic stride cadence (stride length stretches naturally at top speed so footsteps feel crisp, not frantic)
+  // Authentic real-world running cadence: crisp athletic footfalls that stretch naturally with speed (3.0 -> 4.3 steps/s)
   if (p.isGrounded && !p.isSliding && p.hoverboardTimer <= 0) {
-    const strideFreqScale = 1.44 / (1 + speedNormForSpring * 0.18);
-    p.bobPhase += dz * strideFreqScale;
+    const strideFreqScale = 1.48 / (1 + speedNormForSpring * 0.22);
+    const nitroCadence = p.nitroSpeedBlend > 0.05 ? 1 + p.nitroSpeedBlend * 0.16 : 1;
+    p.bobPhase += dz * strideFreqScale * nitroCadence;
   }
 
-  // Score accumulation (with 2x multiplier, Zone Event bonus, Highway Stage bonus & difficulty bonus)
+  // Score accumulation (with 2x multiplier, Nitro 2x overdrive, Zone Event bonus, Highway Stage & difficulty bonus)
   const mult = p.multiplierTimer > 0 ? 2 : 1;
+  const nitroScoreMult = p.nitroTimer > 0 ? 2 : 1;
   const zoneScoreMult = activeZoneCfg?.scoreMultiplier ?? 1;
   const stageInfo = computeHighwayStage(p.distance, p.difficulty);
-  p.score += dz * 2.5 * mult * zoneScoreMult * (p.difficultyScoreScale + stageInfo.scoreBonus);
+  p.score +=
+    dz * 2.5 * mult * nitroScoreMult * zoneScoreMult * (p.difficultyScoreScale + stageInfo.scoreBonus);
 
   // Advance moving vehicles toward +Z while strictly preventing clipping through banners/barriers or slower cars
   for (const obs of world.obstacles) {
@@ -1259,13 +1319,23 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
   }
 
   const pickedCoinCount = detectCoinPickupsBox3(p, world.coins, _coinPickupScratch);
+  world.collectedCoinEventCount = 0;
   for (let i = 0; i < pickedCoinCount; i++) {
     const coin = world.coins[_coinPickupScratch[i]];
     coin.collected = true;
+    if (world.collectedCoinEventCount < 8) {
+      const base = world.collectedCoinEventCount * 3;
+      world.collectedCoinCoords[base] = coin.x;
+      world.collectedCoinCoords[base + 1] = coin.y;
+      world.collectedCoinCoords[base + 2] = coin.z;
+      world.collectedCoinEventCount += 1;
+    }
     const coinValue =
       p.activeZoneEvent === 'golden_jackpot'
         ? 3
-        : p.multiplierTimer > 0 || p.activeZoneEvent === 'mag_rush'
+        : p.multiplierTimer > 0 ||
+            p.activeZoneEvent === 'mag_rush' ||
+            p.activeZoneEvent === 'eclipse_blackout'
           ? 2
           : 1;
     p.runCoins += coinValue;
@@ -1291,6 +1361,12 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
         p.hoverboardTimer = p.hoverboardMaxDuration;
         events.hoverboardActivated = true;
       }
+    } else if (pu.type === 'nitro') {
+      // Hypersonic Nitro Booster: temporary extreme speed burst + full invulnerability + safe wind-down grace
+      p.nitroTimer = p.nitroMaxDuration;
+      p.invulnTimer = Math.max(p.invulnTimer, p.nitroMaxDuration + 0.75);
+      p.trauma = Math.max(p.trauma, 0.36);
+      events.nitroActivated = true;
     }
   }
 
@@ -1300,8 +1376,13 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     if (!collision.hit || !collision.obstacle) break;
     const obs = collision.obstacle;
 
-    if (p.invulnTimer > 0) {
+    if (p.invulnTimer > 0 || p.nitroTimer > 0) {
       obs.destroyed = true;
+      if (p.nitroTimer > 0) {
+        events.nitroSmashedCount += 1;
+        p.score += 85 * p.difficultyScoreScale;
+        p.trauma = Math.max(p.trauma, 0.24);
+      }
       continue;
     }
 
@@ -1435,22 +1516,32 @@ export interface SprintCameraMotion {
 }
 
 /**
- * Pure distance-driven speed curve so the runner accelerates noticeably as distance climbs
- * (every 100m feels progressively faster while smoothly approaching maxSpeed).
+ * Balanced Time + Distance speed curve:
+ * Gradually warms up over the opening 25–30s so early gameplay feels controlled and responsive,
+ * then climbs steadily across both elapsed run time and distance covered toward maxSpeed.
  */
 export function computeTargetSpeedForDistance(
   distance: number,
   baseSpeed: number,
   maxSpeed: number,
   accelScale = 1.0,
+  elapsedSec?: number,
 ): number {
   const d = Math.max(0, distance);
   const span = Math.max(1, maxSpeed - baseSpeed);
-  const rate = Math.max(0.95, Math.min(1.85, accelScale));
-  // Smooth exponential + gentle linear ramp tied directly to meters run
-  const expGain = span * (1 - Math.exp(-(d * 0.00135 * rate)));
-  const linearGain = Math.min(span, d * 0.014 * rate);
-  return Math.min(maxSpeed, baseSpeed + Math.max(expGain, linearGain * 0.78));
+  const rate = Math.max(0.8, Math.min(1.65, accelScale));
+  // If caller didn't pass elapsedSec (pure distance lookup), derive equivalent cruise time
+  const t =
+    typeof elapsedSec === 'number' && Number.isFinite(elapsedSec)
+      ? Math.max(0, elapsedSec)
+      : d / Math.max(14, baseSpeed);
+  const distFactor = 1 - Math.exp(-(d * 0.00036 * rate));
+  const timeFactor = 1 - Math.exp(-(t * 0.0092 * rate));
+  const combinedProgress = distFactor * 0.56 + timeFactor * 0.44;
+  // Smooth early warm-up curve prevents sudden speed spikes during the first 25 seconds
+  const warmupProgress = Math.min(1, (t / 26) * 0.5 + (d / 600) * 0.5);
+  const warmupScale = 0.55 + 0.45 * warmupProgress;
+  return Math.min(maxSpeed, baseSpeed + span * Math.min(1, combinedProgress * warmupScale));
 }
 
 export interface CameraMotionBlurParams {
@@ -1549,20 +1640,37 @@ export function getSprintCameraMotion(
   timeSec: number,
   screenShakeIntensity = 0,
 ): SprintCameraMotion {
-  const speedRatio = Math.max(0, Math.min(1.25, (p.speed - p.baseSpeed) / Math.max(1, p.maxSpeed - p.baseSpeed)));
+  const speedRatio = Math.max(
+    0,
+    Math.min(1.25, (p.speed - p.baseSpeed) / Math.max(1, p.maxSpeed - p.baseSpeed)),
+  );
   const sprinting = p.alive && p.isGrounded && !p.isSliding && p.hoverboardTimer <= 0;
-  const strideAmp = sprinting ? 0.92 + Math.min(1, speedRatio) * 0.48 : 0;
+  const strideAmp = sprinting ? 0.96 + Math.min(1, speedRatio) * 0.54 : 0;
 
-  // Authentic biomechanical figure-8 sprint stride cadence:
-  // Sharp heel-strike impact dip + elastic toe push-off lift + lateral hip weight shift + torso counter-roll
+  // Authentic real-world biomechanical running stride (GoPro chest/head-cam physics):
+  // 1) Asymmetric sharp heel-strike ground-contact compression (steep impact trough)
+  // 2) Elastic knee-spring & toe push-off rebound slightly delayed after impact
+  // 3) Subtle left/right cadence weight transfer + counter-phase torso shoulder roll
+  // 4) Natural athletic breathing micro-sway so the camera feels genuinely alive
   const stride = p.bobPhase * 0.5;
   const sinStride = Math.sin(stride);
   const cosStride = Math.cos(stride);
-  const footImpactBounce = -Math.pow(Math.abs(sinStride), 1.65) * 0.058 * strideAmp;
-  const strideLift = Math.sin(p.bobPhase - 0.32) * 0.024 * strideAmp;
-  const lateralSway = cosStride * 0.036 * strideAmp;
+  // Steep asymmetric foot-plant impact spike (hits sharply twice per full L/R cycle)
+  const rawStrike = Math.abs(sinStride);
+  const footPlantStrike = Math.pow(rawStrike, 1.95);
+  // Subtle natural left/right foot dominance asymmetry (~6%) so steps never feel robotic
+  const footAsymmetry = 1 + 0.06 * sinStride;
+  const footImpactBounce = -footPlantStrike * footAsymmetry * 0.078 * strideAmp;
+  // Elastic knee-rebound & mid-flight stride lift slightly trailing the heel strike
+  const strideLift =
+    (Math.sin(p.bobPhase - 0.48) * 0.026 + Math.sin(p.bobPhase * 2 - 1.0) * 0.0055) * strideAmp;
+  // Natural pelvic lateral weight shift + slight torso counter-sway on each planted foot
+  const lateralSway =
+    (cosStride * 0.056 + Math.sin(stride * 3) * 0.005) * strideAmp;
+  // Subtle organic breathing micro-motion even during brief glides/crouches
+  const breathY = p.alive ? Math.sin(timeSec * 3.1) * 0.0045 : 0;
   // Grounded knee-compression shock absorption on jump landing
-  const landingDip = -p.landingImpulse * 0.115;
+  const landingDip = -p.landingImpulse * 0.135;
 
   // Air arc pitch + realistic human parkour vault lean-in/push-off + real athletic hip-slide
   let vaultPitch = 0;
@@ -1574,18 +1682,18 @@ export function getSprintCameraMotion(
     // Slight forward look-down as hand plants onto barrier, then athletic upward push-off lift
     vaultPitch =
       vp < 0.45
-        ? -0.064 * Math.sin((vp / 0.45) * Math.PI)
-        : 0.038 * Math.sin(((vp - 0.45) / 0.55) * Math.PI);
+        ? -0.068 * Math.sin((vp / 0.45) * Math.PI)
+        : 0.042 * Math.sin(((vp - 0.45) / 0.55) * Math.PI);
     vaultDipY =
       vp < 0.4
-        ? -0.052 * Math.sin((vp / 0.4) * Math.PI)
-        : 0.036 * Math.sin(((vp - 0.4) / 0.6) * Math.PI);
+        ? -0.058 * Math.sin((vp / 0.4) * Math.PI)
+        : 0.04 * Math.sin(((vp - 0.4) / 0.6) * Math.PI);
     if (p.vaultStyle === 'speed_left') {
-      vaultRoll = 0.085 * plantWave;
+      vaultRoll = 0.092 * plantWave;
     } else if (p.vaultStyle === 'speed_right') {
-      vaultRoll = -0.085 * plantWave;
+      vaultRoll = -0.092 * plantWave;
     } else if (p.vaultStyle === 'kong' || p.vaultStyle === 'dash_vault') {
-      vaultPitch -= 0.026 * plantWave;
+      vaultPitch -= 0.028 * plantWave;
     }
   }
 
@@ -1596,85 +1704,118 @@ export function getSprintCameraMotion(
   if (!p.isGrounded) {
     const vyNorm = Math.max(-1, Math.min(1, p.vy / JUMP_VELOCITY));
     const apexMask = 1 - Math.min(1, Math.abs(vyNorm) * 1.4);
-    airPitch = vyNorm > 0 ? vyNorm * 0.048 : vyNorm * 0.034;
-    airRoll = (p.jumpSide || 1) * (0.024 * apexMask + 0.012 * vyNorm);
+    airPitch = vyNorm > 0 ? vyNorm * 0.052 : vyNorm * 0.038;
+    airRoll = (p.jumpSide || 1) * (0.026 * apexMask + 0.014 * vyNorm);
   }
 
-  // Real professional athletic hip-slide: lean back onto one hip with clear forward sightline + road skid vibration
+  // Real professional athletic hip-slide: lean back onto one hip with clear forward sightline + gravelly asphalt skid vibration
   const slideDir = p.slideSide || -1;
-  const slidePitch = p.slideBlend * 0.064;
-  const slideRoll = p.slideBlend * slideDir * -0.105;
+  const slidePitch = p.slideBlend * 0.068;
+  const slideRoll = p.slideBlend * slideDir * -0.112;
   const slideRumbleAmp = p.alive && p.isGrounded && p.slideBlend > 0.1 ? p.slideBlend : 0;
   const slideSkidX =
-    slideRumbleAmp > 0 ? Math.sin(timeSec * 47.0) * 0.011 * slideRumbleAmp : 0;
+    slideRumbleAmp > 0
+      ? (Math.sin(timeSec * 47.3) * 0.62 + Math.cos(timeSec * 79.1) * 0.38) * 0.014 * slideRumbleAmp
+      : 0;
   const slideSkidY =
-    slideRumbleAmp > 0 ? Math.cos(timeSec * 63.0) * 0.0085 * slideRumbleAmp : 0;
+    slideRumbleAmp > 0
+      ? (Math.cos(timeSec * 61.7) * 0.65 + Math.sin(timeSec * 97.4) * 0.35) * 0.011 * slideRumbleAmp
+      : 0;
 
   // Hoverboard smooth magnetic floating sway
   const boardFloatY =
     p.alive && p.hoverboardTimer > 0 && p.isGrounded
-      ? Math.sin(timeSec * 4.8) * 0.024
+      ? Math.sin(timeSec * 4.8) * 0.022
       : 0;
 
   // Real human jump takeoff knee-spring push-off + athletic slide stand-up push recovery
   const takeoffSpringY =
     p.jumpTakeoffImpulse > 0
-      ? Math.sin(p.jumpTakeoffImpulse * Math.PI) * -0.055 + (1 - p.jumpTakeoffImpulse) * 0.022
+      ? Math.sin(p.jumpTakeoffImpulse * Math.PI) * -0.062 + (1 - p.jumpTakeoffImpulse) * 0.025
       : 0;
   const slideRecoveryLiftY =
     p.slideRecoveryTimer > 0
-      ? Math.sin((p.slideRecoveryTimer / 0.24) * Math.PI) * 0.032
+      ? Math.sin((p.slideRecoveryTimer / 0.24) * Math.PI) * 0.036
       : 0;
   const slideRecoveryPitch =
     p.slideRecoveryTimer > 0
-      ? Math.sin((p.slideRecoveryTimer / 0.24) * Math.PI) * -0.024
+      ? Math.sin((p.slideRecoveryTimer / 0.24) * Math.PI) * -0.026
       : 0;
 
-  const landingNod = -(p.landingPitchKick || p.landingImpulse) * 0.044;
-  const sprintHeadNod = Math.sin(p.bobPhase - 0.15) * 0.0125 * strideAmp;
+  const landingNod = -(p.landingPitchKick || p.landingImpulse) * 0.052;
+  // Crisp heel-strike head nod + progressive athletic forward sprint lean + nitro aerodynamic tuck
+  const sprintHeadNod =
+    (Math.sin(p.bobPhase - 0.28) * 0.016 - footPlantStrike * footAsymmetry * 0.0105) * strideAmp;
+  const sprintForwardLean = sprinting
+    ? -0.0105 * Math.min(1, speedRatio) - (p.nitroSpeedBlend || 0) * 0.016
+    : 0;
   const pitchOffset =
-    sprintHeadNod + landingNod + airPitch + vaultPitch + slidePitch + slideRecoveryPitch;
+    sprintHeadNod +
+    sprintForwardLean +
+    landingNod +
+    airPitch +
+    vaultPitch +
+    slidePitch +
+    slideRecoveryPitch;
+  // Counter-phase shoulder roll coupled with subtle heel-strike torque impulse
   const rollOffset =
-    cosStride * 0.0155 * strideAmp + airRoll + slideRoll + vaultRoll;
+    (cosStride * 0.0265 + sinStride * footPlantStrike * 0.0065) * strideAmp +
+    airRoll +
+    slideRoll +
+    vaultRoll;
 
-  // Real running camera shake: heel-strike coupled multi-octave road & wind buffet (strictly 0 when screenShakeIntensity === 0)
+  // Organic multi-axis athletic head-cam motion:
+  // Smooth lower-frequency road/wind cadence + heel-strike ground-contact impulse so high speed feels
+  // powerfully grounded and silky smooth (never high-frequency buzzy jitter that mimics lag).
   const traumaSq = p.trauma * p.trauma;
   const clampedSpeedShake = p.alive ? Math.max(0, Math.min(1, screenShakeIntensity)) : 0;
-  const footStepPulse = sprinting ? 0.72 + Math.pow(Math.abs(sinStride), 2.1) * 0.58 : 0.88;
-  const totalShakeLevel = clampedSpeedShake * footStepPulse;
+  const footStepPulse = sprinting
+    ? 0.62 + Math.pow(rawStrike, 2.2) * 0.78
+    : p.slideBlend > 0.15
+      ? 0.85
+      : 0.58;
+  const nitroBoostAmp = 1 + (p.nitroSpeedBlend || 0) * 0.32;
+  const totalShakeLevel = clampedSpeedShake * footStepPulse * nitroBoostAmp;
 
   const speedShakeX =
     totalShakeLevel > 0
-      ? (Math.sin(timeSec * 27.4) * 0.52 +
-          Math.sin(timeSec * 49.7 + 1.2) * 0.31 +
-          Math.sin(timeSec * 78.3) * 0.17) *
-        0.032 *
+      ? (Math.sin(timeSec * 14.3 + 0.4) * 0.54 +
+          Math.sin(timeSec * 23.7 + 1.9) * 0.30 +
+          Math.sin(timeSec * 37.1 + 0.8) * 0.16) *
+        0.029 *
         totalShakeLevel
       : 0;
   const speedShakeY =
     totalShakeLevel > 0
-      ? (Math.cos(timeSec * 33.1) * 0.55 +
-          Math.cos(timeSec * 59.3 + 0.7) * 0.29 +
-          Math.sin(timeSec * 84.7) * 0.16) *
-        0.028 *
+      ? (Math.cos(timeSec * 16.9 + 0.3) * 0.55 +
+          Math.cos(timeSec * 29.3 + 1.4) * 0.29 +
+          Math.sin(timeSec * 41.7 + 2.1) * 0.16) *
+        0.027 *
         totalShakeLevel
       : 0;
   const speedShakeRoll =
     totalShakeLevel > 0
-      ? (Math.sin(timeSec * 24.9) * 0.65 + Math.cos(timeSec * 44.1) * 0.35) *
-        0.0115 *
+      ? (Math.sin(timeSec * 13.7 + 0.6) * 0.62 +
+          Math.cos(timeSec * 24.9 + 1.7) * 0.26 +
+          Math.sin(timeSec * 39.2) * 0.12) *
+        0.0125 *
         totalShakeLevel
       : 0;
 
-  const traumaX = Math.sin(timeSec * 48) * 0.17 * traumaSq;
-  const traumaY = Math.cos(timeSec * 56) * 0.17 * traumaSq;
-  const traumaRoll = Math.sin(timeSec * 43) * 0.048 * traumaSq;
+  // Heavy directional trauma jolt (impacts, hard landings, near-miss shockwaves, nitro smashes)
+  const traumaX =
+    (Math.sin(timeSec * 43.7) * 0.65 + Math.cos(timeSec * 76.3 + 0.9) * 0.35) * 0.19 * traumaSq;
+  const traumaY =
+    (Math.cos(timeSec * 51.9 + 0.4) * 0.65 + Math.sin(timeSec * 88.1) * 0.35) * 0.18 * traumaSq;
+  const traumaRoll =
+    (Math.sin(timeSec * 38.3 + 0.7) * 0.7 + Math.cos(timeSec * 64.9) * 0.3) * 0.058 * traumaSq;
 
   return {
     offsetX: lateralSway + slideSkidX,
     offsetY:
       footImpactBounce +
       strideLift +
+      breathY +
       landingDip +
       vaultDipY +
       slideSkidY +
@@ -1778,7 +1919,10 @@ export function extractHUDState(
     hoverboardRemaining: p.hoverboardTimer,
     hoverboardMax: p.hoverboardMaxDuration,
     hoverboardCharges: p.hoverboardCharges,
-    invulnActive: p.invulnTimer > 0,
+    nitroActive: p.nitroTimer > 0,
+    nitroRemaining: p.nitroTimer,
+    nitroMax: p.nitroMaxDuration,
+    invulnActive: p.invulnTimer > 0 || p.nitroTimer > 0,
     zoneName: zone.name,
     zoneSubtitle: zone.subtitle,
     zoneIndex,

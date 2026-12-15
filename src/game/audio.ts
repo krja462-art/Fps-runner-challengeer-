@@ -2032,6 +2032,123 @@ export class SoundEngine {
   }
 
   /**
+   * Hypersonic Nitro Booster Ignition FX:
+   * Sub-bass sonic boom punch + jet afterburner roar + rising plasma turbine sweep + shimmering overdrive triad.
+   */
+  public playNitroBoost(): void {
+    const ctx = this.ensureContext();
+    const out = this.sfxGain ?? this.masterGain;
+    if (!ctx || !out || this.muted || !this.sfxEnabled) return;
+    const now = ctx.currentTime;
+
+    // 1. Sonic-boom sub-bass ignition drop
+    const boom = ctx.createOscillator();
+    const boomGain = ctx.createGain();
+    boom.type = 'sine';
+    boom.frequency.setValueAtTime(165, now);
+    boom.frequency.exponentialRampToValueAtTime(36, now + 0.26);
+    boomGain.gain.setValueAtTime(0.46, now);
+    boomGain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+    boom.connect(boomGain);
+    boomGain.connect(out);
+    boom.start(now);
+    boom.stop(now + 0.3);
+
+    // 2. Hypersonic dual afterburner turbine spool-up
+    const jet = ctx.createOscillator();
+    const jetFilter = ctx.createBiquadFilter();
+    const jetGain = ctx.createGain();
+    jet.type = 'sawtooth';
+    jet.frequency.setValueAtTime(128, now + 0.02);
+    jet.frequency.exponentialRampToValueAtTime(980, now + 0.48);
+    jetFilter.type = 'bandpass';
+    jetFilter.frequency.setValueAtTime(380, now + 0.02);
+    jetFilter.frequency.exponentialRampToValueAtTime(3200, now + 0.48);
+    jetFilter.Q.setValueAtTime(2.6, now);
+    jetGain.gain.setValueAtTime(0.001, now + 0.02);
+    jetGain.gain.linearRampToValueAtTime(0.26, now + 0.14);
+    jetGain.gain.exponentialRampToValueAtTime(0.001, now + 0.56);
+    jet.connect(jetFilter);
+    jetFilter.connect(jetGain);
+    jetGain.connect(out);
+    jet.start(now + 0.02);
+    jet.stop(now + 0.58);
+
+    // 3. Afterburner flame ignition roar (bandpass noise burst)
+    const roarSrc = ctx.createBufferSource();
+    roarSrc.buffer = this.getSfxNoiseBuffer(ctx);
+    const roarFilter = ctx.createBiquadFilter();
+    roarFilter.type = 'bandpass';
+    roarFilter.frequency.setValueAtTime(950, now);
+    roarFilter.frequency.exponentialRampToValueAtTime(2800, now + 0.36);
+    roarFilter.Q.setValueAtTime(1.1, now);
+    const roarGain = ctx.createGain();
+    roarGain.gain.setValueAtTime(0.001, now);
+    roarGain.gain.linearRampToValueAtTime(0.32, now + 0.05);
+    roarGain.gain.exponentialRampToValueAtTime(0.001, now + 0.46);
+    roarSrc.connect(roarFilter);
+    roarFilter.connect(roarGain);
+    roarGain.connect(out);
+    roarSrc.start(now);
+    roarSrc.stop(now + 0.48);
+
+    // 4. Invulnerable overdrive power triad (E5 - B5 - E6)
+    const triad = [659.25, 987.77, 1318.51];
+    triad.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      const t = now + 0.04 + idx * 0.04;
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.linearRampToValueAtTime(0.18, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+      osc.connect(g);
+      g.connect(out);
+      osc.start(t);
+      osc.stop(t + 0.44);
+    });
+  }
+
+  /**
+   * Kinetic Nitro Obstacle Smash FX:
+   * Punchy low-end bash + metallic shatter burst when blasting through traffic during Nitro invulnerability.
+   */
+  public playNitroSmash(): void {
+    const ctx = this.ensureContext();
+    const out = this.sfxGain ?? this.masterGain;
+    if (!ctx || !out || this.muted || !this.sfxEnabled) return;
+    const now = ctx.currentTime;
+
+    const thump = ctx.createOscillator();
+    const thumpGain = ctx.createGain();
+    thump.type = 'triangle';
+    thump.frequency.setValueAtTime(150, now);
+    thump.frequency.exponentialRampToValueAtTime(42, now + 0.14);
+    thumpGain.gain.setValueAtTime(0.36, now);
+    thumpGain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+    thump.connect(thumpGain);
+    thumpGain.connect(out);
+    thump.start(now);
+    thump.stop(now + 0.17);
+
+    const crunch = ctx.createBufferSource();
+    crunch.buffer = this.getSfxNoiseBuffer(ctx);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(2200, now);
+    filter.Q.setValueAtTime(1.5, now);
+    const cGain = ctx.createGain();
+    cGain.gain.setValueAtTime(0.28, now);
+    cGain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    crunch.connect(filter);
+    filter.connect(cGain);
+    cGain.connect(out);
+    crunch.start(now);
+    crunch.stop(now + 0.2);
+  }
+
+  /**
    * Supersonic Speed-Increase Boost FX:
    * Rising sub-turbine acceleration spool + swept bandpass aerodynamic jet whoosh + bright overdrive chime.
    */
@@ -2291,6 +2408,58 @@ export class SoundEngine {
         osc.stop(t + 0.4);
       });
       this.playSpeedBoostSurge(1.0);
+      return;
+    }
+
+    if (eventId === 'nitro_rush') {
+      // Twin-turbo turbine spool-up sweep + crisp hypersonic harmonic chord
+      const spool = ctx.createOscillator();
+      const spoolGain = ctx.createGain();
+      spool.type = 'sawtooth';
+      const flt = ctx.createBiquadFilter();
+      flt.type = 'bandpass';
+      flt.frequency.setValueAtTime(620, now);
+      flt.frequency.exponentialRampToValueAtTime(3400, now + 0.36);
+      spool.frequency.setValueAtTime(220, now);
+      spool.frequency.exponentialRampToValueAtTime(1180, now + 0.38);
+      spoolGain.gain.setValueAtTime(0.001, now);
+      spoolGain.gain.linearRampToValueAtTime(0.16, now + 0.06);
+      spoolGain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+      spool.connect(flt);
+      flt.connect(spoolGain);
+      spoolGain.connect(out);
+      spool.start(now);
+      spool.stop(now + 0.44);
+      this.playSpeedBoostSurge(1.22);
+      return;
+    }
+
+    if (eventId === 'eclipse_blackout') {
+      // Deep metropolitan power-grid sub-bass drop + crisp tactical radar pulse
+      const sub = ctx.createOscillator();
+      const subGain = ctx.createGain();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(145, now);
+      sub.frequency.exponentialRampToValueAtTime(42, now + 0.45);
+      subGain.gain.setValueAtTime(0.001, now);
+      subGain.gain.linearRampToValueAtTime(0.24, now + 0.03);
+      subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+      sub.connect(subGain);
+      subGain.connect(out);
+      sub.start(now);
+      sub.stop(now + 0.52);
+
+      const ping = ctx.createOscillator();
+      const pingGain = ctx.createGain();
+      ping.type = 'triangle';
+      ping.frequency.setValueAtTime(987.77, now + 0.09);
+      pingGain.gain.setValueAtTime(0.001, now + 0.09);
+      pingGain.gain.linearRampToValueAtTime(0.14, now + 0.11);
+      pingGain.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+      ping.connect(pingGain);
+      pingGain.connect(out);
+      ping.start(now + 0.09);
+      ping.stop(now + 0.5);
       return;
     }
 

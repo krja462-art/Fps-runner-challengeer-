@@ -402,6 +402,11 @@ export function createDefaultSaveData(): PersistentSaveData {
     totalEventsSurvived: 0,
     bestStuntCombo: 0,
     totalCoinsCollected: 0,
+    totalObstaclesJumped: 0,
+    todayCoinsCollected: 0,
+    todayObstaclesJumped: 0,
+    claimedDailyMissionIds: [],
+    claimedAchievementIds: [],
   };
 }
 
@@ -510,6 +515,25 @@ export function loadSaveData(): PersistentSaveData {
       sameDay && typeof parsed.todayDistance === 'number' && Number.isFinite(parsed.todayDistance)
         ? Math.max(0, Math.round(parsed.todayDistance))
         : 0;
+    const todayCoinsCollected =
+      sameDay &&
+      typeof parsed.todayCoinsCollected === 'number' &&
+      Number.isFinite(parsed.todayCoinsCollected)
+        ? Math.max(0, Math.floor(parsed.todayCoinsCollected))
+        : 0;
+    const todayObstaclesJumped =
+      sameDay &&
+      typeof parsed.todayObstaclesJumped === 'number' &&
+      Number.isFinite(parsed.todayObstaclesJumped)
+        ? Math.max(0, Math.floor(parsed.todayObstaclesJumped))
+        : 0;
+    const claimedDailyMissionIds =
+      sameDay && Array.isArray(parsed.claimedDailyMissionIds)
+        ? parsed.claimedDailyMissionIds.filter((id): id is string => typeof id === 'string')
+        : [];
+    const claimedAchievementIds = Array.isArray(parsed.claimedAchievementIds)
+      ? parsed.claimedAchievementIds.filter((id): id is string => typeof id === 'string')
+      : [];
 
     const bestDistance =
       typeof parsed.bestDistance === 'number' && Number.isFinite(parsed.bestDistance)
@@ -658,6 +682,14 @@ export function loadSaveData(): PersistentSaveData {
         typeof parsed.totalCoinsCollected === 'number' && Number.isFinite(parsed.totalCoinsCollected)
           ? Math.max(0, Math.floor(parsed.totalCoinsCollected))
           : 0,
+      totalObstaclesJumped:
+        typeof parsed.totalObstaclesJumped === 'number' && Number.isFinite(parsed.totalObstaclesJumped)
+          ? Math.max(0, Math.floor(parsed.totalObstaclesJumped))
+          : 0,
+      todayCoinsCollected,
+      todayObstaclesJumped,
+      claimedDailyMissionIds,
+      claimedAchievementIds,
     };
   } catch {
     return defaults;
@@ -1605,8 +1637,31 @@ export interface RunnerAchievement {
   target: number;
   unit?: string;
   unlocked: boolean;
+  claimed: boolean;
+  rewardCoins: number;
   tier: 'gold' | 'cyan' | 'emerald';
 }
+
+export interface DailyMission {
+  id: string;
+  title: string;
+  subtitle: string;
+  metric: 'distance' | 'coins' | 'jumps';
+  current: number;
+  target: number;
+  unit: string;
+  rewardCoins: number;
+  completed: boolean;
+  claimed: boolean;
+}
+
+const ACHIEVEMENT_REWARD_BY_RARITY: Record<AchievementRarity, number> = {
+  bronze: 150,
+  silver: 300,
+  gold: 500,
+  platinum: 900,
+  mythic: 1500,
+};
 
 const RARITY_WEIGHT: Record<AchievementRarity, number> = {
   mythic: 5,
@@ -1625,8 +1680,10 @@ export function computeRunnerAchievements(save: PersistentSaveData): RunnerAchie
     (save.hoverboardLevel ?? 0) +
     (save.boardSpeedLevel ?? 1);
   const topSpeed = Math.round(save.bestTopSpeedKmh || 0);
+  const totalJumped = Math.max(0, Math.floor(save.totalObstaclesJumped ?? 0));
+  const claimedSet = new Set(save.claimedAchievementIds ?? []);
 
-  return [
+  const rawAchievements: Array<Omit<RunnerAchievement, 'claimed' | 'rewardCoins'>> = [
     {
       id: 'first_sprint',
       title: 'SECTOR INITIATE',
@@ -1907,7 +1964,249 @@ export function computeRunnerAchievements(save: PersistentSaveData): RunnerAchie
       unlocked: (save.totalEventsSurvived ?? 0) >= 30 && (save.bestStuntCombo ?? 0) >= 10,
       tier: 'emerald',
     },
+    {
+      id: 'velocity_ace',
+      title: 'VELOCITY ACE',
+      subtitle: 'Clock 135 km/h peak highway sprint velocity',
+      category: 'SPRINT',
+      rarity: 'gold',
+      icon: 'speed',
+      code: 'BDG-21',
+      current: Math.min(135, Math.round(save.bestTopSpeedKmh ?? 0)),
+      target: 135,
+      unit: 'km/h',
+      unlocked: (save.bestTopSpeedKmh ?? 0) >= 135,
+      tier: 'cyan',
+    },
+    {
+      id: 'iron_veteran',
+      title: 'IRON VETERAN',
+      subtitle: 'Complete 25 career expressway runs',
+      category: 'COMBAT',
+      rarity: 'platinum',
+      icon: 'shield',
+      code: 'BDG-22',
+      current: Math.min(25, Math.floor(save.matchesPlayed ?? 0)),
+      target: 25,
+      unit: 'runs',
+      unlocked: (save.matchesPlayed ?? 0) >= 25,
+      tier: 'cyan',
+    },
+    {
+      id: 'grand_master_score',
+      title: 'GRANDMASTER 50K',
+      subtitle: 'Break 50,000 points in a single highway run',
+      category: 'MASTERY',
+      rarity: 'mythic',
+      icon: 'trophy',
+      code: 'BDG-23',
+      current: Math.min(50_000, Math.floor(save.highScore ?? 0)),
+      target: 50_000,
+      unit: 'pts',
+      unlocked: (save.highScore ?? 0) >= 50_000,
+      tier: 'gold',
+    },
+    {
+      id: 'highway_centurion',
+      title: 'HIGHWAY CENTURION',
+      subtitle: 'Accumulate 50,000 m total career distance',
+      category: 'SPRINT',
+      rarity: 'mythic',
+      icon: 'crown',
+      code: 'BDG-24',
+      current: Math.min(50_000, Math.floor(save.totalDistance ?? 0)),
+      target: 50_000,
+      unit: 'm',
+      unlocked: (save.totalDistance ?? 0) >= 50_000,
+      tier: 'emerald',
+    },
+    {
+      id: 'hurdle_jumper',
+      title: 'HURDLE VAULTER',
+      subtitle: 'Clear 25 obstacles by jumping or vaulting on the expressway',
+      category: 'SPRINT',
+      rarity: 'silver',
+      icon: 'bolt',
+      code: 'BDG-25',
+      current: Math.min(25, totalJumped),
+      target: 25,
+      unit: 'jumps',
+      unlocked: totalJumped >= 25,
+      tier: 'cyan',
+    },
+    {
+      id: 'parkour_legend',
+      title: 'SKYLINE PARKOUR ACE',
+      subtitle: 'Clear 150 total obstacles jumped across career runs',
+      category: 'MASTERY',
+      rarity: 'platinum',
+      icon: 'flame',
+      code: 'BDG-26',
+      current: Math.min(150, totalJumped),
+      target: 150,
+      unit: 'jumps',
+      unlocked: totalJumped >= 150,
+      tier: 'gold',
+    },
   ];
+
+  return rawAchievements.map((item) => ({
+    ...item,
+    claimed: claimedSet.has(item.id),
+    rewardCoins: ACHIEVEMENT_REWARD_BY_RARITY[item.rarity],
+  }));
+}
+
+export function computeDailyMissions(
+  save: PersistentSaveData,
+  todayKey = getTodayDateKey(),
+): DailyMission[] {
+  const isToday = save.todayDateKey === todayKey;
+  const todayDist = isToday ? Math.max(0, Math.round(save.todayDistance || 0)) : 0;
+  const todayCoins = isToday ? Math.max(0, Math.floor(save.todayCoinsCollected ?? 0)) : 0;
+  const todayJumps = isToday ? Math.max(0, Math.floor(save.todayObstaclesJumped ?? 0)) : 0;
+  const claimedSet = new Set(isToday ? (save.claimedDailyMissionIds ?? []) : []);
+
+  const defs: Array<{
+    id: string;
+    title: string;
+    subtitle: string;
+    metric: 'distance' | 'coins' | 'jumps';
+    value: number;
+    target: number;
+    unit: string;
+    rewardCoins: number;
+  }> = [
+    {
+      id: 'daily_distance_1500',
+      title: 'Expressway Runner',
+      subtitle: 'Run 1,500 m across highway runs today',
+      metric: 'distance',
+      value: todayDist,
+      target: 1500,
+      unit: 'm',
+      rewardCoins: 250,
+    },
+    {
+      id: 'daily_coins_100',
+      title: 'Credit Sweep',
+      subtitle: 'Collect 100 coins on the tracks today',
+      metric: 'coins',
+      value: todayCoins,
+      target: 100,
+      unit: 'c',
+      rewardCoins: 300,
+    },
+    {
+      id: 'daily_jumps_12',
+      title: 'Obstacle Vaulter',
+      subtitle: 'Jump or vault over 12 obstacles today',
+      metric: 'jumps',
+      value: todayJumps,
+      target: 12,
+      unit: 'jumps',
+      rewardCoins: 275,
+    },
+    {
+      id: 'daily_distance_4000',
+      title: 'Overdrive Marathon',
+      subtitle: 'Cover 4,000 m total distance today',
+      metric: 'distance',
+      value: todayDist,
+      target: 4000,
+      unit: 'm',
+      rewardCoins: 500,
+    },
+  ];
+
+  return defs.map((def) => ({
+    id: def.id,
+    title: def.title,
+    subtitle: def.subtitle,
+    metric: def.metric,
+    current: Math.min(def.target, def.value),
+    target: def.target,
+    unit: def.unit,
+    rewardCoins: def.rewardCoins,
+    completed: def.value >= def.target,
+    claimed: claimedSet.has(def.id),
+  }));
+}
+
+export function claimDailyMissionReward(
+  save: PersistentSaveData,
+  missionId: string,
+  todayKey = getTodayDateKey(),
+): {
+  save: PersistentSaveData;
+  claimed: boolean;
+  rewardCoins: number;
+  mission: DailyMission | null;
+} {
+  const missions = computeDailyMissions(save, todayKey);
+  const target = missions.find((m) => m.id === missionId) ?? null;
+  if (!target || !target.completed || target.claimed) {
+    return { save, claimed: false, rewardCoins: 0, mission: target };
+  }
+  const baseClaimed =
+    save.todayDateKey === todayKey ? [...(save.claimedDailyMissionIds ?? [])] : [];
+  if (!baseClaimed.includes(missionId)) {
+    baseClaimed.push(missionId);
+  }
+  return {
+    save: {
+      ...save,
+      todayDateKey: todayKey,
+      coins: save.coins + target.rewardCoins,
+      claimedDailyMissionIds: baseClaimed,
+    },
+    claimed: true,
+    rewardCoins: target.rewardCoins,
+    mission: { ...target, claimed: true },
+  };
+}
+
+export function claimAchievementReward(
+  save: PersistentSaveData,
+  achievementId: string,
+): {
+  save: PersistentSaveData;
+  claimed: boolean;
+  rewardCoins: number;
+  achievement: RunnerAchievement | null;
+} {
+  const achievements = computeRunnerAchievements(save);
+  const target = achievements.find((a) => a.id === achievementId) ?? null;
+  if (!target || !target.unlocked || target.claimed) {
+    return { save, claimed: false, rewardCoins: 0, achievement: target };
+  }
+  const nextClaimed = [...(save.claimedAchievementIds ?? [])];
+  if (!nextClaimed.includes(achievementId)) {
+    nextClaimed.push(achievementId);
+  }
+  return {
+    save: {
+      ...save,
+      coins: save.coins + target.rewardCoins,
+      claimedAchievementIds: nextClaimed,
+    },
+    claimed: true,
+    rewardCoins: target.rewardCoins,
+    achievement: { ...target, claimed: true },
+  };
+}
+
+export function countClaimableShopRewards(
+  save: PersistentSaveData,
+  todayKey = getTodayDateKey(),
+): number {
+  const dailyReady = computeDailyMissions(save, todayKey).filter(
+    (m) => m.completed && !m.claimed,
+  ).length;
+  const achReady = computeRunnerAchievements(save).filter(
+    (a) => a.unlocked && !a.claimed,
+  ).length;
+  return dailyReady + achReady;
 }
 
 export interface ProfileBadgeMetrics {
@@ -1997,6 +2296,7 @@ export interface RunAchievementMetrics {
   nearMisses?: number;
   eventsSurvived?: number;
   bestStuntCombo?: number;
+  obstaclesJumped?: number;
 }
 
 export function recordRunOutcome(
@@ -2015,8 +2315,13 @@ export function recordRunOutcome(
   const cleanNearMisses = Math.max(0, Math.floor(runMetrics?.nearMisses ?? 0));
   const cleanEventsSurvived = Math.max(0, Math.floor(runMetrics?.eventsSurvived ?? 0));
   const cleanBestCombo = Math.max(0, Math.floor(runMetrics?.bestStuntCombo ?? 0));
+  const cleanObstaclesJumped = Math.max(0, Math.floor(runMetrics?.obstaclesJumped ?? 0));
   const isNewHighScore = cleanScore > save.highScore && cleanScore > 0;
-  const baseTodayDist = save.todayDateKey === todayKey ? save.todayDistance : 0;
+  const isSameDay = save.todayDateKey === todayKey;
+  const baseTodayDist = isSameDay ? save.todayDistance : 0;
+  const baseTodayCoins = isSameDay ? Math.max(0, Math.floor(save.todayCoinsCollected ?? 0)) : 0;
+  const baseTodayJumps = isSameDay ? Math.max(0, Math.floor(save.todayObstaclesJumped ?? 0)) : 0;
+  const baseClaimedDaily = isSameDay ? (save.claimedDailyMissionIds ?? []) : [];
   const nextBestDistance = Math.max(save.bestDistance, cleanDist);
   const nextTotalDistance = Math.max(0, Math.floor(save.totalDistance || 0)) + cleanDist;
   const effectiveDiff = resolveEffectiveDifficulty({
@@ -2028,6 +2333,9 @@ export function recordRunOutcome(
       ...save,
       todayDateKey: todayKey,
       todayDistance: baseTodayDist + cleanDist,
+      todayCoinsCollected: baseTodayCoins + cleanCoins,
+      todayObstaclesJumped: baseTodayJumps + cleanObstaclesJumped,
+      claimedDailyMissionIds: baseClaimedDaily,
       coins: save.coins + cleanCoins,
       highScore: Math.max(save.highScore, cleanScore),
       bestDistance: nextBestDistance,
@@ -2041,6 +2349,8 @@ export function recordRunOutcome(
       totalEventsSurvived: Math.max(0, Math.floor(save.totalEventsSurvived ?? 0)) + cleanEventsSurvived,
       bestStuntCombo: Math.max(Math.floor(save.bestStuntCombo ?? 0), cleanBestCombo),
       totalCoinsCollected: Math.max(0, Math.floor(save.totalCoinsCollected ?? 0)) + cleanCoins,
+      totalObstaclesJumped:
+        Math.max(0, Math.floor(save.totalObstaclesJumped ?? 0)) + cleanObstaclesJumped,
     },
     isNewHighScore,
   };

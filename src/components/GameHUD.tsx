@@ -10,6 +10,7 @@ import {
   Magnet,
   Mic,
   MicOff,
+  Moon,
   Orbit,
   Pause,
   Sparkles,
@@ -228,13 +229,53 @@ export const GameHUD = React.memo(function GameHUD({
   const oppSummary = computeTeamSummary(squadMatch.runners, getOpponentTeam(squadMatch.userTeam));
   const speedPct = Math.max(8, Math.min(100, ((hud.speedKmh - 65) / 135) * 100));
   const speedBarGradient =
-    hud.speedKmh >= 150
-      ? 'from-amber-400 via-rose-500 to-fuchsia-400'
-      : hud.speedKmh >= 112
-        ? 'from-cyan-400 via-sky-300 to-amber-300'
-        : 'from-sky-500 via-cyan-300 to-teal-200';
+    hud.nitroActive
+      ? 'from-orange-400 via-amber-300 to-cyan-300'
+      : hud.speedKmh >= 150
+        ? 'from-amber-400 via-rose-500 to-fuchsia-400'
+        : hud.speedKmh >= 112
+          ? 'from-cyan-400 via-sky-300 to-amber-300'
+          : 'from-sky-500 via-cyan-300 to-teal-200';
   const showImpactFlash = hitFlash === 'death' || hitFlash === 'red';
   const voiceStatusLabel = getVoiceStatusLabel(voiceState);
+
+  // Responsive HUD pulse state for Coin Collection & Combo Multiplier Activations
+  const [coinPulseSeq, setCoinPulseSeq] = useState(0);
+  const [coinPulseActive, setCoinPulseActive] = useState(false);
+  const lastCoinCountRef = useRef<number>(hud.runCoins);
+  const lastCoinEventIdRef = useRef<number>(0);
+
+  useEffect(() => {
+    const eventId = coinEarnEvent?.id ?? 0;
+    const coinIncreased = hud.runCoins > lastCoinCountRef.current;
+    const newEvent = eventId > 0 && eventId !== lastCoinEventIdRef.current;
+    lastCoinCountRef.current = hud.runCoins;
+    if (eventId > 0) lastCoinEventIdRef.current = eventId;
+    if (!coinIncreased && !newEvent) return;
+    setCoinPulseSeq((n) => n + 1);
+    setCoinPulseActive(true);
+    const t = window.setTimeout(() => setCoinPulseActive(false), 320);
+    return () => window.clearTimeout(t);
+  }, [coinEarnEvent?.id, hud.runCoins]);
+
+  const [comboPulseSeq, setComboPulseSeq] = useState(0);
+  const [comboPulseActive, setComboPulseActive] = useState(false);
+  const prevComboRef = useRef<{ stunt: number; mult: number }>({
+    stunt: hud.stuntComboCount,
+    mult: hud.multiplierValue,
+  });
+
+  useEffect(() => {
+    const prev = prevComboRef.current;
+    const stuntUp = hud.stuntComboCount > prev.stunt;
+    const multUp = hud.multiplierValue > prev.mult;
+    prevComboRef.current = { stunt: hud.stuntComboCount, mult: hud.multiplierValue };
+    if (!stuntUp && !multUp) return;
+    setComboPulseSeq((n) => n + 1);
+    setComboPulseActive(true);
+    const t = window.setTimeout(() => setComboPulseActive(false), 360);
+    return () => window.clearTimeout(t);
+  }, [hud.stuntComboCount, hud.multiplierValue]);
 
   // Professional 500m Sector Milestone Broadcast Toast (non-obstructive, auto-dismisses after 2.4s)
   const lastMilestoneRef = useRef<number>(0);
@@ -259,9 +300,23 @@ export const GameHUD = React.memo(function GameHUD({
   return (
     <div
       data-testid="game-hud-root"
-      data-coin-pulse="idle"
+      data-coin-pulse={coinPulseActive ? 'active' : 'idle'}
+      data-combo-pulse={comboPulseActive ? 'active' : 'idle'}
+      data-nitro-active={hud.nitroActive ? 'active' : 'idle'}
       className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] sm:p-4"
     >
+      {/* Perimeter-Only Hypersonic Nitro Edge Glow (0% center opacity — keeps oncoming 3D road crystal clear!) */}
+      {hud.nitroActive && (
+        <div
+          data-testid="hud-nitro-aura"
+          aria-hidden="true"
+          className="fixed inset-0 pointer-events-none hud-nitro-edge-pulse"
+          style={{
+            boxShadow:
+              'inset 0 0 42px rgba(255, 107, 26, 0.62), inset 0 0 92px rgba(34, 211, 238, 0.34)',
+          }}
+        />
+      )}
       {/* Dramatic Impact / Chromatic Death Vignette (non-fatal coin/pickup flashes removed to keep 3D road 100% clear) */}
       {showImpactFlash && (
         <div
@@ -309,7 +364,7 @@ export const GameHUD = React.memo(function GameHUD({
       {/* Top 1v1 Duel Cards + Central Live Scoreboard */}
       <div className="flex flex-col gap-1.5 sm:gap-2">
         <div className="w-full grid grid-cols-[minmax(106px,138px)_1fr_minmax(106px,138px)] sm:grid-cols-[232px_1fr_232px] items-start gap-1 sm:gap-3">
-          {/* Top-Left: Local Player (Glassmorphic High-Contrast Pro Esports Card) */}
+          {/* Top-Left: Local Player + Left-Perimeter Gameplay Event & Achievement Dock (keeps center 3D road 100% clear!) */}
           <div data-testid="hud-your-team" className="flex flex-col gap-1 min-w-0">
             <div className="flex items-center justify-between px-2.5 py-1 rounded-lg bg-[#061126]/92 border border-cyan-300/85 ring-1 ring-cyan-400/25 shadow-[0_4px_16px_rgba(0,0,0,0.72)] text-[9px] sm:text-[11px] font-black uppercase tracking-wider">
               <span className="text-cyan-200 truncate drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">YOU</span>
@@ -333,15 +388,178 @@ export const GameHUD = React.memo(function GameHUD({
                 />
               ))}
             </div>
+
+            {/* Active Gameplay Event Docked Cleanly on Left Perimeter (NEVER blocks center camera lane view) */}
+            {hud.activeZoneEvent && (
+              <div
+                data-testid="hud-zone-event"
+                data-zone-event-id={hud.activeZoneEvent.id}
+                className="relative flex flex-col gap-0.5 px-2 py-1.5 sm:px-2.5 sm:py-1.5 rounded-xl bg-[#050d20]/90 border shadow-[0_8px_20px_rgba(0,0,0,0.78)] overflow-hidden mt-0.5"
+                style={{
+                  borderColor: hud.activeZoneEvent.cssAccent,
+                  boxShadow: `0 6px 18px rgba(0,0,0,0.76), 0 0 14px ${hud.activeZoneEvent.cssAccent}45`,
+                }}
+              >
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-2 top-0 h-[2px]"
+                  style={{
+                    background: `linear-gradient(90deg, transparent, ${hud.activeZoneEvent.cssAccent}, transparent)`,
+                  }}
+                />
+                <div className="flex items-center justify-between gap-1 leading-none">
+                  <div className="flex items-center gap-1 min-w-0">
+                    {hud.activeZoneEvent.id === 'cyber_storm' ? (
+                      <Zap
+                        className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0"
+                        style={{ color: hud.activeZoneEvent.cssAccent }}
+                      />
+                    ) : hud.activeZoneEvent.id === 'neon_leak' ? (
+                      <Sparkles
+                        className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0"
+                        style={{ color: hud.activeZoneEvent.cssAccent }}
+                      />
+                    ) : hud.activeZoneEvent.id === 'drone_blitz' ? (
+                      <Crosshair
+                        className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0"
+                        style={{ color: hud.activeZoneEvent.cssAccent }}
+                      />
+                    ) : hud.activeZoneEvent.id === 'mag_rush' ? (
+                      <Magnet
+                        className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0"
+                        style={{ color: hud.activeZoneEvent.cssAccent }}
+                      />
+                    ) : hud.activeZoneEvent.id === 'traffic_frenzy' ? (
+                      <Car
+                        className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0"
+                        style={{ color: hud.activeZoneEvent.cssAccent }}
+                      />
+                    ) : hud.activeZoneEvent.id === 'zero_g_surge' ? (
+                      <Orbit
+                        className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0"
+                        style={{ color: hud.activeZoneEvent.cssAccent }}
+                      />
+                    ) : hud.activeZoneEvent.id === 'golden_jackpot' ? (
+                      <Coins
+                        className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0"
+                        style={{ color: hud.activeZoneEvent.cssAccent }}
+                      />
+                    ) : hud.activeZoneEvent.id === 'nitro_rush' ? (
+                      <FastForward
+                        className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0"
+                        style={{ color: hud.activeZoneEvent.cssAccent }}
+                      />
+                    ) : hud.activeZoneEvent.id === 'eclipse_blackout' ? (
+                      <Moon
+                        className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0"
+                        style={{ color: hud.activeZoneEvent.cssAccent }}
+                      />
+                    ) : (
+                      <Flame
+                        className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0"
+                        style={{ color: hud.activeZoneEvent.cssAccent }}
+                      />
+                    )}
+                    <span
+                      data-testid="hud-zone-event-name"
+                      className="text-[9px] sm:text-[11px] font-black uppercase tracking-wide text-white truncate"
+                    >
+                      {hud.activeZoneEvent.name}
+                    </span>
+                  </div>
+                  <span
+                    data-testid="hud-zone-event-timer"
+                    className="text-[9px] sm:text-[11px] font-black tabular-nums shrink-0"
+                    style={{ color: hud.activeZoneEvent.cssAccent }}
+                  >
+                    {hud.activeZoneEvent.remainingSec.toFixed(1)}s
+                  </span>
+                </div>
+                <span
+                  data-testid="hud-zone-event-buff"
+                  className="text-[8px] sm:text-[9px] font-extrabold uppercase tracking-wide truncate"
+                  style={{ color: hud.activeZoneEvent.cssAccent }}
+                >
+                  {hud.activeZoneEvent.buffLabel}
+                </span>
+                <div className="w-full h-1 rounded-full bg-slate-900/95 overflow-hidden mt-0.5">
+                  <div
+                    className="h-full rounded-full transition-[width] duration-100"
+                    style={{
+                      backgroundColor: hud.activeZoneEvent.cssAccent,
+                      width: `${Math.max(
+                        0,
+                        Math.min(
+                          100,
+                          (hud.activeZoneEvent.remainingSec /
+                            Math.max(0.1, hud.activeZoneEvent.durationSec)) *
+                            100,
+                        ),
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Live Achievement Unlocked Toast (Left-Perimeter Non-Blocking Dock) */}
+            {recentAchievement && (
+              <div
+                data-testid="hud-achievement-toast"
+                className="flex items-center gap-1.5 px-2 py-1.5 rounded-xl bg-[#071329]/92 border border-amber-300/85 shadow-[0_6px_18px_rgba(0,0,0,0.8),0_0_14px_rgba(250,204,21,0.3)]"
+              >
+                <Award className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                <div className="flex flex-col text-left leading-tight min-w-0">
+                  <span className="text-[7px] sm:text-[8px] font-black uppercase tracking-[0.14em] text-amber-300 truncate">
+                    BADGE · {recentAchievement.code}
+                  </span>
+                  <span className="text-[9px] sm:text-[11px] font-black uppercase tracking-wide text-white truncate">
+                    {recentAchievement.title}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* Sector Distance Milestone Callout (Left-Perimeter Non-Blocking Dock) */}
+            {milestoneBanner !== null && !hud.activeZoneEvent && !recentAchievement && (
+              <div
+                data-testid="hud-milestone-banner"
+                className="flex items-center gap-1.5 px-2 py-1.5 rounded-xl bg-[#071329]/92 border border-amber-300/80 shadow-[0_6px_16px_rgba(0,0,0,0.78)]"
+              >
+                <Award className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                <div className="flex flex-col text-left leading-tight min-w-0">
+                  <span className="text-[7px] sm:text-[8px] font-black uppercase tracking-[0.14em] text-cyan-300">
+                    MILESTONE
+                  </span>
+                  <span className="text-[10px] sm:text-[11px] font-black uppercase tracking-wide text-white tabular-nums truncate">
+                    {milestoneBanner.toLocaleString()}M CLEARED
+                  </span>
+                </div>
+              </div>
+            )}
           </div>
 
-          {/* Top-Center: HD Esports Live Telemetry Scoreboard & Velocity Gauge */}
+          {/* Top-Center: Slim HD Scoreboard & Voice/Pause Bar ONLY (zero lower popups so center camera road is 100% open!) */}
           <div className="flex flex-col items-center gap-1.5 min-w-0 w-full justify-self-center">
-            <div className="relative w-full max-w-[126px] sm:w-auto sm:min-w-[236px] sm:max-w-none flex flex-col items-center px-2.5 py-1.5 sm:px-5 sm:py-2 rounded-2xl bg-gradient-to-b from-[#0a1936]/96 via-[#050d20]/96 to-[#040916]/98 border border-cyan-300/75 ring-1 ring-white/10 shadow-[0_12px_32px_rgba(0,0,0,0.82),0_0_24px_rgba(14,165,233,0.22),inset_0_1px_0_rgba(224,242,254,0.38)] overflow-hidden">
+            <div
+              className={`relative w-full max-w-[132px] sm:w-auto sm:min-w-[244px] sm:max-w-none flex flex-col items-center px-2.5 py-1.5 sm:px-5 sm:py-2 rounded-2xl bg-gradient-to-b from-[#0a1936]/95 via-[#050d20]/95 to-[#040916]/96 border ring-1 ring-white/10 shadow-[0_12px_32px_rgba(0,0,0,0.82),0_0_24px_rgba(14,165,233,0.22),inset_0_1px_0_rgba(224,242,254,0.38)] overflow-hidden transition-colors duration-150 ${
+                hud.nitroActive
+                  ? 'border-orange-400/95 shadow-[0_12px_32px_rgba(0,0,0,0.84),0_0_28px_rgba(255,107,26,0.45)]'
+                  : coinPulseActive
+                    ? 'border-amber-300/90'
+                    : 'border-cyan-300/75'
+              }`}
+            >
               {/* Crisp top metallic highlight beam */}
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-x-4 top-0 h-[2px] bg-gradient-to-r from-transparent via-cyan-300/90 to-transparent"
+                className={`pointer-events-none absolute inset-x-4 top-0 h-[2px] bg-gradient-to-r from-transparent ${
+                  hud.nitroActive
+                    ? 'via-orange-400'
+                    : coinPulseActive
+                      ? 'via-amber-300'
+                      : 'via-cyan-300/90'
+                } to-transparent`}
               />
               <div className="flex items-center gap-1.5 sm:gap-3">
                 <span className="text-xs sm:text-base font-black text-cyan-300 tabular-nums drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
@@ -363,14 +581,22 @@ export const GameHUD = React.memo(function GameHUD({
                   {hud.score.toLocaleString()}
                 </span>
                 {hud.multiplierValue > 1 && (
-                  <span className="px-1 py-0.2 rounded bg-amber-400 text-slate-950 font-black text-[9px] sm:text-[10px] uppercase">
+                  <span
+                    key={`mult_${comboPulseSeq}`}
+                    className={`px-1 py-0.2 rounded bg-amber-400 text-slate-950 font-black text-[9px] sm:text-[10px] uppercase inline-block ${
+                      comboPulseSeq > 0 ? 'hud-combo-badge-pulse' : ''
+                    }`}
+                  >
                     2X
                   </span>
                 )}
                 {hud.stuntComboMultiplier > 1 && (
                   <span
+                    key={`score_combo_${comboPulseSeq}`}
                     data-testid="hud-score-combo-mult"
-                    className="px-1 py-0.2 rounded bg-cyan-400 text-slate-950 font-black text-[9px] sm:text-[10px] uppercase tabular-nums"
+                    className={`px-1 py-0.2 rounded bg-cyan-400 text-slate-950 font-black text-[9px] sm:text-[10px] uppercase tabular-nums inline-block ${
+                      comboPulseSeq > 0 ? 'hud-combo-badge-pulse' : ''
+                    }`}
                   >
                     x{hud.stuntComboMultiplier % 1 === 0 ? hud.stuntComboMultiplier.toFixed(0) : hud.stuntComboMultiplier.toFixed(1)}
                   </span>
@@ -385,17 +611,20 @@ export const GameHUD = React.memo(function GameHUD({
                 <span
                   data-testid="hud-speed-value"
                   className={
-                    hud.activeZoneEvent && hud.activeZoneEvent.speedMultiplier > 1
-                      ? 'text-cyan-200 font-black'
-                      : 'text-white'
+                    hud.nitroActive
+                      ? 'text-orange-300 font-black'
+                      : hud.activeZoneEvent && hud.activeZoneEvent.speedMultiplier > 1
+                        ? 'text-cyan-200 font-black'
+                        : 'text-white'
                   }
                 >
                   {hud.speedKmh} km/h
                 </span>
                 <span className="hidden sm:inline text-slate-500">·</span>
                 <span
-                  className={`hidden sm:inline transition-transform duration-150 ${
-                    coinEarnEvent ? 'text-yellow-200 scale-110' : 'text-amber-300'
+                  key={`desktop_coin_${coinPulseSeq}`}
+                  className={`hidden sm:inline-flex items-center gap-0.5 ${
+                    coinPulseSeq > 0 ? 'hud-coin-badge-pulse text-yellow-200' : 'text-amber-300'
                   }`}
                   data-testid="hud-coins"
                 >
@@ -417,7 +646,9 @@ export const GameHUD = React.memo(function GameHUD({
                   data-testid="hud-highway-stage"
                   className="mt-1 text-[8px] sm:text-[9px] font-black uppercase tracking-[0.16em] text-cyan-200/85 tabular-nums whitespace-nowrap"
                 >
-                  STG {hud.highwayStage ?? 1} · {hud.highwayStageLabel}
+                  {hud.nitroActive
+                    ? 'NITRO HYPERSONIC · INVULN'
+                    : `STG ${hud.highwayStage ?? 1} · ${hud.highwayStageLabel}`}
                 </div>
               )}
             </div>
@@ -535,208 +766,9 @@ export const GameHUD = React.memo(function GameHUD({
                 </div>
               )}
             </div>
-
-            {/* Active Pro Gameplay Event Banner (Cyber-Storm / Neon-Leak / Solar Overdrive / Drone Blitz / Magnetic Rush) */}
-            {hud.activeZoneEvent && (
-              <div
-                data-testid="hud-zone-event"
-                data-zone-event-id={hud.activeZoneEvent.id}
-                className="relative flex flex-col gap-1 px-3 py-1.5 rounded-xl bg-[#050d20]/95 border-2 min-w-[176px] sm:min-w-[244px] shadow-[0_10px_28px_rgba(0,0,0,0.86)] overflow-hidden"
-                style={{
-                  borderColor: hud.activeZoneEvent.cssAccent,
-                  boxShadow: `0 8px 24px rgba(0,0,0,0.84), 0 0 22px ${hud.activeZoneEvent.cssAccent}55`,
-                }}
-              >
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-3 top-0 h-[2px]"
-                  style={{
-                    background: `linear-gradient(90deg, transparent, ${hud.activeZoneEvent.cssAccent}, transparent)`,
-                  }}
-                />
-                <div className="flex items-center justify-between gap-2 leading-none">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    {hud.activeZoneEvent.id === 'cyber_storm' ? (
-                      <Zap
-                        className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0"
-                        style={{ color: hud.activeZoneEvent.cssAccent }}
-                      />
-                    ) : hud.activeZoneEvent.id === 'neon_leak' ? (
-                      <Sparkles
-                        className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0"
-                        style={{ color: hud.activeZoneEvent.cssAccent }}
-                      />
-                    ) : hud.activeZoneEvent.id === 'drone_blitz' ? (
-                      <Crosshair
-                        className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0"
-                        style={{ color: hud.activeZoneEvent.cssAccent }}
-                      />
-                    ) : hud.activeZoneEvent.id === 'mag_rush' ? (
-                      <Magnet
-                        className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0"
-                        style={{ color: hud.activeZoneEvent.cssAccent }}
-                      />
-                    ) : hud.activeZoneEvent.id === 'traffic_frenzy' ? (
-                      <Car
-                        className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0"
-                        style={{ color: hud.activeZoneEvent.cssAccent }}
-                      />
-                    ) : hud.activeZoneEvent.id === 'zero_g_surge' ? (
-                      <Orbit
-                        className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0"
-                        style={{ color: hud.activeZoneEvent.cssAccent }}
-                      />
-                    ) : hud.activeZoneEvent.id === 'golden_jackpot' ? (
-                      <Coins
-                        className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0"
-                        style={{ color: hud.activeZoneEvent.cssAccent }}
-                      />
-                    ) : (
-                      <Flame
-                        className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0"
-                        style={{ color: hud.activeZoneEvent.cssAccent }}
-                      />
-                    )}
-                    <div className="flex flex-col text-left min-w-0">
-                      <span className="text-[8px] font-black uppercase tracking-[0.16em] text-slate-300 whitespace-nowrap truncate">
-                        <span className="hidden sm:inline">LIVE EVENT · </span>
-                        {hud.activeZoneEvent.subtitle}
-                      </span>
-                      <span
-                        data-testid="hud-zone-event-name"
-                        className="text-[11px] sm:text-xs font-black uppercase tracking-wider text-white truncate"
-                      >
-                        {hud.activeZoneEvent.name}
-                      </span>
-                    </div>
-                  </div>
-                  <span
-                    data-testid="hud-zone-event-timer"
-                    className="text-[10px] sm:text-xs font-black tabular-nums shrink-0"
-                    style={{ color: hud.activeZoneEvent.cssAccent }}
-                  >
-                    {hud.activeZoneEvent.remainingSec.toFixed(1)}s
-                  </span>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span
-                    data-testid="hud-zone-event-buff"
-                    className="text-[9px] sm:text-[10px] font-extrabold uppercase tracking-wider"
-                    style={{ color: hud.activeZoneEvent.cssAccent }}
-                  >
-                    {hud.activeZoneEvent.buffLabel}
-                  </span>
-                </div>
-                <div className="w-full h-1.5 rounded-full bg-slate-900/95 overflow-hidden">
-                  <div
-                    className="h-full rounded-full transition-[width] duration-100"
-                    style={{
-                      backgroundColor: hud.activeZoneEvent.cssAccent,
-                      width: `${Math.max(
-                        0,
-                        Math.min(
-                          100,
-                          (hud.activeZoneEvent.remainingSec /
-                            Math.max(0.1, hud.activeZoneEvent.durationSec)) *
-                            100,
-                        ),
-                      )}%`,
-                    }}
-                  />
-                </div>
-              </div>
-            )}
-
-            {/* Live Achievement Unlocked Toast (non-blocking compact banner) */}
-            {recentAchievement && (
-              <div
-                data-testid="hud-achievement-toast"
-                className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#071329]/95 border border-amber-300/90 shadow-[0_8px_24px_rgba(0,0,0,0.86),0_0_20px_rgba(250,204,21,0.38)]"
-              >
-                <Award className="w-4 h-4 text-amber-300 shrink-0" />
-                <div className="flex flex-col text-left leading-tight">
-                  <span className="text-[8px] font-black uppercase tracking-[0.18em] text-amber-300">
-                    BADGE UNLOCKED · {recentAchievement.code}
-                  </span>
-                  <span className="text-[11px] sm:text-xs font-black uppercase tracking-wider text-white whitespace-nowrap">
-                    {recentAchievement.title} · {recentAchievement.subtitle}
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {/* Sector Distance Milestone Broadcast Callout (500m, 1000m, 1500m...) */}
-            {milestoneBanner !== null && !hud.activeZoneEvent && !recentAchievement && (
-              <div
-                data-testid="hud-milestone-banner"
-                className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#071329]/95 border border-amber-300/85 shadow-[0_8px_22px_rgba(0,0,0,0.82),0_0_18px_rgba(251,191,36,0.32)]"
-              >
-                <Award className="w-4 h-4 text-amber-300 shrink-0" />
-                <div className="flex flex-col text-left leading-tight">
-                  <span className="text-[8px] font-black uppercase tracking-[0.18em] text-cyan-300">
-                    SECTOR MILESTONE
-                  </span>
-                  <span className="text-[11px] sm:text-xs font-black uppercase tracking-wider text-white tabular-nums">
-                    {milestoneBanner.toLocaleString()}M CLEARED
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {/* Visual Stunt Combo Multiplier Badge (Consecutive Near-Misses & Obstacle Jumps) */}
-            {hud.stuntComboCount > 0 && (
-              <div
-                data-testid="hud-stunt-combo"
-                className="flex flex-col items-center gap-1 px-3 py-1.5 rounded-xl bg-[#06132b]/94 border-2 border-cyan-300/90 ring-1 ring-amber-300/40 shadow-[0_6px_22px_rgba(0,0,0,0.78),0_0_18px_rgba(34,211,238,0.38)] min-w-[132px] sm:min-w-[168px]"
-              >
-                <div className="w-full flex items-center justify-between gap-2 leading-none">
-                  <div className="flex flex-col text-left">
-                    <span className="text-[8px] sm:text-[9px] font-black uppercase tracking-[0.16em] text-cyan-300">
-                      {hud.stuntComboReason || 'STUNT STREAK'}
-                    </span>
-                    <span
-                      data-testid="hud-stunt-combo-count"
-                      className="text-xs sm:text-sm font-black uppercase tracking-wider text-white tabular-nums"
-                    >
-                      {hud.stuntComboCount} COMBO
-                    </span>
-                  </div>
-                  <span
-                    data-testid="hud-stunt-combo-multiplier"
-                    className="px-2 py-0.5 rounded-lg bg-gradient-to-r from-amber-300 via-yellow-300 to-cyan-300 text-slate-950 font-black text-xs sm:text-base uppercase tracking-tight tabular-nums shadow-[0_0_14px_rgba(250,204,21,0.55)]"
-                  >
-                    x{hud.stuntComboMultiplier % 1 === 0 ? hud.stuntComboMultiplier.toFixed(0) : hud.stuntComboMultiplier.toFixed(1)}
-                  </span>
-                </div>
-                <div className="w-full h-1.5 rounded-full bg-slate-900/95 border border-cyan-400/35 overflow-hidden">
-                  <div
-                    className="h-full bg-gradient-to-r from-cyan-400 via-sky-300 to-amber-300 transition-[width] duration-100"
-                    style={{
-                      width: `${Math.max(
-                        0,
-                        Math.min(
-                          100,
-                          (hud.stuntComboTimer / Math.max(0.1, hud.stuntComboMaxDuration)) * 100,
-                        ),
-                      )}%`,
-                    }}
-                  />
-                </div>
-              </div>
-            )}
-
-            {/* Transient NEAR MISS! Sparks Callout */}
-            {nearMissAlert && hud.stuntComboCount === 0 && (
-              <div
-                data-testid="hud-near-miss"
-                className="px-3 py-1 rounded-lg bg-gradient-to-r from-cyan-500/95 via-sky-400/95 to-amber-400/95 border border-white/80 text-slate-950 font-black text-[11px] sm:text-xs uppercase tracking-widest shadow-[0_0_22px_rgba(56,189,248,0.8)]"
-              >
-                NEAR MISS!
-              </div>
-            )}
           </div>
 
-          {/* Top-Right: Opponent / Solo Run Status (High-Contrast Pro Card) */}
+          {/* Top-Right: Opponent / Solo Run Status + Right-Perimeter Combo & Near-Miss Dock (center road 100% clear!) */}
           <div data-testid="hud-opp-team" className="flex flex-col gap-1 min-w-0">
             <div className="flex items-center justify-between px-2.5 py-1 rounded-lg bg-[#190922]/92 border border-rose-400/85 ring-1 ring-rose-500/25 shadow-[0_4px_16px_rgba(0,0,0,0.72)] text-[9px] sm:text-[11px] font-black uppercase tracking-wider">
               <span className="text-rose-200 truncate drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
@@ -770,6 +802,61 @@ export const GameHUD = React.memo(function GameHUD({
                 </div>
               )}
             </div>
+
+            {/* Visual Stunt Combo Multiplier Badge with Responsive Pulse Animation (Right Perimeter Dock) */}
+            {hud.stuntComboCount > 0 && (
+              <div
+                key={`combo_card_${comboPulseSeq}`}
+                data-testid="hud-stunt-combo"
+                className={`flex flex-col gap-1 px-2 py-1.5 sm:px-2.5 rounded-xl bg-[#06132b]/92 border-2 border-cyan-300/90 ring-1 ring-amber-300/40 shadow-[0_6px_20px_rgba(0,0,0,0.78),0_0_16px_rgba(34,211,238,0.36)] mt-0.5 ${
+                  comboPulseSeq > 0 ? 'hud-combo-badge-pulse' : ''
+                }`}
+              >
+                <div className="w-full flex items-center justify-between gap-1.5 leading-none">
+                  <div className="flex flex-col text-left min-w-0">
+                    <span className="text-[7px] sm:text-[9px] font-black uppercase tracking-[0.14em] text-cyan-300 truncate">
+                      {hud.stuntComboReason || 'STUNT STREAK'}
+                    </span>
+                    <span
+                      data-testid="hud-stunt-combo-count"
+                      className="text-[10px] sm:text-xs font-black uppercase tracking-wide text-white tabular-nums"
+                    >
+                      {hud.stuntComboCount} COMBO
+                    </span>
+                  </div>
+                  <span
+                    data-testid="hud-stunt-combo-multiplier"
+                    className="px-1.5 py-0.5 rounded-md bg-gradient-to-r from-amber-300 via-yellow-300 to-cyan-300 text-slate-950 font-black text-[11px] sm:text-sm uppercase tracking-tight tabular-nums shadow-[0_0_12px_rgba(250,204,21,0.55)] shrink-0"
+                  >
+                    x{hud.stuntComboMultiplier % 1 === 0 ? hud.stuntComboMultiplier.toFixed(0) : hud.stuntComboMultiplier.toFixed(1)}
+                  </span>
+                </div>
+                <div className="w-full h-1 rounded-full bg-slate-900/95 border border-cyan-400/35 overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-cyan-400 via-sky-300 to-amber-300 transition-[width] duration-100"
+                    style={{
+                      width: `${Math.max(
+                        0,
+                        Math.min(
+                          100,
+                          (hud.stuntComboTimer / Math.max(0.1, hud.stuntComboMaxDuration)) * 100,
+                        ),
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Transient NEAR MISS! Sparks Callout (Right Perimeter Dock) */}
+            {nearMissAlert && hud.stuntComboCount === 0 && (
+              <div
+                data-testid="hud-near-miss"
+                className="hud-combo-badge-pulse self-end px-2.5 py-1 rounded-lg bg-gradient-to-r from-cyan-500/95 via-sky-400/95 to-amber-400/95 border border-white/80 text-slate-950 font-black text-[10px] sm:text-xs uppercase tracking-widest shadow-[0_0_18px_rgba(56,189,248,0.75)] mt-0.5"
+              >
+                NEAR MISS!
+              </div>
+            )}
           </div>
         </div>
 
@@ -813,13 +900,28 @@ export const GameHUD = React.memo(function GameHUD({
 
       {/* Bottom Perimeter Clusters (Solid High-Contrast Passive Readouts Only — No Buttons) */}
       <div className="flex items-end justify-between gap-3">
-        {/* Bottom-Left: Mobile Coins + Active Power-Up Timers & District Info */}
+        {/* Bottom-Left: Mobile Coins + Active Power-Up Timers (including Hypersonic Nitro) & District Info */}
         <div className="flex flex-col gap-1.5 min-w-[140px]">
-          <div className="inline-flex sm:hidden items-center gap-1.5 w-fit px-2.5 py-1 rounded-xl bg-[#061024]/92 border border-amber-300/80 shadow-[0_4px_14px_rgba(0,0,0,0.72)]">
-            <CoinSvgIcon className="w-3.5 h-3.5" />
-            <span className="text-xs font-black text-amber-300 tabular-nums drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
-              +{hud.runCoins}
-            </span>
+          <div className="relative inline-flex sm:hidden items-center gap-1.5 w-fit">
+            <div
+              key={`mob_coin_${coinPulseSeq}`}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-[#061024]/92 border border-amber-300/85 shadow-[0_4px_14px_rgba(0,0,0,0.72)] ${
+                coinPulseSeq > 0 ? 'hud-coin-badge-pulse' : ''
+              }`}
+            >
+              <CoinSvgIcon className="w-3.5 h-3.5" />
+              <span className="text-xs font-black text-amber-300 tabular-nums drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
+                +{hud.runCoins}
+              </span>
+            </div>
+            {coinEarnEvent && (
+              <span
+                key={`coin_delta_${coinEarnEvent.id}`}
+                className="hud-coin-delta-pop text-[11px] font-black text-yellow-200 tabular-nums drop-shadow-[0_2px_6px_rgba(250,204,21,0.85)]"
+              >
+                +{coinEarnEvent.amount}
+              </span>
+            )}
           </div>
           <div className="w-fit px-2.5 py-1 rounded-lg bg-[#061024]/92 border border-cyan-400/45 shadow-[0_4px_14px_rgba(0,0,0,0.68)] text-[10px] sm:text-xs font-extrabold uppercase tracking-wide text-slate-100 whitespace-nowrap drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
             <span className="text-cyan-300" data-testid="hud-zone">{hud.zoneName}</span>
@@ -828,6 +930,29 @@ export const GameHUD = React.memo(function GameHUD({
             <span className="mx-1.5 text-slate-400">·</span>
             <span className="text-white" data-testid="hud-weather">{hud.activeWeather}</span>
           </div>
+
+          {hud.nitroActive && hud.nitroRemaining > 0 && (
+            <div
+              data-testid="hud-nitro-bar"
+              className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-[#240d04]/96 via-[#0c1428]/96 to-[#07182d]/96 border-2 border-orange-400/90 shadow-[0_6px_18px_rgba(0,0,0,0.78),0_0_18px_rgba(255,107,26,0.45)]"
+            >
+              <Flame className="w-4 h-4 text-orange-400 shrink-0" />
+              <div className="flex-1 min-w-[116px]">
+                <div className="flex justify-between gap-2 text-[10px] font-black uppercase text-white tabular-nums">
+                  <span className="text-orange-300">NITRO · INVULN</span>
+                  <span className="text-cyan-300">{hud.nitroRemaining.toFixed(1)}s</span>
+                </div>
+                <div className="h-1.5 w-full bg-slate-900 rounded-sm overflow-hidden mt-0.5">
+                  <div
+                    className="h-full bg-gradient-to-r from-orange-500 via-amber-300 to-cyan-300"
+                    style={{
+                      width: `${Math.min(100, (hud.nitroRemaining / Math.max(0.1, hud.nitroMax)) * 100)}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+          )}
 
           {hud.magnetRemaining > 0 && (
             <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#071126]/96 border border-cyan-400/75 shadow-[0_6px_16px_rgba(0,0,0,0.72)]">
@@ -848,7 +973,12 @@ export const GameHUD = React.memo(function GameHUD({
           )}
 
           {hud.multiplierRemaining > 0 && (
-            <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#071126]/96 border border-amber-400/75 shadow-[0_6px_16px_rgba(0,0,0,0.72)]">
+            <div
+              key={`mult_bar_${comboPulseSeq}`}
+              className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#071126]/96 border border-amber-400/75 shadow-[0_6px_16px_rgba(0,0,0,0.72)] ${
+                comboPulseSeq > 0 ? 'hud-combo-badge-pulse' : ''
+              }`}
+            >
               <MultiplierSvgIcon className="w-4 h-4 shrink-0" />
               <div className="flex-1">
                 <div className="flex justify-between text-[10px] font-bold uppercase text-white tabular-nums">

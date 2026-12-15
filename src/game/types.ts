@@ -4,7 +4,7 @@ export type Lane = -1 | 0 | 1;
 
 export type ObstacleType = 'car' | 'hover_car' | 'cyber_bike' | 'drone' | 'train' | 'low_barrier' | 'high_barrier';
 
-export type PowerUpType = 'magnet' | 'multiplier' | 'hoverboard';
+export type PowerUpType = 'magnet' | 'multiplier' | 'hoverboard' | 'nitro';
 
 export type HoverboardTrailId = 'cyan_pulse' | 'solar_flare' | 'plasma_violet' | 'emerald_hyper';
 
@@ -42,7 +42,9 @@ export type ZoneEventId =
   | 'mag_rush'
   | 'traffic_frenzy'
   | 'zero_g_surge'
-  | 'golden_jackpot';
+  | 'golden_jackpot'
+  | 'nitro_rush'
+  | 'eclipse_blackout';
 
 export interface ActiveZoneEventState {
   id: ZoneEventId;
@@ -159,6 +161,11 @@ export interface PersistentSaveData {
   totalEventsSurvived?: number;
   bestStuntCombo?: number;
   totalCoinsCollected?: number;
+  totalObstaclesJumped?: number;
+  todayCoinsCollected?: number;
+  todayObstaclesJumped?: number;
+  claimedDailyMissionIds?: string[];
+  claimedAchievementIds?: string[];
 }
 
 export interface ObstacleEntity {
@@ -216,6 +223,7 @@ export interface PlayerSimState {
   difficulty: DifficultyId;
   difficultyScoreScale: number;
   distance: number;
+  runElapsedSec: number;
   score: number;
   runCoins: number;
   comboCount: number;
@@ -229,6 +237,9 @@ export interface PlayerSimState {
   boardSpeedLevel: number;
   boardSpeedMultiplier: number;
   boardSpeedBlend: number;
+  nitroTimer: number;
+  nitroMaxDuration: number;
+  nitroSpeedBlend: number;
   invulnTimer: number;
   hitstopTimer: number;
   trauma: number;
@@ -266,6 +277,7 @@ export interface RunStats {
   nearMisses?: number;
   eventsSurvived?: number;
   bestStuntCombo?: number;
+  obstaclesJumped?: number;
 }
 
 export type SkyboxThemeId =
@@ -293,6 +305,9 @@ export interface HUDState {
   hoverboardRemaining: number;
   hoverboardMax: number;
   hoverboardCharges: number;
+  nitroActive: boolean;
+  nitroRemaining: number;
+  nitroMax: number;
   invulnActive: boolean;
   zoneName: string;
   zoneSubtitle: string;
@@ -306,6 +321,7 @@ export interface HUDState {
   highwayStage?: number;
   highwayStageLabel?: string;
   eventsSurvived?: number;
+  obstaclesJumped?: number;
 }
 
 export interface SimStepEvents {
@@ -320,6 +336,8 @@ export interface SimStepEvents {
   fastFell: boolean;
   laneSwitched: boolean;
   hoverboardActivated: boolean;
+  nitroActivated: boolean;
+  nitroSmashedCount: number;
   zoneEventStarted: ZoneEventId | null;
   zoneEventEnded: ZoneEventId | null;
   speedSurgeTriggered: boolean;

@@ -973,3 +973,29 @@ test('playFastFallDive and playJetFlyby synthesize realistic aerodynamic dive an
     mock.restore();
   }
 });
+
+test('playNitroBoost and playNitroSmash synthesize hypersonic afterburner ignition and obstacle smash FX', () => {
+  const mock = installMockWebAudio();
+  const sfx = new SoundEngine();
+  try {
+    sfx.setAudioPreferences(true, true);
+    sfx.setMuted(false);
+
+    const oscBeforeBoost = mock.createdOscs.length;
+    const srcBeforeBoost = mock.createdSources.length;
+    sfx.playNitroBoost();
+    assert.ok(mock.createdOscs.length >= oscBeforeBoost + 5, 'nitro boost should layer sonic boom, jet spool, and power triad');
+    assert.ok(mock.createdSources.length >= srcBeforeBoost + 1, 'nitro boost should layer afterburner roar noise burst');
+
+    const oscBeforeSmash = mock.createdOscs.length;
+    const srcBeforeSmash = mock.createdSources.length;
+    sfx.playNitroSmash();
+    assert.ok(mock.createdOscs.length >= oscBeforeSmash + 1, 'nitro smash should emit bass impact thump');
+    assert.ok(mock.createdSources.length >= srcBeforeSmash + 1, 'nitro smash should emit metallic shatter burst');
+  } finally {
+    sfx.setSfxEnabled(true);
+    sfx.setMuted(false);
+    mock.restore();
+  }
+});
+

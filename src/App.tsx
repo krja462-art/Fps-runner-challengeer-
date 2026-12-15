@@ -71,7 +71,9 @@ import {
   appendMatchHistory,
   applyGameSettings,
   applyGoogleAuthToSave,
+  claimAchievementReward,
   claimDailyAdReward,
+  claimDailyMissionReward,
   claimWelcomeAvatarBundle,
   claimWelcomeCoinBonus,
   clearGoogleAvatarOnSignOut,
@@ -164,6 +166,9 @@ const INITIAL_HUD: HUDState = {
   hoverboardRemaining: 0,
   hoverboardMax: 12,
   hoverboardCharges: 1,
+  nitroActive: false,
+  nitroRemaining: 0,
+  nitroMax: 4.6,
   invulnActive: false,
   zoneName: 'Cyber Downtown',
   zoneSubtitle: 'Golden Dusk Metro Core',
@@ -224,6 +229,7 @@ export default function App() {
   const announcedAchievementIdsRef = useRef<Set<string>>(
     new Set(computeRunnerAchievements(save).filter((a) => a.unlocked).map((a) => a.id)),
   );
+  const lastAchievementCheckMsRef = useRef(0);
   const runNearMissLiveRef = useRef(0);
   const runBestComboLiveRef = useRef(0);
   const [levelUpQueue, setLevelUpQueue] = useState<LevelUpNotificationEvent[]>([]);
@@ -470,6 +476,7 @@ export default function App() {
               nearMisses: liveStats.nearMisses,
               eventsSurvived: liveStats.eventsSurvived,
               bestStuntCombo: liveStats.bestStuntCombo,
+              obstaclesJumped: liveStats.obstaclesJumped,
             },
           );
           updateSave(outcome.save);
@@ -1484,6 +1491,30 @@ export default function App() {
     [updateSave],
   );
 
+  const handleClaimDailyMission = useCallback(
+    (missionId: string) => {
+      const res = claimDailyMissionReward(saveRef.current, missionId);
+      if (res.claimed) {
+        soundEngine.playAchievementUnlock('gold');
+        updateSave(res.save);
+      }
+      return { claimed: res.claimed, rewardCoins: res.rewardCoins };
+    },
+    [updateSave],
+  );
+
+  const handleClaimAchievement = useCallback(
+    (achievementId: string) => {
+      const res = claimAchievementReward(saveRef.current, achievementId);
+      if (res.claimed) {
+        soundEngine.playAchievementUnlock(res.achievement?.rarity ?? 'gold');
+        updateSave(res.save);
+      }
+      return { claimed: res.claimed, rewardCoins: res.rewardCoins };
+    },
+    [updateSave],
+  );
+
   const handleSignIn = useCallback(async (): Promise<boolean> => {
     setSplashAuthError(null);
     setSigningIn(true);
@@ -1944,37 +1975,43 @@ export default function App() {
         if (nextHud.stuntComboCount > runBestComboLiveRef.current) {
           runBestComboLiveRef.current = nextHud.stuntComboCount;
         }
-        // Lightweight live achievement unlock check during gameplay (checks projected save metrics)
-        const base = saveRef.current;
-        const projected: PersistentSaveData = {
-          ...base,
-          highScore: Math.max(base.highScore, nextHud.score),
-          bestDistance: Math.max(base.bestDistance, nextHud.distance),
-          totalDistance: base.totalDistance + nextHud.distance,
-          bestTopSpeedKmh: Math.max(base.bestTopSpeedKmh ?? 0, nextHud.speedKmh),
-          totalNearMisses: (base.totalNearMisses ?? 0) + runNearMissLiveRef.current,
-          totalEventsSurvived: (base.totalEventsSurvived ?? 0) + (nextHud.eventsSurvived ?? 0),
-          bestStuntCombo: Math.max(base.bestStuntCombo ?? 0, runBestComboLiveRef.current),
-          totalCoinsCollected: (base.totalCoinsCollected ?? 0) + nextHud.runCoins,
-        };
-        const newlyUnlocked = computeRunnerAchievements(projected).find(
-          (a) => a.unlocked && !announcedAchievementIdsRef.current.has(a.id),
-        );
-        if (newlyUnlocked) {
-          announcedAchievementIdsRef.current.add(newlyUnlocked.id);
-          soundEngine.playAchievementUnlock(newlyUnlocked.rarity);
-          setRecentAchievement({
-            id: newlyUnlocked.id,
-            code: newlyUnlocked.code,
-            title: newlyUnlocked.title,
-            subtitle: newlyUnlocked.subtitle,
-          });
-          if (recentAchievementTimerRef.current) {
-            window.clearTimeout(recentAchievementTimerRef.current);
+        // Throttled live achievement unlock check (once/sec instead of every HUD tick to eliminate GC churn at high speed)
+        const nowAchMs = performance.now();
+        if (nowAchMs - lastAchievementCheckMsRef.current >= 1000) {
+          lastAchievementCheckMsRef.current = nowAchMs;
+          const base = saveRef.current;
+          const projected: PersistentSaveData = {
+            ...base,
+            highScore: Math.max(base.highScore, nextHud.score),
+            bestDistance: Math.max(base.bestDistance, nextHud.distance),
+            totalDistance: base.totalDistance + nextHud.distance,
+            bestTopSpeedKmh: Math.max(base.bestTopSpeedKmh ?? 0, nextHud.speedKmh),
+            totalNearMisses: (base.totalNearMisses ?? 0) + runNearMissLiveRef.current,
+            totalEventsSurvived: (base.totalEventsSurvived ?? 0) + (nextHud.eventsSurvived ?? 0),
+            bestStuntCombo: Math.max(base.bestStuntCombo ?? 0, runBestComboLiveRef.current),
+            totalCoinsCollected: (base.totalCoinsCollected ?? 0) + nextHud.runCoins,
+            totalObstaclesJumped:
+              (base.totalObstaclesJumped ?? 0) + (nextHud.obstaclesJumped ?? 0),
+          };
+          const newlyUnlocked = computeRunnerAchievements(projected).find(
+            (a) => a.unlocked && !announcedAchievementIdsRef.current.has(a.id),
+          );
+          if (newlyUnlocked) {
+            announcedAchievementIdsRef.current.add(newlyUnlocked.id);
+            soundEngine.playAchievementUnlock(newlyUnlocked.rarity);
+            setRecentAchievement({
+              id: newlyUnlocked.id,
+              code: newlyUnlocked.code,
+              title: newlyUnlocked.title,
+              subtitle: newlyUnlocked.subtitle,
+            });
+            if (recentAchievementTimerRef.current) {
+              window.clearTimeout(recentAchievementTimerRef.current);
+            }
+            recentAchievementTimerRef.current = window.setTimeout(() => {
+              setRecentAchievement(null);
+            }, 3200);
           }
-          recentAchievementTimerRef.current = window.setTimeout(() => {
-            setRecentAchievement(null);
-          }, 3200);
         }
       },
       onHitFlash: triggerHitFlash,
@@ -2003,6 +2040,7 @@ export default function App() {
             nearMisses: stats.nearMisses,
             eventsSurvived: stats.eventsSurvived,
             bestStuntCombo: stats.bestStuntCombo,
+            obstaclesJumped: stats.obstaclesJumped,
           },
         );
         updateSave(outcome.save);
@@ -2432,6 +2470,8 @@ export default function App() {
           onUpgrade={handleUpgrade}
           onBuyOrEquipAvatar={handleBuyOrEquipAvatar}
           onBuyOrEquipAvatarFrame={handleBuyOrEquipAvatarFrame}
+          onClaimDailyMission={handleClaimDailyMission}
+          onClaimAchievement={handleClaimAchievement}
           onClose={() => setShowShop(false)}
         />
       )}

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   AdaptivePerformanceGovernor,
   resolveOptimalDpr,
+  shouldRunBloomComposer,
   shouldRunComposerPass,
   shouldUpdateShadowMapThisFrame,
 } from './performanceGovernor';
@@ -80,12 +81,86 @@ test('shouldRunComposerPass bypasses offscreen composer on mobile APK, low/mediu
   );
 });
 
-test('shouldUpdateShadowMapThisFrame updates at half rate on GPU and never on software GL', () => {
+test('shouldUpdateShadowMapThisFrame updates at half rate normally, 1/3 rate at high speed, and never on software GL', () => {
   assert.equal(shouldUpdateShadowMapThisFrame(0, true, false), true);
   assert.equal(shouldUpdateShadowMapThisFrame(1, true, false), false);
   assert.equal(shouldUpdateShadowMapThisFrame(2, true, false), true);
+  assert.equal(shouldUpdateShadowMapThisFrame(0, true, false, true), true);
+  assert.equal(shouldUpdateShadowMapThisFrame(1, true, false, true), false);
+  assert.equal(shouldUpdateShadowMapThisFrame(2, true, false, true), false);
+  assert.equal(shouldUpdateShadowMapThisFrame(3, true, false, true), true);
   assert.equal(shouldUpdateShadowMapThisFrame(0, false, false), false);
   assert.equal(shouldUpdateShadowMapThisFrame(0, true, true), false);
+});
+
+test('shouldRunBloomComposer enables half-res UnrealBloomPass on non-degraded GPU and bypasses SoftwareGL/Low/Lag', () => {
+  assert.equal(
+    shouldRunBloomComposer({
+      hasComposer: true,
+      isSoftwareGl: false,
+      isMobileOrCapacitor: false,
+      quality: 'high',
+      degraded: false,
+    }),
+    true,
+  );
+  assert.equal(
+    shouldRunBloomComposer({
+      hasComposer: true,
+      isSoftwareGl: false,
+      isMobileOrCapacitor: false,
+      quality: 'medium',
+      degraded: false,
+    }),
+    true,
+  );
+  assert.equal(
+    shouldRunBloomComposer({
+      hasComposer: true,
+      isSoftwareGl: true,
+      quality: 'high',
+      degraded: false,
+    }),
+    false,
+  );
+  assert.equal(
+    shouldRunBloomComposer({
+      hasComposer: true,
+      isSoftwareGl: false,
+      quality: 'low',
+      degraded: false,
+    }),
+    false,
+  );
+  assert.equal(
+    shouldRunBloomComposer({
+      hasComposer: true,
+      isSoftwareGl: false,
+      quality: 'high',
+      degraded: true,
+    }),
+    false,
+  );
+  assert.equal(
+    shouldRunBloomComposer({
+      hasComposer: true,
+      isSoftwareGl: false,
+      isMobileOrCapacitor: true,
+      quality: 'medium',
+      degraded: false,
+    }),
+    false,
+  );
+  assert.equal(
+    shouldRunBloomComposer({
+      hasComposer: true,
+      isSoftwareGl: false,
+      isMobileOrCapacitor: true,
+      quality: 'high',
+      degraded: false,
+    }),
+    true,
+  );
 });
 
 test('AdaptivePerformanceGovernor degrades on sustained lag and recovers on smooth frames', () => {
