@@ -112,28 +112,30 @@ export function computeCyberBloomParams(
   hoverboardActive: boolean,
   graphicsQuality: 'low' | 'medium' | 'high' = 'high',
 ): CyberBloomParams {
-  let strength = 0.36;
-  let radius = 0.40;
-  let threshold = 0.84;
+  // Strict HDR emissive-only thresholds (> 1.12 linear) prevent sky dome, sun, clouds,
+  // road speculars, and daytime buildings from blooming into camera-blocking glare.
+  let strength = 0.12;
+  let radius = 0.20;
+  let threshold = 1.48;
 
   if (skyThemeId === 'cyber_midnight' || activeTimeOfDay === 'night') {
-    strength = 0.64;
-    radius = 0.50;
-    threshold = 0.72;
+    strength = 0.24;
+    radius = 0.28;
+    threshold = 1.18;
   } else if (skyThemeId === 'sunset_neon' || activeTimeOfDay === 'evening') {
-    strength = 0.50;
-    radius = 0.44;
-    threshold = 0.78;
+    strength = 0.18;
+    radius = 0.24;
+    threshold = 1.32;
   } else if (skyThemeId === 'morning_fog') {
-    strength = 0.38;
-    radius = 0.42;
-    threshold = 0.82;
+    strength = 0.14;
+    radius = 0.22;
+    threshold = 1.42;
   }
 
   if (hoverboardActive) {
-    strength += 0.14;
-    radius = Math.min(0.68, radius + 0.06);
-    threshold = Math.max(0.64, threshold - 0.05);
+    strength += 0.05;
+    radius = Math.min(0.36, radius + 0.03);
+    threshold = Math.max(1.12, threshold - 0.04);
   }
 
   const qualityScale = graphicsQuality === 'high' ? 1.0 : graphicsQuality === 'medium' ? 0.82 : 0.65;

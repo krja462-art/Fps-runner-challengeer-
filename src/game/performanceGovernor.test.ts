@@ -15,10 +15,10 @@ test('resolveOptimalDpr enforces crisp HD yet GPU-safe DPR caps per quality tier
   assert.equal(resolveOptimalDpr('high', 1.25, false), 1.25);
   assert.equal(resolveOptimalDpr('high', 2.0, true), 1);
 
-  // Mobile / Android Capacitor APK razor-sharp native HD yet fill-rate-safe caps
-  assert.equal(resolveOptimalDpr('high', 3.0, false, true), 2.0);
-  assert.equal(resolveOptimalDpr('medium', 3.0, false, true), 1.6);
-  assert.equal(resolveOptimalDpr('low', 3.0, false, true), 1.15);
+  // Mobile / Android Capacitor APK smooth native HD yet fill-rate-safe caps
+  assert.equal(resolveOptimalDpr('high', 3.0, false, true), 1.5);
+  assert.equal(resolveOptimalDpr('medium', 3.0, false, true), 1.35);
+  assert.equal(resolveOptimalDpr('low', 3.0, false, true), 1.0);
 });
 
 test('shouldRunComposerPass bypasses offscreen composer on mobile APK, low/medium, degraded, or idle blur', () => {
@@ -93,7 +93,7 @@ test('shouldUpdateShadowMapThisFrame updates at half rate normally, 1/3 rate at 
   assert.equal(shouldUpdateShadowMapThisFrame(0, true, true), false);
 });
 
-test('shouldRunBloomComposer enables half-res UnrealBloomPass on non-degraded GPU and bypasses SoftwareGL/Low/Lag', () => {
+test('shouldRunBloomComposer runs strictly on non-degraded Desktop High and bypasses Mobile/Medium/Low/Lag/SessionLatch', () => {
   assert.equal(
     shouldRunBloomComposer({
       hasComposer: true,
@@ -112,7 +112,7 @@ test('shouldRunBloomComposer enables half-res UnrealBloomPass on non-degraded GP
       quality: 'medium',
       degraded: false,
     }),
-    true,
+    false,
   );
   assert.equal(
     shouldRunBloomComposer({
@@ -145,6 +145,17 @@ test('shouldRunBloomComposer enables half-res UnrealBloomPass on non-degraded GP
     shouldRunBloomComposer({
       hasComposer: true,
       isSoftwareGl: false,
+      isMobileOrCapacitor: false,
+      quality: 'high',
+      degraded: false,
+      bloomDisabledForSession: true,
+    }),
+    false,
+  );
+  assert.equal(
+    shouldRunBloomComposer({
+      hasComposer: true,
+      isSoftwareGl: false,
       isMobileOrCapacitor: true,
       quality: 'medium',
       degraded: false,
@@ -159,7 +170,7 @@ test('shouldRunBloomComposer enables half-res UnrealBloomPass on non-degraded GP
       quality: 'high',
       degraded: false,
     }),
-    true,
+    false,
   );
 });
 

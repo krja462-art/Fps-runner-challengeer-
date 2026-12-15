@@ -13,7 +13,7 @@ export interface ComposerDecisionInput {
 /**
  * Resolve crisp Full HD yet GPU-friendly DPR caps so mobile & Retina GPUs stay razor-sharp without 4K fill-rate stalls.
  * - Software WebGL: 1.0
- * - Mobile / Capacitor Android APK: Low 1.15, Medium 1.6, High 2.0 (razor-sharp native 1080p HD clarity)
+ * - Mobile / Capacitor Android APK: Low 1.0, Medium 1.35, High 1.5 (crisp native HD without 4K mobile GPU lag)
  * - Desktop GPU: Low 1.15, Medium 1.5, High 2.0 (true Retina HD clarity)
  */
 export function resolveOptimalDpr(
@@ -26,10 +26,10 @@ export function resolveOptimalDpr(
   const safeDeviceDpr = Number.isFinite(devicePixelRatio) && devicePixelRatio > 0 ? devicePixelRatio : 1;
   const maxDpr = isMobileOrCapacitor
     ? quality === 'low'
-      ? 1.15
+      ? 1.0
       : quality === 'medium'
-        ? 1.6
-        : 2.0
+        ? 1.35
+        : 1.5
     : quality === 'low'
       ? 1.15
       : quality === 'medium'
@@ -58,21 +58,27 @@ export interface BloomComposerDecisionInput {
   isMobileOrCapacitor?: boolean;
   quality: GraphicsQuality;
   degraded: boolean;
+  bloomDisabledForSession?: boolean;
   deathChromaticActive?: boolean;
 }
 
 /**
- * Decide whether the half-resolution UnrealBloomPass EffectComposer should run this frame.
- * - Never runs on Software WebGL, Low quality, or when AdaptivePerformanceGovernor detects sustained lag.
- * - Runs on Desktop Medium/High and Mobile High for crisp neon cyberpunk bloom with zero stutter.
+ * Decide whether the quarter-resolution UnrealBloomPass EffectComposer should run this frame.
+ * - NEVER runs on Mobile/Android APK, Software WebGL, Low/Medium quality, degraded GPUs, or after
+ *   a session lag latch (`bloomDisabledForSession`) — keeping gameplay locked at silky 60 FPS with
+ *   zero ON/OFF bloom oscillation.
  */
 export function shouldRunBloomComposer(input: BloomComposerDecisionInput): boolean {
-  if (!input.hasComposer || input.isSoftwareGl || input.degraded) {
+  if (
+    !input.hasComposer ||
+    input.isSoftwareGl ||
+    input.isMobileOrCapacitor ||
+    input.degraded ||
+    input.bloomDisabledForSession
+  ) {
     return false;
   }
-  if (input.quality === 'low') return false;
-  if (input.isMobileOrCapacitor && input.quality !== 'high') return false;
-  return true;
+  return input.quality === 'high';
 }
 
 /**

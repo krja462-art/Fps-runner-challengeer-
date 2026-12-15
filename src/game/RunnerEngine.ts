@@ -410,8 +410,9 @@ export class RunnerEngine {
   private bloomPass: UnrealBloomPass | null = null;
   private motionBlurPass: ShaderPass | null = null;
   private composerDpr = 1;
+  private bloomDisabledForSession = false;
   private currentSkyThemeId: 'morning_fog' | 'azure_daylight' | 'sunset_neon' | 'cyber_midnight' =
-    'cyber_midnight';
+    'azure_daylight';
   private scene!: THREE.Scene;
   private camera!: THREE.PerspectiveCamera;
   private skyDome!: RealisticSkyDome;
@@ -1012,8 +1013,9 @@ export class RunnerEngine {
     this.weatherInstanced.instanceMatrix.needsUpdate = true;
     this.scene.add(this.weatherInstanced);
 
-    // Warm Volumetric Sunlight Rays slanting diagonally between skyscrapers
+    // Warm Volumetric Sunlight Rays slanting diagonally between skyscrapers (hidden by default to prevent camera glare)
     this.sunRaysGroup = buildVolumetricSunRaysGroup();
+    this.sunRaysGroup.visible = false;
     this.scene.add(this.sunRaysGroup);
 
     // Pooled Rising Road Manhole Steam Wisps (lightweight additive puffs)
@@ -1377,17 +1379,20 @@ export class RunnerEngine {
   }
 
   private ensurePostProcessingComposer(): EffectComposer | null {
-    if (this.composer || this.isSoftwareGl || this.graphicsQuality === 'low') {
+    if (
+      this.composer ||
+      this.isSoftwareGl ||
+      this.isMobileDevice ||
+      this.graphicsQuality !== 'high' ||
+      this.bloomDisabledForSession
+    ) {
       return this.composer;
-    }
-    if (this.isMobileDevice && this.graphicsQuality !== 'high') {
-      return null;
     }
     const width = Math.max(1, this.container.clientWidth || window.innerWidth);
     const height = Math.max(1, this.container.clientHeight || window.innerHeight);
     const rendererDpr = this.renderer.getPixelRatio();
-    // Cap composer render target DPR cleanly so multi-pass bloom never causes 4K fill-rate lag
-    this.composerDpr = Math.min(rendererDpr, this.isMobileDevice ? 1.15 : 1.5);
+    // Cap composer render target to 1.0 DPR so multi-pass bloom never causes integrated/laptop GPU fill-rate lag
+    this.composerDpr = Math.min(rendererDpr, 1.0);
     const rtWidth = Math.max(1, Math.floor(width * this.composerDpr));
     const rtHeight = Math.max(1, Math.floor(height * this.composerDpr));
 
@@ -1401,13 +1406,17 @@ export class RunnerEngine {
 
     this.composer.addPass(new RenderPass(this.scene, this.camera));
 
-    // Half-resolution UnrealBloomPass cuts bloom fill-rate by 75% while preserving crisp neon cyberpunk glow
+    // Quarter-resolution HDR-only UnrealBloomPass cuts Gaussian blur fill-rate by ~94%
+    // while strict threshold (1.38) guarantees zero sky/road glare in front of the camera.
+    const bloomW = Math.max(1, Math.floor(width * 0.25));
+    const bloomH = Math.max(1, Math.floor(height * 0.25));
     this.bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(Math.max(1, Math.floor(width * 0.5)), Math.max(1, Math.floor(height * 0.5))),
-      0.34,
-      0.36,
-      0.86,
+      new THREE.Vector2(bloomW, bloomH),
+      0.14,
+      0.22,
+      1.38,
     );
+    this.bloomPass.setSize(bloomW, bloomH);
     this.composer.addPass(this.bloomPass);
 
     this.motionBlurPass = new ShaderPass(CameraMotionBlurShader);
@@ -2885,12 +2894,13 @@ export class RunnerEngine {
       }
     }
 
-    // 6. Volumetric Warm Sunlight Rays between Skyscrapers (disabled on mobile, low quality, or degraded GPUs)
+    // 6. Volumetric Warm Sunlight Rays (strictly hidden during active gameplay so zero light glare blocks the camera)
     if (this.sunRaysGroup) {
       const showSunRays =
+        this.gameState !== 'playing' &&
         !this.isMobileDevice &&
         !govSnap.degraded &&
-        this.graphicsQuality !== 'low';
+        this.graphicsQuality === 'high';
       this.sunRaysGroup.visible = showSunRays;
       if (showSunRays) {
         this.sunRaysGroup.position.set(0, 0, refZ);
@@ -2900,12 +2910,12 @@ export class RunnerEngine {
           const isNight = this.currentActiveTimeOfDay === 'night';
           const isEvening = this.currentActiveTimeOfDay === 'evening';
           const targetOp = isRainy
-            ? 0.015
+            ? 0.01
             : isNight
-              ? 0.02
+              ? 0.012
               : isEvening
-                ? 0.075
-                : 0.045;
+                ? 0.032
+                : 0.022;
           rayMat.uniforms.uOpacity.value += (targetOp - rayMat.uniforms.uOpacity.value) * Math.min(1, dt * 3);
           const rayHex = isNight ? 0x67e8f9 : isEvening ? 0xffa852 : 0xffe4a8;
           rayMat.uniforms.uColor.value.lerp(_targetColor.setHex(rayHex), Math.min(1, dt * 3));
@@ -3291,7 +3301,7 @@ export class RunnerEngine {
     if (this.dipperFlashLight) {
       if (strongestDipperBoost > 0.05) {
         this.dipperFlashLight.position.set(strongestDipperX, strongestDipperY, strongestDipperZ);
-        this.dipperFlashLight.intensity = strongestDipperBoost * 24;
+        this.dipperFlashLight.intensity = strongestDipperBoost * 9.5;
       } else {
         this.dipperFlashLight.intensity = Math.max(0, this.dipperFlashLight.intensity - dt * 95);
       }
@@ -3564,6 +3574,9 @@ export class RunnerEngine {
   public applyGraphicsSettings(quality: GraphicsQuality, targetFps: TargetFps): void {
     this.graphicsQuality = quality;
     this.targetFps = targetFps;
+    if (quality === 'high') {
+      this.bloomDisabledForSession = false;
+    }
     if (!this.renderer || this.disposed) return;
     if (!this.isSoftwareGl) {
       this.lastAdaptiveDegraded = false;
@@ -3579,8 +3592,15 @@ export class RunnerEngine {
       if (this.composer) {
         const width = Math.max(1, this.container.clientWidth || window.innerWidth);
         const height = Math.max(1, this.container.clientHeight || window.innerHeight);
-        this.composer.setPixelRatio(dpr);
+        this.composerDpr = Math.min(dpr, 1.0);
+        this.composer.setPixelRatio(this.composerDpr);
         this.composer.setSize(width, height);
+        if (this.bloomPass) {
+          this.bloomPass.setSize(
+            Math.max(1, Math.floor(width * 0.25)),
+            Math.max(1, Math.floor(height * 0.25)),
+          );
+        }
       }
     }
   }
@@ -3696,8 +3716,11 @@ export class RunnerEngine {
     this.prevTargetLane = 0;
     this.carFlashTimers.clear();
     if (this.dipperFlashLight) this.dipperFlashLight.intensity = 0;
+    if (this.sunRaysGroup) this.sunRaysGroup.visible = false;
     this.robotLegs.group.visible = false;
     this.camera.rotation.set(0, 0, 0);
+    // Immediately synchronize sky theme, lighting exposure, and HDR bloom thresholds for Frame 1 of the run
+    this.updateDistrictAndWeather(0.016, this.world.player.speed * 3.6, 0, 0);
     if (!this.isMobileDevice) {
       this.refreshRandomizedBillboards('all');
     }
@@ -4805,13 +4828,21 @@ export class RunnerEngine {
           this.renderer.shadowMap.needsUpdate = true;
         }
 
-        // Half-resolution UnrealBloomPass cyberpunk post-processing pipeline (auto-bypassed on SoftwareGL, Low, or lag)
+        // Sticky lag latch: if GPU frame time ever drops while bloom composer is active, disable bloom for the
+        // rest of the session so gameplay stays locked at silky 60 FPS with zero ON/OFF lag or brightness oscillation.
+        if (govSnap.degraded && this.composer && !this.bloomDisabledForSession) {
+          this.bloomDisabledForSession = true;
+        }
+
+        // Quarter-resolution HDR-only UnrealBloomPass (strictly Desktop High & non-lagging GPUs; Mobile/APK/Low/Medium
+        // render directly to native hardware backbuffer for zero lag and zero camera-glare).
         const allowBloomComposer = shouldRunBloomComposer({
           hasComposer: true,
           isSoftwareGl: this.isSoftwareGl,
           isMobileOrCapacitor: this.isMobileDevice,
           quality: this.graphicsQuality,
           degraded: govSnap.degraded,
+          bloomDisabledForSession: this.bloomDisabledForSession,
           deathChromaticActive: this.deathChromaticTimer > 0.005,
         });
         const postComposer = allowBloomComposer ? this.ensurePostProcessingComposer() : null;
@@ -4826,11 +4857,11 @@ export class RunnerEngine {
             );
             const nitroOrEventBoost =
               this.gameState === 'playing' && (pNow.nitroTimer > 0 || pNow.activeZoneEvent !== null)
-                ? 0.06
+                ? 0.03
                 : 0;
             this.bloomPass.strength = bloomParams.strength + nitroOrEventBoost;
             this.bloomPass.radius = bloomParams.radius;
-            this.bloomPass.threshold = bloomParams.threshold;
+            this.bloomPass.threshold = Math.max(1.12, bloomParams.threshold);
           }
           if (this.motionBlurPass) {
             this.motionBlurPass.enabled = this.deathChromaticTimer > 0.005;
@@ -5014,13 +5045,13 @@ export class RunnerEngine {
     this.renderer.setSize(width, height);
     this.renderer.setPixelRatio(dpr);
     if (this.composer) {
-      this.composerDpr = Math.min(dpr, this.isMobileDevice ? 1.15 : 1.5);
+      this.composerDpr = Math.min(dpr, 1.0);
       this.composer.setPixelRatio(this.composerDpr);
       this.composer.setSize(width, height);
       if (this.bloomPass) {
-        this.bloomPass.resolution.set(
-          Math.max(1, Math.floor(width * 0.5)),
-          Math.max(1, Math.floor(height * 0.5)),
+        this.bloomPass.setSize(
+          Math.max(1, Math.floor(width * 0.25)),
+          Math.max(1, Math.floor(height * 0.25)),
         );
       }
       if (this.motionBlurPass) {

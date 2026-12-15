@@ -43,6 +43,7 @@ test('computeDeathChromaticShake peaks at impact, expands shockwave ring, and ze
 
 test('computeCyberBloomParams intensifies neon bloom at night/sunset and on hoverboard turbo while protecting daylight clarity', () => {
   const daylight = computeCyberBloomParams('azure_daylight', 'day', false, 'high');
+  const morning = computeCyberBloomParams('morning_fog', 'day', false, 'high');
   const sunset = computeCyberBloomParams('sunset_neon', 'evening', false, 'high');
   const midnight = computeCyberBloomParams('cyber_midnight', 'night', false, 'high');
   const midnightBoard = computeCyberBloomParams('cyber_midnight', 'night', true, 'high');
@@ -53,5 +54,11 @@ test('computeCyberBloomParams intensifies neon bloom at night/sunset and on hove
   assert.ok(daylight.threshold > midnight.threshold, 'daylight threshold should stay higher to avoid sky washout');
   assert.ok(midnightBoard.strength > midnight.strength, 'hoverboard turbo should amplify cyber-glow bloom');
   assert.ok(lowQuality.strength < midnight.strength);
+
+  // Strict HDR-only threshold guard so sky dome, sun, and road never create camera-blocking bloom glare
+  for (const params of [daylight, morning, sunset, midnight, midnightBoard]) {
+    assert.ok(params.threshold >= 1.12, `expected threshold >= 1.12, got ${params.threshold}`);
+    assert.ok(params.strength <= 0.32, `expected subtle non-glare strength <= 0.32, got ${params.strength}`);
+  }
 });
 
