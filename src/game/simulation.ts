@@ -1056,12 +1056,12 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     p.coyoteTimer = 0;
     p.jumpBufferTimer = 0;
     p.jumpElapsed = 0;
-    p.jumpTakeoffImpulse = wasSliding ? 1.15 : 1.0;
+    p.jumpTakeoffImpulse = wasSliding ? 1.22 : 1.08;
     p.slideRecoveryTimer = 0;
     // Alternate lead takeoff leg for authentic human jump asymmetry
     p.jumpSide = p.jumpSide === 1 ? -1 : 1;
     if (p.vaultTimer <= 0) {
-      p.cameraRoll += p.jumpSide * -0.024;
+      p.cameraRoll += p.jumpSide * -0.032;
     }
     events.jumped = true;
   } else if (!p.isGrounded && p.vaultTimer <= 0 && !p.isFastFalling && p.y > 0.12 && p.y < 1.55) {
@@ -1084,16 +1084,17 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
   }
   world.pendingJump = false;
 
-  // Slide execution (real athletic parkour hip-slide on ground with momentum entry burst, or aerodynamic fast-fall slam dive in mid-air!)
+  // Slide execution (real athletic parkour hip-slide on ground with momentum entry lunge, or aerodynamic fast-fall slam dive in mid-air!)
   if (world.pendingSlide || p.slideBufferTimer > 0) {
     if (p.isGrounded) {
       if (!p.isSliding) {
         p.isSliding = true;
         p.slideTimer = SLIDE_DURATION;
-        // Authentic athletic slide drop-in forward momentum & hip-drop camera roll impulse
-        p.speed = Math.min(p.maxSpeed, p.speed + 0.9);
-        p.cameraRoll += p.slideSide * -0.088;
-        p.landingImpulse = Math.max(p.landingImpulse, 0.24);
+        // Authentic athletic slide drop-in forward lunge momentum, hip-roll impulse & tarmac contact thump
+        p.speed = Math.min(p.maxSpeed, p.speed + 1.25);
+        p.cameraRoll += p.slideSide * -0.115;
+        p.landingImpulse = Math.max(p.landingImpulse, 0.30);
+        p.trauma = Math.max(p.trauma, 0.08);
         events.slid = true;
       } else {
         p.slideTimer = SLIDE_DURATION;
@@ -1106,15 +1107,18 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
         events.fastFell = true;
       }
       p.isFastFalling = true;
-      p.vy = Math.min(p.vy, -27.5);
-      p.slideBufferTimer = 0.30;
+      p.vy = Math.min(p.vy, -28.5);
+      p.slideBufferTimer = 0.32;
     }
   }
   world.pendingSlide = false;
 
-  // Slide timer with crisp athletic push-up stand recovery
+  // Slide timer with subtle realistic tarmac friction scrub & crisp athletic push-up stand recovery
   if (p.isSliding) {
     p.slideTimer -= dt;
+    if (p.isGrounded && p.slideTimer < SLIDE_DURATION * 0.45 && p.speed > p.baseSpeed + 1.2) {
+      p.speed = Math.max(p.baseSpeed, p.speed - 0.85 * dt);
+    }
     if (p.slideTimer <= 0) {
       p.isSliding = false;
       p.slideTimer = 0;
@@ -1122,9 +1126,9 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     }
   }
 
-  // Smooth exponential crouch blend for snappier physical camera drop & athletic stand-up recovery
-  const targetSlideBlend = p.isSliding ? 1 : p.isFastFalling ? 0.36 : 0;
-  const slideRate = targetSlideBlend > p.slideBlend ? 28 : 21;
+  // Smooth exponential crouch blend for weighty physical camera drop & athletic stand-up recovery
+  const targetSlideBlend = p.isSliding ? 1 : p.isFastFalling ? 0.38 : 0;
+  const slideRate = targetSlideBlend > p.slideBlend ? 26 : 19;
   p.slideBlend += (targetSlideBlend - p.slideBlend) * (1 - Math.exp(-slideRate * dt));
 
   // Speed-adaptive athletic lateral spring damping & natural body-lean recovery
@@ -1147,12 +1151,12 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     p.jumpElapsed += dt;
     let gravityScale = 1.0;
     if (p.isFastFalling) {
-      gravityScale = 1.78;
-    } else if (Math.abs(p.vy) < 3.2) {
+      gravityScale = 1.86;
+    } else if (Math.abs(p.vy) < 3.1) {
       // Natural athletic hang-time poise at jump apex for crisp obstacle clearance readability
-      gravityScale = 0.72;
+      gravityScale = 0.74;
     } else if (p.vy < 0) {
-      gravityScale = 1.30;
+      gravityScale = 1.36;
     }
     if (p.activeZoneEvent === 'zero_g_surge' && !p.isFastFalling) {
       gravityScale *= 0.70;
@@ -1160,21 +1164,21 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     p.y += p.vy * dt;
     p.vy -= GRAVITY * gravityScale * dt;
     if (p.y <= 0) {
-      const impactIntensity = Math.min(1.15, Math.max(0.35, Math.abs(p.vy) / 21));
+      const impactIntensity = Math.min(1.2, Math.max(0.38, Math.abs(p.vy) / 20.5));
       const wasFastFall = p.isFastFalling;
       p.y = 0;
       p.vy = 0;
       p.isGrounded = true;
       p.isFastFalling = false;
       p.jumpElapsed = 0;
-      p.coyoteTimer = 0.105;
-      // Authentic human knee-compression shock absorption + subtle forward head-nod on landing
-      const slamBoost = wasFastFall ? 0.2 : 0;
-      p.landingImpulse = Math.max(p.landingImpulse, 0.44 + impactIntensity * 0.40 + slamBoost);
-      p.landingPitchKick = Math.max(p.landingPitchKick, 0.38 + impactIntensity * 0.42 + slamBoost);
-      p.trauma = Math.max(p.trauma, 0.09 + impactIntensity * 0.10 + slamBoost * 0.5);
+      p.coyoteTimer = 0.115;
+      // Authentic human knee-compression shock absorption + natural forward head-nod on landing
+      const slamBoost = wasFastFall ? 0.24 : 0;
+      p.landingImpulse = Math.max(p.landingImpulse, 0.50 + impactIntensity * 0.44 + slamBoost);
+      p.landingPitchKick = Math.max(p.landingPitchKick, 0.44 + impactIntensity * 0.46 + slamBoost);
+      p.trauma = Math.max(p.trauma, 0.11 + impactIntensity * 0.11 + slamBoost * 0.52);
       events.landed = true;
-      events.landingImpact = Math.min(1.15, impactIntensity + slamBoost);
+      events.landingImpact = Math.min(1.2, impactIntensity + slamBoost);
     }
   }
 
@@ -1670,7 +1674,7 @@ export function getSprintCameraMotion(
   // Subtle organic breathing micro-motion even during brief glides/crouches
   const breathY = p.alive ? Math.sin(timeSec * 3.1) * 0.0045 : 0;
   // Grounded knee-compression shock absorption on jump landing
-  const landingDip = -p.landingImpulse * 0.135;
+  const landingDip = -p.landingImpulse * 0.165;
 
   // Air arc pitch + realistic human parkour vault lean-in/push-off + real athletic hip-slide
   let vaultPitch = 0;
@@ -1682,44 +1686,48 @@ export function getSprintCameraMotion(
     // Slight forward look-down as hand plants onto barrier, then athletic upward push-off lift
     vaultPitch =
       vp < 0.45
-        ? -0.068 * Math.sin((vp / 0.45) * Math.PI)
-        : 0.042 * Math.sin(((vp - 0.45) / 0.55) * Math.PI);
+        ? -0.074 * Math.sin((vp / 0.45) * Math.PI)
+        : 0.048 * Math.sin(((vp - 0.45) / 0.55) * Math.PI);
     vaultDipY =
       vp < 0.4
-        ? -0.058 * Math.sin((vp / 0.4) * Math.PI)
-        : 0.04 * Math.sin(((vp - 0.4) / 0.6) * Math.PI);
+        ? -0.064 * Math.sin((vp / 0.4) * Math.PI)
+        : 0.046 * Math.sin(((vp - 0.4) / 0.6) * Math.PI);
     if (p.vaultStyle === 'speed_left') {
-      vaultRoll = 0.092 * plantWave;
+      vaultRoll = 0.105 * plantWave;
     } else if (p.vaultStyle === 'speed_right') {
-      vaultRoll = -0.092 * plantWave;
+      vaultRoll = -0.105 * plantWave;
     } else if (p.vaultStyle === 'kong' || p.vaultStyle === 'dash_vault') {
-      vaultPitch -= 0.028 * plantWave;
+      vaultPitch -= 0.034 * plantWave;
     }
   }
 
   // Real human jump arc camera feel:
-  // Explosive takeoff chin-lift -> subtle athletic knee-tuck sway at apex -> sightline glance toward landing spot
+  // Explosive takeoff chin-lift -> subtle athletic knee-tuck poise at apex -> gravity-weighted landing glance -> aerodynamic dive tuck
   let airPitch = 0;
   let airRoll = 0;
   if (!p.isGrounded) {
     const vyNorm = Math.max(-1, Math.min(1, p.vy / JUMP_VELOCITY));
-    const apexMask = 1 - Math.min(1, Math.abs(vyNorm) * 1.4);
-    airPitch = vyNorm > 0 ? vyNorm * 0.052 : vyNorm * 0.038;
-    airRoll = (p.jumpSide || 1) * (0.026 * apexMask + 0.014 * vyNorm);
+    const apexMask = 1 - Math.min(1, Math.abs(vyNorm) * 1.35);
+    airPitch = p.isFastFalling
+      ? -0.088
+      : vyNorm > 0
+        ? vyNorm * 0.072
+        : vyNorm * 0.056;
+    airRoll = (p.jumpSide || 1) * (0.034 * apexMask + 0.018 * vyNorm);
   }
 
-  // Real professional athletic hip-slide: lean back onto one hip with clear forward sightline + gravelly asphalt skid vibration
+  // Real professional athletic hip-slide: lean cleanly onto one hip with clear forward sightline + speed-scaled tarmac skid texture
   const slideDir = p.slideSide || -1;
-  const slidePitch = p.slideBlend * 0.068;
-  const slideRoll = p.slideBlend * slideDir * -0.112;
-  const slideRumbleAmp = p.alive && p.isGrounded && p.slideBlend > 0.1 ? p.slideBlend : 0;
+  const slidePitch = p.slideBlend * 0.082;
+  const slideRoll = p.slideBlend * slideDir * -0.145;
+  const slideRumbleAmp = p.alive && p.isGrounded && p.slideBlend > 0.1 ? p.slideBlend * (0.78 + Math.min(1, speedRatio) * 0.52) : 0;
   const slideSkidX =
     slideRumbleAmp > 0
-      ? (Math.sin(timeSec * 47.3) * 0.62 + Math.cos(timeSec * 79.1) * 0.38) * 0.014 * slideRumbleAmp
+      ? (Math.sin(timeSec * 44.3) * 0.62 + Math.cos(timeSec * 73.1) * 0.38) * 0.015 * slideRumbleAmp
       : 0;
   const slideSkidY =
     slideRumbleAmp > 0
-      ? (Math.cos(timeSec * 61.7) * 0.65 + Math.sin(timeSec * 97.4) * 0.35) * 0.011 * slideRumbleAmp
+      ? (Math.cos(timeSec * 57.7) * 0.65 + Math.sin(timeSec * 91.4) * 0.35) * 0.012 * slideRumbleAmp
       : 0;
 
   // Hoverboard smooth magnetic floating sway
@@ -1729,20 +1737,21 @@ export function getSprintCameraMotion(
       : 0;
 
   // Real human jump takeoff knee-spring push-off + athletic slide stand-up push recovery
+  const clampedTakeoff = Math.min(1, p.jumpTakeoffImpulse);
   const takeoffSpringY =
-    p.jumpTakeoffImpulse > 0
-      ? Math.sin(p.jumpTakeoffImpulse * Math.PI) * -0.062 + (1 - p.jumpTakeoffImpulse) * 0.025
+    clampedTakeoff > 0
+      ? Math.sin(clampedTakeoff * Math.PI) * -0.075 + (1 - clampedTakeoff) * 0.034
       : 0;
   const slideRecoveryLiftY =
     p.slideRecoveryTimer > 0
-      ? Math.sin((p.slideRecoveryTimer / 0.24) * Math.PI) * 0.036
+      ? Math.sin((p.slideRecoveryTimer / 0.24) * Math.PI) * 0.048
       : 0;
   const slideRecoveryPitch =
     p.slideRecoveryTimer > 0
-      ? Math.sin((p.slideRecoveryTimer / 0.24) * Math.PI) * -0.026
+      ? Math.sin((p.slideRecoveryTimer / 0.24) * Math.PI) * -0.034
       : 0;
 
-  const landingNod = -(p.landingPitchKick || p.landingImpulse) * 0.052;
+  const landingNod = -(p.landingPitchKick || p.landingImpulse) * 0.066;
   // Crisp heel-strike head nod + progressive athletic forward sprint lean + nitro aerodynamic tuck
   const sprintHeadNod =
     (Math.sin(p.bobPhase - 0.28) * 0.016 - footPlantStrike * footAsymmetry * 0.0105) * strideAmp;

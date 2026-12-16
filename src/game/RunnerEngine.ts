@@ -703,7 +703,7 @@ export class RunnerEngine {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.96;
+    this.renderer.toneMappingExposure = 1.03;
     const baseOptimalDpr = resolveOptimalDpr(
       this.graphicsQuality,
       window.devicePixelRatio || 1,
@@ -739,10 +739,10 @@ export class RunnerEngine {
     this.camera.position.set(0, 2.2, 0);
     this.scene.add(this.camera);
 
-    // Balanced studio PBR environment map (crisp metallic reflections without white glare blowout)
+    // Balanced studio PBR environment map (crisp metallic car & architectural glass reflections)
     const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.92;
+    this.scene.environmentIntensity = 1.08;
     pmremGenerator.dispose();
 
     // Warm golden dusk sunlight key light + cool sky / urban ground HemisphereLight fill
@@ -756,7 +756,9 @@ export class RunnerEngine {
     this.dirLight = new THREE.DirectionalLight(startZone.dirColorHex, startZone.dirIntensity);
     this.dirLight.position.copy(_sunVec).multiplyScalar(42);
     this.dirLight.castShadow = !this.isSoftwareGl && !this.isMobileDevice;
-    this.dirLight.shadow.mapSize.set(1024, 1024);
+    const shadowMapDim = this.graphicsQuality === 'high' ? 2048 : 1024;
+    this.dirLight.shadow.mapSize.set(shadowMapDim, shadowMapDim);
+    this.dirLight.shadow.radius = 2.5;
     this.dirLight.shadow.camera.near = 2;
     this.dirLight.shadow.camera.far = 96;
     const d = 22;
@@ -1391,8 +1393,8 @@ export class RunnerEngine {
     const width = Math.max(1, this.container.clientWidth || window.innerWidth);
     const height = Math.max(1, this.container.clientHeight || window.innerHeight);
     const rendererDpr = this.renderer.getPixelRatio();
-    // Cap composer render target to 1.0 DPR so multi-pass bloom never causes integrated/laptop GPU fill-rate lag
-    this.composerDpr = Math.min(rendererDpr, 1.0);
+    // Preserve crisp HiDPI clarity on Desktop High (up to 1.5x) while keeping UnrealBloomPass at quarter-resolution
+    this.composerDpr = Math.min(rendererDpr, 1.5);
     const rtWidth = Math.max(1, Math.floor(width * this.composerDpr));
     const rtHeight = Math.max(1, Math.floor(height * this.composerDpr));
 
@@ -2433,16 +2435,16 @@ export class RunnerEngine {
     const fog = this.scene.fog as THREE.FogExp2;
     const weatherFogFloor =
       activeWeather === 'fog'
-        ? 0.0017
+        ? 0.00105
         : activeWeather === 'storm'
-          ? 0.0013
+          ? 0.00088
           : activeWeather === 'rain'
-            ? 0.00105
+            ? 0.00072
             : activeWeather === 'snow'
-              ? 0.00105
+              ? 0.00074
               : 0;
     const baseFogDensity = Math.max(skyTheme.fogDensity, weatherFogFloor);
-    const targetFogDensity = Math.min(0.0019, baseFogDensity * skyPreset.fogDensityMultiplier);
+    const targetFogDensity = Math.min(0.00105, baseFogDensity * skyPreset.fogDensityMultiplier);
     // Compute proximity to the nearest metro Neon Gate / tunnel section for depth-based volumetric tunnel fog
     let nearestTunnelDist = Number.POSITIVE_INFINITY;
     for (let i = 0; i < this.trackSegments.length; i++) {
@@ -2459,8 +2461,8 @@ export class RunnerEngine {
       speedKmh,
       tunnelProximity,
     );
-    const eventFogExtra = activeEventCfg ? 0.00028 * eventBlend : 0;
-    fog.density += (Math.min(0.0022, tunnelFogParams.sceneFogDensity + eventFogExtra) - fog.density) * blend;
+    const eventFogExtra = activeEventCfg ? 0.00018 * eventBlend : 0;
+    fog.density += (Math.min(0.0013, tunnelFogParams.sceneFogDensity + eventFogExtra) - fog.density) * blend;
     if (activeEventCfg && eventBlend > 0.02) {
       fog.color.lerp(_targetColor.setHex(activeEventCfg.fogTintHex), 0.58 * eventBlend * Math.min(1, dt * 4.5));
       this.skyDome.uniforms.uThemeGlow.value.lerp(
@@ -3592,7 +3594,7 @@ export class RunnerEngine {
       if (this.composer) {
         const width = Math.max(1, this.container.clientWidth || window.innerWidth);
         const height = Math.max(1, this.container.clientHeight || window.innerHeight);
-        this.composerDpr = Math.min(dpr, 1.0);
+        this.composerDpr = Math.min(dpr, 1.5);
         this.composer.setPixelRatio(this.composerDpr);
         this.composer.setSize(width, height);
         if (this.bloomPass) {
@@ -3926,21 +3928,21 @@ export class RunnerEngine {
       if (rawDt > 0.08) {
         this.smoothedDt = clampedDt;
       } else {
-        this.smoothedDt += (clampedDt - this.smoothedDt) * 0.3;
+        this.smoothedDt += (clampedDt - this.smoothedDt) * 0.24;
       }
       const dt = this.smoothedDt;
       const timeSec = now / 1000;
       this.elapsedSec += dt;
 
       // Round-robin live update for Randomized In-Game City Billboards
-      // Skipped on mobile and during high-speed sprints (>92 km/h) so Canvas2D texImage2D uploads never stall frames
+      // Skipped on mobile and during fast sprints (>78 km/h) so Canvas2D texImage2D uploads never cause micro-stutters
       if (
         this.gameState === 'playing' &&
         this.textures &&
         this.graphicsQuality !== 'low' &&
         !this.isMobileDevice &&
         !govSnap.degraded &&
-        this.world.player.speed * 3.6 <= 92
+        this.world.player.speed * 3.6 <= 78
       ) {
         this.lcdSyncTimer += dt;
         const lcdInterval = govSnap.lcdUpdateIntervalSec * (this.isMobileDevice ? 3.2 : 1.8);
@@ -4015,26 +4017,77 @@ export class RunnerEngine {
           }
         } else if (events.jumped) {
           soundEngine.playJump();
+          triggerHaptic(10);
+          // Grounded sneaker push-off dust/spray strictly behind takeoff foot for authentic jump feel (zero lens obstruction)
+          if (p.hoverboardTimer <= 0 && !govSnap.degraded) {
+            const isWetRoad = this.currentActiveWeather === 'rain' || this.currentActiveWeather === 'storm';
+            this.spawnParticleBurst(
+              p.x + (p.jumpSide || 1) * 0.2,
+              0.07,
+              p.z + 0.36,
+              this.isMobileDevice ? 2 : 4,
+              isWetRoad ? 0xbae6fd : 0xcbd5e1,
+              3.2,
+            );
+          }
         }
         if (events.slid) {
           soundEngine.playSlide();
-          triggerHaptic(10);
+          triggerHaptic([12, 10]);
+          // Initial parkour hip-drop asphalt skid puff strictly behind boots
+          if (p.hoverboardTimer <= 0 && !govSnap.degraded) {
+            const isWetRoad = this.currentActiveWeather === 'rain' || this.currentActiveWeather === 'storm';
+            this.spawnParticleBurst(
+              p.x + (p.slideSide || 1) * 0.26,
+              0.06,
+              p.z + 0.42,
+              this.isMobileDevice ? 3 : 5,
+              isWetRoad ? 0xbae6fd : 0x94a3b8,
+              3.4,
+            );
+          }
         }
         if (events.fastFell) {
           soundEngine.playFastFallDive();
-          triggerHaptic(12);
+          triggerHaptic(14);
         }
         if (events.landed) {
           const impact = events.landingImpact || 0.88;
           soundEngine.playLandingThud(impact);
-          if (impact >= 0.95) {
-            triggerHaptic(14);
+          triggerHaptic(impact >= 0.95 ? [16, 10] : 10);
+          // Dual-sneaker asphalt impact dust/spray strictly behind landing feet
+          if (p.hoverboardTimer <= 0 && !govSnap.degraded) {
+            const isWetRoad = this.currentActiveWeather === 'rain' || this.currentActiveWeather === 'storm';
+            const landColor = isWetRoad ? 0xbae6fd : 0xcbd5e1;
+            const landCount = this.isMobileDevice ? 2 : 3;
+            this.spawnParticleBurst(p.x - 0.22, 0.06, p.z + 0.32, landCount, landColor, 2.8 + impact * 1.4);
+            this.spawnParticleBurst(p.x + 0.22, 0.06, p.z + 0.32, landCount, landColor, 2.8 + impact * 1.4);
           }
           if (this.collisionShakeTimer <= 0.04) {
-            this.collisionShakeDuration = 0.14;
-            this.collisionShakeTimer = 0.14;
-            this.collisionShakeMagnitude = (0.042 + impact * 0.024) * this.screenShakeScale;
+            this.collisionShakeDuration = 0.16;
+            this.collisionShakeTimer = 0.16;
+            this.collisionShakeMagnitude = (0.048 + impact * 0.028) * this.screenShakeScale;
           }
+        }
+
+        // Continuous subtle tarmac friction wake behind boots during active ground parkour slide (100% clear sightline)
+        if (p.alive && p.isSliding && p.isGrounded && p.hoverboardTimer <= 0 && !govSnap.degraded) {
+          this.slideSparkTimer += dt;
+          const slideWakeInterval = this.isMobileDevice ? 0.075 : 0.052;
+          if (this.slideSparkTimer >= slideWakeInterval) {
+            this.slideSparkTimer = 0;
+            const isWetRoad = this.currentActiveWeather === 'rain' || this.currentActiveWeather === 'storm';
+            this.spawnParticleBurst(
+              p.x + (p.slideSide || 1) * 0.22,
+              0.05,
+              p.z + 0.48,
+              this.isMobileDevice ? 1 : 2,
+              isWetRoad ? 0xbae6fd : 0x94a3b8,
+              2.6 + Math.min(2.0, (p.speed - p.baseSpeed) * 0.08),
+            );
+          }
+        } else {
+          this.slideSparkTimer = 0;
         }
         if (events.coinsCollected > 0) {
           soundEngine.playCoin(p.comboCount);
@@ -4620,22 +4673,27 @@ export class RunnerEngine {
         );
         this.camera.rotation.z += this.camSmoothRoll + impactRoll;
 
-        // Cinema 35mm Optical Field of View: crisp telephoto-balanced framing keeps HD sky, clearcoat cars, flying cars & city skyline razor-sharp
+        // Cinema 35mm Optical Field of View: crisp framing + physical jump air-expansion, fast-fall dive tuck & low-to-tarmac slide rush
         const isPortraitView = this.camera.aspect < 1;
         const baseFov = isPortraitView ? 58 : 62;
         const fovHighSpeedRatio = THREE.MathUtils.clamp((speedKmh - 70) / 125, 0, 1);
         const zoneEventFovKick = (activeEventCfg?.fovBoostDeg ?? 0) * p.zoneSpeedBlend * 0.65;
         const nitroFovKick = (p.nitroSpeedBlend || 0) * (isPortraitView ? 9.5 : 11.2);
-        const slideFovPulse = p.slideBlend * 1.4;
+        const slideFovPulse = p.slideBlend * 3.8;
+        const airHeightRatio = !p.isGrounded ? THREE.MathUtils.clamp(p.y / 2.2, 0, 1) : 0;
+        const jumpFovBreath = p.isFastFalling
+          ? -2.0
+          : airHeightRatio * 2.4 - Math.min(1, p.landingImpulse) * 1.15;
         const targetFov =
           baseFov +
           fovHighSpeedRatio * (isPortraitView ? 8.0 : 9.2) +
           (p.hoverboardTimer > 0 ? 2.2 : 0) +
           slideFovPulse +
+          jumpFovBreath +
           zoneEventFovKick +
           nitroFovKick;
-        const nextFov = this.camera.fov + (targetFov - this.camera.fov) * (1 - Math.exp(-8.5 * dt));
-        if (Math.abs(nextFov - this.camera.fov) > 0.08) {
+        const nextFov = this.camera.fov + (targetFov - this.camera.fov) * (1 - Math.exp(-9.5 * dt));
+        if (Math.abs(nextFov - this.camera.fov) > 0.04) {
           this.camera.fov = nextFov;
           this.camera.updateProjectionMatrix();
         }
@@ -5045,7 +5103,7 @@ export class RunnerEngine {
     this.renderer.setSize(width, height);
     this.renderer.setPixelRatio(dpr);
     if (this.composer) {
-      this.composerDpr = Math.min(dpr, 1.0);
+      this.composerDpr = Math.min(dpr, 1.5);
       this.composer.setPixelRatio(this.composerDpr);
       this.composer.setSize(width, height);
       if (this.bloomPass) {
