@@ -915,7 +915,7 @@ export class RunnerEngine {
           : band === 1
             ? sideSign * (10 + ((i * 13) % 58))
             : ((i * 19) % 90) - 45;
-      const altY = band === 0 ? 35 + ((i * 3) % 9) : band === 1 ? 47 + ((i * 5) % 12) : 60 + ((i * 7) % 14);
+      const altY = band === 0 ? 44 + ((i * 3) % 8) : band === 1 ? 56 + ((i * 5) % 10) : 68 + ((i * 7) % 12);
       const cloudScale = band === 0 ? 0.92 + (i % 3) * 0.14 : band === 1 ? 1.15 + (i % 4) * 0.16 : 1.38 + (i % 3) * 0.2;
       cloud.scale.set(cloudScale * 1.12, cloudScale * 0.88, cloudScale);
       cloud.position.set(spreadX, altY, -16 - i * cloudSpacingZ);
@@ -4016,7 +4016,12 @@ export class RunnerEngine {
             this.recordStuntCombo('OBSTACLE JUMP');
           }
         } else if (events.jumped) {
-          soundEngine.playJump();
+          const jumpSpeedRatio = THREE.MathUtils.clamp(
+            (p.speed - p.baseSpeed) / Math.max(1, p.maxSpeed - p.baseSpeed),
+            0,
+            1,
+          );
+          soundEngine.playJump(jumpSpeedRatio);
           triggerHaptic(10);
           // Grounded sneaker push-off dust/spray strictly behind takeoff foot for authentic jump feel (zero lens obstruction)
           if (p.hoverboardTimer <= 0 && !govSnap.degraded) {
@@ -4032,7 +4037,12 @@ export class RunnerEngine {
           }
         }
         if (events.slid) {
-          soundEngine.playSlide();
+          const slideSpeedRatio = THREE.MathUtils.clamp(
+            (p.speed - p.baseSpeed) / Math.max(1, p.maxSpeed - p.baseSpeed),
+            0,
+            1,
+          );
+          soundEngine.playSlide(slideSpeedRatio);
           triggerHaptic([12, 10]);
           // Initial parkour hip-drop asphalt skid puff strictly behind boots
           if (p.hoverboardTimer <= 0 && !govSnap.degraded) {
@@ -4454,66 +4464,67 @@ export class RunnerEngine {
               targetArmGroupY = -0.065 * plantAmt;
             }
           } else if (p.isSliding) {
-            // Authentic athletic hip-slide: ground-side hand drops low to stabilize balance while trailing arm counter-balances
+            // Authentic athletic hip-slide: ground-side hand dynamically braces near asphalt while free arm sweeps for balance
             const slideRight = p.slideSide >= 0;
+            const skidHandVib = p.isGrounded ? Math.sin(timeSec * 38) * 0.025 : 0;
             if (slideRight) {
-              targetRShoulderX = -0.46;
-              targetRShoulderZ = -0.62;
-              targetRForearmX = 0.16;
-              targetRHandX = -0.22;
-              targetLShoulderX = -0.18;
-              targetLShoulderZ = 0.48;
-              targetLForearmX = 0.44;
-              targetLHandX = 0.12;
+              targetRShoulderX = -0.50 + skidHandVib;
+              targetRShoulderZ = -0.66;
+              targetRForearmX = 0.14;
+              targetRHandX = -0.26;
+              targetLShoulderX = -0.14;
+              targetLShoulderZ = 0.52;
+              targetLForearmX = 0.48;
+              targetLHandX = 0.14;
             } else {
-              targetLShoulderX = -0.46;
-              targetLShoulderZ = 0.62;
-              targetLForearmX = 0.16;
-              targetLHandX = -0.22;
-              targetRShoulderX = -0.18;
-              targetRShoulderZ = -0.48;
-              targetRForearmX = 0.44;
-              targetRHandX = 0.12;
+              targetLShoulderX = -0.50 + skidHandVib;
+              targetLShoulderZ = 0.66;
+              targetLForearmX = 0.14;
+              targetLHandX = -0.26;
+              targetRShoulderX = -0.14;
+              targetRShoulderZ = -0.52;
+              targetRForearmX = 0.48;
+              targetRHandX = 0.14;
             }
-            targetArmGroupY = -0.04;
-            targetArmGroupZ = -0.05;
+            targetArmGroupY = -0.048 + skidHandVib * 0.25;
+            targetArmGroupZ = -0.065;
           } else if (!p.isGrounded) {
-            // Realistic athletic human jump: explosive asymmetric sprinter drive synced to jumpSide -> apex parkour tuck -> landing brace
+            // Realistic athletic human jump: explosive asymmetric sprinter drive synced to jumpSide -> apex parkour poise -> landing brace
             const velNorm = THREE.MathUtils.clamp(p.vy / 15.2, -1, 1);
             const leadLeft = p.jumpSide < 0;
             if (velNorm > 0.12) {
               // Explosive human takeoff knee-drive & opposing arm spring impulse
               const springBoost = Math.min(1, p.jumpTakeoffImpulse);
-              const leadSX = 0.36 + velNorm * 0.36 + springBoost * 0.16;
-              const trailSX = -0.20 - velNorm * 0.24 - springBoost * 0.10;
-              const leadFX = 0.86 + velNorm * 0.18 + springBoost * 0.08;
+              const leadSX = 0.38 + velNorm * 0.38 + springBoost * 0.18;
+              const trailSX = -0.22 - velNorm * 0.24 - springBoost * 0.10;
+              const leadFX = 0.88 + velNorm * 0.18 + springBoost * 0.08;
               const trailFX = 0.44 + velNorm * 0.10;
               targetLShoulderX = leadLeft ? leadSX : trailSX;
               targetRShoulderX = leadLeft ? trailSX : leadSX;
-              targetLShoulderZ = leadLeft ? 0.12 : 0.22;
-              targetRShoulderZ = leadLeft ? -0.22 : -0.12;
+              targetLShoulderZ = leadLeft ? 0.11 : 0.23;
+              targetRShoulderZ = leadLeft ? -0.23 : -0.11;
               targetLForearmX = leadLeft ? leadFX : trailFX;
               targetRForearmX = leadLeft ? trailFX : leadFX;
-              targetArmGroupY = 0.036 * velNorm + springBoost * 0.018;
+              targetArmGroupY = 0.042 * velNorm + springBoost * 0.020;
             } else if (velNorm > -0.2) {
               // Mid-air apex athletic tuck & torso poise
-              targetLShoulderX = 0.20 + (leadLeft ? 0.05 : -0.04);
-              targetRShoulderX = 0.20 + (leadLeft ? -0.04 : 0.05);
-              targetLShoulderZ = 0.23;
-              targetRShoulderZ = -0.23;
-              targetLForearmX = 0.68;
-              targetRForearmX = 0.64;
-              targetArmGroupY = 0.014;
+              targetLShoulderX = 0.22 + (leadLeft ? 0.05 : -0.04);
+              targetRShoulderX = 0.22 + (leadLeft ? -0.04 : 0.05);
+              targetLShoulderZ = 0.24;
+              targetRShoulderZ = -0.24;
+              targetLForearmX = 0.70;
+              targetRForearmX = 0.66;
+              targetArmGroupY = 0.016;
             } else {
               // Descent & pre-impact landing brace
               const dropAmt = Math.min(1, -velNorm);
-              targetLShoulderX = -0.18 * dropAmt;
-              targetRShoulderX = -0.20 * dropAmt;
-              targetLShoulderZ = 0.26 + dropAmt * 0.10;
-              targetRShoulderZ = -0.26 - dropAmt * 0.10;
-              targetLForearmX = 0.40;
-              targetRForearmX = 0.44;
-              targetArmGroupY = -0.024 * dropAmt;
+              targetLShoulderX = -0.22 * dropAmt;
+              targetRShoulderX = -0.24 * dropAmt;
+              targetLShoulderZ = 0.28 + dropAmt * 0.11;
+              targetRShoulderZ = -0.28 - dropAmt * 0.11;
+              targetLForearmX = 0.42 + dropAmt * 0.12;
+              targetRForearmX = 0.46 + dropAmt * 0.12;
+              targetArmGroupY = -0.028 * dropAmt;
             }
           } else {
             // Authentic first-person athletic sprinter arm-pump: expressive alternating shoulder drive,
@@ -4585,38 +4596,42 @@ export class RunnerEngine {
           }
         }
 
-        // First-Person Articulated Athletic Hip-Slide Legs & Boots (anchored cleanly along lower edge, synced to slideSide)
+        // First-Person Articulated Athletic Hip-Slide Legs & Boots (multi-phase entry tuck -> glide -> athletic push-off stand)
         this.playerLegs = this.robotLegs;
-        const showSlidingLegs = p.alive && p.slideBlend > 0.05 && p.hoverboardTimer <= 0;
+        const recoveryAmt = p.slideRecoveryTimer > 0 ? Math.min(1, p.slideRecoveryTimer / 0.24) : 0;
+        const showSlidingLegs = p.alive && (p.slideBlend > 0.04 || recoveryAmt > 0.02) && p.hoverboardTimer <= 0;
         this.playerLegs.group.visible = showSlidingLegs;
         if (showSlidingLegs) {
           const sb = p.slideBlend;
           const slideDir = p.slideSide >= 0 ? 1 : -1;
-          const skidVib = p.isGrounded ? Math.sin(timeSec * 44) * 0.006 * sb : 0;
+          const skidVib = p.isGrounded && sb > 0.25 ? Math.sin(timeSec * 42) * 0.007 * sb : 0;
+          const standRetract = recoveryAmt * 0.16 * (1 - sb);
           this.playerLegs.group.position.set(
-            slideDir * 0.04 * sb,
-            (sb - 1) * 0.28 + skidVib,
-            (1 - sb) * 0.26,
+            slideDir * 0.045 * sb,
+            (sb - 1) * 0.28 + skidVib - standRetract,
+            (1 - sb) * 0.28 + standRetract * 0.45,
           );
-          this.playerLegs.group.rotation.z = p.cameraRoll * 0.55 - slideDir * 0.055 * sb;
+          this.playerLegs.group.rotation.z = p.cameraRoll * 0.56 - slideDir * 0.062 * sb;
 
-          // Extended lead boot glides forward along asphalt while hip-side trailing knee tucks into a pro slide fold
+          // Extended lead boot glides cleanly forward with gentle knee-flex while trailing leg tucks into athletic parkour fold
+          const leadKneeFlex = -0.08 * sb - recoveryAmt * 0.22;
+          const trailKneeFold = -0.48 * sb - recoveryAmt * 0.18;
           if (slideDir >= 0) {
-            this.playerLegs.leftHip.rotation.x = -0.05 * sb + skidVib * 0.8;
-            this.playerLegs.leftHip.rotation.y = -0.06 * sb;
-            this.playerLegs.leftKnee.rotation.x = -0.05 * sb;
+            this.playerLegs.leftHip.rotation.x = -0.04 * sb + skidVib * 0.85;
+            this.playerLegs.leftHip.rotation.y = -0.07 * sb;
+            this.playerLegs.leftKnee.rotation.x = leadKneeFlex;
 
-            this.playerLegs.rightHip.rotation.x = -0.10 * sb - skidVib * 0.7;
-            this.playerLegs.rightHip.rotation.y = -0.25 * sb;
-            this.playerLegs.rightKnee.rotation.x = -0.44 * sb;
+            this.playerLegs.rightHip.rotation.x = -0.11 * sb - skidVib * 0.7;
+            this.playerLegs.rightHip.rotation.y = -0.27 * sb;
+            this.playerLegs.rightKnee.rotation.x = trailKneeFold;
           } else {
-            this.playerLegs.rightHip.rotation.x = -0.05 * sb + skidVib * 0.8;
-            this.playerLegs.rightHip.rotation.y = 0.06 * sb;
-            this.playerLegs.rightKnee.rotation.x = -0.05 * sb;
+            this.playerLegs.rightHip.rotation.x = -0.04 * sb + skidVib * 0.85;
+            this.playerLegs.rightHip.rotation.y = 0.07 * sb;
+            this.playerLegs.rightKnee.rotation.x = leadKneeFlex;
 
-            this.playerLegs.leftHip.rotation.x = -0.10 * sb - skidVib * 0.7;
-            this.playerLegs.leftHip.rotation.y = 0.25 * sb;
-            this.playerLegs.leftKnee.rotation.x = -0.44 * sb;
+            this.playerLegs.leftHip.rotation.x = -0.11 * sb - skidVib * 0.7;
+            this.playerLegs.leftHip.rotation.y = 0.27 * sb;
+            this.playerLegs.leftKnee.rotation.x = trailKneeFold;
           }
         }
 
@@ -4679,11 +4694,12 @@ export class RunnerEngine {
         const fovHighSpeedRatio = THREE.MathUtils.clamp((speedKmh - 70) / 125, 0, 1);
         const zoneEventFovKick = (activeEventCfg?.fovBoostDeg ?? 0) * p.zoneSpeedBlend * 0.65;
         const nitroFovKick = (p.nitroSpeedBlend || 0) * (isPortraitView ? 9.5 : 11.2);
-        const slideFovPulse = p.slideBlend * 3.8;
+        const slideFovPulse = p.slideBlend * 4.2;
         const airHeightRatio = !p.isGrounded ? THREE.MathUtils.clamp(p.y / 2.2, 0, 1) : 0;
+        const takeoffFovSnap = Math.min(1, p.jumpTakeoffImpulse) * 1.35;
         const jumpFovBreath = p.isFastFalling
-          ? -2.0
-          : airHeightRatio * 2.4 - Math.min(1, p.landingImpulse) * 1.15;
+          ? -2.2
+          : airHeightRatio * 2.6 + takeoffFovSnap - Math.min(1, p.landingImpulse) * 1.3;
         const targetFov =
           baseFov +
           fovHighSpeedRatio * (isPortraitView ? 8.0 : 9.2) +
@@ -5201,26 +5217,22 @@ export class RunnerEngine {
       this.assets.cloudMat.color.lerp(_targetColor, alpha);
       this.assets.cloudMat.emissive.copy(_targetColor);
       this.assets.cloudMat.emissiveIntensity =
-        0.07 + preset.eveningWeight * 0.11 - preset.rainWeight * 0.03;
-      this.assets.cloudMat.opacity =
-        0.72 - preset.nightWeight * 0.28 + preset.overcastWeight * 0.12;
+        0.2 + preset.eveningWeight * 0.14 - preset.nightWeight * 0.1 - preset.rainWeight * 0.06;
     }
     if (this.assets?.cloudShadowMat) {
       const shadowHex =
         preset.nightWeight > 0.5
-          ? 0x111d30
+          ? 0x1a2a44
           : preset.eveningWeight > 0.5
-            ? 0x5c4654
+            ? 0x7c5b6e
             : preset.rainWeight > 0.4
-              ? 0x4b5c70
-              : 0x8ea3ba;
+              ? 0x62748a
+              : 0xc2d1e1;
       _todColor.setHex(shadowHex);
       this.assets.cloudShadowMat.color.lerp(_todColor, alpha);
       this.assets.cloudShadowMat.emissive.copy(_todColor);
       this.assets.cloudShadowMat.emissiveIntensity =
-        0.03 + preset.eveningWeight * 0.06;
-      this.assets.cloudShadowMat.opacity =
-        0.54 - preset.nightWeight * 0.2 + preset.overcastWeight * 0.14;
+        0.14 + preset.eveningWeight * 0.08 - preset.nightWeight * 0.08;
     }
 
     const targetSunOpacity = skyTheme ? skyTheme.sunOpacity : preset.sunOpacity;

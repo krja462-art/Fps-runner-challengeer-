@@ -635,11 +635,11 @@ export function createProceduralTextures(
   const rctx = roadCanvas.getContext('2d')!;
   rctx.scale(hdScale, roadScaleY);
   const roadBaseGrad = rctx.createLinearGradient(0, 0, 512, 0);
-  roadBaseGrad.addColorStop(0, '#0d121c');
-  roadBaseGrad.addColorStop(0.14, '#131926');
-  roadBaseGrad.addColorStop(0.5, '#161d2b');
-  roadBaseGrad.addColorStop(0.86, '#131926');
-  roadBaseGrad.addColorStop(1, '#0d121c');
+  roadBaseGrad.addColorStop(0, '#1a2029');
+  roadBaseGrad.addColorStop(0.14, '#202732');
+  roadBaseGrad.addColorStop(0.5, '#242b36');
+  roadBaseGrad.addColorStop(0.86, '#202732');
+  roadBaseGrad.addColorStop(1, '#1a2029');
   rctx.fillStyle = roadBaseGrad;
   rctx.fillRect(0, 0, 512, 1024);
 
@@ -650,28 +650,28 @@ export function createProceduralTextures(
     const tone = hashFloat(i * 3 + 7);
     rctx.fillStyle =
       tone > 0.84
-        ? 'rgba(206, 222, 240, 0.06)'
+        ? 'rgba(206, 222, 240, 0.075)'
         : tone > 0.56
-          ? 'rgba(155, 175, 200, 0.036)'
+          ? 'rgba(155, 175, 200, 0.045)'
           : tone > 0.25
-            ? 'rgba(255, 255, 255, 0.02)'
-            : 'rgba(3, 5, 9, 0.25)';
+            ? 'rgba(255, 255, 255, 0.024)'
+            : 'rgba(3, 5, 9, 0.26)';
     rctx.fillRect(gx, gy, 1.15, 1.15);
   }
 
-  // Darkened polished wet tire-track channels aligned cleanly to +/- 3.2m lanes
+  // Subtle weathered tire-track channels aligned cleanly to +/- 3.2m lanes
   const laneCenters = [112, 256, 400];
   for (const cx of laneCenters) {
     const tireGradL = rctx.createLinearGradient(cx - 48, 0, cx - 10, 0);
     tireGradL.addColorStop(0, 'rgba(5, 8, 13, 0)');
-    tireGradL.addColorStop(0.5, 'rgba(4, 7, 12, 0.52)');
+    tireGradL.addColorStop(0.5, 'rgba(5, 8, 14, 0.24)');
     tireGradL.addColorStop(1, 'rgba(5, 8, 13, 0)');
     rctx.fillStyle = tireGradL;
     rctx.fillRect(cx - 48, 0, 38, 1024);
 
     const tireGradR = rctx.createLinearGradient(cx + 10, 0, cx + 48, 0);
     tireGradR.addColorStop(0, 'rgba(5, 8, 13, 0)');
-    tireGradR.addColorStop(0.5, 'rgba(4, 7, 12, 0.52)');
+    tireGradR.addColorStop(0.5, 'rgba(5, 8, 14, 0.24)');
     tireGradR.addColorStop(1, 'rgba(5, 8, 13, 0)');
     rctx.fillStyle = tireGradR;
     rctx.fillRect(cx + 10, 0, 38, 1024);
@@ -1124,72 +1124,94 @@ export function createProceduralTextures(
   busCanvas.height = 512;
   const trctx = busCanvas.getContext('2d')!;
   trctx.scale(2, 2);
-  // Brushed satin metallic silver-graphite aluminum body gradient
-  const coachGrad = trctx.createLinearGradient(0, 0, 0, 185);
-  coachGrad.addColorStop(0, '#cfd6df');
-  coachGrad.addColorStop(0.28, '#9aa5b4');
-  coachGrad.addColorStop(0.65, '#647080');
-  coachGrad.addColorStop(1, '#3f4957');
+  // Brushed satin metallic silver-titanium aluminum coach skin gradient
+  const coachGrad = trctx.createLinearGradient(0, 0, 0, 188);
+  coachGrad.addColorStop(0, '#dde4ec');
+  coachGrad.addColorStop(0.24, '#b8c3d0');
+  coachGrad.addColorStop(0.62, '#7d8a9b');
+  coachGrad.addColorStop(1, '#485464');
   trctx.fillStyle = coachGrad;
-  trctx.fillRect(0, 0, 512, 186);
-  // Dark obsidian mechanical lower skirt & baggage bay panels
-  const skirtGrad = trctx.createLinearGradient(0, 185, 0, 256);
-  skirtGrad.addColorStop(0, '#232b36');
-  skirtGrad.addColorStop(1, '#12171f');
+  trctx.fillRect(0, 0, 512, 188);
+  // Dark obsidian mechanical lower skirt, baggage bay hatches & brake cooling louvers
+  const skirtGrad = trctx.createLinearGradient(0, 186, 0, 256);
+  skirtGrad.addColorStop(0, '#262f3b');
+  skirtGrad.addColorStop(0.55, '#19202a');
+  skirtGrad.addColorStop(1, '#0e131a');
   trctx.fillStyle = skirtGrad;
-  trctx.fillRect(0, 185, 512, 71);
-  // Deep slate-navy executive transit stripe + brushed titanium pinstripe
-  trctx.fillStyle = '#19324d';
-  trctx.fillRect(0, 146, 512, 34);
-  trctx.fillStyle = '#c59b43';
-  trctx.fillRect(0, 143, 512, 3);
-  trctx.fillStyle = 'rgba(226, 232, 240, 0.35)';
-  trctx.fillRect(0, 180, 512, 2);
-  // Vertical aluminum chassis panel seams + lower engine louver vents
-  trctx.fillStyle = 'rgba(10, 14, 22, 0.45)';
+  trctx.fillRect(0, 186, 512, 70);
+  // Deep slate-navy executive express transit livery band + brushed gold & cyan pinstripes
+  trctx.fillStyle = '#152c46';
+  trctx.fillRect(0, 144, 512, 38);
+  trctx.fillStyle = '#d4a64a';
+  trctx.fillRect(0, 141, 512, 3);
+  trctx.fillStyle = 'rgba(226, 238, 252, 0.42)';
+  trctx.fillRect(0, 182, 512, 2);
+  // Subtle fleet typography along express band
+  trctx.fillStyle = 'rgba(232, 240, 248, 0.72)';
+  trctx.font = 'bold 11px system-ui, sans-serif';
+  trctx.fillText('METRO EXPRESS // 402', 112, 167);
+  // Vertical aluminum chassis panel seams + flush luggage compartment handles
   for (let px = 64; px < 512; px += 64) {
-    trctx.fillRect(px, 144, 1.5, 112);
+    trctx.fillStyle = 'rgba(8, 12, 20, 0.48)';
+    trctx.fillRect(px, 142, 1.5, 114);
+    trctx.fillStyle = 'rgba(226, 232, 240, 0.16)';
+    trctx.fillRect(px + 1.5, 142, 1.0, 114);
+    if (px < 360) {
+      trctx.fillStyle = '#0a0f17';
+      trctx.fillRect(px + 24, 212, 14, 4);
+    }
   }
-  for (let vy = 198; vy <= 228; vy += 6) {
-    trctx.fillStyle = '#090d14';
-    trctx.fillRect(396, vy, 88, 3);
-    trctx.fillStyle = 'rgba(148, 163, 184, 0.22)';
-    trctx.fillRect(396, vy + 3, 88, 1);
+  // Rear diesel/hybrid engine cooling radiator louver grille
+  for (let vy = 196; vy <= 232; vy += 5) {
+    trctx.fillStyle = '#070b11';
+    trctx.fillRect(398, vy, 92, 2.8);
+    trctx.fillStyle = 'rgba(165, 180, 198, 0.25)';
+    trctx.fillRect(398, vy + 2.8, 92, 1);
   }
-  // Smoked flush-mounted panoramic coach windows with realistic sky glare & dark interior depth
-  trctx.fillStyle = '#0c1118';
-  trctx.fillRect(14, 30, 484, 102);
+  // Smoked flush-mounted panoramic coach glass ribbon with realistic interior cabin depth & sky glare
+  trctx.fillStyle = '#090e15';
+  trctx.fillRect(14, 28, 484, 106);
   for (let wx = 20; wx < 484; wx += 76) {
-    const winGrad = trctx.createLinearGradient(wx, 34, wx, 128);
-    winGrad.addColorStop(0, '#1e3044');
-    winGrad.addColorStop(0.35, '#132030');
-    winGrad.addColorStop(0.75, '#0b131e');
-    winGrad.addColorStop(1, '#172536');
+    const isDoorBay = wx === 20 || wx === 248;
+    const winGrad = trctx.createLinearGradient(wx, 32, wx, 130);
+    winGrad.addColorStop(0, '#22364d');
+    winGrad.addColorStop(0.32, '#142334');
+    winGrad.addColorStop(0.75, '#0b1420');
+    winGrad.addColorStop(1, '#18283a');
     trctx.fillStyle = winGrad;
-    trctx.fillRect(wx, 34, 68, 94);
-    // Subtle warm illuminated cabin ceiling strip + commuter seat silhouettes behind tinted glass
-    trctx.fillStyle = 'rgba(255, 238, 198, 0.24)';
-    trctx.fillRect(wx + 6, 40, 56, 3.5);
-    trctx.fillStyle = 'rgba(6, 10, 18, 0.55)';
-    trctx.fillRect(wx + 12, 92, 16, 32);
-    trctx.fillRect(wx + 38, 92, 16, 32);
-    // Subtle dark rubber gasket & anodized mullion seam
-    trctx.strokeStyle = '#06090f';
-    trctx.lineWidth = 2;
-    trctx.strokeRect(wx, 34, 68, 94);
+    trctx.fillRect(wx, 32, 68, 98);
+    // Warm recessed LED cabin ceiling strip + commuter seat silhouettes behind tinted glass
+    trctx.fillStyle = 'rgba(255, 240, 204, 0.26)';
+    trctx.fillRect(wx + 5, 38, 58, 3);
+    if (isDoorBay) {
+      // Articulated double-leaf transit door vertical seal + stainless interior grab rail
+      trctx.fillStyle = 'rgba(8, 12, 20, 0.78)';
+      trctx.fillRect(wx + 32.5, 32, 3, 182);
+      trctx.fillStyle = 'rgba(203, 213, 225, 0.45)';
+      trctx.fillRect(wx + 24, 72, 2, 48);
+      trctx.fillRect(wx + 42, 72, 2, 48);
+    } else {
+      trctx.fillStyle = 'rgba(6, 10, 18, 0.58)';
+      trctx.fillRect(wx + 11, 90, 17, 36);
+      trctx.fillRect(wx + 39, 90, 17, 36);
+    }
+    // Dark EPDM rubber gasket & anodized mullion frame
+    trctx.strokeStyle = '#05080d';
+    trctx.lineWidth = 2.2;
+    trctx.strokeRect(wx, 32, 68, 98);
     // Crisp angled sky specular reflection streak
-    trctx.fillStyle = 'rgba(218, 236, 252, 0.19)';
+    trctx.fillStyle = 'rgba(222, 240, 255, 0.20)';
     trctx.beginPath();
-    trctx.moveTo(wx + 8, 36);
-    trctx.lineTo(wx + 28, 36);
-    trctx.lineTo(wx + 12, 126);
-    trctx.lineTo(wx + 2, 126);
+    trctx.moveTo(wx + 8, 34);
+    trctx.lineTo(wx + 28, 34);
+    trctx.lineTo(wx + 12, 128);
+    trctx.lineTo(wx + 2, 128);
     trctx.closePath();
     trctx.fill();
   }
   // Brushed stainless upper roof bevel highlight
-  trctx.fillStyle = 'rgba(248, 250, 252, 0.42)';
-  trctx.fillRect(0, 18, 512, 2.5);
+  trctx.fillStyle = 'rgba(248, 250, 252, 0.46)';
+  trctx.fillRect(0, 16, 512, 2.8);
   // Amber side safety marker reflectors along lower skirt
   for (const mx of [48, 176, 304, 444]) {
     trctx.fillStyle = '#f59e0b';

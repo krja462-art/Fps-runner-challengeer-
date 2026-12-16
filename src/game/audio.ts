@@ -2556,23 +2556,24 @@ export class SoundEngine {
   }
 
   /**
-   * Realistic athletic parkour jump launch: shoe-sole concrete push-off + upward air lift whoosh.
+   * Realistic athletic parkour jump launch: shoe-sole concrete push-off + speed-scaled upward air lift whoosh.
    */
-  public playJump(): void {
+  public playJump(speedRatio = 0.4): void {
     const ctx = this.ensureContext();
     const out = this.sfxGain ?? this.masterGain;
     if (!ctx || !out || this.muted || !this.sfxEnabled) return;
     if (!this.allowSfxVoice('jump', ctx, 0.08)) return;
     const now = ctx.currentTime;
+    const sp = Math.max(0, Math.min(1, speedRatio));
 
     // 1. Grounded forefoot push-off thump + crisp kinetic rise
     const pushOsc = ctx.createOscillator();
     const pushGain = ctx.createGain();
     pushOsc.type = 'sine';
-    pushOsc.frequency.setValueAtTime(145, now);
-    pushOsc.frequency.exponentialRampToValueAtTime(420, now + 0.135);
+    pushOsc.frequency.setValueAtTime(142 + sp * 18, now);
+    pushOsc.frequency.exponentialRampToValueAtTime(420 + sp * 75, now + 0.135);
     pushGain.gain.setValueAtTime(0.0008, now);
-    pushGain.gain.linearRampToValueAtTime(0.2, now + 0.008);
+    pushGain.gain.linearRampToValueAtTime(0.21, now + 0.008);
     pushGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.165);
     pushOsc.connect(pushGain);
     pushGain.connect(out);
@@ -2584,11 +2585,11 @@ export class SoundEngine {
     gripSrc.buffer = this.getSfxNoiseBuffer(ctx);
     const gripFilt = ctx.createBiquadFilter();
     gripFilt.type = 'bandpass';
-    gripFilt.frequency.setValueAtTime(1450, now);
+    gripFilt.frequency.setValueAtTime(1450 + sp * 260, now);
     gripFilt.Q.setValueAtTime(1.5, now);
     const gripGain = ctx.createGain();
     gripGain.gain.setValueAtTime(0.0008, now);
-    gripGain.gain.linearRampToValueAtTime(0.12, now + 0.005);
+    gripGain.gain.linearRampToValueAtTime(0.13, now + 0.005);
     gripGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.048);
     gripSrc.connect(gripFilt);
     gripFilt.connect(gripGain);
@@ -2601,12 +2602,12 @@ export class SoundEngine {
     air.buffer = this.getSfxNoiseBuffer(ctx);
     const filter = ctx.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(680, now + 0.01);
-    filter.frequency.exponentialRampToValueAtTime(2200, now + 0.145);
+    filter.frequency.setValueAtTime(680 + sp * 140, now + 0.01);
+    filter.frequency.exponentialRampToValueAtTime(2200 + sp * 450, now + 0.145);
     filter.Q.setValueAtTime(1.15, now + 0.01);
     const aGain = ctx.createGain();
     aGain.gain.setValueAtTime(0.0008, now + 0.01);
-    aGain.gain.linearRampToValueAtTime(0.16, now + 0.032);
+    aGain.gain.linearRampToValueAtTime(0.17, now + 0.032);
     aGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.16);
     air.connect(filter);
     filter.connect(aGain);
@@ -2796,65 +2797,67 @@ export class SoundEngine {
     ping.stop(now + 0.17);
   }
 
-  public playSlide(): void {
+  public playSlide(speedRatio = 0.4): void {
     const ctx = this.ensureContext();
     const out = this.sfxGain ?? this.masterGain;
     if (!ctx || !out || this.muted || !this.sfxEnabled) return;
     if (!this.allowSfxVoice('slide', ctx, 0.1)) return;
     const now = ctx.currentTime;
+    const sp = Math.max(0, Math.min(1, speedRatio));
+    const durScale = 1 + sp * 0.24;
 
     // 1. Initial drop-in knee/heel contact weight thump
     const dropOsc = ctx.createOscillator();
     const dropFilter = ctx.createBiquadFilter();
     const dropGain = ctx.createGain();
     dropOsc.type = 'triangle';
-    dropOsc.frequency.setValueAtTime(158, now);
-    dropOsc.frequency.exponentialRampToValueAtTime(52, now + 0.11);
+    dropOsc.frequency.setValueAtTime(158 + sp * 16, now);
+    dropOsc.frequency.exponentialRampToValueAtTime(48, now + 0.12);
     dropFilter.type = 'lowpass';
     dropFilter.frequency.setValueAtTime(340, now);
     dropGain.gain.setValueAtTime(0.0008, now);
-    dropGain.gain.linearRampToValueAtTime(0.18, now + 0.008);
-    dropGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.14);
+    dropGain.gain.linearRampToValueAtTime(0.19, now + 0.008);
+    dropGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.145);
     dropOsc.connect(dropFilter);
     dropFilter.connect(dropGain);
     dropGain.connect(out);
     dropOsc.start(now);
-    dropOsc.stop(now + 0.15);
+    dropOsc.stop(now + 0.155);
 
     // 2. Low-mid asphalt slide body rumble
     const rumble = ctx.createBufferSource();
     rumble.buffer = this.getSfxNoiseBuffer(ctx);
     const rFilt = ctx.createBiquadFilter();
     rFilt.type = 'lowpass';
-    rFilt.frequency.setValueAtTime(680, now);
-    rFilt.frequency.exponentialRampToValueAtTime(210, now + 0.25);
+    rFilt.frequency.setValueAtTime(680 + sp * 180, now);
+    rFilt.frequency.exponentialRampToValueAtTime(210, now + 0.26 * durScale);
     const rGain = ctx.createGain();
     rGain.gain.setValueAtTime(0.0008, now);
-    rGain.gain.linearRampToValueAtTime(0.16, now + 0.018);
-    rGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.27);
+    rGain.gain.linearRampToValueAtTime(0.17, now + 0.018);
+    rGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.28 * durScale);
     rumble.connect(rFilt);
     rFilt.connect(rGain);
     rGain.connect(out);
     rumble.start(now);
-    rumble.stop(now + 0.28);
+    rumble.stop(now + 0.29 * durScale);
 
     // 3. Crisp rubber & tactical fabric-on-asphalt skid friction hiss
     const skid = ctx.createBufferSource();
     skid.buffer = this.getSfxNoiseBuffer(ctx);
     const sFilt = ctx.createBiquadFilter();
     sFilt.type = 'bandpass';
-    sFilt.frequency.setValueAtTime(2250, now);
-    sFilt.frequency.exponentialRampToValueAtTime(840, now + 0.24);
+    sFilt.frequency.setValueAtTime(2250 + sp * 450, now);
+    sFilt.frequency.exponentialRampToValueAtTime(840, now + 0.25 * durScale);
     sFilt.Q.setValueAtTime(1.05, now);
     const sGain = ctx.createGain();
     sGain.gain.setValueAtTime(0.0008, now);
-    sGain.gain.linearRampToValueAtTime(0.17, now + 0.015);
-    sGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.26);
+    sGain.gain.linearRampToValueAtTime(0.18 + sp * 0.03, now + 0.015);
+    sGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.27 * durScale);
     skid.connect(sFilt);
     sFilt.connect(sGain);
     sGain.connect(out);
     skid.start(now);
-    skid.stop(now + 0.27);
+    skid.stop(now + 0.28 * durScale);
   }
 
   /**
