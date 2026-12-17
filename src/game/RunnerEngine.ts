@@ -5,7 +5,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { soundEngine, triggerHaptic } from './audio';
+import { computeTunnelAcousticLevel, soundEngine, triggerHaptic } from './audio';
 import {
   RunnerAssetManager,
   type AssetManagerStats,
@@ -901,33 +901,7 @@ export class RunnerEngine {
     this.trackGenerator.reset(0);
     this.trackSegments = this.trackGenerator.getActiveSegments();
 
-    // Volumetric 3D Multi-Altitude Cumulus Cloud Ceiling drifting naturally across the open 3D sky (zero aeroplanes or cartoon sky cars)
-    const cloudCount = this.isMobileDevice ? 10 : 18;
-    const cloudSpacingZ = this.isMobileDevice ? 26 : 18;
-    const cloudWrapSpan = cloudCount * cloudSpacingZ;
-    for (let i = 0; i < cloudCount; i++) {
-      const cloud = buildCloudCluster(this.assets, i + 1);
-      const band = i % 3; // 0: lower near-skyline, 1: mid-altitude deck, 2: high canopy
-      const sideSign = i % 2 === 0 ? -1 : 1;
-      const spreadX =
-        band === 0
-          ? sideSign * (24 + ((i * 11) % 44))
-          : band === 1
-            ? sideSign * (10 + ((i * 13) % 58))
-            : ((i * 19) % 90) - 45;
-      const altY = band === 0 ? 44 + ((i * 3) % 8) : band === 1 ? 56 + ((i * 5) % 10) : 68 + ((i * 7) % 12);
-      const cloudScale = band === 0 ? 0.92 + (i % 3) * 0.14 : band === 1 ? 1.15 + (i % 4) * 0.16 : 1.38 + (i % 3) * 0.2;
-      cloud.scale.set(cloudScale * 1.12, cloudScale * 0.88, cloudScale);
-      cloud.position.set(spreadX, altY, -16 - i * cloudSpacingZ);
-      this.scene.add(cloud);
-      this.clouds.push({
-        mesh: cloud,
-        driftX: (band === 2 ? 0.95 : band === 1 ? 0.62 : 0.38) * (i % 3 === 0 ? -1 : 1),
-        baseY: altY,
-        bobPhase: i * 1.37,
-        wrapSpan: cloudWrapSpan,
-      });
-    }
+    // Sky dome shader handles multi-altitude cirrus & volumetric cumulus clouds natively (zero plastic clay puff meshes)
 
     // Dynamic 3D Celestial Rig (Sun, Cratered Moon & 260-Star Skyfield)
     this.celestialRig = buildCelestialRig(this.assets);
@@ -2471,14 +2445,20 @@ export class RunnerEngine {
       );
     }
 
-    // Sync continuous Rain Sound FX cleanly with active weather during active gameplay
+    // Sync continuous Rain Sound FX + concrete tunnel ConvolverNode acoustic reverb
     this.currentActiveWeather = activeWeather;
     if (this.gameState === 'playing') {
       const targetRainSfx =
         activeWeather === 'storm' ? 0.88 : activeWeather === 'rain' ? 0.58 : 0;
       soundEngine.setRainAmbience(targetRainSfx);
+      const tunnelAcoustic = computeTunnelAcousticLevel(
+        tunnelProximity,
+        tunnelFogParams.tunnelRushFactor > 0.35,
+      );
+      soundEngine.setTunnelReverb(tunnelAcoustic);
     } else {
       soundEngine.setRainAmbience(0);
+      soundEngine.setTunnelReverb(0);
     }
 
     this.groundMat.color.lerp(_targetColor.setHex(zone.groundHex), blend);
@@ -3168,9 +3148,9 @@ export class RunnerEngine {
           }
         }
 
-        // Trigger realistic stereo-panned 4-layer Doppler pass-by sound FX as any oncoming car, bike, bus, or drone zooms past
+        // Trigger realistic stereo-panned 4-layer Doppler pass-by sound FX as any oncoming metro coach, car, bike, or drone zooms past
         if (
-          distAhead <= 5.2 &&
+          distAhead <= 5.6 &&
           distAhead >= -6.5 &&
           !this.carPassedIds.has(obs.id)
         ) {
@@ -3178,7 +3158,11 @@ export class RunnerEngine {
           if (timeSec - this.lastPassByTimeSec >= 0.1) {
             this.lastPassByTimeSec = timeSec;
             const stereoPan = THREE.MathUtils.clamp((laneX - player.x) / 5.5, -0.92, 0.92);
-            soundEngine.playCarPassBy(speedRatio, obs.type === 'drone', isWetRoad, stereoPan);
+            if (obs.type === 'train') {
+              soundEngine.playMetroPassBy(speedRatio, isWetRoad, stereoPan);
+            } else {
+              soundEngine.playCarPassBy(speedRatio, obs.type === 'drone', isWetRoad, stereoPan);
+            }
           }
         }
       }
@@ -5358,6 +5342,12 @@ export class RunnerEngine {
     if (this.assets?.glassTowerMat) {
       this.assets.glassTowerMat.emissiveIntensity +=
         (targetGlassEmissive - this.assets.glassTowerMat.emissiveIntensity) * alpha;
+    }
+    if (this.assets?.glassTowerMats) {
+      for (let i = 0; i < this.assets.glassTowerMats.length; i++) {
+        this.assets.glassTowerMats[i].emissiveIntensity +=
+          (targetGlassEmissive - this.assets.glassTowerMats[i].emissiveIntensity) * alpha;
+      }
     }
     if (this.assets?.concreteTowerMat) {
       this.assets.concreteTowerMat.emissiveIntensity +=

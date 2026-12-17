@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  computeDopplerFrequencyRatio,
+  computeTunnelAcousticLevel,
   DEFEAT_MUSIC_URL,
   GAMEPLAY_MUSIC_URL,
   LOBBY_MUSIC_URL,
@@ -998,4 +1000,86 @@ test('playNitroBoost and playNitroSmash synthesize hypersonic afterburner igniti
     mock.restore();
   }
 });
+
+test('computeDopplerFrequencyRatio and computeTunnelAcousticLevel follow physical acoustics', () => {
+  const approach = computeDopplerFrequencyRatio(50, -14, 2.0);
+  const cpa = computeDopplerFrequencyRatio(50, 0, 2.0);
+  const recede = computeDopplerFrequencyRatio(50, 14, 2.0);
+
+  assert.ok(approach > 1.1, 'approaching vehicle should shift pitch noticeably up');
+  assert.ok(Math.abs(cpa - 1.0) < 0.001, 'closest point of approach should match neutral pitch');
+  assert.ok(recede < 0.9, 'receding vehicle should shift pitch noticeably down');
+  assert.ok(approach > cpa && cpa > recede);
+
+  assert.equal(computeTunnelAcousticLevel(0, false), 0);
+  assert.equal(computeTunnelAcousticLevel(-2, false), 0);
+  assert.ok(computeTunnelAcousticLevel(1, false) >= 0.85);
+  assert.equal(computeTunnelAcousticLevel(1, true), 1);
+  assert.ok(computeTunnelAcousticLevel(0.25, true) > computeTunnelAcousticLevel(0.25, false));
+});
+
+test('tunnel ConvolverNode reverb bus and playMetroPassBy Doppler train audio synthesize cleanly', () => {
+  const mock = installMockWebAudio();
+  let convolverCount = 0;
+  let pannerCount = 0;
+  const winObj = (globalThis as { window: { AudioContext: new () => unknown } }).window;
+  const BaseCtx = winObj.AudioContext as { prototype: Record<string, unknown> };
+  const prevConvolver = BaseCtx.prototype.createConvolver;
+  const prevPanner = BaseCtx.prototype.createStereoPanner;
+
+  BaseCtx.prototype.createConvolver = function () {
+    convolverCount += 1;
+    return {
+      buffer: null,
+      normalize: true,
+      connect() {
+        return this;
+      },
+      disconnect() {},
+    };
+  };
+  BaseCtx.prototype.createStereoPanner = function () {
+    pannerCount += 1;
+    return {
+      pan: {
+        value: 0,
+        setValueAtTime(v: number) {
+          this.value = v;
+        },
+      },
+      connect() {
+        return this;
+      },
+      disconnect() {},
+    };
+  };
+
+  const sfx = new SoundEngine();
+  try {
+    sfx.setAudioPreferences(true, true);
+    sfx.setMuted(false);
+
+    const srcBeforeMetro = mock.createdSources.length;
+    const oscBeforeMetro = mock.createdOscs.length;
+    sfx.playMetroPassBy(0.85, false, -0.5, 0.9);
+    assert.ok(convolverCount >= 1, 'ensureContext should wire concrete tunnel ConvolverNode when supported');
+    assert.ok(pannerCount >= 1, 'playMetroPassBy should pan through StereoPannerNode');
+    assert.ok(mock.createdSources.length >= srcBeforeMetro + 2, 'playMetroPassBy should emit chassis roar + pneumatic hiss');
+    assert.ok(mock.createdOscs.length >= oscBeforeMetro + 3, 'playMetroPassBy should emit sub-bass boom + dual traction Doppler');
+
+    sfx.setTunnelReverb(0.82);
+    assert.equal(sfx.getTunnelReverbLevel(), 0.82);
+
+    sfx.setMuted(true);
+    sfx.setTunnelReverb(0.82);
+    assert.equal(sfx.getTunnelReverbLevel(), 0);
+  } finally {
+    BaseCtx.prototype.createConvolver = prevConvolver;
+    BaseCtx.prototype.createStereoPanner = prevPanner;
+    sfx.setMuted(false);
+    sfx.setSfxEnabled(true);
+    mock.restore();
+  }
+});
+
 

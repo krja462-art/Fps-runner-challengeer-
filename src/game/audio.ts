@@ -105,6 +105,35 @@ export function resolveZoneAudioProfile(zoneName: string): ZoneAudioProfile {
   return ZONE_AUDIO_PROFILES[zoneName] ?? ZONE_AUDIO_PROFILES['Cyber Downtown'];
 }
 
+/**
+ * Physical acoustic Doppler frequency ratio: f_obs / f_src = c / (c - v_radial)
+ * where c = 343 m/s, distanceZ < 0 is approaching ahead of listener, distanceZ > 0 is receding behind.
+ */
+export function computeDopplerFrequencyRatio(
+  relativeSpeedMs: number,
+  distanceZ: number,
+  lateralOffsetM = 2.0,
+): number {
+  const safeSpeed = Number.isFinite(relativeSpeedMs) ? Math.max(0, relativeSpeedMs) : 0;
+  const safeLat = Math.max(0.5, Number.isFinite(lateralOffsetM) ? Math.abs(lateralOffsetM) : 2.0);
+  const safeDz = Number.isFinite(distanceZ) ? distanceZ : 0;
+  const dist = Math.hypot(safeDz, safeLat);
+  const radialSpeed = dist > 0.001 ? safeSpeed * (-safeDz / dist) : 0;
+  const denom = Math.max(120, 343 - radialSpeed);
+  return Math.max(0.64, Math.min(1.42, 343 / denom));
+}
+
+/**
+ * Blends physical metro tunnel proximity (0..1) with active Tunnel Rush zone intensity.
+ */
+export function computeTunnelAcousticLevel(
+  tunnelProximity: number,
+  isTunnelRush: boolean,
+): number {
+  const prox = Number.isFinite(tunnelProximity) ? Math.max(0, Math.min(1, tunnelProximity)) : 0;
+  return Math.max(0, Math.min(1, prox * 0.88 + (isTunnelRush ? 0.34 : 0)));
+}
+
 interface AmbientChannelHandle {
   zoneName: string;
   profileId: string;
@@ -172,6 +201,12 @@ export class SoundEngine {
   private lastSpeedScheduledFactor = -1;
   private lastHoverParamScheduleTime = -1;
   private lastHoverScheduledRatio = -1;
+  private tunnelSendGain: GainNode | null = null;
+  private tunnelWetGain: GainNode | null = null;
+  private tunnelReverbBuffer: AudioBuffer | null = null;
+  private tunnelReverbLevel = 0;
+  private lastTunnelScheduleTime = -1;
+  private lastTunnelScheduledLevel = -1;
 
   /**
    * Prevents overlapping identical SFX voices from stacking and clipping on mobile speakers.
@@ -258,6 +293,28 @@ export class SoundEngine {
       this.sfxGain.gain.value = this.sfxEnabled ? 0.78 : 0;
       this.sfxGain.connect(this.masterGain);
 
+      // Parallel Tunnel Acoustic Reverb Bus (stereo concrete IR ConvolverNode + warm wall-absorption filter)
+      this.tunnelSendGain = this.ctx.createGain();
+      this.tunnelSendGain.gain.value = 0;
+      this.tunnelWetGain = this.ctx.createGain();
+      this.tunnelWetGain.gain.value = 0.74;
+      const tunnelDamp = this.ctx.createBiquadFilter();
+      tunnelDamp.type = 'lowpass';
+      tunnelDamp.frequency.value = 3100;
+      tunnelDamp.Q.value = 0.65;
+
+      this.sfxGain.connect(this.tunnelSendGain);
+      this.tunnelSendGain.connect(tunnelDamp);
+      if (typeof this.ctx.createConvolver === 'function') {
+        const convolver = this.ctx.createConvolver();
+        convolver.buffer = this.getTunnelImpulseResponse(this.ctx);
+        tunnelDamp.connect(convolver);
+        convolver.connect(this.tunnelWetGain);
+      } else {
+        tunnelDamp.connect(this.tunnelWetGain);
+      }
+      this.tunnelWetGain.connect(this.masterGain);
+
       // Pre-allocate 7 static stereo panner buses once so spatial SFX never leak permanent StereoPannerNodes into the audio graph
       this.stereoPanPool = [];
       if (typeof this.ctx.createStereoPanner === 'function') {
@@ -319,6 +376,75 @@ export class SoundEngine {
     }
     this.sfxNoiseBuffer = buffer;
     return buffer;
+  }
+
+  /**
+   * Procedural stereo concrete metro-tunnel Impulse Response (1.15s) with discrete
+   * early wall/ceiling slap reflections plus warm low-passed diffuse decay tail.
+   */
+  private getTunnelImpulseResponse(ctx: AudioContext): AudioBuffer {
+    if (this.tunnelReverbBuffer && this.tunnelReverbBuffer.sampleRate === ctx.sampleRate) {
+      return this.tunnelReverbBuffer;
+    }
+    const sr = ctx.sampleRate;
+    const duration = 1.15;
+    const length = Math.max(1, Math.floor(sr * duration));
+    const buffer = ctx.createBuffer(2, length, sr);
+
+    const earlyReflectionsMs: Array<[number, number, number]> = [
+      [11, 0.46, 0.34],
+      [19, 0.32, 0.44],
+      [31, 0.28, 0.22],
+      [47, 0.18, 0.24],
+      [68, 0.14, 0.13],
+    ];
+
+    for (let ch = 0; ch < 2; ch++) {
+      const data = buffer.getChannelData(ch);
+      let lpState = 0;
+      for (let i = 0; i < length; i++) {
+        const t = i / sr;
+        const env = Math.exp(-t * 4.2) * Math.min(1, t / 0.015);
+        const white = (Math.random() * 2 - 1) * env * 0.36;
+        lpState = lpState * 0.64 + white * 0.36;
+        data[i] = lpState;
+      }
+      for (const [ms, ampL, ampR] of earlyReflectionsMs) {
+        const idx = Math.min(length - 1, Math.floor(((ms + ch * 2.5) / 1000) * sr));
+        data[idx] += ch === 0 ? ampL : ampR;
+      }
+    }
+
+    this.tunnelReverbBuffer = buffer;
+    return buffer;
+  }
+
+  /**
+   * Smoothly drives real-time concrete tunnel reverb wet send across all SFX (pass-bys,
+   * footsteps, jumps, slides, horns) when entering or racing past Metro Neon Tunnel sections.
+   */
+  public setTunnelReverb(level: number): void {
+    const clamped = Number.isFinite(level) ? Math.max(0, Math.min(1, level)) : 0;
+    this.tunnelReverbLevel = this.muted || !this.sfxEnabled ? 0 : clamped;
+    const ctx = this.ctx;
+    if (!ctx || !this.tunnelSendGain || ctx.state !== 'running') return;
+    const now = ctx.currentTime;
+    const targetSend = this.muted || !this.sfxEnabled ? 0 : this.tunnelReverbLevel * 0.78;
+    if (
+      this.lastTunnelScheduleTime >= 0 &&
+      now >= this.lastTunnelScheduleTime &&
+      now - this.lastTunnelScheduleTime < 0.08 &&
+      Math.abs(targetSend - this.lastTunnelScheduledLevel) < 0.03
+    ) {
+      return;
+    }
+    this.lastTunnelScheduleTime = now;
+    this.lastTunnelScheduledLevel = targetSend;
+    this.tunnelSendGain.gain.setTargetAtTime(targetSend, now, 0.085);
+  }
+
+  public getTunnelReverbLevel(): number {
+    return this.tunnelReverbLevel;
   }
 
   private spawnAmbientChannel(profile: ZoneAudioProfile): AmbientChannelHandle | null {
@@ -1365,14 +1491,15 @@ export class SoundEngine {
     }
     this.lastSpeedParamScheduleTime = now;
     this.lastSpeedScheduledFactor = speedFactor;
-    // Subtle city air hum even at base 70 km/h, scaling strongly as speed climbs above 70 km/h
-    const targetGain = 0.055 + speedFactor * 0.22;
-    const targetCutoff = 420 + speedFactor * 1850;
-    const targetHumHz = 74 + speedFactor * 52;
+    const tunnelBoost = this.tunnelReverbLevel;
+    // Subtle city air hum even at base 70 km/h, scaling strongly as speed climbs above 70 km/h + tunnel echo compression
+    const targetGain = 0.055 + speedFactor * 0.22 + tunnelBoost * 0.05;
+    const targetCutoff = Math.max(260, 420 + speedFactor * 1850 - tunnelBoost * 180);
+    const targetHumHz = 74 + speedFactor * 52 + tunnelBoost * 14;
     ch.gainNode.gain.setTargetAtTime(targetGain, now, 0.14);
     ch.windFilter.frequency.setTargetAtTime(targetCutoff, now, 0.14);
     ch.humOsc.frequency.setTargetAtTime(targetHumHz, now, 0.14);
-    ch.humGain.gain.setTargetAtTime(0.12 + speedFactor * 0.15, now, 0.14);
+    ch.humGain.gain.setTargetAtTime(0.12 + speedFactor * 0.15 + tunnelBoost * 0.08, now, 0.14);
   }
 
   public getSpeedWindLevel(): number {
@@ -1798,24 +1925,28 @@ export class SoundEngine {
     const out = this.createStereoOut(ctx, baseOut, pan);
     const now = ctx.currentTime;
     const clamped = Math.max(0, Math.min(1, speedRatio));
-    const dur = isDrone ? 0.34 : 0.48 - clamped * 0.06;
-    const peakT = now + dur * 0.34;
+    const dur = isDrone ? 0.38 : 0.50 - clamped * 0.07;
+    const peakT = now + dur * 0.36;
     const endT = now + dur;
     const noiseBuf = this.getSfxNoiseBuffer(ctx);
+    const relSpeedMs = 28 + clamped * 32;
+    const dopplerApproach = computeDopplerFrequencyRatio(relSpeedMs, -12, 2.1);
+    const dopplerCpa = computeDopplerFrequencyRatio(relSpeedMs, 0, 2.1);
+    const dopplerRecede = computeDopplerFrequencyRatio(relSpeedMs, 14, 2.1);
 
     if (isDrone) {
-      // Drone Layer 1: Aerodynamic rotor wash swoosh
+      // Drone Layer 1: High-velocity aerodynamic rotor prop-wash swoosh
       const washSrc = ctx.createBufferSource();
       washSrc.buffer = noiseBuf;
       const washFilter = ctx.createBiquadFilter();
       washFilter.type = 'bandpass';
-      washFilter.frequency.setValueAtTime(1280, now);
-      washFilter.frequency.exponentialRampToValueAtTime(2250 + clamped * 400, peakT);
-      washFilter.frequency.exponentialRampToValueAtTime(520, endT);
-      washFilter.Q.setValueAtTime(1.6, now);
+      washFilter.frequency.setValueAtTime(1150 * dopplerApproach, now);
+      washFilter.frequency.exponentialRampToValueAtTime((2050 + clamped * 380) * dopplerCpa, peakT);
+      washFilter.frequency.exponentialRampToValueAtTime(620 * dopplerRecede, endT);
+      washFilter.Q.setValueAtTime(1.5, now);
       const washGain = ctx.createGain();
       washGain.gain.setValueAtTime(0.001, now);
-      washGain.gain.linearRampToValueAtTime(0.24, peakT);
+      washGain.gain.linearRampToValueAtTime(0.25, peakT);
       washGain.gain.exponentialRampToValueAtTime(0.001, endT);
       washSrc.connect(washFilter);
       washFilter.connect(washGain);
@@ -1823,22 +1954,25 @@ export class SoundEngine {
       washSrc.start(now);
       washSrc.stop(endT + 0.03);
 
-      // Drone Layer 2: Twin slightly detuned propeller rotor whine with Doppler drop
+      // Drone Layer 2: Twin brushless quad-rotor harmonic blade-pass Doppler drop
       const r1 = ctx.createOscillator();
       const r2 = ctx.createOscillator();
-      r1.type = 'triangle';
-      r2.type = 'sine';
-      const baseHz = 340 + clamped * 95;
-      r1.frequency.setValueAtTime(baseHz * 1.18, now);
-      r1.frequency.exponentialRampToValueAtTime(baseHz * 0.54, endT);
-      r2.frequency.setValueAtTime(baseHz * 1.21, now);
-      r2.frequency.exponentialRampToValueAtTime(baseHz * 0.56, endT);
+      r1.type = 'sawtooth';
+      r2.type = 'triangle';
+      const baseHz = 192 + clamped * 68;
+      r1.frequency.setValueAtTime(baseHz * dopplerApproach, now);
+      r1.frequency.exponentialRampToValueAtTime(baseHz * dopplerCpa, peakT);
+      r1.frequency.exponentialRampToValueAtTime(baseHz * dopplerRecede, endT);
+      r2.frequency.setValueAtTime(baseHz * 2.02 * dopplerApproach, now);
+      r2.frequency.exponentialRampToValueAtTime(baseHz * 2.02 * dopplerCpa, peakT);
+      r2.frequency.exponentialRampToValueAtTime(baseHz * 2.02 * dopplerRecede, endT);
       const rFilter = ctx.createBiquadFilter();
       rFilter.type = 'lowpass';
-      rFilter.frequency.setValueAtTime(1150, now);
+      rFilter.frequency.setValueAtTime(980, now);
+      rFilter.frequency.exponentialRampToValueAtTime(420, endT);
       const rGain = ctx.createGain();
       rGain.gain.setValueAtTime(0.001, now);
-      rGain.gain.linearRampToValueAtTime(0.16, peakT);
+      rGain.gain.linearRampToValueAtTime(0.15, peakT);
       rGain.gain.exponentialRampToValueAtTime(0.001, endT);
       r1.connect(rFilter);
       r2.connect(rFilter);
@@ -1856,12 +1990,12 @@ export class SoundEngine {
     tireSrc.buffer = noiseBuf;
     const tireFilter = ctx.createBiquadFilter();
     tireFilter.type = 'bandpass';
-    tireFilter.frequency.setValueAtTime(isWet ? 1150 : 660 + clamped * 220, now);
+    tireFilter.frequency.setValueAtTime((isWet ? 1050 : 620 + clamped * 200) * dopplerApproach, now);
     tireFilter.frequency.exponentialRampToValueAtTime(
-      isWet ? 2650 + clamped * 550 : 1540 + clamped * 440,
+      (isWet ? 2450 + clamped * 520 : 1480 + clamped * 420) * dopplerCpa,
       peakT,
     );
-    tireFilter.frequency.exponentialRampToValueAtTime(isWet ? 440 : 220, endT);
+    tireFilter.frequency.exponentialRampToValueAtTime((isWet ? 520 : 280) * dopplerRecede, endT);
     tireFilter.Q.setValueAtTime(isWet ? 0.72 : 0.85, now);
 
     const tireGain = ctx.createGain();
@@ -1880,9 +2014,9 @@ export class SoundEngine {
     airSrc.buffer = noiseBuf;
     const airFilter = ctx.createBiquadFilter();
     airFilter.type = 'bandpass';
-    airFilter.frequency.setValueAtTime(240 + clamped * 90, now);
-    airFilter.frequency.exponentialRampToValueAtTime(820 + clamped * 240, peakT);
-    airFilter.frequency.exponentialRampToValueAtTime(125, endT);
+    airFilter.frequency.setValueAtTime((240 + clamped * 90) * dopplerApproach, now);
+    airFilter.frequency.exponentialRampToValueAtTime((820 + clamped * 240) * dopplerCpa, peakT);
+    airFilter.frequency.exponentialRampToValueAtTime(145 * dopplerRecede, endT);
     airFilter.Q.setValueAtTime(0.7, now);
 
     const airGain = ctx.createGain();
@@ -1896,14 +2030,15 @@ export class SoundEngine {
     airSrc.start(now);
     airSrc.stop(endT + 0.03);
 
-    // Car Layer 3: Warm dual-detuned real engine/exhaust Doppler pitch drop (heavily low-passed for realism)
+    // Car Layer 3: Warm dual-detuned real engine/exhaust Doppler pitch curve
     const engFund = ctx.createOscillator();
     const engHarm = ctx.createOscillator();
     engFund.type = 'triangle';
     engHarm.type = 'sawtooth';
-    const startHz = 148 + clamped * 58;
-    const midHz = 114 + clamped * 38;
-    const endHz = 62 + clamped * 14;
+    const baseCarHz = 112 + clamped * 38;
+    const startHz = baseCarHz * dopplerApproach;
+    const midHz = baseCarHz * dopplerCpa;
+    const endHz = baseCarHz * dopplerRecede * 0.78;
     engFund.frequency.setValueAtTime(startHz, now);
     engFund.frequency.exponentialRampToValueAtTime(midHz, peakT);
     engFund.frequency.exponentialRampToValueAtTime(endHz, endT);
@@ -1914,7 +2049,7 @@ export class SoundEngine {
 
     const engFilter = ctx.createBiquadFilter();
     engFilter.type = 'lowpass';
-    engFilter.frequency.setValueAtTime(360 + clamped * 120, now);
+    engFilter.frequency.setValueAtTime(380 + clamped * 130, now);
     engFilter.frequency.exponentialRampToValueAtTime(145, endT);
     engFilter.Q.setValueAtTime(0.9, now);
 
@@ -1952,6 +2087,119 @@ export class SoundEngine {
     thumpGain.connect(out);
     thump.start(now + dur * 0.16);
     thump.stop(Math.min(endT, peakT + 0.17));
+  }
+
+  /**
+   * Dedicated 4-layer High-Speed Oncoming Express Coach / Metro Car Doppler Pass-By:
+   * - Bow-wave sub-bass tunnel piston pressure boom
+   * - Heavy multi-axle chassis & steel/asphalt bed roar (+ wet spray in rain)
+   * - Dual-detuned traction turbine / diesel-electric Doppler pitch curve
+   * - Crisp pneumatic air-release whoosh (amplified inside metro tunnels)
+   */
+  public playMetroPassBy(
+    speedRatio = 0.6,
+    isWet = false,
+    pan = 0,
+    tunnelAmount = this.tunnelReverbLevel,
+  ): void {
+    const ctx = this.ensureContext();
+    const baseOut = this.sfxGain ?? this.masterGain;
+    if (!ctx || !baseOut || this.muted || !this.sfxEnabled) return;
+    if (!this.allowSfxVoice('metro_pass', ctx, 0.16)) return;
+    const out = this.createStereoOut(ctx, baseOut, pan);
+    const now = ctx.currentTime;
+    const clamped = Math.max(0, Math.min(1, speedRatio));
+    const tunnel = Math.max(0, Math.min(1, Number.isFinite(tunnelAmount) ? tunnelAmount : 0));
+    const dur = 0.68 - clamped * 0.10;
+    const peakT = now + dur * 0.34;
+    const endT = now + dur;
+    const noiseBuf = this.getSfxNoiseBuffer(ctx);
+    const relSpeedMs = 38 + clamped * 40;
+    const dApp = computeDopplerFrequencyRatio(relSpeedMs, -14, 2.4);
+    const dCpa = computeDopplerFrequencyRatio(relSpeedMs, 0, 2.4);
+    const dRec = computeDopplerFrequencyRatio(relSpeedMs, 16, 2.4);
+
+    // 1. Heavy multi-axle coach chassis & track-bed airflow roar
+    const bodySrc = ctx.createBufferSource();
+    bodySrc.buffer = noiseBuf;
+    const bodyFilter = ctx.createBiquadFilter();
+    bodyFilter.type = 'bandpass';
+    bodyFilter.frequency.setValueAtTime((isWet ? 640 : 340) * dApp, now);
+    bodyFilter.frequency.exponentialRampToValueAtTime((isWet ? 1420 : 880 + clamped * 240) * dCpa, peakT);
+    bodyFilter.frequency.exponentialRampToValueAtTime((isWet ? 240 : 120) * dRec, endT);
+    bodyFilter.Q.setValueAtTime(0.62, now);
+    const bodyGain = ctx.createGain();
+    bodyGain.gain.setValueAtTime(0.001, now);
+    bodyGain.gain.linearRampToValueAtTime(0.46 + tunnel * 0.10, peakT);
+    bodyGain.gain.exponentialRampToValueAtTime(0.001, endT);
+    bodySrc.connect(bodyFilter);
+    bodyFilter.connect(bodyGain);
+    bodyGain.connect(out);
+    bodySrc.start(now);
+    bodySrc.stop(endT + 0.03);
+
+    // 2. Bow-wave piston compression sub-bass boom (stronger inside tunnels)
+    const boom = ctx.createOscillator();
+    const boomGain = ctx.createGain();
+    boom.type = 'sine';
+    boom.frequency.setValueAtTime(96, now + dur * 0.12);
+    boom.frequency.exponentialRampToValueAtTime(54, peakT);
+    boom.frequency.exponentialRampToValueAtTime(30, endT);
+    boomGain.gain.setValueAtTime(0.001, now + dur * 0.12);
+    boomGain.gain.linearRampToValueAtTime(0.32 + tunnel * 0.12, peakT);
+    boomGain.gain.exponentialRampToValueAtTime(0.001, endT);
+    boom.connect(boomGain);
+    boomGain.connect(out);
+    boom.start(now + dur * 0.12);
+    boom.stop(endT + 0.02);
+
+    // 3. Electric-metro / heavy express traction Doppler howl
+    const tracA = ctx.createOscillator();
+    const tracB = ctx.createOscillator();
+    tracA.type = 'triangle';
+    tracB.type = 'sawtooth';
+    const baseHz = 210 + clamped * 55;
+    tracA.frequency.setValueAtTime(baseHz * dApp, now);
+    tracA.frequency.exponentialRampToValueAtTime(baseHz * dCpa, peakT);
+    tracA.frequency.exponentialRampToValueAtTime(baseHz * dRec * 0.82, endT);
+    tracB.frequency.setValueAtTime(baseHz * 1.505 * dApp, now);
+    tracB.frequency.exponentialRampToValueAtTime(baseHz * 1.505 * dCpa, peakT);
+    tracB.frequency.exponentialRampToValueAtTime(baseHz * 1.505 * dRec * 0.82, endT);
+
+    const tracFilter = ctx.createBiquadFilter();
+    tracFilter.type = 'lowpass';
+    tracFilter.frequency.setValueAtTime(680 + clamped * 160, now);
+    tracFilter.frequency.exponentialRampToValueAtTime(190, endT);
+    const tracGain = ctx.createGain();
+    tracGain.gain.setValueAtTime(0.001, now);
+    tracGain.gain.linearRampToValueAtTime(0.22, peakT);
+    tracGain.gain.exponentialRampToValueAtTime(0.001, endT);
+    tracA.connect(tracFilter);
+    tracB.connect(tracFilter);
+    tracFilter.connect(tracGain);
+    tracGain.connect(out);
+    tracA.start(now);
+    tracB.start(now);
+    tracA.stop(endT + 0.02);
+    tracB.stop(endT + 0.02);
+
+    // 4. Pneumatic air-brake / tunnel pressure-relief hiss trailing past the cab
+    const hissSrc = ctx.createBufferSource();
+    hissSrc.buffer = noiseBuf;
+    const hissFilt = ctx.createBiquadFilter();
+    hissFilt.type = 'bandpass';
+    hissFilt.frequency.setValueAtTime(1650 * dCpa, peakT);
+    hissFilt.frequency.exponentialRampToValueAtTime(680 * dRec, endT);
+    hissFilt.Q.setValueAtTime(1.1, peakT);
+    const hissGain = ctx.createGain();
+    hissGain.gain.setValueAtTime(0.001, peakT);
+    hissGain.gain.linearRampToValueAtTime(0.14 + tunnel * 0.14, peakT + 0.04);
+    hissGain.gain.exponentialRampToValueAtTime(0.001, endT);
+    hissSrc.connect(hissFilt);
+    hissFilt.connect(hissGain);
+    hissGain.connect(out);
+    hissSrc.start(peakT);
+    hissSrc.stop(endT + 0.02);
   }
 
   /**
@@ -2782,19 +3030,23 @@ export class SoundEngine {
     pressure.start(now + 0.01);
     pressure.stop(now + 0.185);
 
-    // 3. Crisp electric near-miss harmonic flash ping
-    const ping = ctx.createOscillator();
-    const pGain = ctx.createGain();
-    ping.type = 'triangle';
-    ping.frequency.setValueAtTime(1320 + clamped * 280, now + 0.02);
-    ping.frequency.exponentialRampToValueAtTime(780, now + 0.14);
-    pGain.gain.setValueAtTime(0.001, now + 0.02);
-    pGain.gain.linearRampToValueAtTime(0.13, now + 0.035);
-    pGain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
-    ping.connect(pGain);
-    pGain.connect(out);
-    ping.start(now + 0.02);
-    ping.stop(now + 0.17);
+    // 3. Crisp aerodynamic vortex / jacket-flap turbulence snap (realistic close-call air shear)
+    const shearSrc = ctx.createBufferSource();
+    shearSrc.buffer = this.getSfxNoiseBuffer(ctx);
+    const shearFilter = ctx.createBiquadFilter();
+    shearFilter.type = 'bandpass';
+    shearFilter.frequency.setValueAtTime(2200 + clamped * 450, now + 0.018);
+    shearFilter.frequency.exponentialRampToValueAtTime(840, now + 0.14);
+    shearFilter.Q.setValueAtTime(1.4, now + 0.018);
+    const shearGain = ctx.createGain();
+    shearGain.gain.setValueAtTime(0.001, now + 0.018);
+    shearGain.gain.linearRampToValueAtTime(0.18, now + 0.032);
+    shearGain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+    shearSrc.connect(shearFilter);
+    shearFilter.connect(shearGain);
+    shearGain.connect(out);
+    shearSrc.start(now + 0.018);
+    shearSrc.stop(now + 0.16);
   }
 
   public playSlide(speedRatio = 0.4): void {

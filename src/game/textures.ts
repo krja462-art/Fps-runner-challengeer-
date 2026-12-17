@@ -8,6 +8,8 @@ export interface ProceduralTextures {
   sidewalkAlbedo: THREE.CanvasTexture;
   sidewalkBump: THREE.CanvasTexture;
   busSide: THREE.CanvasTexture;
+  busSideBump: THREE.CanvasTexture;
+  busSideRoughness: THREE.CanvasTexture;
   hazardStripe: THREE.CanvasTexture;
   buildingGlass: THREE.CanvasTexture;
   buildingGlassBump: THREE.CanvasTexture;
@@ -48,6 +50,7 @@ export interface ProceduralTextures {
   monorailDigitalSide: THREE.CanvasTexture;
   carbonWeave: THREE.CanvasTexture;
   licensePlate: THREE.CanvasTexture;
+  rotorBlur: THREE.CanvasTexture;
 }
 
 export interface LiveLcdLeaderboardEntry {
@@ -664,14 +667,14 @@ export function createProceduralTextures(
   for (const cx of laneCenters) {
     const tireGradL = rctx.createLinearGradient(cx - 48, 0, cx - 10, 0);
     tireGradL.addColorStop(0, 'rgba(5, 8, 13, 0)');
-    tireGradL.addColorStop(0.5, 'rgba(5, 8, 14, 0.24)');
+    tireGradL.addColorStop(0.5, 'rgba(5, 8, 14, 0.10)');
     tireGradL.addColorStop(1, 'rgba(5, 8, 13, 0)');
     rctx.fillStyle = tireGradL;
     rctx.fillRect(cx - 48, 0, 38, 1024);
 
     const tireGradR = rctx.createLinearGradient(cx + 10, 0, cx + 48, 0);
     tireGradR.addColorStop(0, 'rgba(5, 8, 13, 0)');
-    tireGradR.addColorStop(0.5, 'rgba(5, 8, 14, 0.24)');
+    tireGradR.addColorStop(0.5, 'rgba(5, 8, 14, 0.10)');
     tireGradR.addColorStop(1, 'rgba(5, 8, 13, 0)');
     rctx.fillStyle = tireGradR;
     rctx.fillRect(cx + 10, 0, 38, 1024);
@@ -751,17 +754,24 @@ export function createProceduralTextures(
     rctx.stroke();
   }
 
-  // Cast-iron gutter storm-drain grates recessed along both left & right road curbs
+  // Cast-iron gutter storm-drain grates recessed inside beveled concrete catch-basin aprons along curbs
   for (const gy of [192, 704]) {
-    for (const gx of [20, 474]) {
-      rctx.fillStyle = '#070a10';
-      rctx.fillRect(gx, gy, 18, 44);
-      rctx.strokeStyle = '#475569';
-      rctx.lineWidth = 1.5;
-      rctx.strokeRect(gx + 0.5, gy + 0.5, 17, 43);
+    for (const gx of [18, 474]) {
+      // Concrete catch-basin collar
+      rctx.fillStyle = '#39424f';
+      rctx.fillRect(gx - 2, gy - 3, 24, 50);
+      rctx.strokeStyle = 'rgba(203, 213, 225, 0.28)';
+      rctx.lineWidth = 1;
+      rctx.strokeRect(gx - 2, gy - 3, 24, 50);
+      // Recessed sump cavity + heavy cast-iron frame
+      rctx.fillStyle = '#06090f';
+      rctx.fillRect(gx + 1, gy, 18, 44);
+      rctx.strokeStyle = '#526074';
+      rctx.lineWidth = 1.6;
+      rctx.strokeRect(gx + 1.5, gy + 0.5, 17, 43);
       rctx.fillStyle = '#334155';
       for (let slot = 4; slot < 40; slot += 5) {
-        rctx.fillRect(gx + 2, gy + slot, 14, 2.2);
+        rctx.fillRect(gx + 3, gy + slot, 14, 2.2);
       }
     }
   }
@@ -849,25 +859,30 @@ export function createProceduralTextures(
   rctx.fillStyle = 'rgba(226, 232, 240, 0.68)';
   rctx.fillRect(28, zebraY - 18, 456, 7);
 
-  // Detailed forged cast-iron utility manhole covers along road shoulders/center
+  // Detailed forged cast-iron utility manhole covers with concrete collar ring & anchor bolts
   const manholes: Array<[number, number, number]> = [
     [168, 412, 19],
     [346, 660, 19],
   ];
   for (const [mx, my, mr] of manholes) {
-    rctx.fillStyle = 'rgba(3, 5, 9, 0.84)';
+    // Concrete seating apron
+    rctx.fillStyle = 'rgba(72, 82, 96, 0.42)';
     rctx.beginPath();
-    rctx.arc(mx, my, mr + 3.5, 0, Math.PI * 2);
+    rctx.arc(mx, my, mr + 5.5, 0, Math.PI * 2);
+    rctx.fill();
+    rctx.fillStyle = 'rgba(3, 5, 9, 0.88)';
+    rctx.beginPath();
+    rctx.arc(mx, my, mr + 3.2, 0, Math.PI * 2);
     rctx.fill();
     const ironGrad = rctx.createRadialGradient(mx - 4, my - 4, 2, mx, my, mr);
-    ironGrad.addColorStop(0, '#5a687c');
+    ironGrad.addColorStop(0, '#64748b');
     ironGrad.addColorStop(0.62, '#334155');
     ironGrad.addColorStop(1, '#1a2333');
     rctx.fillStyle = ironGrad;
     rctx.beginPath();
     rctx.arc(mx, my, mr, 0, Math.PI * 2);
     rctx.fill();
-    rctx.strokeStyle = '#7c8ba1';
+    rctx.strokeStyle = '#94a3b8';
     rctx.lineWidth = 2;
     rctx.beginPath();
     rctx.arc(mx, my, mr - 2.5, 0, Math.PI * 2);
@@ -880,9 +895,17 @@ export function createProceduralTextures(
       rctx.lineTo(mx + s, my + 11);
       rctx.stroke();
     }
+    // 4 perimeter rim lock bolts + twin lift keyholes
     rctx.fillStyle = '#06090f';
     rctx.fillRect(mx - 9, my - 2, 6, 4);
     rctx.fillRect(mx + 3, my - 2, 6, 4);
+    for (let b = 0; b < 4; b++) {
+      const a = (b * Math.PI) / 2 + Math.PI / 4;
+      rctx.fillStyle = '#cbd5e1';
+      rctx.beginPath();
+      rctx.arc(mx + Math.cos(a) * (mr - 5), my + Math.sin(a) * (mr - 5), 1.4, 0, Math.PI * 2);
+      rctx.fill();
+    }
   }
 
   const roadAlbedo = new THREE.CanvasTexture(roadCanvas);
@@ -1118,89 +1141,157 @@ export function createProceduralTextures(
   sidewalkBump.repeat.set(4, 12);
   sidewalkBump.anisotropy = maxAnisotropy;
 
-  // 5. Photorealistic Metallic Metropolitan Express Transit Coach Livery (1024x512 HD)
+  // 5. Photorealistic Metallic Metropolitan Express Transit Coach Livery + Matched Bump & Roughness Maps (2048x1024 HD / 1024x512 mobile)
   const busCanvas = document.createElement('canvas');
-  busCanvas.width = 1024;
-  busCanvas.height = 512;
+  busCanvas.width = 1024 * hdScale;
+  busCanvas.height = 512 * hdScale;
   const trctx = busCanvas.getContext('2d')!;
-  trctx.scale(2, 2);
+  trctx.scale(2 * hdScale, 2 * hdScale);
+
+  const busBumpCanvas = document.createElement('canvas');
+  busBumpCanvas.width = 1024 * hdScale;
+  busBumpCanvas.height = 512 * hdScale;
+  const bbctx = busBumpCanvas.getContext('2d')!;
+  bbctx.scale(2 * hdScale, 2 * hdScale);
+  bbctx.fillStyle = '#9c9c9c'; // Painted aluminum body outer skin height
+  bbctx.fillRect(0, 0, 512, 256);
+
+  const busRoughCanvas = document.createElement('canvas');
+  busRoughCanvas.width = 1024 * hdScale;
+  busRoughCanvas.height = 512 * hdScale;
+  const brctx = busRoughCanvas.getContext('2d')!;
+  brctx.scale(2 * hdScale, 2 * hdScale);
+  brctx.fillStyle = '#383838'; // Satin metallic painted coach panels
+  brctx.fillRect(0, 0, 512, 256);
+
   // Brushed satin metallic silver-titanium aluminum coach skin gradient
   const coachGrad = trctx.createLinearGradient(0, 0, 0, 188);
-  coachGrad.addColorStop(0, '#dde4ec');
-  coachGrad.addColorStop(0.24, '#b8c3d0');
-  coachGrad.addColorStop(0.62, '#7d8a9b');
-  coachGrad.addColorStop(1, '#485464');
+  coachGrad.addColorStop(0, '#e3e9f0');
+  coachGrad.addColorStop(0.24, '#c0cad6');
+  coachGrad.addColorStop(0.62, '#8693a4');
+  coachGrad.addColorStop(1, '#4c5868');
   trctx.fillStyle = coachGrad;
   trctx.fillRect(0, 0, 512, 188);
+
   // Dark obsidian mechanical lower skirt, baggage bay hatches & brake cooling louvers
   const skirtGrad = trctx.createLinearGradient(0, 186, 0, 256);
-  skirtGrad.addColorStop(0, '#262f3b');
-  skirtGrad.addColorStop(0.55, '#19202a');
-  skirtGrad.addColorStop(1, '#0e131a');
+  skirtGrad.addColorStop(0, '#171f2b');
+  skirtGrad.addColorStop(0.55, '#0f151e');
+  skirtGrad.addColorStop(1, '#080c12');
   trctx.fillStyle = skirtGrad;
   trctx.fillRect(0, 186, 512, 70);
-  // Deep slate-navy executive express transit livery band + brushed gold & cyan pinstripes
-  trctx.fillStyle = '#152c46';
+  brctx.fillStyle = '#8e8e8e'; // Matte composite lower skirt
+  brctx.fillRect(0, 186, 512, 70);
+
+  // Deep slate-navy executive express transit livery band + brushed gold & crisp white pinstripes
+  trctx.fillStyle = '#10243b';
   trctx.fillRect(0, 144, 512, 38);
   trctx.fillStyle = '#d4a64a';
   trctx.fillRect(0, 141, 512, 3);
-  trctx.fillStyle = 'rgba(226, 238, 252, 0.42)';
+  trctx.fillStyle = 'rgba(226, 238, 252, 0.5)';
   trctx.fillRect(0, 182, 512, 2);
-  // Subtle fleet typography along express band
-  trctx.fillStyle = 'rgba(232, 240, 248, 0.72)';
+
+  // Fleet typography & clean express transit emblem along band
+  trctx.fillStyle = 'rgba(241, 245, 249, 0.90)';
   trctx.font = 'bold 11px system-ui, sans-serif';
   trctx.fillText('METRO EXPRESS // 402', 112, 167);
-  // Vertical aluminum chassis panel seams + flush luggage compartment handles
+
+  // Vertical aluminum chassis panel seams + flush luggage compartment latches & bump grooves
   for (let px = 64; px < 512; px += 64) {
-    trctx.fillStyle = 'rgba(8, 12, 20, 0.48)';
-    trctx.fillRect(px, 142, 1.5, 114);
-    trctx.fillStyle = 'rgba(226, 232, 240, 0.16)';
-    trctx.fillRect(px + 1.5, 142, 1.0, 114);
+    trctx.fillStyle = 'rgba(8, 12, 20, 0.54)';
+    trctx.fillRect(px, 142, 1.6, 114);
+    trctx.fillStyle = 'rgba(226, 232, 240, 0.20)';
+    trctx.fillRect(px + 1.6, 142, 1.0, 114);
+    bbctx.fillStyle = '#404040';
+    bbctx.fillRect(px, 142, 1.6, 114);
     if (px < 360) {
-      trctx.fillStyle = '#0a0f17';
-      trctx.fillRect(px + 24, 212, 14, 4);
+      trctx.fillStyle = '#090e16';
+      trctx.fillRect(px + 24, 212, 14, 4.5);
+      trctx.fillStyle = '#64748b';
+      trctx.fillRect(px + 26, 213, 10, 2);
+      bbctx.fillStyle = '#242424';
+      bbctx.fillRect(px + 24, 212, 14, 4.5);
     }
   }
+  // Horizontal luggage-bay hinge seam
+  trctx.fillStyle = 'rgba(6, 10, 16, 0.45)';
+  trctx.fillRect(0, 186, 512, 1.8);
+  bbctx.fillStyle = '#363636';
+  bbctx.fillRect(0, 186, 512, 2);
+
   // Rear diesel/hybrid engine cooling radiator louver grille
   for (let vy = 196; vy <= 232; vy += 5) {
-    trctx.fillStyle = '#070b11';
+    trctx.fillStyle = '#05080d';
     trctx.fillRect(398, vy, 92, 2.8);
-    trctx.fillStyle = 'rgba(165, 180, 198, 0.25)';
+    trctx.fillStyle = 'rgba(165, 180, 198, 0.28)';
     trctx.fillRect(398, vy + 2.8, 92, 1);
+    bbctx.fillStyle = '#181818';
+    bbctx.fillRect(398, vy, 92, 2.8);
+    bbctx.fillStyle = '#c8c8c8';
+    bbctx.fillRect(398, vy + 2.8, 92, 1.2);
   }
-  // Smoked flush-mounted panoramic coach glass ribbon with realistic interior cabin depth & sky glare
-  trctx.fillStyle = '#090e15';
+
+  // Smoked flush-mounted panoramic coach glass ribbon with interior cabin depth, ceiling strip & rubber gaskets
+  trctx.fillStyle = '#05080d';
   trctx.fillRect(14, 28, 484, 106);
+  bbctx.fillStyle = '#565656'; // Recessed dark window mullion plane
+  bbctx.fillRect(14, 28, 484, 106);
+  brctx.fillStyle = '#a4a4a4'; // Matte black EPDM window rubber frame
+  brctx.fillRect(14, 28, 484, 106);
+
   for (let wx = 20; wx < 484; wx += 76) {
     const isDoorBay = wx === 20 || wx === 248;
     const winGrad = trctx.createLinearGradient(wx, 32, wx, 130);
-    winGrad.addColorStop(0, '#22364d');
-    winGrad.addColorStop(0.32, '#142334');
-    winGrad.addColorStop(0.75, '#0b1420');
-    winGrad.addColorStop(1, '#18283a');
+    winGrad.addColorStop(0, '#101d2c');
+    winGrad.addColorStop(0.32, '#08101a');
+    winGrad.addColorStop(0.75, '#04080f');
+    winGrad.addColorStop(1, '#0b1522');
     trctx.fillStyle = winGrad;
     trctx.fillRect(wx, 32, 68, 98);
-    // Warm recessed LED cabin ceiling strip + commuter seat silhouettes behind tinted glass
+    bbctx.fillStyle = '#383838'; // Flush recessed glazing pane
+    bbctx.fillRect(wx, 32, 68, 98);
+    brctx.fillStyle = '#161616'; // Deep dark glossy automotive safety glass
+    brctx.fillRect(wx, 32, 68, 98);
+
+    // Warm recessed LED cabin ceiling strip & overhead parcel shelf hint
     trctx.fillStyle = 'rgba(255, 240, 204, 0.26)';
     trctx.fillRect(wx + 5, 38, 58, 3);
+    trctx.fillStyle = 'rgba(18, 28, 40, 0.55)';
+    trctx.fillRect(wx + 2, 46, 64, 4);
+
     if (isDoorBay) {
-      // Articulated double-leaf transit door vertical seal + stainless interior grab rail
-      trctx.fillStyle = 'rgba(8, 12, 20, 0.78)';
-      trctx.fillRect(wx + 32.5, 32, 3, 182);
-      trctx.fillStyle = 'rgba(203, 213, 225, 0.45)';
+      // Articulated double-leaf transit door extending to lower stepwell + lower safety glass window
+      trctx.fillStyle = '#0e1622';
+      trctx.fillRect(wx, 134, 68, 104);
+      trctx.fillStyle = '#070f1a';
+      trctx.fillRect(wx + 8, 144, 21, 56);
+      trctx.fillRect(wx + 39, 144, 21, 56);
+      brctx.fillStyle = '#121212';
+      brctx.fillRect(wx + 8, 144, 21, 56);
+      brctx.fillRect(wx + 39, 144, 21, 56);
+      // Center EPDM door vertical rubber seal + stainless interior grab rails
+      trctx.fillStyle = 'rgba(8, 12, 20, 0.85)';
+      trctx.fillRect(wx + 32.5, 32, 3, 206);
+      bbctx.fillStyle = '#202020';
+      bbctx.fillRect(wx + 32.5, 32, 3, 206);
+      trctx.fillStyle = 'rgba(203, 213, 225, 0.50)';
       trctx.fillRect(wx + 24, 72, 2, 48);
       trctx.fillRect(wx + 42, 72, 2, 48);
     } else {
-      trctx.fillStyle = 'rgba(6, 10, 18, 0.58)';
+      trctx.fillStyle = 'rgba(6, 10, 18, 0.62)';
       trctx.fillRect(wx + 11, 90, 17, 36);
       trctx.fillRect(wx + 39, 90, 17, 36);
     }
     // Dark EPDM rubber gasket & anodized mullion frame
     trctx.strokeStyle = '#05080d';
-    trctx.lineWidth = 2.2;
+    trctx.lineWidth = 2.4;
     trctx.strokeRect(wx, 32, 68, 98);
+    bbctx.strokeStyle = '#c0c0c0';
+    bbctx.lineWidth = 2.2;
+    bbctx.strokeRect(wx, 32, 68, 98);
+
     // Crisp angled sky specular reflection streak
-    trctx.fillStyle = 'rgba(222, 240, 255, 0.20)';
+    trctx.fillStyle = 'rgba(222, 240, 255, 0.22)';
     trctx.beginPath();
     trctx.moveTo(wx + 8, 34);
     trctx.lineTo(wx + 28, 34);
@@ -1210,16 +1301,22 @@ export function createProceduralTextures(
     trctx.fill();
   }
   // Brushed stainless upper roof bevel highlight
-  trctx.fillStyle = 'rgba(248, 250, 252, 0.46)';
-  trctx.fillRect(0, 16, 512, 2.8);
+  trctx.fillStyle = 'rgba(248, 250, 252, 0.52)';
+  trctx.fillRect(0, 16, 512, 3.0);
   // Amber side safety marker reflectors along lower skirt
   for (const mx of [48, 176, 304, 444]) {
     trctx.fillStyle = '#f59e0b';
     trctx.fillRect(mx, 236, 14, 5);
+    bbctx.fillStyle = '#d4d4d4';
+    bbctx.fillRect(mx, 236, 14, 5);
   }
   const busSide = new THREE.CanvasTexture(busCanvas);
   busSide.colorSpace = THREE.SRGBColorSpace;
   busSide.anisotropy = maxAnisotropy;
+  const busSideBump = new THREE.CanvasTexture(busBumpCanvas);
+  busSideBump.anisotropy = maxAnisotropy;
+  const busSideRoughness = new THREE.CanvasTexture(busRoughCanvas);
+  busSideRoughness.anisotropy = maxAnisotropy;
 
   // 6. Photorealistic HD Industrial Safety Hazard Steel Plate (1024x512 HD / 512x256 compact)
   const hazCanvas = document.createElement('canvas');
@@ -1453,78 +1550,79 @@ export function createProceduralTextures(
   buildingGlassRoughness.wrapT = THREE.RepeatWrapping;
   buildingGlassRoughness.anisotropy = maxAnisotropy;
 
-  // 8. Ultra-HD Photorealistic Architectural Granite/Precast Concrete & Smoked Glass Facade
+  // 8. Ultra-HD Photorealistic Architectural Limestone / Sandstone / Brick Masonry Facade
   const concCanvas = document.createElement('canvas');
   concCanvas.width = 512 * hdScale;
   concCanvas.height = 512 * hdScale;
   const cctx = concCanvas.getContext('2d')!;
   cctx.scale(hdScale, hdScale);
-  cctx.fillStyle = '#8b8a87';
+  cctx.fillStyle = '#cfcac1';
   cctx.fillRect(0, 0, 512, 512);
-  // Subtle travertine / granite ashlar block tonal variation
+  // Subtle natural ashlar stone & brick tonal variation (multiplies cleanly with colorful facade materials)
   for (let by = 0; by < 512; by += 16) {
     for (let bx = 0; bx < 512; bx += 32) {
-      const shade = Math.floor((hashFloat(bx * 17 + by * 31 + 101) - 0.5) * 14);
-      cctx.fillStyle = `rgb(${139 + shade}, ${138 + shade}, ${135 + shade})`;
-      cctx.fillRect(bx + 1, by + 1, 30.5, 14.5);
+      const shade = Math.floor((hashFloat(bx * 17 + by * 31 + 101) - 0.5) * 22);
+      const offset = (Math.floor(by / 16) % 2) * 16;
+      cctx.fillStyle = `rgb(${208 + shade}, ${203 + shade}, ${196 + shade})`;
+      cctx.fillRect((bx + offset) % 512 + 1, by + 1, 30, 14.5);
     }
   }
-  // Crisp precast panel joints & fine weathered stone aggregate
-  cctx.fillStyle = 'rgba(20, 24, 32, 0.28)';
+  // Crisp mortar joints & fine architectural mineral aggregate
+  cctx.fillStyle = 'rgba(28, 30, 36, 0.24)';
   for (let by = 0; by < 512; by += 16) {
     cctx.fillRect(0, by, 512, 1.3);
   }
-  for (let i = 0; i < 2600; i++) {
+  for (let i = 0; i < 2800; i++) {
     const cx = hashFloat(i * 2 + 20001) * 512;
     const cy = hashFloat(i * 2 + 20002) * 512;
-    cctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.065)' : 'rgba(18,22,28,0.14)';
+    cctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.09)' : 'rgba(20,22,26,0.12)';
     cctx.fillRect(cx, cy, 2, 1.4);
   }
-  const realWinColors = ['#ecd098', '#a3c2de', '#dfb980', '#bed2e4', '#d1ba92'];
+  const realWinColors = ['#f6dfb0', '#b7d4ec', '#ebd09a', '#cce0f0', '#e3cda6'];
   for (let y = 16; y < 500; y += 44) {
     // Architectural stone stringcourse ledge & deep under-shadow
-    cctx.fillStyle = '#aba9a3';
+    cctx.fillStyle = '#e5e1d8';
     cctx.fillRect(0, y - 8, 512, 4.5);
-    cctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
+    cctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
     cctx.fillRect(0, y - 8, 512, 1.2);
-    cctx.fillStyle = 'rgba(12, 16, 24, 0.50)';
+    cctx.fillStyle = 'rgba(12, 16, 24, 0.44)';
     cctx.fillRect(0, y - 3.5, 512, 3);
 
     for (let x = 14; x < 498; x += 42) {
-      // Recessed stone window frame & dark interior glazing pocket
-      cctx.fillStyle = '#6c6b67';
+      // Recessed cream-limestone window frame & dark anodized interior glazing pocket
+      cctx.fillStyle = '#a49f96';
       cctx.fillRect(x - 3, y - 3, 36, 33);
-      cctx.fillStyle = '#0c131e';
+      cctx.fillStyle = '#0d1522';
       cctx.fillRect(x, y, 30, 27);
       const h = hashFloat(x * 19 + y * 43 + 9);
-      const isWarmLit = h > 0.55;
+      const isWarmLit = h > 0.50;
       cctx.fillStyle = isWarmLit
         ? realWinColors[Math.floor(h * 100) % realWinColors.length]
-        : h > 0.26
-          ? '#1e344b'
-          : '#142335';
+        : h > 0.24
+          ? '#264463'
+          : '#192d44';
       cctx.fillRect(x + 2, y + 3, 26, 22);
 
       // Deep top reveal shadow inside recessed window pocket
-      cctx.fillStyle = 'rgba(5, 9, 16, 0.66)';
-      cctx.fillRect(x + 2, y + 2, 26, 4.8);
+      cctx.fillStyle = 'rgba(5, 9, 16, 0.62)';
+      cctx.fillRect(x + 2, y + 2, 26, 4.5);
 
-      // Dark anodized bronze-slate window mullions
-      cctx.fillStyle = 'rgba(20, 26, 36, 0.88)';
+      // Crisp dark-bronze window casement mullions
+      cctx.fillStyle = 'rgba(20, 26, 36, 0.90)';
       cctx.fillRect(x + 14, y + 2, 2, 23);
       cctx.fillRect(x + 2, y + 12, 26, 2);
 
-      // Crisp angled double-glazing sky reflection
-      cctx.fillStyle = 'rgba(220, 234, 248, 0.19)';
+      // Realistic angled sky reflection streak across glass pane
+      cctx.fillStyle = 'rgba(225, 240, 255, 0.24)';
       cctx.fillRect(x + 3, y + 3, 6, 18);
 
-      // Protruding precast concrete sill + subtle rain-weathering drip beneath
-      cctx.fillStyle = '#b4b2ac';
-      cctx.fillRect(x - 4, y + 27, 38, 3.5);
-      cctx.fillStyle = 'rgba(12, 16, 22, 0.52)';
-      cctx.fillRect(x - 4, y + 30.5, 38, 3);
-      cctx.fillStyle = 'rgba(18, 20, 26, 0.15)';
-      cctx.fillRect(x - 1, y + 33.5, 32, 7.5);
+      // Protruding limestone window sill + subtle rain-drip weathering
+      cctx.fillStyle = '#ebe7de';
+      cctx.fillRect(x - 4, y + 27, 38, 3.6);
+      cctx.fillStyle = 'rgba(12, 16, 22, 0.45)';
+      cctx.fillRect(x - 4, y + 30.6, 38, 2.8);
+      cctx.fillStyle = 'rgba(18, 20, 26, 0.12)';
+      cctx.fillRect(x - 1, y + 33.4, 32, 7.2);
     }
   }
   const buildingConcrete = new THREE.CanvasTexture(concCanvas);
@@ -1847,22 +1945,22 @@ export function createProceduralTextures(
   folCanvas.height = 256 * hdScale;
   const fctx = folCanvas.getContext('2d')!;
   fctx.scale(hdScale, hdScale);
-  fctx.fillStyle = '#222824';
+  fctx.fillStyle = '#38463b';
   fctx.fillRect(0, 0, 256, 256);
   const folBumpCanvas = document.createElement('canvas');
   folBumpCanvas.width = 256 * hdScale;
   folBumpCanvas.height = 256 * hdScale;
   const fbctx = folBumpCanvas.getContext('2d')!;
   fbctx.scale(hdScale, hdScale);
-  fbctx.fillStyle = '#2c2c2c';
+  fbctx.fillStyle = '#303030';
   fbctx.fillRect(0, 0, 256, 256);
 
-  for (let i = 0; i < 720; i++) {
+  for (let i = 0; i < 820; i++) {
     const lx = hashFloat(i * 5 + 81000) * 256;
     const ly = hashFloat(i * 5 + 81001) * 256;
-    const lr = 4 + hashFloat(i * 5 + 81002) * 6.5;
+    const lr = 3.8 + hashFloat(i * 5 + 81002) * 6.0;
     const angle = hashFloat(i * 5 + 81003) * Math.PI * 2;
-    const shade = 138 + Math.floor(hashFloat(i * 5 + 81004) * 112);
+    const shade = 164 + Math.floor(hashFloat(i * 5 + 81004) * 88);
 
     fctx.save();
     fctx.translate(lx, ly);
@@ -2482,33 +2580,32 @@ export function createProceduralTextures(
   updateBuildingLcdLeaderboard(lcdLeaderboard, [], 'PLAYER', 0, 0.4);
   updateApexArenaBillboard(apexArenaBillboard, 0.5);
 
-  // 26. Floating Holographic Sidewalk Street Sign Texture (256x128)
+  // 26. Real Municipal Highway / Avenue Wayfinding Sign Blade (256x128 crisp coated aluminum)
   const hsCanvas = document.createElement('canvas');
   hsCanvas.width = 256;
   hsCanvas.height = 128;
   const hsCtx = hsCanvas.getContext('2d')!;
-  const hsBg = hsCtx.createLinearGradient(0, 0, 256, 128);
-  hsBg.addColorStop(0, 'rgba(6, 26, 56, 0.86)');
-  hsBg.addColorStop(1, 'rgba(12, 48, 86, 0.78)');
+  const hsBg = hsCtx.createLinearGradient(0, 0, 0, 128);
+  hsBg.addColorStop(0, '#0f4c3a');
+  hsBg.addColorStop(1, '#093428');
   hsCtx.fillStyle = hsBg;
   hsCtx.fillRect(0, 0, 256, 128);
-  hsCtx.strokeStyle = '#22d3ee';
-  hsCtx.lineWidth = 4;
+  hsCtx.strokeStyle = '#e2e8f0';
+  hsCtx.lineWidth = 5;
   hsCtx.strokeRect(4, 4, 248, 120);
-  hsCtx.fillStyle = 'rgba(34, 211, 238, 0.14)';
-  for (let y = 10; y < 120; y += 8) {
-    hsCtx.fillRect(8, y, 240, 2);
-  }
-  hsCtx.fillStyle = '#facc15';
-  hsCtx.font = '900 16px monospace';
-  hsCtx.textAlign = 'left';
-  hsCtx.fillText('SECTOR 09 // SKYWAY', 18, 34);
-  hsCtx.fillStyle = '#ffffff';
+  hsCtx.fillStyle = '#f59e0b';
+  hsCtx.fillRect(14, 14, 98, 22);
+  hsCtx.fillStyle = '#0f172a';
+  hsCtx.font = '900 13px sans-serif';
+  hsCtx.textAlign = 'center';
+  hsCtx.fillText('METRO 09', 63, 30);
+  hsCtx.fillStyle = '#f8fafc';
   hsCtx.font = '900 28px sans-serif';
-  hsCtx.fillText('APEX PLAZA', 18, 74);
-  hsCtx.fillStyle = '#67e8f9';
-  hsCtx.font = 'bold 14px monospace';
-  hsCtx.fillText('RGM ARENA  >>>  200M', 18, 104);
+  hsCtx.textAlign = 'left';
+  hsCtx.fillText('APEX BLVD', 16, 74);
+  hsCtx.fillStyle = '#cbd5e1';
+  hsCtx.font = '700 14px sans-serif';
+  hsCtx.fillText('CENTRAL PLAZA  200m  ->', 16, 102);
   const holoStreetSign = new THREE.CanvasTexture(hsCanvas);
   holoStreetSign.colorSpace = THREE.SRGBColorSpace;
   holoStreetSign.anisotropy = maxAnisotropy;
@@ -2632,6 +2729,8 @@ export function createProceduralTextures(
     sidewalkAlbedo,
     sidewalkBump,
     busSide,
+    busSideBump,
+    busSideRoughness,
     hazardStripe,
     buildingGlass,
     buildingGlassBump,
@@ -2741,7 +2840,27 @@ export function createProceduralTextures(
   const licensePlate = new THREE.CanvasTexture(lpPlateCanvas);
   licensePlate.colorSpace = THREE.SRGBColorSpace;
 
-  allTextures.push(carbonWeave, licensePlate);
+  // 30. Aerospace UAV High-RPM Carbon Rotor Motion-Blur Disc (128x128 radial sweep + red warning tip)
+  const rbCanvas = document.createElement('canvas');
+  rbCanvas.width = 128;
+  rbCanvas.height = 128;
+  const rbcCtx = rbCanvas.getContext('2d')!;
+  const rGrad = rbcCtx.createRadialGradient(64, 64, 8, 64, 64, 62);
+  rGrad.addColorStop(0.0, 'rgba(30, 41, 59, 0.05)');
+  rGrad.addColorStop(0.28, 'rgba(51, 65, 85, 0.34)');
+  rGrad.addColorStop(0.74, 'rgba(148, 163, 184, 0.28)');
+  rGrad.addColorStop(0.86, 'rgba(226, 232, 240, 0.42)');
+  rGrad.addColorStop(0.93, 'rgba(239, 68, 68, 0.56)');
+  rGrad.addColorStop(0.97, 'rgba(248, 250, 252, 0.24)');
+  rGrad.addColorStop(1.0, 'rgba(0, 0, 0, 0.0)');
+  rbcCtx.fillStyle = rGrad;
+  rbcCtx.beginPath();
+  rbcCtx.arc(64, 64, 62, 0, Math.PI * 2);
+  rbcCtx.fill();
+  const rotorBlur = new THREE.CanvasTexture(rbCanvas);
+  rotorBlur.colorSpace = THREE.SRGBColorSpace;
+
+  allTextures.push(carbonWeave, licensePlate, rotorBlur);
   const dynamicLcdTextures = new Set<THREE.CanvasTexture>([
     lcdLoading,
     lcdIntro,
@@ -2772,6 +2891,8 @@ export function createProceduralTextures(
     sidewalkAlbedo,
     sidewalkBump,
     busSide,
+    busSideBump,
+    busSideRoughness,
     hazardStripe,
     buildingGlass,
     buildingGlassBump,
@@ -2812,5 +2933,6 @@ export function createProceduralTextures(
     monorailDigitalSide,
     carbonWeave,
     licensePlate,
+    rotorBlur,
   };
 }
