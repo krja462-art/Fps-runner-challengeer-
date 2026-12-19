@@ -489,6 +489,10 @@ export class RunnerEngine {
   private lastHornTimeSec = -10;
   private lastPassByTimeSec = -10;
   private lastNearMissTimeSec = -10;
+  private passBuffetTimer = 0;
+  private passBuffetDuration = 0.34;
+  private passBuffetStrength = 0;
+  private passBuffetDir = 1;
   private nearMissIds = new Set<number>();
   private jumpedObstacleIds = new Set<number>();
   private stuntComboCount = 0;
@@ -522,6 +526,18 @@ export class RunnerEngine {
   private playerLegs!: PlayerLegsRig;
   private robotLegs!: PlayerLegsRig;
   private celestialRig!: CelestialRig;
+  private skyTrafficGroup!: THREE.Group;
+  private skyTrafficCars: Array<{
+    group: THREE.Group;
+    mode: 'longitudinal' | 'crossing';
+    laneX: number;
+    baseY: number;
+    offsetZ: number;
+    offsetX: number;
+    speed: number;
+    dir: -1 | 1;
+    phase: number;
+  }> = [];
   private hoverboardMesh!: THREE.Group;
   private hoverboardGlowMat!: THREE.MeshStandardMaterial;
 
@@ -906,6 +922,92 @@ export class RunnerEngine {
     // Dynamic 3D Celestial Rig (Sun, Cratered Moon & 260-Star Skyfield)
     this.celestialRig = buildCelestialRig(this.assets);
     this.scene.add(this.celestialRig.group);
+
+    // Multi-Tier Building-Height Sky Flying Car Highway (realistic eVTOL vehicles cruising past skyscrapers)
+    this.skyTrafficGroup = new THREE.Group();
+    this.skyTrafficCars = [];
+    const skyTailGeo = new THREE.BoxGeometry(0.14, 0.08, 7.6);
+    const skyTailRedMat = new THREE.MeshBasicMaterial({
+      color: 0xff3b5c,
+      transparent: true,
+      opacity: 0.48,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const skyTailCyanMat = new THREE.MeshBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.36,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const skyStrobeMat = new THREE.MeshBasicMaterial({
+      color: 0xe0f2fe,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const skyStrobeGeo = new THREE.SphereGeometry(0.22, 6, 6);
+    const skySpecs: Array<{
+      mode: 'longitudinal' | 'crossing';
+      laneX: number;
+      baseY: number;
+      offsetZ: number;
+      offsetX: number;
+      speed: number;
+      dir: -1 | 1;
+      scale: number;
+    }> = [
+      // Longitudinal skyway lanes flanking & soaring cleanly through the skyscraper corridor
+      { mode: 'longitudinal', laneX: -7.5, baseY: 12.5, offsetZ: -38, offsetX: 0, speed: 24, dir: -1, scale: 1.28 },
+      { mode: 'longitudinal', laneX: 7.8, baseY: 14.5, offsetZ: -78, offsetX: 0, speed: 28, dir: 1, scale: 1.32 },
+      { mode: 'longitudinal', laneX: -4.2, baseY: 18.0, offsetZ: -115, offsetX: 0, speed: 32, dir: -1, scale: 1.36 },
+      { mode: 'longitudinal', laneX: 4.8, baseY: 22.5, offsetZ: -58, offsetX: 0, speed: 22, dir: 1, scale: 1.42 },
+      { mode: 'longitudinal', laneX: -10.5, baseY: 26.5, offsetZ: -145, offsetX: 0, speed: 35, dir: -1, scale: 1.48 },
+      { mode: 'longitudinal', laneX: 10.2, baseY: 30.0, offsetZ: -102, offsetX: 0, speed: 30, dir: 1, scale: 1.46 },
+      // Cross-avenue skyscraper fly-bridges sweeping visibly across the open skyline
+      { mode: 'crossing', laneX: 0, baseY: 13.5, offsetZ: -48, offsetX: -14, speed: 18, dir: 1, scale: 1.3 },
+      { mode: 'crossing', laneX: 0, baseY: 17.5, offsetZ: -74, offsetX: 16, speed: 22, dir: -1, scale: 1.38 },
+      { mode: 'crossing', laneX: 0, baseY: 22.0, offsetZ: -108, offsetX: -6, speed: 25, dir: 1, scale: 1.44 },
+      { mode: 'crossing', laneX: 0, baseY: 27.5, offsetZ: -142, offsetX: 12, speed: 20, dir: -1, scale: 1.5 },
+    ];
+    for (let i = 0; i < skySpecs.length; i++) {
+      const sp = skySpecs[i];
+      const car = buildFlyingCarGroup(this.assets, i + 2, false);
+      car.scale.setScalar(sp.scale);
+      // Volumetric twin navigation light-trails trailing behind the flying car (-Z local rear)
+      const trailMat = sp.dir === 1 ? skyTailRedMat : skyTailCyanMat;
+      const trailL = new THREE.Mesh(skyTailGeo, trailMat);
+      trailL.position.set(-0.78, 0.72, -5.9);
+      const trailR = new THREE.Mesh(skyTailGeo, trailMat);
+      trailR.position.set(0.78, 0.72, -5.9);
+      const strobeL = new THREE.Mesh(skyStrobeGeo, skyStrobeMat);
+      strobeL.position.set(-0.98, 0.85, 1.9);
+      const strobeR = new THREE.Mesh(skyStrobeGeo, skyStrobeMat);
+      strobeR.position.set(0.98, 0.85, 1.9);
+      car.add(trailL, trailR, strobeL, strobeR);
+
+      if (sp.mode === 'longitudinal') {
+        // Local +Z faces nose; dir === 1 flies toward +Z (oncoming), dir === -1 flies ahead (-Z)
+        car.rotation.y = sp.dir === 1 ? 0 : Math.PI;
+      } else {
+        car.rotation.y = sp.dir === 1 ? Math.PI / 2 : -Math.PI / 2;
+      }
+      this.skyTrafficGroup.add(car);
+      this.skyTrafficCars.push({
+        group: car,
+        mode: sp.mode,
+        laneX: sp.laneX,
+        baseY: sp.baseY,
+        offsetZ: sp.offsetZ,
+        offsetX: sp.offsetX,
+        speed: sp.speed,
+        dir: sp.dir,
+        phase: i * 1.37,
+      });
+    }
+    this.scene.add(this.skyTrafficGroup);
 
     // First-Person HD Cybernetic Robot Arms & Sliding Legs (Human hands removed completely)
     this.robotArms = buildRobotArmsGroup(this.assets);
@@ -2486,6 +2588,33 @@ export class RunnerEngine {
       this.celestialRig.starsMesh.rotation.y = timeSec * 0.008;
     }
 
+    // Animate Multi-Tier Building-Height Sky Flying Cars smoothly relative to runner Z (zero GC)
+    if (this.skyTrafficGroup && this.skyTrafficCars.length > 0) {
+      this.skyTrafficGroup.position.set(0, 0, refZ);
+      for (let i = 0; i < this.skyTrafficCars.length; i++) {
+        const fc = this.skyTrafficCars[i];
+        const hoverBob = Math.sin(timeSec * 1.6 + fc.phase) * 0.55;
+        const bankRoll = Math.sin(timeSec * 0.85 + fc.phase) * 0.065;
+        if (fc.mode === 'longitudinal') {
+          const spanZ = 220;
+          let z = fc.offsetZ + fc.dir * ((timeSec * fc.speed) % spanZ);
+          if (z > 22) z -= spanZ;
+          if (z < -198) z += spanZ;
+          fc.group.position.set(fc.laneX, fc.baseY + hoverBob, z);
+          fc.group.rotation.z = bankRoll;
+          fc.group.rotation.x = fc.dir === 1 ? 0.03 : -0.03;
+        } else {
+          const spanX = 148;
+          let x = fc.offsetX + fc.dir * ((timeSec * fc.speed) % spanX);
+          if (x > 74) x -= spanX;
+          if (x < -74) x += spanX;
+          fc.group.position.set(x, fc.baseY + hoverBob, fc.offsetZ);
+          fc.group.rotation.z = bankRoll;
+          fc.group.rotation.x = 0.025;
+        }
+      }
+    }
+
     const roadLightPower = THREE.MathUtils.clamp(lightingPreset.roadLightIntensity / 7.6, 0, 1.35);
     const neonScale = lightingPreset.neonEmissiveScale;
 
@@ -3148,13 +3277,32 @@ export class RunnerEngine {
           }
         }
 
-        // Trigger realistic stereo-panned 4-layer Doppler pass-by sound FX as any oncoming metro coach, car, bike, or drone zooms past
+        // Trigger realistic stereo-panned 4-layer Doppler pass-by sound FX + directional aerodynamic camera buffet
         if (
           distAhead <= 5.6 &&
           distAhead >= -6.5 &&
           !this.carPassedIds.has(obs.id)
         ) {
           this.carPassedIds.add(obs.id);
+          const absDx = Math.abs(laneX - player.x);
+          const proximity = THREE.MathUtils.clamp(1 - absDx / 7.2, 0.22, 1.0);
+          const baseBuffet =
+            obs.type === 'train'
+              ? 0.125
+              : obs.type === 'hover_car'
+                ? 0.072
+                : obs.type === 'car'
+                  ? 0.058
+                  : obs.type === 'cyber_bike'
+                    ? 0.048
+                    : 0.042;
+          const nextBuffet = baseBuffet * proximity * (0.72 + Math.min(1, speedRatio) * 0.58) * this.screenShakeScale;
+          if (nextBuffet >= this.passBuffetStrength * (this.passBuffetTimer / Math.max(0.01, this.passBuffetDuration))) {
+            this.passBuffetStrength = nextBuffet;
+            this.passBuffetDuration = obs.type === 'train' ? 0.42 : obs.type === 'hover_car' ? 0.31 : 0.25;
+            this.passBuffetTimer = this.passBuffetDuration;
+            this.passBuffetDir = laneX >= player.x ? -1 : 1;
+          }
           if (timeSec - this.lastPassByTimeSec >= 0.1) {
             this.lastPassByTimeSec = timeSec;
             const stereoPan = THREE.MathUtils.clamp((laneX - player.x) / 5.5, -0.92, 0.92);
@@ -3167,7 +3315,7 @@ export class RunnerEngine {
         }
       }
 
-      // Interactive "NEAR MISS" spark burst + stereo wind-whoosh + stunt combo multiplier increment
+      // Interactive "NEAR MISS" spark burst + stereo wind-whoosh + crisp directional camera punch + stunt combo multiplier increment
       if (this.gameState === 'playing' && player.alive && !this.nearMissIds.has(obs.id)) {
         const dz = Math.abs(obs.z - player.z);
         const dx = Math.abs(laneX - player.x);
@@ -3177,6 +3325,12 @@ export class RunnerEngine {
             this.lastNearMissTimeSec = timeSec;
             const stereoPan = THREE.MathUtils.clamp((laneX - player.x) / 4.2, -0.95, 0.95);
             soundEngine.playNearMissWhoosh(stereoPan, speedRatio);
+            // Tactile directional shockwave from razor-close pass
+            player.trauma = Math.min(0.45, player.trauma + 0.16 * this.screenShakeScale);
+            this.passBuffetStrength = Math.max(this.passBuffetStrength, 0.105 * this.screenShakeScale);
+            this.passBuffetDuration = Math.max(this.passBuffetDuration, 0.30);
+            this.passBuffetTimer = this.passBuffetDuration;
+            this.passBuffetDir = laneX >= player.x ? -1 : 1;
             this.runNearMissCount += 1;
             this.recordStuntCombo('NEAR MISS');
             this.callbacks.onNearMiss?.();
@@ -3700,6 +3854,8 @@ export class RunnerEngine {
     this.runNearMissCount = 0;
     this.runBestStuntCombo = 0;
     this.prevTargetLane = 0;
+    this.passBuffetTimer = 0;
+    this.passBuffetStrength = 0;
     this.carFlashTimers.clear();
     if (this.dipperFlashLight) this.dipperFlashLight.intensity = 0;
     if (this.sunRaysGroup) this.sunRaysGroup.visible = false;
@@ -3842,6 +3998,8 @@ export class RunnerEngine {
     this.jumpedObstacleIds.clear();
     this.resetStuntCombo();
     this.resetDeathBlast();
+    this.passBuffetTimer = 0;
+    this.passBuffetStrength = 0;
     if (this.dipperFlashLight) this.dipperFlashLight.intensity = 0;
     this.gameState = 'title';
     soundEngine.stopMusic();
@@ -4625,7 +4783,7 @@ export class RunnerEngine {
         }
 
         // Photorealistic Action-Cam / GoPro First-Person Running Camera:
-        // Organic multi-axis impact shake, natural stride yaw & shoulder roll, crisp horizon sightline
+        // Organic multi-axis impact shake + aerodynamic close-pass buffet, natural stride yaw & shoulder roll
         let impactX = 0;
         let impactY = 0;
         let impactRoll = 0;
@@ -4634,9 +4792,39 @@ export class RunnerEngine {
           const norm = this.collisionShakeTimer / Math.max(0.01, this.collisionShakeDuration);
           const decay = norm * norm;
           const amp = this.collisionShakeMagnitude * decay;
-          impactX = (Math.sin(timeSec * 57.3) * 0.64 + Math.cos(timeSec * 91.7 + 0.8) * 0.36) * amp;
-          impactY = (Math.cos(timeSec * 49.1 + 1.1) * 0.66 + Math.sin(timeSec * 83.4) * 0.34) * amp * 0.78;
-          impactRoll = (Math.sin(timeSec * 41.9 + 0.5) * 0.7 + Math.cos(timeSec * 73.2) * 0.3) * amp * 0.28;
+          impactX =
+            (Math.sin(timeSec * 49.3) * 0.58 +
+              Math.cos(timeSec * 79.7 + 0.8) * 0.29 +
+              Math.sin(timeSec * 113.1 + 1.4) * 0.13) *
+            amp;
+          impactY =
+            (Math.cos(timeSec * 43.1 + 1.1) * 0.58 +
+              Math.sin(timeSec * 71.4 + 0.4) * 0.29 +
+              Math.cos(timeSec * 101.9) * 0.13) *
+            amp *
+            0.82;
+          impactRoll =
+            (Math.sin(timeSec * 36.9 + 0.5) * 0.66 + Math.cos(timeSec * 65.2 + 0.9) * 0.34) *
+            amp *
+            0.31;
+        }
+
+        let buffetX = 0;
+        let buffetY = 0;
+        let buffetRoll = 0;
+        if (this.passBuffetTimer > 0 && this.passBuffetStrength > 0) {
+          this.passBuffetTimer = Math.max(0, this.passBuffetTimer - dt);
+          const bp = 1 - this.passBuffetTimer / Math.max(0.01, this.passBuffetDuration);
+          // Fast aerodynamic hit envelope: quick push-away spike, smooth elastic settle
+          const envelope = Math.sin(Math.min(1, bp / 0.18) * (Math.PI * 0.5)) * (1 - bp) * (1 - bp);
+          const bAmp = this.passBuffetStrength * envelope;
+          buffetX =
+            this.passBuffetDir * bAmp * (0.85 + Math.sin(timeSec * 39.2 + 0.5) * 0.28);
+          buffetY =
+            (Math.sin(timeSec * 46.7 + 1.1) * 0.62 + Math.cos(timeSec * 71.3) * 0.38) *
+            bAmp *
+            0.52;
+          buffetRoll = -this.passBuffetDir * bAmp * 0.38;
         }
 
         const speedRange = Math.max(1, p.maxSpeed - p.baseSpeed);
@@ -4666,16 +4854,16 @@ export class RunnerEngine {
 
         const lookAheadDist = 25.0 + speedRatio * 6.5;
         this.camera.position.set(
-          p.x + camMotion.offsetX + camMotion.shakeX + impactX,
-          eyeY + camMotion.offsetY + camMotion.shakeY + impactY,
+          p.x + camMotion.offsetX + camMotion.shakeX + impactX + buffetX,
+          eyeY + camMotion.offsetY + camMotion.shakeY + impactY + buffetY,
           p.z,
         );
         this.camera.lookAt(
-          this.camSmoothLookX + camMotion.shakeX * 0.45 + impactX * 0.38,
-          this.camSmoothLookY + camMotion.shakeY * 0.42 + impactY * 0.34,
+          this.camSmoothLookX + camMotion.shakeX * 0.45 + impactX * 0.38 + buffetX * 0.36,
+          this.camSmoothLookY + camMotion.shakeY * 0.42 + impactY * 0.34 + buffetY * 0.30,
           p.z - lookAheadDist,
         );
-        this.camera.rotation.z += this.camSmoothRoll + impactRoll;
+        this.camera.rotation.z += this.camSmoothRoll + impactRoll + buffetRoll;
 
         // Cinema 35mm Optical Field of View: crisp framing + physical jump air-expansion, fast-fall dive tuck & low-to-tarmac slide rush
         const isPortraitView = this.camera.aspect < 1;

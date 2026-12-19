@@ -25,6 +25,16 @@
           "type": "string",
           "enum": ["google", "preset"]
         },
+        "equippedAvatarId": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "equippedAvatarFrameId": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
         "todayDateKey": {
           "type": "string",
           "maxLength": 10,
@@ -87,6 +97,20 @@
           "type": "string",
           "maxLength": 512
         },
+        "senderAvatarSource": {
+          "type": "string",
+          "enum": ["google", "preset"]
+        },
+        "senderEquippedAvatarId": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "senderEquippedAvatarFrameId": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
         "text": {
           "type": "string",
           "maxLength": 240
@@ -104,6 +128,10 @@
           "type": "number"
         },
         "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expiresAt": {
           "type": "string",
           "format": "date-time"
         }
@@ -151,6 +179,20 @@
           "type": "string",
           "maxLength": 512
         },
+        "hostAvatarSource": {
+          "type": "string",
+          "enum": ["google", "preset"]
+        },
+        "hostEquippedAvatarId": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "hostEquippedAvatarFrameId": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
         "guestUid": {
           "type": "string",
           "maxLength": 128
@@ -169,6 +211,20 @@
         "guestPhotoUrl": {
           "type": "string",
           "maxLength": 512
+        },
+        "guestAvatarSource": {
+          "type": "string",
+          "enum": ["google", "preset"]
+        },
+        "guestEquippedAvatarId": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "guestEquippedAvatarFrameId": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
         },
         "createdAt": {
           "type": "string",
@@ -227,6 +283,20 @@
           "type": "string",
           "maxLength": 512
         },
+        "avatarSource": {
+          "type": "string",
+          "enum": ["google", "preset"]
+        },
+        "equippedAvatarId": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "equippedAvatarFrameId": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
         "todayDistance": {
           "type": "number"
         },
@@ -253,6 +323,132 @@
         "bestDistance",
         "title",
         "updatedAt"
+      ]
+    },
+    "WeeklyLeaderboardEntry": {
+      "title": "WeeklyLeaderboardEntry",
+      "description": "Public weekly runner ranking keyed by ISO weekKey and uid, auto-refreshed each Monday 00:00 UTC.",
+      "type": "object",
+      "properties": {
+        "entryId": {
+          "type": "string",
+          "maxLength": 140,
+          "pattern": "^[0-9]{4}-W[0-9]{2}_[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "weekKey": {
+          "type": "string",
+          "maxLength": 8,
+          "pattern": "^[0-9]{4}-W[0-9]{2}$"
+        },
+        "playerName": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "avatarId": {
+          "type": "string",
+          "enum": ["human", "robot"]
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "avatarSource": {
+          "type": "string",
+          "enum": ["google", "preset"]
+        },
+        "equippedAvatarId": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "equippedAvatarFrameId": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "weeklyDistance": {
+          "type": "number"
+        },
+        "bestDistance": {
+          "type": "number"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "entryId",
+        "uid",
+        "weekKey",
+        "playerName",
+        "avatarId",
+        "photoUrl",
+        "weeklyDistance",
+        "bestDistance",
+        "title",
+        "updatedAt"
+      ]
+    },
+    "FriendRecord": {
+      "title": "FriendRecord",
+      "description": "Owner-only friend list record storing friend UID, live display cosmetics, and level under /users/{userId}/friends/{friendId}.",
+      "type": "object",
+      "properties": {
+        "friendUid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "friendName": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "avatarId": {
+          "type": "string",
+          "enum": ["human", "robot"]
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "avatarSource": {
+          "type": "string",
+          "enum": ["google", "preset"]
+        },
+        "equippedAvatarId": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "equippedAvatarFrameId": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "level": {
+          "type": "number"
+        },
+        "addedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "friendUid",
+        "friendName",
+        "avatarId",
+        "photoUrl",
+        "level",
+        "addedAt"
       ]
     },
     "SquadMatchRoom": {
@@ -525,13 +721,21 @@
       "schema": { "$ref": "#/entities/RunnerCloudSave" },
       "description": "Owner-only private cloud save snapshot at docId 'save' for full cross-device progression sync."
     },
+    "/users/{userId}/friends/{friendId}": {
+      "schema": { "$ref": "#/entities/FriendRecord" },
+      "description": "Owner-only friends list for inviting friends directly to 1v1 matches."
+    },
     "/chatMessages/{messageId}": {
       "schema": { "$ref": "#/entities/ChatMessage" },
-      "description": "Signed-in global lobby chat messages with sender avatar, nickname, and message text."
+      "description": "Signed-in global lobby chat messages (auto-expire after 24 hours)."
     },
     "/dailyLeaderboard/{entryId}": {
       "schema": { "$ref": "#/entities/DailyLeaderboardEntry" },
       "description": "Daily distance leaderboard entries keyed by {dayKey}_{uid}."
+    },
+    "/weeklyLeaderboard/{entryId}": {
+      "schema": { "$ref": "#/entities/WeeklyLeaderboardEntry" },
+      "description": "Weekly distance leaderboard entries keyed by {weekKey}_{uid}."
     },
     "/squadMatches/{matchId}": {
       "schema": { "$ref": "#/entities/SquadMatchRoom" },

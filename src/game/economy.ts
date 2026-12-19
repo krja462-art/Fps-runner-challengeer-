@@ -65,6 +65,52 @@ export function getTodayDateKey(date = new Date()): string {
   return date.toISOString().slice(0, 10);
 }
 
+export const CHAT_MESSAGE_TTL_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Computes ISO-8601 week key (`YYYY-Www`) so weekly leaderboards automatically reset every Monday 00:00 UTC.
+ */
+export function getCurrentWeekKey(date = new Date()): string {
+  const utc = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+  const dayNum = utc.getUTCDay() || 7;
+  utc.setUTCDate(utc.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(utc.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil((((utc.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
+  return `${utc.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+}
+
+export function getNextDailyResetLabel(now = new Date()): string {
+  const nextUtcMidnight = Date.UTC(
+    now.getUTCFullYear(),
+    now.getUTCMonth(),
+    now.getUTCDate() + 1,
+    0,
+    0,
+    0,
+  );
+  const diffMin = Math.max(1, Math.floor((nextUtcMidnight - now.getTime()) / 60000));
+  const hrs = Math.floor(diffMin / 60);
+  const mins = diffMin % 60;
+  return `${hrs}h ${String(mins).padStart(2, '0')}m`;
+}
+
+export function getNextWeeklyResetLabel(now = new Date()): string {
+  const dayNum = now.getUTCDay() || 7; // Mon=1 .. Sun=7
+  const daysToNextMonday = 8 - dayNum;
+  const nextMondayUtc = Date.UTC(
+    now.getUTCFullYear(),
+    now.getUTCMonth(),
+    now.getUTCDate() + daysToNextMonday,
+    0,
+    0,
+    0,
+  );
+  const diffHrs = Math.max(1, Math.floor((nextMondayUtc - now.getTime()) / 3600000));
+  const days = Math.floor(diffHrs / 24);
+  const hrs = diffHrs % 24;
+  return days > 0 ? `${days}d ${hrs}h` : `${hrs}h`;
+}
+
 /**
  * Upgrades tiny Google OAuth profile thumbnails (`=s96-c`, `=w96-h96`, `?sz=96`)
  * on `googleusercontent.com` / `ggpht.com` to crisp 512px HD portraits while

@@ -585,6 +585,7 @@ export function computeTeamSummary(runners: SquadRunner[], team: SquadTeamId): T
 }
 
 export interface MatchEndPlayerCard {
+  uid?: string;
   playerName: string;
   avatarStyle: AvatarStyle;
   avatarCatalogId?: string;
@@ -600,6 +601,7 @@ export interface MatchEndSummary {
   isSoloPractice: boolean;
   coinsReward: number;
   leaderboardPoints: number;
+  realLocalDistance: number;
   winner: MatchEndPlayerCard | null;
   defeated: MatchEndPlayerCard | null;
 }
@@ -608,8 +610,11 @@ export function computeMatchEndSummary(params: {
   squadMatch: SquadMatchState;
   distance: number;
   coinsEarned: number;
+  localUid?: string;
   localPlayerName: string;
   localAvatarStyle: AvatarStyle;
+  localAvatarCatalogId?: string;
+  localFrameId?: string;
   localPhotoUrl: string;
 }): MatchEndSummary {
   const yourSummary = computeTeamSummary(params.squadMatch.runners, params.squadMatch.userTeam);
@@ -621,14 +626,22 @@ export function computeMatchEndSummary(params: {
   const userWon = !isSoloPractice && params.squadMatch.winningTeam === params.squadMatch.userTeam;
   const outcome: 'victory' | 'defeat' = userWon ? 'victory' : 'defeat';
 
-  const safeDistance = Math.max(0, Math.round(params.distance));
+  const yourMember = yourSummary.members[0] ?? null;
+  const safeDistance = Math.max(
+    0,
+    Math.round(params.distance),
+    Math.round(yourMember?.distance ?? 0),
+  );
   const safeCoinsEarned = Math.max(0, Math.round(params.coinsEarned));
   const coinsReward = safeCoinsEarned + (userWon ? SQUAD_WIN_BONUS_COINS : 0);
   const leaderboardPoints = Math.max(15, Math.round(safeDistance / 8) + (userWon ? 150 : 25));
 
   const localCard: MatchEndPlayerCard = {
+    uid: params.localUid ?? yourMember?.id,
     playerName: params.localPlayerName,
     avatarStyle: params.localAvatarStyle,
+    avatarCatalogId: params.localAvatarCatalogId ?? yourMember?.equippedAvatarId,
+    frameId: params.localFrameId ?? yourMember?.equippedAvatarFrameId,
     photoUrl: params.localPhotoUrl,
     distance: safeDistance,
     isLocal: true,
@@ -638,6 +651,7 @@ export function computeMatchEndSummary(params: {
   const oppMember = oppSummary.members[0] ?? null;
   const oppCard: MatchEndPlayerCard | null = oppMember
     ? {
+        uid: oppMember.id,
         playerName: oppMember.playerName,
         avatarStyle: oppMember.avatarId,
         avatarCatalogId: oppMember.equippedAvatarId || oppMember.aiCatalogAvatarId,
@@ -655,6 +669,7 @@ export function computeMatchEndSummary(params: {
       isSoloPractice: true,
       coinsReward,
       leaderboardPoints,
+      realLocalDistance: safeDistance,
       winner: null,
       defeated: localCard,
     };
@@ -665,6 +680,7 @@ export function computeMatchEndSummary(params: {
     isSoloPractice: false,
     coinsReward,
     leaderboardPoints,
+    realLocalDistance: safeDistance,
     winner: userWon ? localCard : oppCard,
     defeated: userWon ? oppCard : localCard,
   };

@@ -129,12 +129,18 @@ test('buildDuelRosterFromInviteRoom constructs balanced 1v1 Alpha vs Bravo roste
     hostName: 'NEO',
     hostLevel: 15,
     hostAvatarId: 'robot',
-    hostPhotoUrl: '',
+    hostPhotoUrl: 'https://lh3.googleusercontent.com/stale-host.png',
+    hostAvatarSource: 'preset',
+    hostEquippedAvatarId: 'cyber_knight',
+    hostEquippedAvatarFrameId: 'frame_solar',
     guestUid: 'guest_2',
     guestName: 'VEX',
     guestLevel: 9,
     guestAvatarId: 'human',
-    guestPhotoUrl: '',
+    guestPhotoUrl: 'https://lh3.googleusercontent.com/guest.png',
+    guestAvatarSource: 'google',
+    guestEquippedAvatarId: 'apex_runner',
+    guestEquippedAvatarFrameId: 'frame_emerald',
     createdAtMs: Date.now(),
     updatedAtMs: Date.now(),
   };
@@ -144,11 +150,19 @@ test('buildDuelRosterFromInviteRoom constructs balanced 1v1 Alpha vs Bravo roste
   assert.equal(hostRoster.runners.length, 2);
   assert.equal(hostRoster.runners[0].isLocalPlayer, true);
   assert.equal(hostRoster.runners[1].playerName, 'VEX');
+  assert.equal(hostRoster.runners[1].equippedAvatarId, 'apex_runner');
+  assert.equal(hostRoster.runners[1].equippedAvatarFrameId, 'frame_emerald');
+  assert.equal(hostRoster.runners[1].avatarSource, 'google');
+  assert.equal(hostRoster.runners[1].photoUrl, 'https://lh3.googleusercontent.com/guest.png');
 
   const guestRoster = buildDuelRosterFromInviteRoom(room, 'guest_2', save);
   assert.equal(guestRoster.userTeam, 'bravo');
   assert.equal(guestRoster.runners[1].isLocalPlayer, true);
   assert.equal(guestRoster.runners[0].playerName, 'NEO');
+  assert.equal(guestRoster.runners[0].equippedAvatarId, 'cyber_knight');
+  assert.equal(guestRoster.runners[0].equippedAvatarFrameId, 'frame_solar');
+  assert.equal(guestRoster.runners[0].avatarSource, 'preset');
+  assert.equal(guestRoster.runners[0].photoUrl, '');
 });
 
 test('stunt combo multiplier scales monotonically with consecutive near-misses/jumps and populates HUDState', () => {

@@ -1,6 +1,12 @@
 import { getRunnerRankTitle } from './squadMatch';
-import { getTodayDateKey, sanitizePhotoUrl, sanitizePlayerName } from './economy';
-import type { AvatarStyle, PersistentSaveData } from './types';
+import {
+  CHAT_MESSAGE_TTL_MS,
+  getCurrentWeekKey,
+  getTodayDateKey,
+  sanitizePhotoUrl,
+  sanitizePlayerName,
+} from './economy';
+import type { AvatarSource, AvatarStyle, PersistentSaveData } from './types';
 
 export interface LobbyChatMessage {
   messageId: string;
@@ -8,6 +14,9 @@ export interface LobbyChatMessage {
   senderName: string;
   senderAvatarId: AvatarStyle;
   senderPhotoUrl: string;
+  senderAvatarSource?: AvatarSource;
+  senderEquippedAvatarId?: string;
+  senderEquippedAvatarFrameId?: string;
   text: string;
   createdAtMs: number;
   messageType?: 'text' | 'invite';
@@ -22,6 +31,9 @@ export interface DailyLeaderboardRow {
   playerName: string;
   avatarId: AvatarStyle;
   photoUrl: string;
+  avatarSource?: AvatarSource;
+  equippedAvatarId?: string;
+  equippedAvatarFrameId?: string;
   todayDistance: number;
   bestDistance: number;
   title: string;
@@ -201,13 +213,26 @@ export function formatChatTimestamp(ms: number): string {
   return `${hh}:${mm}`;
 }
 
+export function filterFreshChatMessages(
+  messages: readonly LobbyChatMessage[],
+  nowMs = Date.now(),
+  ttlMs = CHAT_MESSAGE_TTL_MS,
+): LobbyChatMessage[] {
+  const cutoff = nowMs - Math.max(1000, ttlMs);
+  return messages.filter(
+    (msg) =>
+      Boolean(msg && msg.messageId && msg.text) &&
+      (!Number.isFinite(msg.createdAtMs) || msg.createdAtMs <= 0 || msg.createdAtMs >= cutoff),
+  );
+}
+
 export function orderChatMessagesChronologically(
   messages: LobbyChatMessage[],
   maxCount = 50,
+  nowMs = Date.now(),
 ): LobbyChatMessage[] {
   const byId = new Map<string, LobbyChatMessage>();
-  for (const msg of messages) {
-    if (!msg || !msg.messageId || !msg.text) continue;
+  for (const msg of filterFreshChatMessages(messages, nowMs)) {
     byId.set(msg.messageId, msg);
   }
   return Array.from(byId.values())
@@ -238,6 +263,9 @@ export function buildDisplayLeaderboard(
       ...entry,
       playerName: sanitizePlayerName(entry.playerName),
       photoUrl: sanitizePhotoUrl(entry.photoUrl),
+      avatarSource: entry.avatarSource === 'google' || entry.avatarSource === 'preset' ? entry.avatarSource : undefined,
+      equippedAvatarId: typeof entry.equippedAvatarId === 'string' && entry.equippedAvatarId ? entry.equippedAvatarId : undefined,
+      equippedAvatarFrameId: typeof entry.equippedAvatarFrameId === 'string' && entry.equippedAvatarFrameId ? entry.equippedAvatarFrameId : undefined,
       todayDistance: Math.max(0, Math.round(entry.todayDistance)),
       bestDistance: Math.max(0, Math.round(entry.bestDistance)),
       title: entry.title || getRunnerRankTitle(0, entry.bestDistance),
@@ -255,8 +283,97 @@ export function buildDisplayLeaderboard(
     dayKey: todayKey,
     playerName: cleanLocalName,
     avatarId: save.avatarStyle,
-    photoUrl: localPhoto || existingLocal?.photoUrl || '',
+    photoUrl: localPhoto,
+    avatarSource: save.avatarSource,
+    equippedAvatarId: save.equippedAvatarId,
+    equippedAvatarFrameId: save.equippedAvatarFrameId,
     todayDistance: Math.max(localToday, existingLocal?.todayDistance ?? 0),
+    bestDistance: Math.max(localBest, existingLocal?.bestDistance ?? 0),
+    title: localTitle,
+    updatedAtMs: Date.now(),
+    isLocal: true,
+  });
+
+  return Array.from(byUid.values()).sort((a, b) => {
+    if (b.todayDistance !== a.todayDistance) return b.todayDistance - a.todayDistance;
+    if (b.bestDistance !== a.bestDistance) return b.bestDistance - a.bestDistance;
+    return a.playerName.localeCompare(b.playerName);
+  });
+}
+
+export interface WeeklyLeaderboardRow {
+  entryId: string;
+  uid: string;
+  weekKey: string;
+  playerName: string;
+  avatarId: AvatarStyle;
+  photoUrl: string;
+  avatarSource?: AvatarSource;
+  equippedAvatarId?: string;
+  equippedAvatarFrameId?: string;
+  weeklyDistance: number;
+  bestDistance: number;
+  title: string;
+  updatedAtMs: number;
+  isLocal?: boolean;
+}
+
+export function buildDisplayWeeklyLeaderboard(
+  remoteEntries: WeeklyLeaderboardRow[],
+  save: PersistentSaveData,
+  authUid: string | null,
+  weekKey = getCurrentWeekKey(),
+  localWeeklyDistanceOverride?: number,
+): DailyLeaderboardRow[] {
+  const localUid = authUid ?? 'local_runner';
+  const localPhoto = save.avatarSource === 'google' ? sanitizePhotoUrl(save.photoUrl) : '';
+  const localBest = Math.max(0, Math.round(save.bestDistance));
+  const localWeekly = Math.max(
+    0,
+    Math.round(localWeeklyDistanceOverride ?? save.todayDistance ?? 0),
+  );
+  const localTitle = getRunnerRankTitle(save.matchesWon, localBest);
+  const cleanLocalName = sanitizePlayerName(save.playerName);
+
+  const byUid = new Map<string, DailyLeaderboardRow>();
+
+  for (const entry of remoteEntries) {
+    if (!entry || !entry.uid || entry.weekKey !== weekKey) continue;
+    const isSelf = Boolean(authUid && entry.uid === authUid);
+    const existing = byUid.get(entry.uid);
+    const sanitized: DailyLeaderboardRow = {
+      entryId: entry.entryId,
+      uid: entry.uid,
+      dayKey: entry.weekKey,
+      playerName: sanitizePlayerName(entry.playerName),
+      avatarId: entry.avatarId,
+      photoUrl: entry.avatarSource === 'preset' ? '' : sanitizePhotoUrl(entry.photoUrl),
+      avatarSource: entry.avatarSource === 'google' || entry.avatarSource === 'preset' ? entry.avatarSource : undefined,
+      equippedAvatarId: typeof entry.equippedAvatarId === 'string' && entry.equippedAvatarId ? entry.equippedAvatarId : undefined,
+      equippedAvatarFrameId: typeof entry.equippedAvatarFrameId === 'string' && entry.equippedAvatarFrameId ? entry.equippedAvatarFrameId : undefined,
+      todayDistance: Math.max(0, Math.round(entry.weeklyDistance)),
+      bestDistance: Math.max(0, Math.round(entry.bestDistance)),
+      title: entry.title || getRunnerRankTitle(0, entry.bestDistance),
+      updatedAtMs: entry.updatedAtMs,
+      isLocal: isSelf,
+    };
+    if (!existing || sanitized.todayDistance >= existing.todayDistance) {
+      byUid.set(entry.uid, sanitized);
+    }
+  }
+
+  const existingLocal = byUid.get(localUid);
+  byUid.set(localUid, {
+    entryId: `${weekKey}_${localUid}`,
+    uid: localUid,
+    dayKey: weekKey,
+    playerName: cleanLocalName,
+    avatarId: save.avatarStyle,
+    photoUrl: localPhoto,
+    avatarSource: save.avatarSource,
+    equippedAvatarId: save.equippedAvatarId,
+    equippedAvatarFrameId: save.equippedAvatarFrameId,
+    todayDistance: Math.max(localWeekly, existingLocal?.todayDistance ?? 0),
     bestDistance: Math.max(localBest, existingLocal?.bestDistance ?? 0),
     title: localTitle,
     updatedAtMs: Date.now(),

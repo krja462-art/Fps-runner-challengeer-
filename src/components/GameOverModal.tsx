@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { Crown, Film, ShieldAlert, ShoppingBag, Skull, Trophy } from 'lucide-react';
+import { Check, Crown, Film, ShieldAlert, ShoppingBag, Skull, Trophy, UserPlus } from 'lucide-react';
 import { showNativeAdMobRewardedAd } from '../game/admobService';
 import { soundEngine } from '../game/audio';
 import { AD_REWARD_COINS } from '../game/economy';
+import { isFriendInList, type FriendEntry } from '../game/friends';
 import {
   computeLevelProgress,
   computeMatchEndSummary,
@@ -16,6 +17,9 @@ interface GameOverModalProps {
   stats: RunStats;
   save: PersistentSaveData;
   squadMatch: SquadMatchState;
+  localUid?: string;
+  friends?: FriendEntry[];
+  onAddFriend?: (entry: Partial<FriendEntry> & { friendName: string }) => void;
   onPlayAgain: () => void;
   onWatchAdCoins: () => void;
   onOpenShop: () => void;
@@ -88,12 +92,16 @@ function MatchPlayerSummaryCard({
   emptyLabel,
   localAvatarId,
   localFrameId,
+  isAlreadyFriend,
+  onAddFriend,
 }: {
   role: 'winner' | 'defeated';
   player: MatchEndPlayerCard | null;
   emptyLabel: string;
   localAvatarId?: string;
   localFrameId?: string;
+  isAlreadyFriend?: boolean;
+  onAddFriend?: (entry: Partial<FriendEntry> & { friendName: string }) => void;
 }) {
   const isWinner = role === 'winner';
   return (
@@ -145,6 +153,40 @@ function MatchPlayerSummaryCard({
             >
               {player.distance.toLocaleString()} M
             </span>
+            {!player.isLocal && onAddFriend && (
+              <button
+                type="button"
+                data-testid="result-add-friend-btn"
+                disabled={isAlreadyFriend}
+                onClick={() =>
+                  onAddFriend({
+                    friendUid: player.uid,
+                    friendName: player.playerName,
+                    avatarId: player.avatarStyle,
+                    photoUrl: player.photoUrl,
+                    equippedAvatarId: player.avatarCatalogId,
+                    equippedAvatarFrameId: player.frameId,
+                  })
+                }
+                className={`mt-1 self-start inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[9px] font-black uppercase tracking-wider whitespace-nowrap transition-colors ${
+                  isAlreadyFriend
+                    ? 'bg-emerald-950/75 border-emerald-400/50 text-emerald-300 cursor-default'
+                    : 'bg-cyan-500/20 hover:bg-cyan-400/35 border-cyan-300/70 text-cyan-200 cursor-pointer active:scale-95'
+                }`}
+              >
+                {isAlreadyFriend ? (
+                  <>
+                    <Check className="w-2.5 h-2.5 shrink-0" />
+                    <span>Friend</span>
+                  </>
+                ) : (
+                  <>
+                    <UserPlus className="w-2.5 h-2.5 shrink-0" />
+                    <span>Add Friend</span>
+                  </>
+                )}
+              </button>
+            )}
           </div>
         </>
       ) : (
@@ -174,6 +216,9 @@ export function GameOverModal({
   stats,
   save,
   squadMatch,
+  localUid,
+  friends = [],
+  onAddFriend,
   onPlayAgain,
   onWatchAdCoins,
   onOpenShop,
@@ -193,6 +238,9 @@ export function GameOverModal({
     localPlayerName: save.playerName,
     localAvatarStyle: save.avatarStyle,
     localPhotoUrl,
+    localUid,
+    localAvatarCatalogId: save.equippedAvatarId,
+    localFrameId: save.equippedAvatarFrameId,
   });
   const isVictory = summary.outcome === 'victory';
   const levelProgress = computeLevelProgress(save.totalDistance);
@@ -485,7 +533,9 @@ export function GameOverModal({
 
               <div className="text-xs sm:text-sm font-black uppercase tracking-wide text-white tabular-nums">
                 DISTANCE:{' '}
-                <span className="text-amber-200">{stats.distance.toLocaleString()} M</span>
+                <span data-testid="gameover-distance" className="text-amber-200">
+                  {summary.realLocalDistance.toLocaleString()} M
+                </span>
               </div>
 
               <div className="text-xs sm:text-sm font-black uppercase tracking-wide text-white tabular-nums">
@@ -512,6 +562,12 @@ export function GameOverModal({
               emptyLabel="1V1 WINNER"
               localAvatarId={save.equippedAvatarId}
               localFrameId={save.equippedAvatarFrameId}
+              isAlreadyFriend={Boolean(
+                summary.winner &&
+                  !summary.winner.isLocal &&
+                  isFriendInList(friends, summary.winner.uid || summary.winner.playerName),
+              )}
+              onAddFriend={onAddFriend}
             />
             <MatchPlayerSummaryCard
               role="defeated"
@@ -519,6 +575,12 @@ export function GameOverModal({
               emptyLabel="DEFEATED"
               localAvatarId={save.equippedAvatarId}
               localFrameId={save.equippedAvatarFrameId}
+              isAlreadyFriend={Boolean(
+                summary.defeated &&
+                  !summary.defeated.isLocal &&
+                  isFriendInList(friends, summary.defeated.uid || summary.defeated.playerName),
+              )}
+              onAddFriend={onAddFriend}
             />
           </div>
 

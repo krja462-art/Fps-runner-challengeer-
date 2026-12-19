@@ -1661,20 +1661,23 @@ export function getSprintCameraMotion(
   const cosStride = Math.cos(stride);
   // Steep asymmetric foot-plant impact spike (hits sharply twice per full L/R cycle)
   const rawStrike = Math.abs(sinStride);
-  const footPlantStrike = Math.pow(rawStrike, 1.95);
-  // Subtle natural left/right foot dominance asymmetry (~6%) so steps never feel robotic
-  const footAsymmetry = 1 + 0.06 * sinStride;
-  const footImpactBounce = -footPlantStrike * footAsymmetry * 0.084 * strideAmp;
+  const footPlantStrike = Math.pow(rawStrike, 2.15);
+  // Natural left/right foot dominance asymmetry (~8%) so strides feel organically human
+  const footAsymmetry = 1 + 0.08 * sinStride;
+  const footImpactBounce = -footPlantStrike * footAsymmetry * 0.102 * strideAmp;
   // Elastic knee-rebound & mid-flight stride lift slightly trailing the heel strike
   const strideLift =
-    (Math.sin(p.bobPhase - 0.48) * 0.029 + Math.sin(p.bobPhase * 2 - 1.0) * 0.006) * strideAmp;
+    (Math.sin(p.bobPhase - 0.52) * 0.036 + Math.sin(p.bobPhase * 2 - 1.08) * 0.0085) * strideAmp;
   // Natural pelvic lateral weight shift + slight torso counter-sway on each planted foot
   const lateralSway =
-    (cosStride * 0.06 + Math.sin(stride * 3) * 0.0055) * strideAmp;
-  // Subtle organic breathing micro-motion even during brief glides/crouches
-  const breathY = p.alive ? Math.sin(timeSec * 3.1) * 0.0045 : 0;
-  // Grounded knee-compression shock absorption on jump landing
-  const landingDip = -p.landingImpulse * 0.195;
+    (cosStride * 0.072 + Math.sin(stride * 3 + 0.25) * 0.008) * strideAmp;
+  // Slow non-periodic organic breathing & stabilizer float so the lens feels hand-held / chest-rigged
+  const breathY = p.alive
+    ? (Math.sin(timeSec * 2.71) * 0.0045 + Math.cos(timeSec * 1.63 + 0.7) * 0.0022)
+    : 0;
+  // Weighted grounded knee-compression shock absorption + subtle elastic rebound on jump landing
+  const clampedLanding = Math.max(0, Math.min(1.5, p.landingImpulse));
+  const landingDip = -clampedLanding * (0.245 + clampedLanding * 0.045);
 
   // Air arc pitch + realistic human parkour vault lean-in/push-off + real athletic hip-slide
   let vaultPitch = 0;
@@ -1686,18 +1689,18 @@ export function getSprintCameraMotion(
     // Slight forward look-down as hand plants onto barrier, then athletic upward push-off lift
     vaultPitch =
       vp < 0.45
-        ? -0.074 * Math.sin((vp / 0.45) * Math.PI)
-        : 0.048 * Math.sin(((vp - 0.45) / 0.55) * Math.PI);
+        ? -0.078 * Math.sin((vp / 0.45) * Math.PI)
+        : 0.052 * Math.sin(((vp - 0.45) / 0.55) * Math.PI);
     vaultDipY =
       vp < 0.4
-        ? -0.064 * Math.sin((vp / 0.4) * Math.PI)
-        : 0.046 * Math.sin(((vp - 0.4) / 0.6) * Math.PI);
+        ? -0.072 * Math.sin((vp / 0.4) * Math.PI)
+        : 0.05 * Math.sin(((vp - 0.4) / 0.6) * Math.PI);
     if (p.vaultStyle === 'speed_left') {
-      vaultRoll = 0.105 * plantWave;
+      vaultRoll = 0.112 * plantWave;
     } else if (p.vaultStyle === 'speed_right') {
-      vaultRoll = -0.105 * plantWave;
+      vaultRoll = -0.112 * plantWave;
     } else if (p.vaultStyle === 'kong' || p.vaultStyle === 'dash_vault') {
-      vaultPitch -= 0.034 * plantWave;
+      vaultPitch -= 0.038 * plantWave;
     }
   }
 
@@ -1709,54 +1712,65 @@ export function getSprintCameraMotion(
     const vyNorm = Math.max(-1, Math.min(1, p.vy / JUMP_VELOCITY));
     const apexMask = 1 - Math.min(1, Math.abs(vyNorm) * 1.35);
     airPitch = p.isFastFalling
-      ? -0.105
+      ? -0.112
       : vyNorm > 0
-        ? vyNorm * 0.088
-        : vyNorm * 0.072;
-    airRoll = (p.jumpSide || 1) * (0.040 * apexMask + 0.022 * vyNorm);
+        ? vyNorm * 0.094
+        : vyNorm * 0.078;
+    airRoll = (p.jumpSide || 1) * (0.044 * apexMask + 0.025 * vyNorm);
   }
 
-  // Real professional athletic hip-slide: lean cleanly onto one hip with clear forward sightline + speed-scaled tarmac skid texture
+  // Real professional athletic hip-slide: lean cleanly onto one hip with organic tarmac grit micro-vibration
   const slideDir = p.slideSide || -1;
-  const slidePitch = p.slideBlend * 0.095;
-  const slideRoll = p.slideBlend * slideDir * -0.168;
-  const slideRumbleAmp = p.alive && p.isGrounded && p.slideBlend > 0.1 ? p.slideBlend * (0.85 + Math.min(1, speedRatio) * 0.58) : 0;
+  const slidePitch = p.slideBlend * 0.098;
+  const slideRoll = p.slideBlend * slideDir * -0.174;
+  const slideRumbleAmp =
+    p.alive && p.isGrounded && p.slideBlend > 0.1
+      ? p.slideBlend * (0.95 + Math.min(1, speedRatio) * 0.68)
+      : 0;
   const slideSkidX =
     slideRumbleAmp > 0
-      ? (Math.sin(timeSec * 42.3) * 0.62 + Math.cos(timeSec * 68.1) * 0.38) * 0.0175 * slideRumbleAmp
+      ? (Math.sin(timeSec * 31.7 + 0.4) * 0.48 +
+          Math.cos(timeSec * 57.3 + 1.2) * 0.34 +
+          Math.sin(timeSec * 83.9 + 2.1) * 0.18) *
+        0.0225 *
+        slideRumbleAmp
       : 0;
   const slideSkidY =
     slideRumbleAmp > 0
-      ? (Math.cos(timeSec * 53.7) * 0.65 + Math.sin(timeSec * 84.4) * 0.35) * 0.0145 * slideRumbleAmp
+      ? (Math.cos(timeSec * 41.3 + 0.9) * 0.52 +
+          Math.sin(timeSec * 67.1 + 1.7) * 0.30 +
+          Math.cos(timeSec * 97.4 + 0.3) * 0.18) *
+        0.0185 *
+        slideRumbleAmp
       : 0;
 
   // Hoverboard smooth magnetic floating sway
   const boardFloatY =
     p.alive && p.hoverboardTimer > 0 && p.isGrounded
-      ? Math.sin(timeSec * 4.8) * 0.022
+      ? Math.sin(timeSec * 4.4) * 0.021 + Math.cos(timeSec * 2.1) * 0.006
       : 0;
 
   // Real human jump takeoff upward plantar spring push-off + athletic slide stand-up push recovery
   const clampedTakeoff = Math.min(1, Math.max(0, p.jumpTakeoffImpulse));
   const takeoffSpringY =
     clampedTakeoff > 0
-      ? Math.sin(clampedTakeoff * Math.PI) * 0.064 + (1 - clampedTakeoff) * 0.022
+      ? Math.sin(clampedTakeoff * Math.PI) * 0.072 + (1 - clampedTakeoff) * 0.026
       : 0;
   const slideRecoveryLiftY =
     p.slideRecoveryTimer > 0
-      ? Math.sin((p.slideRecoveryTimer / 0.28) * Math.PI) * 0.064
+      ? Math.sin((p.slideRecoveryTimer / 0.28) * Math.PI) * 0.068
       : 0;
   const slideRecoveryPitch =
     p.slideRecoveryTimer > 0
-      ? Math.sin((p.slideRecoveryTimer / 0.28) * Math.PI) * -0.044
+      ? Math.sin((p.slideRecoveryTimer / 0.28) * Math.PI) * -0.048
       : 0;
 
-  const landingNod = -(p.landingPitchKick || p.landingImpulse) * 0.082;
+  const landingNod = -(p.landingPitchKick || clampedLanding) * 0.105;
   // Crisp heel-strike head nod + progressive athletic forward sprint lean + nitro aerodynamic tuck
   const sprintHeadNod =
-    (Math.sin(p.bobPhase - 0.28) * 0.0175 - footPlantStrike * footAsymmetry * 0.0115) * strideAmp;
+    (Math.sin(p.bobPhase - 0.32) * 0.021 - footPlantStrike * footAsymmetry * 0.0165) * strideAmp;
   const sprintForwardLean = sprinting
-    ? -0.0115 * Math.min(1, speedRatio) - (p.nitroSpeedBlend || 0) * 0.016
+    ? -0.0125 * Math.min(1, speedRatio) - (p.nitroSpeedBlend || 0) * 0.018
     : 0;
   const pitchOffset =
     sprintHeadNod +
@@ -1768,56 +1782,71 @@ export function getSprintCameraMotion(
     slideRecoveryPitch;
   // Counter-phase shoulder roll coupled with subtle heel-strike torque impulse
   const rollOffset =
-    (cosStride * 0.0265 + sinStride * footPlantStrike * 0.0065) * strideAmp +
+    (cosStride * 0.031 + sinStride * footPlantStrike * 0.0095) * strideAmp +
     airRoll +
     slideRoll +
     vaultRoll;
 
-  // Organic multi-axis athletic head-cam motion:
-  // Smooth lower-frequency road/wind cadence + heel-strike ground-contact impulse so high speed feels
-  // powerfully grounded and silky smooth (never high-frequency buzzy jitter that mimics lag).
+  // Organic non-periodic action-cam / GoPro motion:
+  // Incommensurate low/mid-frequency wind & tarmac harmonics modulated by a slow breathing envelope
+  // and each heel-strike plant so high-speed running feels powerfully visceral and cinema-real.
   const traumaSq = p.trauma * p.trauma;
   const clampedSpeedShake = p.alive ? Math.max(0, Math.min(1, screenShakeIntensity)) : 0;
   const footStepPulse = sprinting
-    ? 0.62 + Math.pow(rawStrike, 2.2) * 0.78
+    ? 0.58 + Math.pow(rawStrike, 2.1) * 0.92
     : p.slideBlend > 0.15
-      ? 0.85
-      : 0.58;
-  const nitroBoostAmp = 1 + (p.nitroSpeedBlend || 0) * 0.32;
-  const totalShakeLevel = clampedSpeedShake * footStepPulse * nitroBoostAmp;
+      ? 0.92
+      : 0.54;
+  const windGustEnvelope =
+    0.84 + 0.16 * Math.sin(timeSec * 1.93 + 0.4) * Math.cos(timeSec * 0.87 + 1.1);
+  const nitroBoostAmp = 1 + (p.nitroSpeedBlend || 0) * 0.38;
+  const totalShakeLevel = clampedSpeedShake * footStepPulse * windGustEnvelope * nitroBoostAmp;
 
+  // Slow weighted road drift + crisp mid-frequency step/wind shock (avoids repetitive buzz)
   const speedShakeX =
     totalShakeLevel > 0
-      ? (Math.sin(timeSec * 14.3 + 0.4) * 0.54 +
-          Math.sin(timeSec * 23.7 + 1.9) * 0.30 +
-          Math.sin(timeSec * 37.1 + 0.8) * 0.16) *
-        0.029 *
+      ? (Math.sin(timeSec * 9.73 + 0.4) * 0.46 +
+          Math.sin(timeSec * 19.17 + 1.9) * 0.31 +
+          Math.cos(timeSec * 31.41 + 0.8) * 0.16 +
+          Math.sin(timeSec * 47.29 + 2.3) * 0.07) *
+        0.036 *
         totalShakeLevel
       : 0;
   const speedShakeY =
     totalShakeLevel > 0
-      ? (Math.cos(timeSec * 16.9 + 0.3) * 0.55 +
-          Math.cos(timeSec * 29.3 + 1.4) * 0.29 +
-          Math.sin(timeSec * 41.7 + 2.1) * 0.16) *
-        0.027 *
+      ? (Math.cos(timeSec * 11.29 + 0.3) * 0.48 +
+          Math.cos(timeSec * 22.83 + 1.4) * 0.30 +
+          Math.sin(timeSec * 36.13 + 2.1) * 0.15 +
+          Math.cos(timeSec * 53.67 + 0.6) * 0.07) *
+        0.034 *
         totalShakeLevel
       : 0;
   const speedShakeRoll =
     totalShakeLevel > 0
-      ? (Math.sin(timeSec * 13.7 + 0.6) * 0.62 +
-          Math.cos(timeSec * 24.9 + 1.7) * 0.26 +
-          Math.sin(timeSec * 39.2) * 0.12) *
-        0.0125 *
+      ? (Math.sin(timeSec * 8.47 + 0.6) * 0.54 +
+          Math.cos(timeSec * 17.63 + 1.7) * 0.30 +
+          Math.sin(timeSec * 29.91 + 0.2) * 0.16) *
+        0.0165 *
         totalShakeLevel
       : 0;
 
-  // Heavy directional trauma jolt (impacts, hard landings, near-miss shockwaves, nitro smashes)
+  // Heavy weighted directional trauma jolt (impacts, hard landings, near-miss shockwaves, nitro smashes)
   const traumaX =
-    (Math.sin(timeSec * 43.7) * 0.65 + Math.cos(timeSec * 76.3 + 0.9) * 0.35) * 0.19 * traumaSq;
+    (Math.sin(timeSec * 37.9 + 0.3) * 0.56 +
+      Math.cos(timeSec * 61.3 + 1.1) * 0.30 +
+      Math.sin(timeSec * 89.7 + 2.0) * 0.14) *
+    0.215 *
+    traumaSq;
   const traumaY =
-    (Math.cos(timeSec * 51.9 + 0.4) * 0.65 + Math.sin(timeSec * 88.1) * 0.35) * 0.18 * traumaSq;
+    (Math.cos(timeSec * 43.1 + 0.5) * 0.56 +
+      Math.sin(timeSec * 71.9 + 1.4) * 0.30 +
+      Math.cos(timeSec * 97.3 + 0.8) * 0.14) *
+    0.205 *
+    traumaSq;
   const traumaRoll =
-    (Math.sin(timeSec * 38.3 + 0.7) * 0.7 + Math.cos(timeSec * 64.9) * 0.3) * 0.058 * traumaSq;
+    (Math.sin(timeSec * 31.7 + 0.7) * 0.62 + Math.cos(timeSec * 54.9 + 1.2) * 0.38) *
+    0.068 *
+    traumaSq;
 
   return {
     offsetX: lateralSway + slideSkidX,

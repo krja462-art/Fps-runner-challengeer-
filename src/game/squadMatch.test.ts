@@ -426,4 +426,45 @@ test('createSquadRoster, stepSquadMatch, and computeMatchEndSummary preserve rea
   assert.equal(summary.defeated?.frameId, 'frame_dragon_scale');
 });
 
+test('computeMatchEndSummary reconciles realLocalDistance between stats and live roster member', () => {
+  const remoteRival: RemoteSquadMember = {
+    memberId: 'u_rival_dist',
+    uid: 'u_rival_dist',
+    team: 'bravo',
+    slot: 1,
+    playerName: 'RIVAL_X',
+    title: 'Neon Runner',
+    avatarId: 'robot',
+    photoUrl: '',
+    distance: 420,
+    alive: false,
+    ready: true,
+  };
+
+  let roster = createSquadRoster({
+    matchId: 'm_real_dist',
+    userUid: 'u_me_dist',
+    userTeam: 'alpha',
+    userSlot: 1,
+    userName: 'KARTIK',
+    userAvatar: 'human',
+    remoteMembers: [remoteRival],
+  });
+  roster = stepSquadMatch(roster, 0.2, 685, true, [remoteRival]);
+
+  const summary = computeMatchEndSummary({
+    squadMatch: roster,
+    distance: 0, // simulate stale 0 distance passed from old snapshot
+    coinsEarned: 50,
+    localPlayerName: 'KARTIK',
+    localAvatarStyle: 'human',
+    localPhotoUrl: '',
+    localUid: 'u_me_dist',
+  });
+  assert.equal(summary.realLocalDistance, 685);
+  assert.equal(summary.winner?.distance, 685);
+  assert.equal(summary.defeated?.uid, 'u_rival_dist');
+});
+
+
 

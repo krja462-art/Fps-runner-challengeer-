@@ -2,12 +2,14 @@ import React, { useEffect, useState } from 'react';
 import type { User } from 'firebase/auth';
 import {
   Award,
+  Bell,
   Gift,
   MessageSquare,
   Pencil,
   Settings,
   ShoppingBag,
   Trophy,
+  Users,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -40,7 +42,9 @@ import { HardAchievementBadgeStrip } from './HardAchievementBadgeStrip';
 import { LobbyAchievementUnlockOverlay } from './LobbyAchievementUnlockOverlay';
 import { LobbyLevelUpOverlay } from './LobbyLevelUpOverlay';
 import { DailyLeaderboardModal, LobbyChatPanel, type ChatChannelTab } from './LobbyCommunityDrawer';
+import { FriendsListModal, NotificationsModal } from './LobbySocialModals';
 import { ProfileModal, SettingsModal, type ProfileTab } from './ProfileSettingsModals';
+import type { FriendEntry, LobbyNotificationItem } from '../game/friends';
 import lobbyMetroBackdropImg from '../assets/images/lobby_metro_backdrop_1796398259719.jpg';
 
 interface TitleScreenProps {
@@ -55,6 +59,10 @@ interface TitleScreenProps {
   inviteBusy: boolean;
   inviteFeedback: string | null;
   leaderboardEntries: DailyLeaderboardRow[];
+  weeklyLeaderboardEntries?: DailyLeaderboardRow[];
+  weekKey?: string;
+  friends?: FriendEntry[];
+  notifications?: LobbyNotificationItem[];
   onSignIn: () => void;
   onSignOut: () => void;
   onReturnToLogin?: () => void;
@@ -74,9 +82,13 @@ interface TitleScreenProps {
   onCreate1v1Invite: (channelTab: ChatChannelTab) => Promise<void> | void;
   onJoin1v1Room: (roomCode: string) => Promise<void> | void;
   onCancelHostedRoom: (roomCode: string) => Promise<void> | void;
+  onAddFriend?: (entry: Partial<FriendEntry> & { friendName: string }) => void;
+  onRemoveFriend?: (friendUid: string) => void;
+  onChallengeFriend?: (friend: FriendEntry) => void;
+  onDismissNotification?: (id: string) => void;
 }
 
-type ActivePanel = 'profile' | 'settings' | 'leaderboard' | 'chat' | null;
+type ActivePanel = 'profile' | 'settings' | 'leaderboard' | 'chat' | 'friends' | 'notifications' | null;
 
 export function TitleScreen({
   save,
@@ -90,6 +102,10 @@ export function TitleScreen({
   inviteBusy,
   inviteFeedback,
   leaderboardEntries,
+  weeklyLeaderboardEntries,
+  weekKey,
+  friends = [],
+  notifications = [],
   onSignIn,
   onSignOut,
   onReturnToLogin,
@@ -105,6 +121,10 @@ export function TitleScreen({
   onCreate1v1Invite,
   onJoin1v1Room,
   onCancelHostedRoom,
+  onAddFriend,
+  onRemoveFriend,
+  onChallengeFriend,
+  onDismissNotification,
 }: TitleScreenProps) {
   const activeDifficultyMode: DifficultyMode = save.difficultyMode ?? 'auto';
   const effectiveDifficulty = resolveEffectiveDifficulty(save);
@@ -210,7 +230,7 @@ export function TitleScreen({
               e.currentTarget.blur();
               togglePanel('profile');
             }}
-            className="pointer-events-auto flex-1 sm:flex-initial max-w-[54vw] sm:max-w-[300px] overflow-hidden flex items-center gap-1.5 sm:gap-2.5 px-2 py-1.5 sm:px-3 sm:py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/40 hover:border-white/75 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_8px_24px_rgba(0,0,0,0.52)] transition-colors text-left cursor-pointer group min-w-0"
+            className="pointer-events-auto flex-1 sm:flex-initial max-w-[54vw] sm:max-w-[300px] flex items-center gap-1.5 sm:gap-2.5 px-2 py-1.5 sm:px-3 sm:py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/40 hover:border-white/75 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_8px_24px_rgba(0,0,0,0.52)] transition-colors text-left cursor-pointer group min-w-0"
           >
             <PlayerAvatarSvg
               className="w-9 h-9 sm:w-12 sm:h-12 shrink-0"
@@ -296,6 +316,31 @@ export function TitleScreen({
                   aria-hidden="true"
                   className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-300 border border-slate-950 shadow-[0_0_8px_rgba(250,204,21,0.9)]"
                 />
+              )}
+            </button>
+            <button
+              type="button"
+              data-testid="notifications-toggle-btn"
+              aria-label={`Notifications (${notifications.length})`}
+              aria-pressed={activePanel === 'notifications'}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                togglePanel('notifications');
+              }}
+              className={`relative flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-xl border shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_8px_24px_rgba(0,0,0,0.52)] transition-colors cursor-pointer shrink-0 ${
+                activePanel === 'notifications'
+                  ? 'bg-cyan-400/30 border-cyan-200 text-white'
+                  : 'bg-white/15 hover:bg-white/25 border-white/40 hover:border-white/75 text-white'
+              }`}
+            >
+              <Bell className="w-4 h-4 sm:w-5 sm:h-5 text-amber-200 drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]" />
+              {notifications.length > 0 && (
+                <span
+                  data-testid="notifications-count-badge"
+                  className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 border border-slate-950 text-[9px] font-black text-white flex items-center justify-center tabular-nums"
+                >
+                  {notifications.length > 9 ? '9+' : notifications.length}
+                </span>
               )}
             </button>
             <button
@@ -542,8 +587,31 @@ export function TitleScreen({
           </button>
         </div>
 
-        {/* Bottom-Right (Desktop) / Full-Width 2-Col Row (Portrait): CHAT & LEADERBOARD */}
-        <div className="order-2 sm:order-3 pointer-events-auto w-full grid grid-cols-2 gap-2 sm:flex sm:flex-col sm:w-auto sm:min-w-[196px] sm:justify-self-end">
+        {/* Bottom-Right (Desktop) / 3-Col Row (Portrait): FRIENDS, CHAT & LEADERBOARD */}
+        <div className="order-2 sm:order-3 pointer-events-auto w-full grid grid-cols-3 gap-1.5 sm:flex sm:flex-col sm:w-auto sm:min-w-[196px] sm:justify-self-end">
+          <button
+            type="button"
+            data-testid="friends-toggle-btn"
+            aria-pressed={activePanel === 'friends'}
+            onClick={(e) => {
+              e.currentTarget.blur();
+              togglePanel('friends');
+            }}
+            className={`px-2 sm:px-4 py-2.5 rounded-xl border font-black uppercase tracking-wide text-[11px] sm:text-xs [text-shadow:0_1px_4px_rgba(0,0,0,0.9)] shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_8px_22px_rgba(0,0,0,0.55)] flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+              activePanel === 'friends'
+                ? 'bg-cyan-400/30 border-cyan-200 text-white'
+                : 'bg-white/15 hover:bg-white/25 border-white/40 hover:border-white/75 text-white'
+            }`}
+          >
+            <Users className="w-3.5 h-3.5 text-cyan-200 drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)] shrink-0" />
+            <span>FRIENDS</span>
+            {friends.length > 0 && (
+              <span className="px-1 py-0.5 rounded text-[9px] font-black [text-shadow:none] bg-cyan-400/25 text-cyan-100 border border-cyan-300/40 tabular-nums shrink-0">
+                {friends.length}
+              </span>
+            )}
+          </button>
+
           <button
             type="button"
             data-testid="chat-toggle-btn"
@@ -552,7 +620,7 @@ export function TitleScreen({
               e.currentTarget.blur();
               togglePanel('chat');
             }}
-            className={`relative px-3 py-2.5 sm:px-4 rounded-xl border font-black uppercase tracking-wider text-xs [text-shadow:0_1px_4px_rgba(0,0,0,0.9)] shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_8px_22px_rgba(0,0,0,0.55)] flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+            className={`relative px-2 sm:px-4 py-2.5 rounded-xl border font-black uppercase tracking-wider text-[11px] sm:text-xs [text-shadow:0_1px_4px_rgba(0,0,0,0.9)] shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_8px_22px_rgba(0,0,0,0.55)] flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
               activePanel === 'chat'
                 ? 'bg-white/30 border-white text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_0_20px_rgba(255,255,255,0.28)]'
                 : 'bg-white/15 hover:bg-white/25 border-white/40 hover:border-white/75 text-white'
@@ -578,14 +646,14 @@ export function TitleScreen({
               e.currentTarget.blur();
               togglePanel('leaderboard');
             }}
-            className={`px-3 py-2.5 sm:px-4 rounded-xl border font-black uppercase tracking-wider text-xs [text-shadow:0_1px_4px_rgba(0,0,0,0.9)] shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_8px_22px_rgba(0,0,0,0.55)] flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+            className={`px-2 sm:px-4 py-2.5 rounded-xl border font-black uppercase tracking-wider text-[11px] sm:text-xs [text-shadow:0_1px_4px_rgba(0,0,0,0.9)] shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_8px_22px_rgba(0,0,0,0.55)] flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
               activePanel === 'leaderboard'
                 ? 'bg-white/30 border-white text-white'
                 : 'bg-white/15 hover:bg-white/25 border-white/40 hover:border-white/75 text-white'
             }`}
           >
             <Trophy className="w-3.5 h-3.5 text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)] shrink-0" />
-            <span>LEADERBOARD</span>
+            <span className="truncate">RANKS</span>
           </button>
         </div>
       </div>
@@ -632,6 +700,8 @@ export function TitleScreen({
           sending={sendingChat}
           muted={save.muted}
           inviteRoomsByCode={inviteRoomsByCode}
+          leaderboardEntries={leaderboardEntries}
+          friends={friends}
           hostedRoomCode={hostedRoomCode}
           inviteBusy={inviteBusy}
           inviteFeedback={inviteFeedback}
@@ -640,6 +710,7 @@ export function TitleScreen({
           onCreate1v1Invite={onCreate1v1Invite}
           onJoin1v1Room={onJoin1v1Room}
           onCancelHostedRoom={onCancelHostedRoom}
+          onAddFriend={onAddFriend}
           onSignIn={onSignIn}
           onClose={() => setActivePanel(null)}
         />
@@ -649,10 +720,43 @@ export function TitleScreen({
       {activePanel === 'leaderboard' && (
         <DailyLeaderboardModal
           entries={leaderboardEntries}
+          weeklyEntries={weeklyLeaderboardEntries}
           save={save}
           todayDateKey={save.todayDateKey}
+          weekKey={weekKey}
           authUser={authUser}
           onSignIn={onSignIn}
+          onClose={() => setActivePanel(null)}
+        />
+      )}
+
+      {/* Notifications Drawer (Invites + Daily Rewards + Friend Alerts) */}
+      {activePanel === 'notifications' && (
+        <NotificationsModal
+          notifications={notifications}
+          onAcceptInvite={(roomCode) => void onJoin1v1Room(roomCode)}
+          onOpenDailyReward={onOpenDailyReward}
+          onOpenFriends={() => setActivePanel('friends')}
+          onDismissNotification={(id) => onDismissNotification?.(id)}
+          onClose={() => setActivePanel(null)}
+        />
+      )}
+
+      {/* Friends List Modal (Live Avatar/Frame + Add Friend + 1v1 Challenge Invite) */}
+      {activePanel === 'friends' && (
+        <FriendsListModal
+          save={save}
+          friends={friends}
+          leaderboardEntries={leaderboardEntries}
+          chatMessages={chatMessages}
+          selfUid={authUser?.uid ?? 'local_guest'}
+          inviteBusy={inviteBusy}
+          onAddFriend={(entry) => onAddFriend?.(entry)}
+          onRemoveFriend={(uid) => onRemoveFriend?.(uid)}
+          onChallengeFriend={(friend) => {
+            onChallengeFriend?.(friend);
+            setActivePanel('chat');
+          }}
           onClose={() => setActivePanel(null)}
         />
       )}

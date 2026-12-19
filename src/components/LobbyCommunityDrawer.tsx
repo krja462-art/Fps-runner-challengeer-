@@ -40,16 +40,31 @@ import {
   normalizeRoomCode,
   type InviteRoomRecord,
 } from '../game/inviteRooms';
+import {
+  getNextDailyResetLabel,
+  getNextWeeklyResetLabel,
+} from '../game/economy';
+import { isFriendInList, type FriendEntry } from '../game/friends';
 import { AVATAR_FRAMES, AVATAR_ITEMS } from '../game/avatarCatalog';
 import { computeLevelProgress } from '../game/squadMatch';
 import type { PersistentSaveData } from '../game/types';
 import { GoogleMarkSvg, PlayerAvatarSvg } from './GameIcons';
 import { HardAchievementBadgeStrip } from './HardAchievementBadgeStrip';
 
+interface LiveVisualEntry {
+  avatarId?: string;
+  frameId?: string;
+  photoUrl?: string;
+  avatarSource?: 'google' | 'preset';
+}
+
 function resolveCommunityAvatarAndFrame(
   seedKey: string,
   isLocal: boolean,
   save: PersistentSaveData,
+  liveEntry?: LiveVisualEntry | null,
+  explicitAvatarId?: string,
+  explicitFrameId?: string,
   podiumRank?: 1 | 2 | 3,
 ): { avatarId: string; frameId: string } {
   if (isLocal) {
@@ -57,6 +72,11 @@ function resolveCommunityAvatarAndFrame(
       avatarId: save.equippedAvatarId,
       frameId: save.equippedAvatarFrameId,
     };
+  }
+  const liveAvatar = liveEntry?.avatarId || explicitAvatarId;
+  const liveFrame = liveEntry?.frameId || explicitFrameId;
+  if (liveAvatar && liveFrame) {
+    return { avatarId: liveAvatar, frameId: liveFrame };
   }
   let hash = 0;
   for (let i = 0; i < seedKey.length; i++) {
@@ -73,9 +93,25 @@ function resolveCommunityAvatarAndFrame(
           ? AVATAR_FRAMES[Math.max(0, frameCount - 5)]
           : AVATAR_FRAMES[(hash >>> 3) % frameCount];
   return {
-    avatarId: avatarItem.id,
-    frameId: frameItem.id,
+    avatarId: liveAvatar || avatarItem.id,
+    frameId: liveFrame || frameItem.id,
   };
+}
+
+function resolveLivePhotoUrl(
+  isLocal: boolean,
+  save: PersistentSaveData,
+  liveEntry?: LiveVisualEntry | null,
+  fallbackPhotoUrl = '',
+  fallbackSource?: 'google' | 'preset',
+): string {
+  if (isLocal) {
+    return save.avatarSource === 'google' ? save.photoUrl : '';
+  }
+  if (liveEntry?.avatarSource === 'preset') return '';
+  if (liveEntry?.avatarSource === 'google' && liveEntry.photoUrl) return liveEntry.photoUrl;
+  if (fallbackSource === 'preset') return '';
+  return fallbackPhotoUrl || '';
 }
 
 export type ChatChannelTab = 'world' | 'team' | 'friends';
@@ -91,6 +127,8 @@ interface LobbyChatPanelProps {
   sending: boolean;
   muted?: boolean;
   inviteRoomsByCode?: Record<string, InviteRoomRecord>;
+  leaderboardEntries?: DailyLeaderboardRow[];
+  friends?: FriendEntry[];
   hostedRoomCode?: string | null;
   inviteBusy?: boolean;
   inviteFeedback?: string | null;
@@ -99,6 +137,7 @@ interface LobbyChatPanelProps {
   onCreate1v1Invite?: (channelTab: ChatChannelTab) => Promise<void> | void;
   onJoin1v1Room?: (roomCode: string) => Promise<void> | void;
   onCancelHostedRoom?: (roomCode: string) => Promise<void> | void;
+  onAddFriend?: (entry: Partial<FriendEntry> & { friendName: string }) => void;
   onSignIn: () => void;
   onClose: () => void;
 }
@@ -138,6 +177,8 @@ export function LobbyChatPanel({
   sending,
   muted = false,
   inviteRoomsByCode = {},
+  leaderboardEntries = [],
+  friends = [],
   hostedRoomCode = null,
   inviteBusy = false,
   inviteFeedback = null,
@@ -146,9 +187,46 @@ export function LobbyChatPanel({
   onCreate1v1Invite,
   onJoin1v1Room,
   onCancelHostedRoom,
+  onAddFriend,
   onSignIn,
   onClose,
 }: LobbyChatPanelProps) {
+  const liveVisualByUid = useMemo(() => {
+    const map = new Map<string, LiveVisualEntry>();
+    for (const room of Object.values(inviteRoomsByCode)) {
+      if (!room) continue;
+      if (room.hostUid && (room.hostEquippedAvatarId || room.hostEquippedAvatarFrameId)) {
+        map.set(room.hostUid, {
+          avatarId: room.hostEquippedAvatarId,
+          frameId: room.hostEquippedAvatarFrameId,
+          photoUrl: room.hostPhotoUrl,
+          avatarSource: room.hostAvatarSource,
+        });
+      }
+      if (room.guestUid && (room.guestEquippedAvatarId || room.guestEquippedAvatarFrameId)) {
+        map.set(room.guestUid, {
+          avatarId: room.guestEquippedAvatarId,
+          frameId: room.guestEquippedAvatarFrameId,
+          photoUrl: room.guestPhotoUrl,
+          avatarSource: room.guestAvatarSource,
+        });
+      }
+    }
+    // Live leaderboard entries (subscribed via onSnapshot) take highest priority for real-time equip sync!
+    for (const row of leaderboardEntries) {
+      if (!row?.uid) continue;
+      if (row.equippedAvatarId || row.equippedAvatarFrameId || row.avatarSource) {
+        map.set(row.uid, {
+          avatarId: row.equippedAvatarId,
+          frameId: row.equippedAvatarFrameId,
+          photoUrl: row.photoUrl,
+          avatarSource: row.avatarSource,
+        });
+      }
+    }
+    return map;
+  }, [inviteRoomsByCode, leaderboardEntries]);
+
   const [draft, setDraft] = useState('');
   const [roomCodeInput, setRoomCodeInput] = useState('');
   const [joiningRoomCode, setJoiningRoomCode] = useState<string | null>(null);
@@ -332,6 +410,12 @@ export function LobbyChatPanel({
             <h2 className="mt-0.5 text-xl sm:text-3xl font-black uppercase tracking-[0.08em] bg-gradient-to-b from-white via-slate-200 to-slate-400 bg-clip-text text-transparent drop-shadow-[0_4px_12px_rgba(0,0,0,0.95)]">
               COMMUNICATIONS
             </h2>
+            <span
+              data-testid="chat-auto-clear-hint"
+              className="mt-1 text-[10px] font-bold uppercase tracking-[0.14em] text-cyan-200/75 whitespace-nowrap"
+            >
+              Auto-clears every 24h · Live sync
+            </span>
           </div>
 
           <div className="absolute right-0 top-0 flex flex-col gap-1.5">
@@ -609,10 +693,14 @@ export function LobbyChatPanel({
                           </span>
                         )}
                         {(() => {
+                          const liveEntry = liveVisualByUid.get(msg.uid);
                           const visual = resolveCommunityAvatarAndFrame(
                             msg.uid || msg.senderName,
                             isSelf,
                             save,
+                            liveEntry,
+                            msg.senderEquippedAvatarId || roomDoc?.hostEquippedAvatarId,
+                            msg.senderEquippedAvatarFrameId || roomDoc?.hostEquippedAvatarFrameId,
                           );
                           return (
                             <PlayerAvatarSvg
@@ -620,13 +708,13 @@ export function LobbyChatPanel({
                               avatarStyle={msg.senderAvatarId}
                               avatarId={visual.avatarId}
                               frameId={visual.frameId}
-                              photoUrl={
-                                isSelf
-                                  ? save.avatarSource === 'google'
-                                    ? save.photoUrl
-                                    : ''
-                                  : msg.senderPhotoUrl
-                              }
+                              photoUrl={resolveLivePhotoUrl(
+                                isSelf,
+                                save,
+                                liveEntry,
+                                msg.senderPhotoUrl,
+                                msg.senderAvatarSource,
+                              )}
                             />
                           );
                         })()}
@@ -683,7 +771,37 @@ export function LobbyChatPanel({
                         )}
                       </div>
 
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                        {!isSelf && onAddFriend && (() => {
+                          const isAlreadyFriend = isFriendInList(friends, msg.uid || msg.senderName);
+                          return (
+                            <button
+                              type="button"
+                              data-testid="chat-add-friend-btn"
+                              disabled={isAlreadyFriend}
+                              onClick={() =>
+                                onAddFriend({
+                                  friendUid: msg.uid,
+                                  friendName: msg.senderName,
+                                  avatarId: msg.senderAvatarId,
+                                  photoUrl: msg.senderAvatarSource === 'preset' ? '' : msg.senderPhotoUrl,
+                                  avatarSource: msg.senderAvatarSource,
+                                  equippedAvatarId: msg.senderEquippedAvatarId || roomDoc?.hostEquippedAvatarId,
+                                  equippedAvatarFrameId: msg.senderEquippedAvatarFrameId || roomDoc?.hostEquippedAvatarFrameId,
+                                  level: displayLevel,
+                                })
+                              }
+                              className={`px-2 py-1.5 rounded-xl border text-[10px] font-black uppercase tracking-wider inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
+                                isAlreadyFriend
+                                  ? 'bg-emerald-950/70 border-emerald-400/50 text-emerald-300 cursor-default'
+                                  : 'bg-cyan-500/15 hover:bg-cyan-400/30 border-cyan-300/60 text-cyan-200 cursor-pointer'
+                              }`}
+                            >
+                              {isAlreadyFriend ? <Check className="w-3 h-3" /> : <UserPlus className="w-3 h-3" />}
+                              <span>{isAlreadyFriend ? 'Friend' : 'Add'}</span>
+                            </button>
+                          );
+                        })()}
                         {cardUi.status === 'host_waiting' && onCancelHostedRoom && (
                           <button
                             type="button"
@@ -759,10 +877,14 @@ export function LobbyChatPanel({
                       </span>
                     )}
                     {(() => {
+                      const liveEntry = liveVisualByUid.get(msg.uid);
                       const visual = resolveCommunityAvatarAndFrame(
                         msg.uid || msg.senderName,
                         isSelf,
                         save,
+                        liveEntry,
+                        msg.senderEquippedAvatarId,
+                        msg.senderEquippedAvatarFrameId,
                       );
                       return (
                         <PlayerAvatarSvg
@@ -770,13 +892,13 @@ export function LobbyChatPanel({
                           avatarStyle={msg.senderAvatarId}
                           avatarId={visual.avatarId}
                           frameId={visual.frameId}
-                          photoUrl={
-                            isSelf
-                              ? save.avatarSource === 'google'
-                                ? save.photoUrl
-                                : ''
-                              : msg.senderPhotoUrl
-                          }
+                          photoUrl={resolveLivePhotoUrl(
+                            isSelf,
+                            save,
+                            liveEntry,
+                            msg.senderPhotoUrl,
+                            msg.senderAvatarSource,
+                          )}
                         />
                       );
                     })()}
@@ -824,21 +946,55 @@ export function LobbyChatPanel({
                       <p className="text-sm sm:text-[15px] font-semibold text-white leading-snug break-words min-w-0 flex-1">
                         {cleanText}
                       </p>
-                      {!isSelf && friendInviteEnabled && onCreate1v1Invite && (
-                        <button
-                          type="button"
-                          data-testid="chat-player-invite-btn"
-                          disabled={inviteBusy || sending}
-                          onClick={() => {
-                            setActiveTab('friends');
-                            setShowEmojiPicker(false);
-                            void onCreate1v1Invite('friends');
-                          }}
-                          className="px-2.5 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-400/30 border border-cyan-300/70 text-cyan-200 font-black text-[10px] uppercase tracking-wider flex items-center gap-1 shrink-0 cursor-pointer active:scale-95 transition-transform"
-                        >
-                          <Swords className="w-3 h-3" />
-                          <span>1v1</span>
-                        </button>
+                      {!isSelf && (
+                        <div className="flex items-center gap-1 shrink-0">
+                          {onAddFriend && (() => {
+                            const isAlreadyFriend = isFriendInList(friends, msg.uid || msg.senderName);
+                            return (
+                              <button
+                                type="button"
+                                data-testid="chat-add-friend-btn"
+                                disabled={isAlreadyFriend}
+                                onClick={() =>
+                                  onAddFriend({
+                                    friendUid: msg.uid,
+                                    friendName: msg.senderName,
+                                    avatarId: msg.senderAvatarId,
+                                    photoUrl: msg.senderAvatarSource === 'preset' ? '' : msg.senderPhotoUrl,
+                                    avatarSource: msg.senderAvatarSource,
+                                    equippedAvatarId: msg.senderEquippedAvatarId,
+                                    equippedAvatarFrameId: msg.senderEquippedAvatarFrameId,
+                                    level: displayLevel,
+                                  })
+                                }
+                                className={`px-2 py-1 rounded-lg border font-black text-[10px] uppercase tracking-wider inline-flex items-center gap-1 whitespace-nowrap ${
+                                  isAlreadyFriend
+                                    ? 'bg-emerald-950/65 border-emerald-400/45 text-emerald-300 cursor-default'
+                                    : 'bg-white/10 hover:bg-cyan-400/25 border-cyan-300/50 text-cyan-200 cursor-pointer'
+                                }`}
+                              >
+                                {isAlreadyFriend ? <Check className="w-3 h-3" /> : <UserPlus className="w-3 h-3" />}
+                                <span>{isAlreadyFriend ? 'Friend' : 'Add'}</span>
+                              </button>
+                            );
+                          })()}
+                          {friendInviteEnabled && onCreate1v1Invite && (
+                            <button
+                              type="button"
+                              data-testid="chat-player-invite-btn"
+                              disabled={inviteBusy || sending}
+                              onClick={() => {
+                                setActiveTab('friends');
+                                setShowEmojiPicker(false);
+                                void onCreate1v1Invite('friends');
+                              }}
+                              className="px-2 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-400/30 border border-cyan-300/70 text-cyan-200 font-black text-[10px] uppercase tracking-wider flex items-center gap-1 shrink-0 cursor-pointer active:scale-95 transition-transform"
+                            >
+                              <Swords className="w-3 h-3" />
+                              <span>1v1</span>
+                            </button>
+                          )}
+                        </div>
                       )}
                     </div>
                   </div>
@@ -999,8 +1155,10 @@ export function LobbyChatPanel({
 
 interface DailyLeaderboardModalProps {
   entries: DailyLeaderboardRow[];
+  weeklyEntries?: DailyLeaderboardRow[];
   save: PersistentSaveData;
   todayDateKey: string;
+  weekKey?: string;
   authUser: User | null;
   onSignIn: () => void;
   onClose: () => void;
@@ -1300,22 +1458,34 @@ function Top10StreakBadge({
 
 export function DailyLeaderboardModal({
   entries,
+  weeklyEntries,
   save,
   todayDateKey,
+  weekKey,
   authUser,
   onSignIn,
   onClose,
 }: DailyLeaderboardModalProps) {
-  const [tab, setTab] = useState<'weekly' | 'alltime'>('weekly');
+  const [tab, setTab] = useState<'daily' | 'weekly' | 'alltime'>('daily');
   const [highlightLocal, setHighlightLocal] = useState(false);
   const listContainerRef = useRef<HTMLDivElement | null>(null);
   const localRowRef = useRef<HTMLDivElement | null>(null);
 
-  const dailyTrophyMap = useMemo(() => resolveDailyTrophyTiers(entries), [entries]);
+  const activeSourceEntries = useMemo(() => {
+    if (tab === 'weekly' && weeklyEntries && weeklyEntries.length > 0) {
+      return weeklyEntries;
+    }
+    return entries;
+  }, [entries, tab, weeklyEntries]);
 
-  const sortedEntries = [...entries].sort((a, b) => {
-    const aVal = tab === 'weekly' ? a.todayDistance : a.bestDistance;
-    const bVal = tab === 'weekly' ? b.todayDistance : b.bestDistance;
+  const dailyTrophyMap = useMemo(
+    () => resolveDailyTrophyTiers(activeSourceEntries),
+    [activeSourceEntries],
+  );
+
+  const sortedEntries = [...activeSourceEntries].sort((a, b) => {
+    const aVal = tab === 'alltime' ? a.bestDistance : a.todayDistance;
+    const bVal = tab === 'alltime' ? b.bestDistance : b.todayDistance;
     if (bVal !== aVal) return bVal - aVal;
     if (b.bestDistance !== a.bestDistance) return b.bestDistance - a.bestDistance;
     return a.playerName.localeCompare(b.playerName);
@@ -1341,12 +1511,12 @@ export function DailyLeaderboardModal({
   const localStreakReward = resolveTop10StreakReward(localRank, localStreakDays);
   const nextLocalReward = getNextStreakRewardTier(localStreakDays);
   const localMetric = localEntry
-    ? tab === 'weekly'
-      ? localEntry.todayDistance
-      : localEntry.bestDistance
-    : tab === 'weekly'
-      ? save.todayDistance
-      : save.bestDistance;
+    ? tab === 'alltime'
+      ? localEntry.bestDistance
+      : localEntry.todayDistance
+    : tab === 'alltime'
+      ? save.bestDistance
+      : save.todayDistance;
 
   const levelStep = 10_000;
   const safeTotalDist = Math.max(0, Math.floor(save.totalDistance || 0));
@@ -1368,7 +1538,14 @@ export function DailyLeaderboardModal({
   };
 
   const getMetric = (row: DailyLeaderboardRow) =>
-    tab === 'weekly' ? row.todayDistance : row.bestDistance;
+    tab === 'alltime' ? row.bestDistance : row.todayDistance;
+
+  const resetLabel =
+    tab === 'daily'
+      ? `Resets in ${getNextDailyResetLabel()}`
+      : tab === 'weekly'
+        ? `Resets in ${getNextWeeklyResetLabel()}`
+        : 'All-Time Best';
 
   return (
     <section
@@ -1412,8 +1589,8 @@ export function DailyLeaderboardModal({
             >
               LEADERBOARD
             </h2>
-            <span className="mt-1 text-[10px] sm:text-xs font-extrabold uppercase tracking-[0.22em] text-slate-300/90">
-              RGM WORLD RANKING · {todayDateKey}
+            <span className="mt-1 text-[10px] sm:text-xs font-extrabold uppercase tracking-[0.18em] text-slate-300/90 whitespace-nowrap">
+              {tab === 'weekly' && weekKey ? weekKey : todayDateKey} · {resetLabel}
             </span>
           </div>
 
@@ -1479,11 +1656,11 @@ export function DailyLeaderboardModal({
             <button
               type="button"
               role="tab"
-              aria-selected={tab === 'weekly'}
-              data-testid="lb-tab-weekly"
-              onClick={() => setTab('weekly')}
-              className={`px-3 py-1 rounded-md text-[11px] sm:text-xs font-extrabold tracking-wide transition-colors cursor-pointer ${
-                tab === 'weekly'
+              aria-selected={tab === 'daily'}
+              data-testid="lb-tab-daily"
+              onClick={() => setTab('daily')}
+              className={`px-2.5 sm:px-3 py-1 rounded-md text-[11px] sm:text-xs font-extrabold tracking-wide whitespace-nowrap transition-colors cursor-pointer ${
+                tab === 'daily'
                   ? 'bg-gradient-to-b from-sky-500 to-blue-700 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.4)]'
                   : 'text-slate-300 hover:text-white'
               }`}
@@ -1493,10 +1670,24 @@ export function DailyLeaderboardModal({
             <button
               type="button"
               role="tab"
+              aria-selected={tab === 'weekly'}
+              data-testid="lb-tab-weekly"
+              onClick={() => setTab('weekly')}
+              className={`px-2.5 sm:px-3 py-1 rounded-md text-[11px] sm:text-xs font-extrabold tracking-wide whitespace-nowrap transition-colors cursor-pointer ${
+                tab === 'weekly'
+                  ? 'bg-gradient-to-b from-sky-500 to-blue-700 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.4)]'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              Weekly
+            </button>
+            <button
+              type="button"
+              role="tab"
               aria-selected={tab === 'alltime'}
               data-testid="lb-tab-alltime"
               onClick={() => setTab('alltime')}
-              className={`px-3 py-1 rounded-md text-[11px] sm:text-xs font-extrabold tracking-wide transition-colors cursor-pointer ${
+              className={`px-2.5 sm:px-3 py-1 rounded-md text-[11px] sm:text-xs font-extrabold tracking-wide whitespace-nowrap transition-colors cursor-pointer ${
                 tab === 'alltime'
                   ? 'bg-gradient-to-b from-sky-500 to-blue-700 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.4)]'
                   : 'text-slate-300 hover:text-white'
@@ -1508,7 +1699,7 @@ export function DailyLeaderboardModal({
         </div>
 
         {/* Top-3 Neon Podium (#2 Silver Left, #1 Elevated Gold Center, #3 Bronze Right) */}
-        <div className="grid grid-cols-3 items-end gap-2 sm:gap-3 pt-4 shrink-0" data-testid="leaderboard-podium">
+        <div className="grid grid-cols-3 items-end gap-2 sm:gap-3 pt-6 sm:pt-7 shrink-0" data-testid="leaderboard-podium">
           {/* #2 Podium Card */}
           <div
             data-testid="podium-rank-2"
@@ -1541,6 +1732,14 @@ export function DailyLeaderboardModal({
                     top2.entryId || top2.playerName,
                     Boolean(top2.isLocal),
                     save,
+                    {
+                      avatarId: top2.equippedAvatarId,
+                      frameId: top2.equippedAvatarFrameId,
+                      photoUrl: top2.photoUrl,
+                      avatarSource: top2.avatarSource,
+                    },
+                    top2.equippedAvatarId,
+                    top2.equippedAvatarFrameId,
                     2,
                   );
                   return (
@@ -1549,13 +1748,13 @@ export function DailyLeaderboardModal({
                       avatarStyle={top2.avatarId}
                       avatarId={visual.avatarId}
                       frameId={visual.frameId}
-                      photoUrl={
-                        top2.isLocal
-                          ? save.avatarSource === 'google'
-                            ? save.photoUrl
-                            : ''
-                          : top2.photoUrl
-                      }
+                      photoUrl={resolveLivePhotoUrl(
+                        Boolean(top2.isLocal),
+                        save,
+                        undefined,
+                        top2.photoUrl,
+                        top2.avatarSource,
+                      )}
                     />
                   );
                 })()}
@@ -1640,6 +1839,14 @@ export function DailyLeaderboardModal({
                       top1.entryId || top1.playerName,
                       Boolean(top1.isLocal),
                       save,
+                      {
+                        avatarId: top1.equippedAvatarId,
+                        frameId: top1.equippedAvatarFrameId,
+                        photoUrl: top1.photoUrl,
+                        avatarSource: top1.avatarSource,
+                      },
+                      top1.equippedAvatarId,
+                      top1.equippedAvatarFrameId,
                       1,
                     );
                     return (
@@ -1648,13 +1855,13 @@ export function DailyLeaderboardModal({
                         avatarStyle={top1.avatarId}
                         avatarId={visual.avatarId}
                         frameId={visual.frameId}
-                        photoUrl={
-                          top1.isLocal
-                            ? save.avatarSource === 'google'
-                              ? save.photoUrl
-                              : ''
-                            : top1.photoUrl
-                        }
+                        photoUrl={resolveLivePhotoUrl(
+                          Boolean(top1.isLocal),
+                          save,
+                          undefined,
+                          top1.photoUrl,
+                          top1.avatarSource,
+                        )}
                       />
                     );
                   })()}
@@ -1730,6 +1937,14 @@ export function DailyLeaderboardModal({
                     top3.entryId || top3.playerName,
                     Boolean(top3.isLocal),
                     save,
+                    {
+                      avatarId: top3.equippedAvatarId,
+                      frameId: top3.equippedAvatarFrameId,
+                      photoUrl: top3.photoUrl,
+                      avatarSource: top3.avatarSource,
+                    },
+                    top3.equippedAvatarId,
+                    top3.equippedAvatarFrameId,
                     3,
                   );
                   return (
@@ -1738,13 +1953,13 @@ export function DailyLeaderboardModal({
                       avatarStyle={top3.avatarId}
                       avatarId={visual.avatarId}
                       frameId={visual.frameId}
-                      photoUrl={
-                        top3.isLocal
-                          ? save.avatarSource === 'google'
-                            ? save.photoUrl
-                            : ''
-                          : top3.photoUrl
-                      }
+                      photoUrl={resolveLivePhotoUrl(
+                        Boolean(top3.isLocal),
+                        save,
+                        undefined,
+                        top3.photoUrl,
+                        top3.avatarSource,
+                      )}
                     />
                   );
                 })()}
@@ -1821,6 +2036,14 @@ export function DailyLeaderboardModal({
                       row.entryId || row.playerName,
                       isLocal,
                       save,
+                      {
+                        avatarId: row.equippedAvatarId,
+                        frameId: row.equippedAvatarFrameId,
+                        photoUrl: row.photoUrl,
+                        avatarSource: row.avatarSource,
+                      },
+                      row.equippedAvatarId,
+                      row.equippedAvatarFrameId,
                     );
                     return (
                       <PlayerAvatarSvg
@@ -1828,13 +2051,13 @@ export function DailyLeaderboardModal({
                         avatarStyle={row.avatarId}
                         avatarId={visual.avatarId}
                         frameId={visual.frameId}
-                        photoUrl={
-                          isLocal
-                            ? save.avatarSource === 'google'
-                              ? save.photoUrl
-                              : ''
-                            : row.photoUrl
-                        }
+                        photoUrl={resolveLivePhotoUrl(
+                          isLocal,
+                          save,
+                          undefined,
+                          row.photoUrl,
+                          row.avatarSource,
+                        )}
                       />
                     );
                   })()}

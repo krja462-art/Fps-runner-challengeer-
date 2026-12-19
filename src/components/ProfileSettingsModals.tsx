@@ -423,6 +423,7 @@ export function ProfileModal({
                         <PlayerAvatarSvg
                           className="w-9 h-9 shrink-0"
                           avatarStyle={draftAvatar}
+                          frameId={save.equippedAvatarFrameId}
                           photoUrl={googlePhotoUrl}
                         />
                         <span className="text-[10px] font-extrabold uppercase">Google</span>

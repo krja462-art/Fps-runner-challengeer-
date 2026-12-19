@@ -6,7 +6,7 @@ import {
   type SquadMatchState,
   type SquadRunner,
 } from './squadMatch';
-import type { AvatarStyle, PersistentSaveData } from './types';
+import type { AvatarSource, AvatarStyle, PersistentSaveData } from './types';
 
 export const INVITE_ROOM_TTL_MS = 180_000; // 3 minutes
 export const INVITE_ROOM_CODE_LENGTH = 6;
@@ -22,11 +22,17 @@ export interface InviteRoomRecord {
   hostLevel: number;
   hostAvatarId: AvatarStyle;
   hostPhotoUrl: string;
+  hostAvatarSource?: AvatarSource;
+  hostEquippedAvatarId?: string;
+  hostEquippedAvatarFrameId?: string;
   guestUid: string;
   guestName: string;
   guestLevel: number;
   guestAvatarId: AvatarStyle;
   guestPhotoUrl: string;
+  guestAvatarSource?: AvatarSource;
+  guestEquippedAvatarId?: string;
+  guestEquippedAvatarFrameId?: string;
   createdAtMs: number;
   updatedAtMs: number;
 }
@@ -165,10 +171,17 @@ export function buildDuelRosterFromInviteRoom(
 
   const hostPhoto = isHost
     ? (selfSave.avatarSource === 'google' ? (selfSave.photoUrl || room.hostPhotoUrl) : '')
-    : room.hostPhotoUrl;
+    : (room.hostAvatarSource === 'preset' ? '' : room.hostPhotoUrl);
   const guestPhoto = !isHost
     ? (selfSave.avatarSource === 'google' ? (selfSave.photoUrl || room.guestPhotoUrl) : '')
-    : room.guestPhotoUrl;
+    : (room.guestAvatarSource === 'preset' ? '' : room.guestPhotoUrl);
+
+  const hostSource: AvatarSource = isHost
+    ? selfSave.avatarSource
+    : room.hostAvatarSource ?? (hostPhoto ? 'google' : 'preset');
+  const guestSource: AvatarSource = !isHost
+    ? selfSave.avatarSource
+    : room.guestAvatarSource ?? (guestPhoto ? 'google' : 'preset');
 
   const hostRunner: SquadRunner = {
     id: room.hostUid,
@@ -180,9 +193,9 @@ export function buildDuelRosterFromInviteRoom(
       : `LVL ${Math.max(1, room.hostLevel)} HOST`,
     avatarId: room.hostAvatarId,
     photoUrl: hostPhoto,
-    avatarSource: hostPhoto ? 'google' : 'preset',
-    equippedAvatarId: isHost ? selfSave.equippedAvatarId : undefined,
-    equippedAvatarFrameId: isHost ? selfSave.equippedAvatarFrameId : undefined,
+    avatarSource: hostSource,
+    equippedAvatarId: isHost ? selfSave.equippedAvatarId : (room.hostEquippedAvatarId || undefined),
+    equippedAvatarFrameId: isHost ? selfSave.equippedAvatarFrameId : (room.hostEquippedAvatarFrameId || undefined),
     level: Math.max(1, room.hostLevel),
     badgeLabel: isHost ? 'YOU' : 'HOST',
     powerRatio: 1.0,
@@ -206,9 +219,9 @@ export function buildDuelRosterFromInviteRoom(
       : `LVL ${Math.max(1, guestLevel)} RIVAL`,
     avatarId: room.guestAvatarId || selfSave.avatarStyle,
     photoUrl: guestPhoto,
-    avatarSource: guestPhoto ? 'google' : 'preset',
-    equippedAvatarId: !isHost ? selfSave.equippedAvatarId : undefined,
-    equippedAvatarFrameId: !isHost ? selfSave.equippedAvatarFrameId : undefined,
+    avatarSource: guestSource,
+    equippedAvatarId: !isHost ? selfSave.equippedAvatarId : (room.guestEquippedAvatarId || undefined),
+    equippedAvatarFrameId: !isHost ? selfSave.equippedAvatarFrameId : (room.guestEquippedAvatarFrameId || undefined),
     level: Math.max(1, guestLevel),
     badgeLabel: !isHost ? 'YOU' : 'RIVAL',
     powerRatio: 1.0,

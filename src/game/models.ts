@@ -6794,6 +6794,162 @@ export interface FurnitureLightAnchor {
 }
 
 /**
+ * Autonomous 6-Wheel Sidewalk Delivery Robot (composite aerospace shell, LIDAR mast, optical visor & LED beacon).
+ */
+function buildDeliveryRobot(assets: SharedAssets, seed: number): THREE.Group {
+  const bot = new THREE.Group();
+  const shellMat = seed % 2 === 0 ? assets.robotArmorMat : assets.alloyRimMat;
+  const trimMat = assets.robotFrameMat;
+  const visorMat = seed % 2 === 0 ? assets.neonCyanMat : assets.neonAmberMat;
+
+  // Lower battery skid chassis
+  const chassis = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.22, 0.96), trimMat);
+  chassis.position.set(0, 0.23, 0);
+  // Sloped cargo body pod
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.34, 0.84), shellMat);
+  body.position.set(0, 0.49, -0.02);
+  // Chamfered upper hatch lid
+  const lid = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.08, 0.72), assets.carbonFiberMat);
+  lid.position.set(0, 0.69, -0.04);
+  // Glowing front optical visor & dual sensor headlamps
+  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.06, 0.04), visorMat);
+  visor.position.set(0, 0.52, 0.41);
+  const headL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.045, 0.04), assets.headlightMat);
+  headL.position.set(-0.22, 0.36, 0.47);
+  const headR = headL.clone();
+  headR.position.x = 0.22;
+  // Rear brake strip
+  const tailBar = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.04, 0.03), assets.taillightMat);
+  tailBar.position.set(0, 0.46, -0.45);
+  // Tall flexible flag/LIDAR safety mast
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.024, 0.52, 8), assets.robotChromeMat);
+  mast.position.set(0, 0.94, -0.28);
+  const lidar = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.07, 12), trimMat);
+  lidar.position.set(0, 0.75, 0.22);
+  const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), assets.neonAmberMat);
+  beacon.position.set(0, 1.21, -0.28);
+  bot.add(chassis, body, lid, visor, headL, headR, tailBar, mast, lidar, beacon);
+
+  // 4-wheel all-terrain curb-climbing bogie hubs
+  const wheelGeo = new THREE.CylinderGeometry(0.13, 0.13, 0.09, 12);
+  wheelGeo.rotateZ(Math.PI / 2);
+  const hubGeo = new THREE.CylinderGeometry(0.065, 0.065, 0.105, 8);
+  hubGeo.rotateZ(Math.PI / 2);
+  for (const sx of [-0.36, 0.36]) {
+    for (const sz of [-0.3, 0, 0.3]) {
+      const tire = new THREE.Mesh(wheelGeo, assets.darkTrimMat);
+      tire.position.set(sx, 0.13, sz);
+      const hub = new THREE.Mesh(hubGeo, assets.alloyRimMat);
+      hub.position.set(sx, 0.13, sz);
+      bot.add(tire, hub);
+    }
+  }
+  return bot;
+}
+
+/**
+ * Sleek Biped City Traffic / Service Robotic Sentinel on armored plaza plinth.
+ */
+function buildRoboticSentinel(
+  assets: SharedAssets,
+  accentMat: THREE.MeshStandardMaterial,
+  facingSide: -1 | 1,
+): THREE.Group {
+  const unit = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.54, 0.14, 12), assets.darkTrimMat);
+  base.position.set(0, 0.07, 0);
+  const baseRing = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.018, 6, 20), accentMat);
+  baseRing.rotation.x = Math.PI / 2;
+  baseRing.position.set(0, 0.14, 0);
+  unit.add(base, baseRing);
+
+  // Articulated twin legs with metallic knee actuators
+  for (const side of [-1, 1] as const) {
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.32), assets.robotFrameMat);
+    foot.position.set(side * 0.17, 0.18, 0.05);
+    const shin = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.56, 0.16), assets.robotArmorMat);
+    shin.position.set(side * 0.17, 0.49, 0);
+    const knee = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.17, 10), assets.robotChromeMat);
+    knee.rotation.z = Math.PI / 2;
+    knee.position.set(side * 0.17, 0.79, 0.03);
+    const thigh = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.54, 0.19), assets.robotArmorMat);
+    thigh.position.set(side * 0.17, 1.07, 0);
+    unit.add(foot, shin, knee, thigh);
+  }
+
+  // Pelvis, articulated waist gimbal & armored chest torso with core readout
+  const pelvis = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.16, 0.28), assets.robotFrameMat);
+  pelvis.position.set(0, 1.38, 0);
+  const waist = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.14, 0.22, 10), assets.robotChromeMat);
+  waist.position.set(0, 1.56, 0);
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.54, 0.34), assets.robotArmorMat);
+  torso.position.set(0, 1.9, 0);
+  const chestCore = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.08, 0.04), accentMat);
+  chestCore.position.set(0, 1.98, 0.18);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.14, 8), assets.robotFrameMat);
+  neck.position.set(0, 2.24, 0);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.24, 0.28), assets.robotArmorMat);
+  head.position.set(0, 2.4, 0.02);
+  const opticVisor = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.065, 0.04), accentMat);
+  opticVisor.position.set(0, 2.42, 0.16);
+  const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.018, 0.26, 6), assets.robotChromeMat);
+  antenna.position.set(0.12, 2.62, -0.06);
+  unit.add(pelvis, waist, torso, chestCore, neck, head, opticVisor, antenna);
+
+  // Shoulder pauldrons & raised traffic-control arm
+  for (const side of [-1, 1] as const) {
+    const pauldron = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.18, 0.28), assets.robotArmorMat);
+    pauldron.position.set(side * 0.38, 2.1, 0);
+    const upperArm = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.42, 0.13), assets.robotFrameMat);
+    upperArm.position.set(side * 0.41, 1.82, side === 1 ? 0.08 : 0);
+    upperArm.rotation.x = side === 1 ? -0.45 : 0.12;
+    unit.add(pauldron, upperArm);
+  }
+  const wand = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.42, 8), assets.neonAmberMat);
+  wand.position.set(0.41, 1.72, 0.32);
+  wand.rotation.x = 0.85;
+  unit.add(wand);
+
+  unit.rotation.y = facingSide === -1 ? Math.PI * 0.36 : -Math.PI * 0.36;
+  return unit;
+}
+
+/**
+ * Robotic Fast-Charge Docking Station & Telemetry Kiosk for EVs / Delivery Bots.
+ */
+function buildCyberChargeDock(
+  assets: SharedAssets,
+  accentMat: THREE.MeshStandardMaterial,
+  facingSide: -1 | 1,
+): THREE.Group {
+  const dock = new THREE.Group();
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.16, 0.72), assets.darkTrimMat);
+  plinth.position.set(0, 0.08, 0);
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.86, 1.95, 0.44), assets.robotFrameMat);
+  body.position.set(0, 1.13, 0);
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.12, 0.64), assets.carbonFiberMat);
+  canopy.position.set(0, 2.15, 0.04);
+  const screen = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.48, 0.04), accentMat);
+  screen.position.set(0, 1.52, 0.23);
+  const sideRailL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.78, 0.06), accentMat);
+  sideRailL.position.set(-0.44, 1.12, 0.21);
+  const sideRailR = sideRailL.clone();
+  sideRailR.position.x = 0.44;
+  // Dual coiled charging arms
+  for (const s of [-1, 1] as const) {
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.56, 0.14), assets.robotChromeMat);
+    arm.position.set(s * 0.49, 1.18, 0.08);
+    const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.04, 0.18, 8), assets.alloyRimMat);
+    nozzle.position.set(s * 0.49, 0.86, 0.14);
+    nozzle.rotation.x = 0.4;
+    dock.add(arm, nozzle);
+  }
+  dock.add(plinth, body, canopy, screen, sideRailL, sideRailR);
+  dock.rotation.y = facingSide === -1 ? Math.PI * 0.5 : -Math.PI * 0.5;
+  return dock;
+}
+
+/**
  * Recycled 3-Lane Photorealistic Metropolitan Asphalt Highway & City Avenue Segment (32m long)
  */
 export function buildTrackSegmentGroup(
@@ -7288,6 +7444,31 @@ export function buildTrackSegmentGroup(
   const parkedCar = buildParkedHoverCar(assets, index, parkedSide);
   parkedCar.position.set(parkedSide * 8.55, 0.17, 2.2);
   group.add(parkedCar);
+
+  // Real-world Robotic City Infrastructure: autonomous sidewalk delivery robots, biped traffic sentinels & charge docks
+  if (!isMobile) {
+    const botSide: -1 | 1 = index % 2 === 0 ? -1 : 1;
+    const deliveryBot = buildDeliveryRobot(assets, index);
+    deliveryBot.position.set(botSide * 7.25, 0.17, -9.2);
+    deliveryBot.rotation.y = index % 2 === 0 ? 0 : Math.PI;
+    group.add(deliveryBot);
+
+    const sentinelSide: -1 | 1 = botSide === -1 ? 1 : -1;
+    const sentinel = buildRoboticSentinel(
+      assets,
+      index % 2 === 0 ? districtPrimaryMat : districtSecondaryMat,
+      sentinelSide,
+    );
+    sentinel.position.set(sentinelSide * 6.9, 0.17, -2.6);
+    group.add(sentinel);
+
+    if (index % 2 === 1) {
+      const dockSide: -1 | 1 = index % 4 === 1 ? -1 : 1;
+      const chargeDock = buildCyberChargeDock(assets, districtPrimaryMat, dockSide);
+      chargeDock.position.set(dockSide * 10.6, 0.17, 8.8);
+      group.add(chargeDock);
+    }
+  }
 
   // 4. Foreground Stepped 3D Cyber-Metro Buildings with District Neon Accents
   const leftH = 22 + ((index * 13) % 24);

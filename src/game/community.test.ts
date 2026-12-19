@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildDisplayLeaderboard,
+  buildDisplayWeeklyLeaderboard,
+  filterFreshChatMessages,
   formatChatTimestamp,
   getDailyTrophyForRow,
   getNextStreakRewardTier,
@@ -12,8 +14,14 @@ import {
   sanitizeChatText,
   type DailyLeaderboardRow,
   type LobbyChatMessage,
+  type WeeklyLeaderboardRow,
 } from './community';
-import { createDefaultSaveData, getTodayDateKey } from './economy';
+import {
+  CHAT_MESSAGE_TTL_MS,
+  createDefaultSaveData,
+  getCurrentWeekKey,
+  getTodayDateKey,
+} from './economy';
 
 test('sanitizeChatText trims collapses whitespace and clamps to 240 chars', () => {
   assert.equal(sanitizeChatText('   '), '');
@@ -52,7 +60,7 @@ test('orderChatMessagesChronologically deduplicates and orders oldest to newest'
       createdAtMs: 2000,
     },
   ];
-  const ordered = orderChatMessagesChronologically(raw, 10);
+  const ordered = orderChatMessagesChronologically(raw, 10, 5000);
   assert.equal(ordered.length, 2);
   assert.equal(ordered[0].messageId, 'm1');
   assert.equal(ordered[1].text, 'Second updated');
@@ -80,6 +88,9 @@ test('buildDisplayLeaderboard ranks todayDistance descending and merges local ru
       playerName: 'NovaX',
       avatarId: 'robot',
       photoUrl: '',
+      avatarSource: 'preset',
+      equippedAvatarId: 'neon_pilot',
+      equippedAvatarFrameId: 'frame_gold_crown',
       todayDistance: 1850,
       bestDistance: 3200,
       title: 'Apex Captain',
@@ -116,10 +127,26 @@ test('buildDisplayLeaderboard ranks todayDistance descending and merges local ru
   const ranked = buildDisplayLeaderboard(remote, save, 'uid_kartik', today);
   assert.equal(ranked.length, 3);
   assert.equal(ranked[0].uid, 'r1');
+  assert.equal(ranked[0].equippedAvatarId, 'neon_pilot');
+  assert.equal(ranked[0].equippedAvatarFrameId, 'frame_gold_crown');
+  assert.equal(ranked[0].avatarSource, 'preset');
   assert.equal(ranked[1].uid, 'uid_kartik');
   assert.equal(ranked[1].isLocal, true);
   assert.equal(ranked[1].photoUrl, sampleGoogleAvatar);
+  assert.equal(ranked[1].equippedAvatarId, save.equippedAvatarId);
+  assert.equal(ranked[1].equippedAvatarFrameId, save.equippedAvatarFrameId);
   assert.equal(ranked[2].uid, 'r2');
+
+  // Switching to preset clears stale remote Google photo immediately
+  const presetSave = { ...save, avatarSource: 'preset' as const };
+  const rankedPreset = buildDisplayLeaderboard(
+    [{ ...remote[0], uid: 'uid_kartik', entryId: `${today}_uid_kartik`, photoUrl: sampleGoogleAvatar }],
+    presetSave,
+    'uid_kartik',
+    today,
+  );
+  assert.equal(rankedPreset[0].avatarSource, 'preset');
+  assert.equal(rankedPreset[0].photoUrl, '');
 });
 
 test('resolveDailyTrophyTiers dynamically assigns gold, silver, and bronze strictly by daily distance', () => {
@@ -204,3 +231,81 @@ test('resolveTop10StreakDays and resolveTop10StreakReward grant tier rewards for
   assert.equal(getNextStreakRewardTier(5)?.id, 'weekly_loot_crate');
   assert.equal(getNextStreakRewardTier(7), null);
 });
+
+test('filterFreshChatMessages auto-expires messages older than 24 hours', () => {
+  const now = 1_800_000_000_000;
+  const messages: LobbyChatMessage[] = [
+    {
+      messageId: 'old',
+      uid: 'u1',
+      senderName: 'OldRunner',
+      senderAvatarId: 'human',
+      senderPhotoUrl: '',
+      text: 'Expired yesterday',
+      createdAtMs: now - CHAT_MESSAGE_TTL_MS - 1_000,
+    },
+    {
+      messageId: 'fresh',
+      uid: 'u2',
+      senderName: 'FreshRunner',
+      senderAvatarId: 'robot',
+      senderPhotoUrl: '',
+      text: 'Still live today',
+      createdAtMs: now - 30_000,
+    },
+  ];
+  const fresh = filterFreshChatMessages(messages, now);
+  assert.equal(fresh.length, 1);
+  assert.equal(fresh[0].messageId, 'fresh');
+
+  const ordered = orderChatMessagesChronologically(messages, 50, now);
+  assert.equal(ordered.length, 1);
+  assert.equal(ordered[0].messageId, 'fresh');
+});
+
+test('getCurrentWeekKey and buildDisplayWeeklyLeaderboard scope entries by ISO week', () => {
+  const wk = getCurrentWeekKey(new Date('2026-12-19T12:00:00Z'));
+  assert.match(wk, /^\d{4}-W\d{2}$/);
+
+  const save = {
+    ...createDefaultSaveData(),
+    playerName: 'Kartik',
+    todayDistance: 450,
+    bestDistance: 1200,
+  };
+  const remote: WeeklyLeaderboardRow[] = [
+    {
+      entryId: `${wk}_r1`,
+      uid: 'r1',
+      weekKey: wk,
+      playerName: 'ApexBot',
+      avatarId: 'robot',
+      photoUrl: '',
+      weeklyDistance: 2800,
+      bestDistance: 3500,
+      title: 'Apex Captain',
+      updatedAtMs: 1000,
+    },
+    {
+      entryId: '2020-W01_old',
+      uid: 'old',
+      weekKey: '2020-W01',
+      playerName: 'StaleWeek',
+      avatarId: 'human',
+      photoUrl: '',
+      weeklyDistance: 99999,
+      bestDistance: 99999,
+      title: 'Old',
+      updatedAtMs: 100,
+    },
+  ];
+
+  const weekly = buildDisplayWeeklyLeaderboard(remote, save, 'u_local', wk, 1100);
+  assert.equal(weekly.length, 2);
+  assert.equal(weekly[0].uid, 'r1');
+  assert.equal(weekly[0].todayDistance, 2800);
+  assert.equal(weekly[1].uid, 'u_local');
+  assert.equal(weekly[1].todayDistance, 1100);
+  assert.equal(weekly[1].isLocal, true);
+});
+

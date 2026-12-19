@@ -127,6 +127,7 @@ export function PlayerAvatarSvg({
         }`}
       >
         <img
+          key={resolvedSrc}
           src={resolvedSrc}
           alt={
             isShowingGooglePhoto

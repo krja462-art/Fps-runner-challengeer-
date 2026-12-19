@@ -13,6 +13,7 @@ import {
 } from 'firebase/auth';
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocFromServer,
@@ -25,18 +26,29 @@ import {
   runTransaction,
   serverTimestamp,
   setDoc,
+  Timestamp,
   updateDoc,
   where,
-  type Timestamp,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
-import { getTodayDateKey, sanitizePhotoUrl, sanitizePlayerName } from '../game/economy';
+import {
+  CHAT_MESSAGE_TTL_MS,
+  getCurrentWeekKey,
+  getTodayDateKey,
+  sanitizePhotoUrl,
+  sanitizePlayerName,
+} from '../game/economy';
 import {
   orderChatMessagesChronologically,
   sanitizeChatText,
   type DailyLeaderboardRow,
   type LobbyChatMessage,
+  type WeeklyLeaderboardRow,
 } from '../game/community';
+import {
+  sanitizeFriendEntry,
+  type FriendEntry,
+} from '../game/friends';
 import {
   formatInviteChatMessageText,
   generateInviteRoomCode,
@@ -89,6 +101,8 @@ export interface RunnerStatsProfile {
   avatarId: AvatarStyle;
   photoUrl: string;
   avatarSource: AvatarSource;
+  equippedAvatarId?: string;
+  equippedAvatarFrameId?: string;
   todayDateKey: string;
   todayDistance: number;
   matchesPlayed: number;
@@ -359,10 +373,19 @@ export async function ensureRunnerProfile(
   avatarId: AvatarStyle,
   avatarSource: AvatarSource = 'preset',
   photoUrl = '',
+  equippedAvatarId = '',
+  equippedAvatarFrameId = '',
 ): Promise<RunnerStatsProfile> {
   const cleanName = sanitizePlayerName(playerName);
   const cleanPhoto = sanitizePhotoUrl(photoUrl || user.photoURL);
-  const resolvedSource: AvatarSource = avatarSource === 'google' && cleanPhoto ? 'google' : cleanPhoto && !photoUrl ? 'google' : avatarSource === 'google' && cleanPhoto ? 'google' : 'preset';
+  const resolvedSource: AvatarSource =
+    avatarSource === 'google' && cleanPhoto
+      ? 'google'
+      : cleanPhoto && !photoUrl
+        ? 'google'
+        : 'preset';
+  const cleanEquippedAvatar = sanitizeCatalogField(equippedAvatarId);
+  const cleanEquippedFrame = sanitizeCatalogField(equippedAvatarFrameId);
   const todayKey = getTodayDateKey();
   const path = `users/${user.uid}`;
   const userRef = doc(db, 'users', user.uid);
@@ -375,6 +398,8 @@ export async function ensureRunnerProfile(
         avatarId,
         photoUrl: cleanPhoto,
         avatarSource: resolvedSource,
+        equippedAvatarId: cleanEquippedAvatar,
+        equippedAvatarFrameId: cleanEquippedFrame,
         todayDateKey: todayKey,
         todayDistance: 0,
         matchesPlayed: 0,
@@ -388,6 +413,8 @@ export async function ensureRunnerProfile(
         avatarId,
         photoUrl: cleanPhoto,
         avatarSource: resolvedSource,
+        equippedAvatarId: cleanEquippedAvatar || undefined,
+        equippedAvatarFrameId: cleanEquippedFrame || undefined,
         todayDateKey: todayKey,
         todayDistance: 0,
         matchesPlayed: 0,
@@ -400,24 +427,30 @@ export async function ensureRunnerProfile(
     const existingAvatar = normalizeAvatar(d.avatarId);
     const existingPhoto = sanitizePhotoUrl(typeof d.photoUrl === 'string' && d.photoUrl ? d.photoUrl : cleanPhoto);
     const existingSource = normalizeAvatarSource(d.avatarSource ?? (existingPhoto ? 'google' : 'preset'), existingPhoto);
+    const existingEquippedAvatar = sanitizeCatalogField(d.equippedAvatarId) || cleanEquippedAvatar;
+    const existingEquippedFrame = sanitizeCatalogField(d.equippedAvatarFrameId) || cleanEquippedFrame;
     const matchesPlayed = typeof d.matchesPlayed === 'number' ? d.matchesPlayed : 0;
     const matchesWon = typeof d.matchesWon === 'number' ? d.matchesWon : 0;
     const bestDistance = typeof d.bestDistance === 'number' ? d.bestDistance : 0;
     const sameDay = d.todayDateKey === todayKey;
     const todayDistance = sameDay && typeof d.todayDistance === 'number' ? Math.max(0, Math.round(d.todayDistance)) : 0;
 
-    // Backfill legacy user docs created before community/photo fields existed
+    // Backfill legacy user docs created before community/photo/cosmetic fields existed
     if (
       typeof d.photoUrl !== 'string' ||
       typeof d.avatarSource !== 'string' ||
       typeof d.todayDateKey !== 'string' ||
-      typeof d.todayDistance !== 'number'
+      typeof d.todayDistance !== 'number' ||
+      (cleanEquippedAvatar && d.equippedAvatarId === undefined) ||
+      (cleanEquippedFrame && d.equippedAvatarFrameId === undefined)
     ) {
       await updateDoc(userRef, {
         playerName: existingName,
         avatarId: existingAvatar,
         photoUrl: existingPhoto,
         avatarSource: existingSource,
+        equippedAvatarId: existingEquippedAvatar,
+        equippedAvatarFrameId: existingEquippedFrame,
         todayDateKey: todayKey,
         todayDistance,
         matchesPlayed,
@@ -433,6 +466,8 @@ export async function ensureRunnerProfile(
       avatarId: existingAvatar,
       photoUrl: existingPhoto,
       avatarSource: existingSource,
+      equippedAvatarId: existingEquippedAvatar || undefined,
+      equippedAvatarFrameId: existingEquippedFrame || undefined,
       todayDateKey: todayKey,
       todayDistance,
       matchesPlayed,
@@ -449,6 +484,8 @@ export async function updateRunnerCloudProfile(params: {
   avatarId: AvatarStyle;
   avatarSource: AvatarSource;
   photoUrl: string;
+  equippedAvatarId?: string;
+  equippedAvatarFrameId?: string;
   todayDateKey: string;
   todayDistance: number;
   bestDistance: number;
@@ -459,11 +496,21 @@ export async function updateRunnerCloudProfile(params: {
   const cleanName = sanitizePlayerName(params.playerName);
   const cleanPhoto = sanitizePhotoUrl(params.photoUrl || user.photoURL);
   const resolvedSource: AvatarSource = params.avatarSource === 'google' && cleanPhoto ? 'google' : 'preset';
+  const cleanEquippedAvatar = sanitizeCatalogField(params.equippedAvatarId);
+  const cleanEquippedFrame = sanitizeCatalogField(params.equippedAvatarFrameId);
   const todayKey = params.todayDateKey || getTodayDateKey();
   const userRef = doc(db, 'users', user.uid);
 
   try {
-    await ensureRunnerProfile(user, cleanName, params.avatarId, resolvedSource, cleanPhoto);
+    await ensureRunnerProfile(
+      user,
+      cleanName,
+      params.avatarId,
+      resolvedSource,
+      cleanPhoto,
+      cleanEquippedAvatar,
+      cleanEquippedFrame,
+    );
     await runTransaction(db, async (tx) => {
       const snap = await tx.get(userRef);
       if (!snap.exists()) return;
@@ -475,6 +522,8 @@ export async function updateRunnerCloudProfile(params: {
         avatarId: params.avatarId,
         photoUrl: cleanPhoto,
         avatarSource: resolvedSource,
+        equippedAvatarId: cleanEquippedAvatar,
+        equippedAvatarFrameId: cleanEquippedFrame,
         todayDateKey: todayKey,
         todayDistance: Math.max(prevToday, Math.round(params.todayDistance)),
         bestDistance: Math.max(prevBest, Math.round(params.bestDistance)),
@@ -487,6 +536,9 @@ export async function updateRunnerCloudProfile(params: {
       playerName: cleanName,
       avatarId: params.avatarId,
       photoUrl: resolvedSource === 'google' ? cleanPhoto : '',
+      avatarSource: resolvedSource,
+      equippedAvatarId: cleanEquippedAvatar,
+      equippedAvatarFrameId: cleanEquippedFrame,
       todayDistance: params.todayDistance,
       bestDistance: params.bestDistance,
       matchesWon: params.matchesWon ?? 0,
@@ -494,6 +546,79 @@ export async function updateRunnerCloudProfile(params: {
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `users/${user.uid}`);
   }
+}
+
+/**
+ * Broadcasts newly equipped avatar image & frame immediately to Firestore
+ * (user profile, today's live leaderboard row, and active squad room member if present)
+ * so every online player sees the updated avatar & frame live via onSnapshot.
+ */
+export async function syncEquippedCosmeticsLive(params: {
+  playerName: string;
+  avatarId: AvatarStyle;
+  avatarSource: AvatarSource;
+  photoUrl: string;
+  equippedAvatarId: string;
+  equippedAvatarFrameId: string;
+  todayDateKey: string;
+  todayDistance: number;
+  bestDistance: number;
+  matchesWon?: number;
+  activeMatchId?: string | null;
+}): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) return;
+
+  const cleanPhoto =
+    params.avatarSource === 'preset' ? '' : sanitizePhotoUrl(params.photoUrl || user.photoURL);
+  const resolvedSource: AvatarSource =
+    params.avatarSource === 'google' && cleanPhoto ? 'google' : 'preset';
+  const cleanEquippedAvatar = sanitizeCatalogField(params.equippedAvatarId);
+  const cleanEquippedFrame = sanitizeCatalogField(params.equippedAvatarFrameId);
+
+  const tasks: Promise<unknown>[] = [
+    updateRunnerCloudProfile({
+      playerName: params.playerName,
+      avatarId: params.avatarId,
+      avatarSource: resolvedSource,
+      photoUrl: cleanPhoto,
+      equippedAvatarId: cleanEquippedAvatar,
+      equippedAvatarFrameId: cleanEquippedFrame,
+      todayDateKey: params.todayDateKey,
+      todayDistance: params.todayDistance,
+      bestDistance: params.bestDistance,
+      matchesWon: params.matchesWon ?? 0,
+    }).catch(() => {}),
+  ];
+
+  if (params.activeMatchId) {
+    const memberRef = doc(db, 'squadMatches', params.activeMatchId, 'members', user.uid);
+    tasks.push(
+      updateDoc(memberRef, {
+        avatarId: params.avatarId,
+        photoUrl: cleanPhoto,
+        avatarSource: resolvedSource,
+        equippedAvatarId: cleanEquippedAvatar,
+        equippedAvatarFrameId: cleanEquippedFrame,
+        updatedAt: serverTimestamp(),
+      }).catch(() => {}),
+    );
+  }
+
+  const weekKey = getCurrentWeekKey();
+  const weeklyRef = doc(db, 'weeklyLeaderboard', `${weekKey}_${user.uid}`);
+  tasks.push(
+    updateDoc(weeklyRef, {
+      avatarId: params.avatarId,
+      photoUrl: cleanPhoto,
+      avatarSource: resolvedSource,
+      equippedAvatarId: cleanEquippedAvatar,
+      equippedAvatarFrameId: cleanEquippedFrame,
+      updatedAt: serverTimestamp(),
+    }).catch(() => {}),
+  );
+
+  await Promise.all(tasks);
 }
 
 export function subscribeLobbyChat(
@@ -504,8 +629,15 @@ export function subscribeLobbyChat(
   return onSnapshot(
     q,
     (snap) => {
+      const nowMs = Date.now();
+      const cutoffMs = nowMs - CHAT_MESSAGE_TTL_MS;
+      const expiredIds: string[] = [];
       const items: LobbyChatMessage[] = snap.docs.map((docSnap) => {
         const d = docSnap.data();
+        const createdAtMs = tsToMs(d.createdAt);
+        if (createdAtMs > 0 && createdAtMs < cutoffMs && expiredIds.length < 5) {
+          expiredIds.push(docSnap.id);
+        }
         const rawCode = typeof d.roomCode === 'string' ? normalizeRoomCode(d.roomCode) : '';
         return {
           messageId: docSnap.id,
@@ -513,14 +645,26 @@ export function subscribeLobbyChat(
           senderName: sanitizePlayerName(d.senderName),
           senderAvatarId: normalizeAvatar(d.senderAvatarId),
           senderPhotoUrl: sanitizePhotoUrl(d.senderPhotoUrl),
+          senderAvatarSource:
+            d.senderAvatarSource === 'google' || d.senderAvatarSource === 'preset'
+              ? d.senderAvatarSource
+              : undefined,
+          senderEquippedAvatarId: sanitizeCatalogField(d.senderEquippedAvatarId) || undefined,
+          senderEquippedAvatarFrameId: sanitizeCatalogField(d.senderEquippedAvatarFrameId) || undefined,
           text: sanitizeChatText(d.text),
-          createdAtMs: tsToMs(d.createdAt),
+          createdAtMs,
           messageType: d.messageType === 'invite' ? 'invite' : 'text',
           roomCode: isValidInviteRoomCode(rawCode) ? rawCode : undefined,
           hostLevel: typeof d.hostLevel === 'number' ? Math.max(1, Math.min(100, Math.round(d.hostLevel))) : undefined,
         };
       });
-      onMessages(orderChatMessagesChronologically(items, 50));
+      // Automatically delete expired (>24h) messages (capped to 5 per snapshot)
+      if (expiredIds.length > 0 && auth.currentUser?.emailVerified) {
+        for (const id of expiredIds) {
+          void deleteDoc(doc(db, 'chatMessages', id)).catch(() => {});
+        }
+      }
+      onMessages(orderChatMessagesChronologically(items, 50, nowMs));
     },
     (error) => {
       try {
@@ -537,6 +681,9 @@ export async function sendLobbyChatMessage(params: {
   senderName: string;
   senderAvatarId: AvatarStyle;
   senderPhotoUrl: string;
+  senderAvatarSource?: AvatarSource;
+  senderEquippedAvatarId?: string;
+  senderEquippedAvatarFrameId?: string;
   messageType?: 'text' | 'invite';
   roomCode?: string;
   hostLevel?: number;
@@ -548,6 +695,9 @@ export async function sendLobbyChatMessage(params: {
   const cleanText = sanitizeChatText(params.text);
   if (!cleanText) return;
 
+  const cleanPhoto = sanitizePhotoUrl(params.senderPhotoUrl);
+  const resolvedSource: AvatarSource =
+    params.senderAvatarSource === 'google' && cleanPhoto ? 'google' : 'preset';
   const messageId = `msg_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}_${user.uid.slice(0, 6)}`;
   const msgRef = doc(db, 'chatMessages', messageId);
   const payload: Record<string, unknown> = {
@@ -555,9 +705,13 @@ export async function sendLobbyChatMessage(params: {
     uid: user.uid,
     senderName: sanitizePlayerName(params.senderName),
     senderAvatarId: params.senderAvatarId,
-    senderPhotoUrl: sanitizePhotoUrl(params.senderPhotoUrl),
+    senderPhotoUrl: resolvedSource === 'google' ? cleanPhoto : '',
+    senderAvatarSource: resolvedSource,
+    senderEquippedAvatarId: sanitizeCatalogField(params.senderEquippedAvatarId),
+    senderEquippedAvatarFrameId: sanitizeCatalogField(params.senderEquippedAvatarFrameId),
     text: cleanText,
     createdAt: serverTimestamp(),
+    expiresAt: Timestamp.fromMillis(Date.now() + CHAT_MESSAGE_TTL_MS),
   };
   if (params.messageType === 'invite' && params.roomCode) {
     const cleanCode = normalizeRoomCode(params.roomCode);
@@ -596,6 +750,10 @@ export function subscribeDailyLeaderboard(
           playerName: sanitizePlayerName(d.playerName),
           avatarId: normalizeAvatar(d.avatarId),
           photoUrl: sanitizePhotoUrl(d.photoUrl),
+          avatarSource:
+            d.avatarSource === 'google' || d.avatarSource === 'preset' ? d.avatarSource : undefined,
+          equippedAvatarId: sanitizeCatalogField(d.equippedAvatarId) || undefined,
+          equippedAvatarFrameId: sanitizeCatalogField(d.equippedAvatarFrameId) || undefined,
           todayDistance,
           bestDistance,
           title: typeof d.title === 'string' && d.title ? d.title : getRunnerRankTitle(0, bestDistance),
@@ -620,6 +778,9 @@ export async function syncDailyLeaderboardEntry(params: {
   playerName: string;
   avatarId: AvatarStyle;
   photoUrl: string;
+  avatarSource?: AvatarSource;
+  equippedAvatarId?: string;
+  equippedAvatarFrameId?: string;
   todayDistance: number;
   bestDistance: number;
   matchesWon?: number;
@@ -632,6 +793,10 @@ export async function syncDailyLeaderboardEntry(params: {
   const entryRef = doc(db, 'dailyLeaderboard', entryId);
   const cleanName = sanitizePlayerName(params.playerName);
   const cleanPhoto = sanitizePhotoUrl(params.photoUrl);
+  const resolvedSource: AvatarSource =
+    params.avatarSource === 'google' && cleanPhoto ? 'google' : params.avatarSource === 'preset' ? 'preset' : cleanPhoto ? 'google' : 'preset';
+  const cleanEquippedAvatar = sanitizeCatalogField(params.equippedAvatarId);
+  const cleanEquippedFrame = sanitizeCatalogField(params.equippedAvatarFrameId);
   const cleanToday = Math.max(0, Math.round(params.todayDistance));
   const cleanBest = Math.max(0, Math.round(params.bestDistance));
   const title = getRunnerRankTitle(params.matchesWon ?? 0, cleanBest);
@@ -646,7 +811,10 @@ export async function syncDailyLeaderboardEntry(params: {
           dayKey,
           playerName: cleanName,
           avatarId: params.avatarId,
-          photoUrl: cleanPhoto,
+          photoUrl: resolvedSource === 'google' ? cleanPhoto : '',
+          avatarSource: resolvedSource,
+          equippedAvatarId: cleanEquippedAvatar,
+          equippedAvatarFrameId: cleanEquippedFrame,
           todayDistance: cleanToday,
           bestDistance: cleanBest,
           title,
@@ -660,7 +828,10 @@ export async function syncDailyLeaderboardEntry(params: {
       tx.update(entryRef, {
         playerName: cleanName,
         avatarId: params.avatarId,
-        photoUrl: cleanPhoto,
+        photoUrl: resolvedSource === 'google' ? cleanPhoto : '',
+        avatarSource: resolvedSource,
+        equippedAvatarId: cleanEquippedAvatar,
+        equippedAvatarFrameId: cleanEquippedFrame,
         todayDistance: Math.max(prevToday, cleanToday),
         bestDistance: Math.max(prevBest, cleanBest),
         title,
@@ -669,6 +840,194 @@ export async function syncDailyLeaderboardEntry(params: {
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `dailyLeaderboard/${entryId}`);
+  }
+}
+
+export function subscribeWeeklyLeaderboard(
+  weekKey: string,
+  onEntries: (entries: WeeklyLeaderboardRow[]) => void,
+  onError?: (err: Error) => void,
+): () => void {
+  const q = query(collection(db, 'weeklyLeaderboard'), where('weekKey', '==', weekKey), limit(50));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const rows: WeeklyLeaderboardRow[] = snap.docs.map((docSnap) => {
+        const d = docSnap.data();
+        const bestDistance = typeof d.bestDistance === 'number' ? Math.max(0, Math.round(d.bestDistance)) : 0;
+        const weeklyDistance = typeof d.weeklyDistance === 'number' ? Math.max(0, Math.round(d.weeklyDistance)) : 0;
+        return {
+          entryId: docSnap.id,
+          uid: typeof d.uid === 'string' ? d.uid : '',
+          weekKey: typeof d.weekKey === 'string' ? d.weekKey : weekKey,
+          playerName: sanitizePlayerName(d.playerName),
+          avatarId: normalizeAvatar(d.avatarId),
+          photoUrl: sanitizePhotoUrl(d.photoUrl),
+          avatarSource:
+            d.avatarSource === 'google' || d.avatarSource === 'preset' ? d.avatarSource : undefined,
+          equippedAvatarId: sanitizeCatalogField(d.equippedAvatarId) || undefined,
+          equippedAvatarFrameId: sanitizeCatalogField(d.equippedAvatarFrameId) || undefined,
+          weeklyDistance,
+          bestDistance,
+          title: typeof d.title === 'string' && d.title ? d.title : getRunnerRankTitle(0, bestDistance),
+          updatedAtMs: tsToMs(d.updatedAt),
+        };
+      });
+      rows.sort((a, b) => b.weeklyDistance - a.weeklyDistance || b.bestDistance - a.bestDistance);
+      onEntries(rows);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, 'weeklyLeaderboard');
+      } catch (wrapped) {
+        onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+      }
+    },
+  );
+}
+
+export async function syncWeeklyLeaderboardEntry(params: {
+  weekKey?: string;
+  playerName: string;
+  avatarId: AvatarStyle;
+  photoUrl: string;
+  avatarSource?: AvatarSource;
+  equippedAvatarId?: string;
+  equippedAvatarFrameId?: string;
+  weeklyDistance: number;
+  bestDistance: number;
+  matchesWon?: number;
+}): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) return;
+
+  const weekKey = params.weekKey || getCurrentWeekKey();
+  const entryId = `${weekKey}_${user.uid}`;
+  const entryRef = doc(db, 'weeklyLeaderboard', entryId);
+  const cleanName = sanitizePlayerName(params.playerName);
+  const cleanPhoto = sanitizePhotoUrl(params.photoUrl);
+  const resolvedSource: AvatarSource =
+    params.avatarSource === 'google' && cleanPhoto ? 'google' : params.avatarSource === 'preset' ? 'preset' : cleanPhoto ? 'google' : 'preset';
+  const cleanEquippedAvatar = sanitizeCatalogField(params.equippedAvatarId);
+  const cleanEquippedFrame = sanitizeCatalogField(params.equippedAvatarFrameId);
+  const cleanWeekly = Math.max(0, Math.round(params.weeklyDistance));
+  const cleanBest = Math.max(0, Math.round(params.bestDistance));
+  const title = getRunnerRankTitle(params.matchesWon ?? 0, cleanBest);
+
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(entryRef);
+      if (!snap.exists()) {
+        tx.set(entryRef, {
+          entryId,
+          uid: user.uid,
+          weekKey,
+          playerName: cleanName,
+          avatarId: params.avatarId,
+          photoUrl: resolvedSource === 'google' ? cleanPhoto : '',
+          avatarSource: resolvedSource,
+          equippedAvatarId: cleanEquippedAvatar,
+          equippedAvatarFrameId: cleanEquippedFrame,
+          weeklyDistance: cleanWeekly,
+          bestDistance: cleanBest,
+          title,
+          updatedAt: serverTimestamp(),
+        });
+        return;
+      }
+      const d = snap.data();
+      const prevWeekly = typeof d.weeklyDistance === 'number' ? d.weeklyDistance : 0;
+      const prevBest = typeof d.bestDistance === 'number' ? d.bestDistance : 0;
+      tx.update(entryRef, {
+        playerName: cleanName,
+        avatarId: params.avatarId,
+        photoUrl: resolvedSource === 'google' ? cleanPhoto : '',
+        avatarSource: resolvedSource,
+        equippedAvatarId: cleanEquippedAvatar,
+        equippedAvatarFrameId: cleanEquippedFrame,
+        weeklyDistance: Math.max(prevWeekly, cleanWeekly),
+        bestDistance: Math.max(prevBest, cleanBest),
+        title,
+        updatedAt: serverTimestamp(),
+      });
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `weeklyLeaderboard/${entryId}`);
+  }
+}
+
+export function subscribeFriendsList(
+  userId: string,
+  onFriends: (friends: FriendEntry[]) => void,
+  onError?: (err: Error) => void,
+): () => void {
+  const q = query(collection(db, 'users', userId, 'friends'), limit(60));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list: FriendEntry[] = [];
+      for (const docSnap of snap.docs) {
+        const d = docSnap.data();
+        const clean = sanitizeFriendEntry({
+          friendUid: typeof d.friendUid === 'string' ? d.friendUid : docSnap.id,
+          friendName: typeof d.friendName === 'string' ? d.friendName : 'PLAYER',
+          avatarId: normalizeAvatar(d.avatarId),
+          photoUrl: typeof d.photoUrl === 'string' ? d.photoUrl : '',
+          avatarSource:
+            d.avatarSource === 'google' || d.avatarSource === 'preset' ? d.avatarSource : undefined,
+          equippedAvatarId: sanitizeCatalogField(d.equippedAvatarId) || undefined,
+          equippedAvatarFrameId: sanitizeCatalogField(d.equippedAvatarFrameId) || undefined,
+          level: typeof d.level === 'number' ? d.level : 1,
+          addedAtMs: tsToMs(d.addedAt),
+        });
+        if (clean) list.push(clean);
+      }
+      list.sort((a, b) => b.addedAtMs - a.addedAtMs);
+      onFriends(list);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, `users/${userId}/friends`);
+      } catch (wrapped) {
+        onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+      }
+    },
+  );
+}
+
+export async function addFriendInFirestore(entry: FriendEntry): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) return;
+  const clean = sanitizeFriendEntry(entry);
+  if (!clean || clean.friendUid === user.uid) return;
+  const ref = doc(db, 'users', user.uid, 'friends', clean.friendUid);
+  try {
+    await setDoc(ref, {
+      friendUid: clean.friendUid,
+      friendName: clean.friendName,
+      avatarId: clean.avatarId,
+      photoUrl: clean.avatarSource === 'preset' ? '' : clean.photoUrl,
+      ...(clean.avatarSource ? { avatarSource: clean.avatarSource } : {}),
+      ...(clean.equippedAvatarId ? { equippedAvatarId: clean.equippedAvatarId } : {}),
+      ...(clean.equippedAvatarFrameId ? { equippedAvatarFrameId: clean.equippedAvatarFrameId } : {}),
+      level: clean.level,
+      addedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `users/${user.uid}/friends/${clean.friendUid}`);
+  }
+}
+
+export async function removeFriendInFirestore(friendUid: string): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) return;
+  const safeId = sanitizeCatalogField(friendUid, 128);
+  if (!safeId) return;
+  const ref = doc(db, 'users', user.uid, 'friends', safeId);
+  try {
+    await deleteDoc(ref);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `users/${user.uid}/friends/${safeId}`);
   }
 }
 
@@ -1065,6 +1424,8 @@ export async function finalizeSquadMatchInFirestore(params: {
   avatarId: AvatarStyle;
   avatarSource?: AvatarSource;
   photoUrl?: string;
+  equippedAvatarId?: string;
+  equippedAvatarFrameId?: string;
   todayDateKey?: string;
   todayDistance?: number;
 }): Promise<void> {
@@ -1097,6 +1458,8 @@ export async function finalizeSquadMatchInFirestore(params: {
   const cleanPhoto = sanitizePhotoUrl(params.photoUrl || user.photoURL);
   const resolvedSource: AvatarSource =
     params.avatarSource === 'google' && cleanPhoto ? 'google' : 'preset';
+  const cleanEquippedAvatar = sanitizeCatalogField(params.equippedAvatarId);
+  const cleanEquippedFrame = sanitizeCatalogField(params.equippedAvatarFrameId);
   const todayKey = params.todayDateKey || getTodayDateKey();
   const targetToday = Math.max(cleanDist, Math.round(params.todayDistance ?? cleanDist));
 
@@ -1105,7 +1468,15 @@ export async function finalizeSquadMatchInFirestore(params: {
   let resolvedWins = params.playerWon ? 1 : 0;
 
   try {
-    await ensureRunnerProfile(user, cleanName, params.avatarId, resolvedSource, cleanPhoto);
+    await ensureRunnerProfile(
+      user,
+      cleanName,
+      params.avatarId,
+      resolvedSource,
+      cleanPhoto,
+      cleanEquippedAvatar,
+      cleanEquippedFrame,
+    );
     await runTransaction(db, async (tx) => {
       const snap = await tx.get(userRef);
       if (!snap.exists()) return;
@@ -1123,6 +1494,8 @@ export async function finalizeSquadMatchInFirestore(params: {
         avatarId: params.avatarId,
         photoUrl: cleanPhoto,
         avatarSource: resolvedSource,
+        equippedAvatarId: cleanEquippedAvatar,
+        equippedAvatarFrameId: cleanEquippedFrame,
         todayDateKey: todayKey,
         todayDistance: resolvedToday,
         matchesPlayed: prevPlayed + 1,
@@ -1137,6 +1510,9 @@ export async function finalizeSquadMatchInFirestore(params: {
       playerName: cleanName,
       avatarId: params.avatarId,
       photoUrl: resolvedSource === 'google' ? cleanPhoto : '',
+      avatarSource: resolvedSource,
+      equippedAvatarId: cleanEquippedAvatar,
+      equippedAvatarFrameId: cleanEquippedFrame,
       todayDistance: resolvedToday,
       bestDistance: resolvedBest,
       matchesWon: resolvedWins,
@@ -1160,11 +1536,23 @@ function mapDocToInviteRoom(roomCode: string, d: Record<string, unknown>): Invit
     hostLevel: typeof d.hostLevel === 'number' ? Math.max(1, Math.min(100, Math.round(d.hostLevel))) : 1,
     hostAvatarId: normalizeAvatar(d.hostAvatarId),
     hostPhotoUrl: sanitizePhotoUrl(d.hostPhotoUrl),
+    hostAvatarSource:
+      d.hostAvatarSource === 'google' || d.hostAvatarSource === 'preset'
+        ? d.hostAvatarSource
+        : undefined,
+    hostEquippedAvatarId: sanitizeCatalogField(d.hostEquippedAvatarId) || undefined,
+    hostEquippedAvatarFrameId: sanitizeCatalogField(d.hostEquippedAvatarFrameId) || undefined,
     guestUid: typeof d.guestUid === 'string' ? d.guestUid : '',
     guestName: typeof d.guestName === 'string' && d.guestName ? sanitizePlayerName(d.guestName) : '',
     guestLevel: typeof d.guestLevel === 'number' ? Math.max(0, Math.min(100, Math.round(d.guestLevel))) : 0,
     guestAvatarId: normalizeAvatar(d.guestAvatarId),
     guestPhotoUrl: sanitizePhotoUrl(d.guestPhotoUrl),
+    guestAvatarSource:
+      d.guestAvatarSource === 'google' || d.guestAvatarSource === 'preset'
+        ? d.guestAvatarSource
+        : undefined,
+    guestEquippedAvatarId: sanitizeCatalogField(d.guestEquippedAvatarId) || undefined,
+    guestEquippedAvatarFrameId: sanitizeCatalogField(d.guestEquippedAvatarFrameId) || undefined,
     createdAtMs: tsToMs(d.createdAt),
     updatedAtMs: tsToMs(d.updatedAt),
   };
@@ -1179,6 +1567,9 @@ export async function createDuelInviteRoom(params: {
   hostLevel: number;
   hostAvatarId: AvatarStyle;
   hostPhotoUrl: string;
+  hostAvatarSource?: AvatarSource;
+  hostEquippedAvatarId?: string;
+  hostEquippedAvatarFrameId?: string;
   channelTab?: 'world' | 'team' | 'friends';
 }): Promise<InviteRoomRecord> {
   const user = auth.currentUser;
@@ -1189,6 +1580,10 @@ export async function createDuelInviteRoom(params: {
   const cleanHostName = sanitizePlayerName(params.hostName);
   const cleanHostLevel = Math.max(1, Math.min(100, Math.round(params.hostLevel || 1)));
   const cleanHostPhoto = sanitizePhotoUrl(params.hostPhotoUrl);
+  const hostAvatarSource: AvatarSource =
+    params.hostAvatarSource === 'google' && cleanHostPhoto ? 'google' : 'preset';
+  const hostEquippedAvatarId = sanitizeCatalogField(params.hostEquippedAvatarId);
+  const hostEquippedAvatarFrameId = sanitizeCatalogField(params.hostEquippedAvatarFrameId);
 
   let chosenCode = '';
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -1219,7 +1614,10 @@ export async function createDuelInviteRoom(params: {
       hostName: cleanHostName,
       hostLevel: cleanHostLevel,
       hostAvatarId: params.hostAvatarId,
-      hostPhotoUrl: cleanHostPhoto,
+      hostPhotoUrl: hostAvatarSource === 'google' ? cleanHostPhoto : '',
+      hostAvatarSource,
+      hostEquippedAvatarId,
+      hostEquippedAvatarFrameId,
       guestUid: '',
       guestName: '',
       guestLevel: 0,
@@ -1241,7 +1639,10 @@ export async function createDuelInviteRoom(params: {
     text: inviteText,
     senderName: cleanHostName,
     senderAvatarId: params.hostAvatarId,
-    senderPhotoUrl: cleanHostPhoto,
+    senderPhotoUrl: hostAvatarSource === 'google' ? cleanHostPhoto : '',
+    senderAvatarSource: hostAvatarSource,
+    senderEquippedAvatarId: hostEquippedAvatarId,
+    senderEquippedAvatarFrameId: hostEquippedAvatarFrameId,
     messageType: 'invite',
     roomCode: chosenCode,
     hostLevel: cleanHostLevel,
@@ -1254,7 +1655,10 @@ export async function createDuelInviteRoom(params: {
     hostName: cleanHostName,
     hostLevel: cleanHostLevel,
     hostAvatarId: params.hostAvatarId,
-    hostPhotoUrl: cleanHostPhoto,
+    hostPhotoUrl: hostAvatarSource === 'google' ? cleanHostPhoto : '',
+    hostAvatarSource,
+    hostEquippedAvatarId: hostEquippedAvatarId || undefined,
+    hostEquippedAvatarFrameId: hostEquippedAvatarFrameId || undefined,
     guestUid: '',
     guestName: '',
     guestLevel: 0,
@@ -1275,6 +1679,9 @@ export async function joinDuelInviteRoom(params: {
   guestLevel: number;
   guestAvatarId: AvatarStyle;
   guestPhotoUrl: string;
+  guestAvatarSource?: AvatarSource;
+  guestEquippedAvatarId?: string;
+  guestEquippedAvatarFrameId?: string;
 }): Promise<InviteRoomRecord> {
   const user = auth.currentUser;
   if (!user || !user.emailVerified) {
@@ -1288,6 +1695,10 @@ export async function joinDuelInviteRoom(params: {
   const cleanGuestName = sanitizePlayerName(params.guestName);
   const cleanGuestLevel = Math.max(1, Math.min(100, Math.round(params.guestLevel || 1)));
   const cleanGuestPhoto = sanitizePhotoUrl(params.guestPhotoUrl);
+  const guestAvatarSource: AvatarSource =
+    params.guestAvatarSource === 'google' && cleanGuestPhoto ? 'google' : 'preset';
+  const guestEquippedAvatarId = sanitizeCatalogField(params.guestEquippedAvatarId);
+  const guestEquippedAvatarFrameId = sanitizeCatalogField(params.guestEquippedAvatarFrameId);
   const roomRef = doc(db, 'rooms', cleanCode);
 
   let joinedRoom: InviteRoomRecord | null = null;
@@ -1315,7 +1726,10 @@ export async function joinDuelInviteRoom(params: {
         guestName: cleanGuestName,
         guestLevel: cleanGuestLevel,
         guestAvatarId: params.guestAvatarId,
-        guestPhotoUrl: cleanGuestPhoto,
+        guestPhotoUrl: guestAvatarSource === 'google' ? cleanGuestPhoto : '',
+        guestAvatarSource,
+        guestEquippedAvatarId,
+        guestEquippedAvatarFrameId,
         updatedAt: serverTimestamp(),
       });
 
@@ -1326,7 +1740,10 @@ export async function joinDuelInviteRoom(params: {
         guestName: cleanGuestName,
         guestLevel: cleanGuestLevel,
         guestAvatarId: params.guestAvatarId,
-        guestPhotoUrl: cleanGuestPhoto,
+        guestPhotoUrl: guestAvatarSource === 'google' ? cleanGuestPhoto : '',
+        guestAvatarSource,
+        guestEquippedAvatarId: guestEquippedAvatarId || undefined,
+        guestEquippedAvatarFrameId: guestEquippedAvatarFrameId || undefined,
         updatedAtMs: Date.now(),
       };
     });

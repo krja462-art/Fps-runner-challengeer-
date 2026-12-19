@@ -117,7 +117,7 @@ function SquadMemberCard({
   return (
     <div
       data-testid={`hud-card-${side}-${runner.slot}`}
-      className={`relative flex items-center gap-2 px-2 py-1.5 sm:px-2.5 sm:py-2 rounded-xl border-2 overflow-hidden ${cardSurface}`}
+      className={`relative flex items-center gap-2 px-2 py-1.5 sm:px-2.5 sm:py-2 rounded-xl border-2 ${cardSurface}`}
     >
       {/* Crisp Left/Right Pro Accent Stripe */}
       <span
