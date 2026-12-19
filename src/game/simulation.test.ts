@@ -512,11 +512,11 @@ test('player speed increases smoothly with both elapsed time and distance covere
   const sMax = computeTargetSpeedForDistance(18000, 20, 46, 1.0, 480);
 
   assert.equal(s0, 20);
-  // Opening 10 seconds warms up gently instead of jumping abruptly
-  assert.ok(s10s > s0 + 0.8 && s10s < s0 + 3.8, `10s warm-up speed (${s10s.toFixed(2)}) should ramp smoothly`);
-  assert.ok(s30s > s10s + 3.0, `30s speed (${s30s.toFixed(2)}) should climb steadily over time + distance`);
+  // Opening 10 seconds ramps smoothly and briskly without abrupt teleport spikes
+  assert.ok(s10s > s0 + 1.2 && s10s < s0 + 5.2, `10s warm-up speed (${s10s.toFixed(2)}) should ramp smoothly`);
+  assert.ok(s30s > s10s + 3.5, `30s speed (${s30s.toFixed(2)}) should climb steadily over time + distance`);
   assert.ok(s90s > s30s + 6.0, `90s speed (${s90s.toFixed(2)}) should build strong highway momentum`);
-  assert.ok(sMax <= 46 && sMax >= 45.2, `long-run speed (${sMax.toFixed(2)}) should approach maxSpeed cap cleanly`);
+  assert.ok(sMax <= 46 && sMax >= 45.4, `long-run speed (${sMax.toFixed(2)}) should approach maxSpeed cap cleanly`);
 
   // Higher elapsed time at the same distance increases speed (proves time + distance coupling)
   const sameDistEarly = computeTargetSpeedForDistance(600, 20, 46, 1.0, 15);
@@ -533,7 +533,7 @@ test('player speed increases smoothly with both elapsed time and distance covere
   assert.ok(world.player.runElapsedSec >= 9.9, 'runElapsedSec should track elapsed gameplay seconds');
   assert.ok(world.player.distance > 200);
   assert.ok(
-    world.player.speed > startSpeed + 0.8 && world.player.speed < startSpeed + 4.5,
+    world.player.speed > startSpeed + 1.2 && world.player.speed < startSpeed + 6.0,
     `10s live speed (${world.player.speed.toFixed(2)}) should increase gradually over time and distance`,
   );
 });
@@ -834,17 +834,20 @@ test('Three.js Box3 coin & power-up detectors trigger pickups, increment score/c
   assert.ok(world.player.trauma >= 0.9, 'obstacle collision should trigger full impact trauma for screen shake');
 });
 
-test('jump and slide timings are snappy and responsive while preserving full obstacle clearance', () => {
-  assert.ok(SLIDE_DURATION <= 0.52, `SLIDE_DURATION (${SLIDE_DURATION}) should be snappy (<= 0.52s)`);
+test('jump and slide timings are realistic and athletic while preserving full obstacle clearance', () => {
+  assert.ok(
+    SLIDE_DURATION >= 0.62 && SLIDE_DURATION <= 0.78,
+    `SLIDE_DURATION (${SLIDE_DURATION}) should feel like a realistic athletic hip-slide (0.62s..0.78s)`,
+  );
 
-  // Measure full jump airtime from takeoff to landing (should be under 0.65s)
+  // Measure full jump airtime from takeoff to landing (realistic parkour leap ~0.64s..0.80s)
   const world = createRunnerWorld(createDefaultSaveData(), 777);
   world.obstacles = [];
   queueJump(world);
   let airtime = 0;
   let maxY = 0;
   let landed = false;
-  for (let i = 0; i < 60; i++) {
+  for (let i = 0; i < 75; i++) {
     const ev = stepRunnerSimulation(world, 1 / 60);
     if (!world.player.isGrounded) {
       airtime += 1 / 60;
@@ -855,9 +858,9 @@ test('jump and slide timings are snappy and responsive while preserving full obs
       break;
     }
   }
-  assert.equal(landed, true, 'snappy jump should land within 1 second');
-  assert.ok(airtime >= 0.44 && airtime <= 0.64, `jump airtime (${airtime.toFixed(3)}s) should feel snappy`);
-  assert.ok(maxY >= 1.9, `jump peak (${maxY.toFixed(2)}m) should still easily clear low barriers`);
+  assert.equal(landed, true, 'realistic jump should land cleanly within 1.25s');
+  assert.ok(airtime >= 0.62 && airtime <= 0.80, `jump airtime (${airtime.toFixed(3)}s) should feel realistic and athletic`);
+  assert.ok(maxY >= 2.2, `jump peak (${maxY.toFixed(2)}m) should comfortably clear low barriers and cars`);
 });
 
 test('jumping over a low road barrier triggers difficulty-adaptive parkour hand-grab vault with authentic camera motion', () => {
@@ -1191,13 +1194,13 @@ test('real athletic jump triggers takeoff spring impulse and slide exit triggers
   assert.ok(world.player.jumpTakeoffImpulse > 0.5, 'jump takeoff should populate jumpTakeoffImpulse');
 
   // Land and perform slide, verify slideRecoveryTimer engages on slide exit
-  for (let i = 0; i < 45; i++) {
+  for (let i = 0; i < 60; i++) {
     stepRunnerSimulation(world, 1 / 60);
   }
   assert.equal(world.player.isGrounded, true);
   queueSlide(world);
   let sawSlideRecovery = false;
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < 65; i++) {
     stepRunnerSimulation(world, 1 / 60);
     if (!world.player.isSliding && world.player.slideRecoveryTimer > 0.05) {
       sawSlideRecovery = true;

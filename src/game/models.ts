@@ -75,6 +75,7 @@ export interface SharedAssets {
   cafeUmbrellaMat: THREE.MeshStandardMaterial;
   benchWoodMat: THREE.MeshStandardMaterial;
   hydrantRedMat: THREE.MeshStandardMaterial;
+  safetyOrangeMat: THREE.MeshStandardMaterial;
   copperCoilMat: THREE.MeshStandardMaterial;
   dustbinGreenMat: THREE.MeshStandardMaterial;
   vendingGlowMat: THREE.MeshStandardMaterial;
@@ -407,13 +408,13 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
   );
 
   const highwaySignMat = new THREE.MeshStandardMaterial({
-    color: 0xc2dfd0,
+    color: 0x90b9a3,
     map: textures.highwaySign,
-    emissive: 0x10b981,
+    emissive: 0x059669,
     emissiveMap: textures.highwaySign,
-    emissiveIntensity: 0.22,
-    roughness: 0.55,
-    metalness: 0.08,
+    emissiveIntensity: 0.08,
+    roughness: 0.72,
+    metalness: 0.04,
   });
 
   const classicAwningMats = [0xb3262e, 0x1b5299, 0x226e4e, 0xc97b1e, 0x6e326d].map(
@@ -467,14 +468,14 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
       envMapIntensity: 1.12,
     }),
     roadMat: new THREE.MeshStandardMaterial({
-      color: 0xffffff,
+      color: 0xd0d4da,
       map: textures.roadAlbedo,
       bumpMap: textures.roadBump,
-      bumpScale: 0.44,
+      bumpScale: 0.48,
       roughnessMap: textures.roadRoughness,
-      roughness: 0.76,
-      metalness: 0.06,
-      envMapIntensity: 0.78,
+      roughness: 0.72,
+      metalness: 0.08,
+      envMapIntensity: 0.85,
     }),
     carPaintMats,
     hoverCarPaintMats,
@@ -946,6 +947,12 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
       color: 0x881f24,
       roughness: 0.48,
       metalness: 0.42,
+    }),
+    safetyOrangeMat: new THREE.MeshStandardMaterial({
+      color: 0xe65314,
+      roughness: 0.56,
+      metalness: 0.06,
+      envMapIntensity: 0.9,
     }),
     copperCoilMat: new THREE.MeshStandardMaterial({
       color: 0xb46924,
@@ -4498,14 +4505,14 @@ export function buildRealisticSkyDome(): RealisticSkyDome {
         // Smooth Theme Palette Gradient (Morning Fog / Azure Daylight / Golden Dusk / Midnight)
         vec3 themeGrad = mix(
           uThemeHorizon,
-          mix(uThemeMid, uThemeZenith, smoothstep(0.14, 0.72, y)),
-          smoothstep(0.0, 0.42, y)
+          mix(uThemeMid, uThemeZenith, smoothstep(0.24, 0.90, y)),
+          smoothstep(0.0, 0.46, y)
         );
-        float horizonGlowBand = exp(-pow((y - 0.06) * 8.5, 2.0));
-        themeGrad += uThemeGlow * horizonGlowBand * 0.18;
+        float horizonGlowBand = exp(-pow((y - 0.07) * 7.5, 2.0));
+        themeGrad += uThemeGlow * horizonGlowBand * 0.22;
         // Soft atmospheric low-horizon mist layer for Morning Fog (never blurs foreground track)
-        float mistBand = exp(-pow(y * 5.8, 2.0)) * uFogMistBand;
-        themeGrad = mix(themeGrad, uThemeHorizon * 1.03, clamp(mistBand, 0.0, 0.58));
+        float mistBand = exp(-pow(y * 5.2, 2.0)) * uFogMistBand;
+        themeGrad = mix(themeGrad, uThemeHorizon * 1.04, clamp(mistBand, 0.0, 0.62));
 
         vec3 skyCol = mix(vVertexSkyColor, themeGrad, clamp(uThemeBlend, 0.0, 1.0));
 
@@ -4523,11 +4530,11 @@ export function buildRealisticSkyDome(): RealisticSkyDome {
         float sunDot = max(dot(dir, sunNorm), 0.0);
         float antiSunDot = max(dot(dir, -sunNorm), 0.0);
         float horizonOpticalDepth = clamp(1.0 / (y + 0.16) - 0.85, 0.0, 2.4);
-        // Deep natural zenith blue + warm/cool aerial perspective scatter near horizon
-        vec3 zenithDeepen = mix(vec3(1.0), vec3(0.90, 0.94, 1.02), smoothstep(0.32, 0.94, y) * uDayWeight);
+        // Clean luminous zenith + warm/cool aerial perspective scatter near horizon
+        vec3 zenithDeepen = mix(vec3(1.0), vec3(0.96, 0.98, 1.03), smoothstep(0.38, 0.95, y) * uDayWeight);
         skyCol *= zenithDeepen;
-        vec3 rayleighScatterDay = mix(vec3(0.18, 0.36, 0.58), vec3(0.36, 0.42, 0.48), pow(sunDot, 2.0)) * horizonOpticalDepth * 0.105 * uDayWeight;
-        vec3 beltOfVenus = vec3(0.42, 0.24, 0.34) * exp(-pow((y - 0.10) * 8.5, 2.0)) * (0.42 + 0.58 * antiSunDot) * uEveningWeight * 0.42;
+        vec3 rayleighScatterDay = mix(vec3(0.24, 0.42, 0.64), vec3(0.42, 0.48, 0.54), pow(sunDot, 2.0)) * horizonOpticalDepth * 0.12 * uDayWeight;
+        vec3 beltOfVenus = vec3(0.46, 0.26, 0.36) * exp(-pow((y - 0.10) * 8.5, 2.0)) * (0.42 + 0.58 * antiSunDot) * uEveningWeight * 0.44;
         skyCol += (rayleighScatterDay + beltOfVenus) * clearFactor;
 
         // Forward Mie scattering aureole + crisp natural sun disc + soft atmospheric crepuscular shimmer
@@ -5170,9 +5177,16 @@ export function buildLowBarrierGroup(assets: SharedAssets): THREE.Group {
   }
   group.add(centerGrip, collarL, collarR);
 
+  // Weighted rubber-base reflective highway traffic cones flanking both ends of the roadwork barrier
+  const coneLeft = buildTrafficCone(assets);
+  coneLeft.position.set(-1.26, 0, 0.34);
+  const coneRight = buildTrafficCone(assets);
+  coneRight.position.set(1.26, 0, 0.34);
+  group.add(coneLeft, coneRight);
+
   const shadow = new THREE.Mesh(assets.shadowGeo, assets.shadowMat);
   shadow.rotation.x = -Math.PI / 2;
-  shadow.scale.set(2.9, 1.45, 1);
+  shadow.scale.set(3.2, 1.55, 1);
   shadow.position.set(0, 0.015, 0);
   group.add(shadow);
 
@@ -6430,6 +6444,117 @@ function buildCurbBollard(assets: SharedAssets, useCyan: boolean): THREE.Group {
 }
 
 /**
+ * Weighted Rubber-Base Highway Traffic Cone with Twin Reflective Silver Collars
+ */
+function buildTrafficCone(assets: SharedAssets): THREE.Group {
+  const cone = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.045, 0.38), assets.tireRubberMat);
+  base.position.y = 0.0225;
+  const plinth = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.175, 0.035, 10), assets.tireRubberMat);
+  plinth.position.y = 0.055;
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.132, 0.62, 12), assets.safetyOrangeMat);
+  body.position.y = 0.37;
+  body.castShadow = true;
+  const collarLow = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.098, 0.09, 12), assets.alloyRimMat);
+  collarLow.position.y = 0.34;
+  const collarHigh = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.070, 0.08, 12), assets.alloyRimMat);
+  collarHigh.position.y = 0.50;
+  cone.add(base, plinth, body, collarLow, collarHigh);
+  return cone;
+}
+
+/**
+ * Flush Cast-Iron Municipal Manhole Cover with Recessed Outer Collar & Ribbed Hatch
+ */
+function buildManholeCover(assets: SharedAssets): THREE.Group {
+  const mh = new THREE.Group();
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.47, 0.49, 0.016, 16), assets.concreteMat);
+  collar.position.y = 0.006;
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.02, 16), assets.carGrilleMat);
+  rim.position.y = 0.009;
+  const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.37, 0.37, 0.024, 16), assets.bogieMat);
+  lid.position.y = 0.011;
+  const centerRing = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.012, 6, 16), assets.steelMat);
+  centerRing.rotation.x = Math.PI / 2;
+  centerRing.position.y = 0.023;
+  const slotBar = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.012, 0.03), assets.steelMat);
+  slotBar.position.y = 0.021;
+  mh.add(collar, rim, lid, centerRing, slotBar);
+  return mh;
+}
+
+/**
+ * Grounded Municipal Traffic Signal / Electrical Utility Controller Cabinet
+ */
+function buildUtilityCabinet(assets: SharedAssets, side: -1 | 1): THREE.Group {
+  const cab = new THREE.Group();
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.16, 1.38), assets.concreteMat);
+  plinth.position.y = 0.08;
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.76, 1.48, 1.18), assets.steelMat);
+  body.position.y = 0.90;
+  body.castShadow = true;
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.08, 1.26), assets.darkTrimMat);
+  roof.position.y = 1.66;
+  const doorSeam = new THREE.Mesh(new THREE.BoxGeometry(0.03, 1.32, 0.03), assets.carGrilleMat);
+  doorSeam.position.set(-side * 0.38, 0.90, 0);
+  const ventGeo = new THREE.BoxGeometry(0.03, 0.04, 0.38);
+  for (let i = 0; i < 4; i++) {
+    const vent = new THREE.Mesh(ventGeo, assets.carGrilleMat);
+    vent.position.set(-side * 0.38, 0.50 + i * 0.075, -0.28);
+    cab.add(vent);
+  }
+  const warningPlate = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.18, 0.22), assets.hazardMat);
+  warningPlate.position.set(-side * 0.385, 1.24, 0.28);
+  const meterGlow = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.06, 0.12), assets.neonCyanMat);
+  meterGlow.position.set(-side * 0.385, 1.46, 0.28);
+  cab.add(plinth, body, roof, doorSeam, warningPlate, meterGlow);
+  return cab;
+}
+
+/**
+ * Expressway Emergency SOS Call-Box Stanchion with Safety-Orange Housing & Blue Beacon
+ */
+function buildEmergencyCallBox(assets: SharedAssets, side: -1 | 1): THREE.Group {
+  const sos = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.12, 0.40), assets.concreteMat);
+  base.position.y = 0.06;
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 2.35, 10), assets.darkTrimMat);
+  mast.position.y = 1.22;
+  const housing = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.52, 0.28), assets.safetyOrangeMat);
+  housing.position.set(-side * 0.06, 1.42, 0);
+  housing.castShadow = true;
+  const grille = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.20, 0.18), assets.carGrilleMat);
+  grille.position.set(-side * 0.21, 1.48, 0);
+  const button = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.03, 10), assets.hydrantRedMat);
+  button.rotation.z = Math.PI / 2;
+  button.position.set(-side * 0.21, 1.28, 0);
+  const beaconCap = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.16, 10), assets.neonCyanMat);
+  beaconCap.position.y = 2.46;
+  sos.add(base, mast, housing, grille, button, beaconCap);
+  return sos;
+}
+
+/**
+ * Roadside Highway Reflector Chevron Delineator Post (amplifies real high-speed optical flow)
+ */
+function buildChevronDelineator(assets: SharedAssets, side: -1 | 1): THREE.Group {
+  const post = new THREE.Group();
+  const stem = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.05, 0.06), assets.steelMat);
+  stem.position.y = 0.525;
+  const board = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.44, 0.04), assets.darkTrimMat);
+  board.position.y = 0.92;
+  board.rotation.y = side * -0.18;
+  const chevronPlate = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.36, 0.05), assets.hazardMat);
+  chevronPlate.position.set(0, 0.92, 0.008);
+  chevronPlate.rotation.y = side * -0.18;
+  const topCap = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.04, 0.06), assets.alloyRimMat);
+  topCap.position.y = 1.15;
+  topCap.rotation.y = side * -0.18;
+  post.add(stem, board, chevronPlate, topCap);
+  return post;
+}
+
+/**
  * Illuminated Smart Sidewalk Vending Machine
  */
 function buildVendingMachine(assets: SharedAssets, side: -1 | 1, seed: number): THREE.Group {
@@ -6776,6 +6901,32 @@ export function buildTrackSegmentGroup(
     }
   }
 
+  // Flush cast-iron municipal manhole covers & subtle highway shoulder rumble strips for authentic road surface detail
+  const manholePositions: Array<[number, number]> =
+    index % 2 === 0
+      ? [
+          [-2.65, -5.5],
+          [2.45, 7.2],
+        ]
+      : [
+          [0.85, -10.8],
+          [-3.05, 3.8],
+        ];
+  for (const [mx, mz] of manholePositions) {
+    const mh = buildManholeCover(assets);
+    mh.position.set(mx, 0, mz);
+    group.add(mh);
+  }
+
+  const rumbleGeo = new THREE.BoxGeometry(0.30, 0.012, 0.16);
+  for (let rz = -14; rz <= 14; rz += 2.0) {
+    const rL = new THREE.Mesh(rumbleGeo, assets.carGrilleMat);
+    rL.position.set(-5.02, 0.007, rz);
+    const rR = new THREE.Mesh(rumbleGeo, assets.carGrilleMat);
+    rR.position.set(5.02, 0.007, rz);
+    group.add(rL, rR);
+  }
+
   // 2. Raised Weathered Concrete Road Curbs, Expansion Joints & Highway Delineator Reflector Tabs
   const curbGeo = new THREE.BoxGeometry(0.55, 0.32, segmentLength);
   const curbL = new THREE.Mesh(curbGeo, assets.concreteMat);
@@ -7085,6 +7236,32 @@ export function buildTrackSegmentGroup(
       vmL.position.set(-12.6, 0.17, 9.8);
       group.add(cafeR, vmL);
     }
+
+    // Real-world expressway roadside infrastructure: utility control cabinet, SOS call box, traffic cones & chevron delineators
+    const cabSide: -1 | 1 = index % 2 === 0 ? 1 : -1;
+    const cabinet = buildUtilityCabinet(assets, cabSide);
+    cabinet.position.set(cabSide * 6.95, 0.17, 10.4);
+    const sosSide: -1 | 1 = cabSide === 1 ? -1 : 1;
+    const sosBox = buildEmergencyCallBox(assets, sosSide);
+    sosBox.position.set(sosSide * 6.65, 0.17, -6.2);
+    group.add(cabinet, sosBox);
+
+    if (index % 2 === 0) {
+      const shoulderConeA = buildTrafficCone(assets);
+      shoulderConeA.position.set(-5.42, 0.0, 2.4);
+      const shoulderConeB = buildTrafficCone(assets);
+      shoulderConeB.position.set(-5.42, 0.0, 4.1);
+      group.add(shoulderConeA, shoulderConeB);
+    }
+  }
+
+  // Highway reflector chevron delineator posts flanking outer shoulders for unmistakable real-world speed flow
+  for (const cz of [-14, 14]) {
+    const chevL = buildChevronDelineator(assets, -1);
+    chevL.position.set(-6.48, 0.16, cz);
+    const chevR = buildChevronDelineator(assets, 1);
+    chevR.position.set(6.48, 0.16, cz);
+    group.add(chevL, chevR);
   }
 
   // Futuristic Cyber-Runic Energy Pylons flanking avenue plazas
@@ -7236,8 +7413,8 @@ export function buildTrackSegmentGroup(
       boardPivot.position.set(side * 8.15, 0.16, side > 0 ? -15.5 : -14.2);
       boardPivot.rotation.y = -side * 0.26;
 
-      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 4.6, 8), assets.steelMat);
-      mast.position.y = 2.3;
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 3.88, 10), assets.steelMat);
+      mast.position.set(0, 1.94, -0.14);
       const frame = new THREE.Mesh(new THREE.BoxGeometry(4.45, 1.65, 0.22), assets.darkTrimMat);
       frame.position.y = 4.65;
       const topTrim = new THREE.Mesh(new THREE.BoxGeometry(4.58, 0.1, 0.28), assets.steelMat);

@@ -1854,18 +1854,18 @@ export function createProceduralTextures(
   // Highway Destination Typography
   hwctx.textAlign = 'left';
   hwctx.fillStyle = '#ffffff';
-  hwctx.font = '900 28px sans-serif';
-  hwctx.fillText('DOWNTOWN EXPRESS', 128, 52);
+  hwctx.font = '900 22px sans-serif';
+  hwctx.fillText('DOWNTOWN EXPRESS', 124, 50, 266);
   hwctx.fillStyle = '#fde047';
-  hwctx.font = '800 18px monospace';
-  hwctx.fillText('CENTRAL DISTRICT · THROUGH LANES', 128, 80);
+  hwctx.font = '800 15px monospace';
+  hwctx.fillText('CENTRAL DISTRICT · THROUGH LANES', 124, 78, 358);
   // Exit Badge on Right
   hwctx.fillStyle = '#facc15';
-  hwctx.fillRect(404, 22, 86, 26);
+  hwctx.fillRect(402, 24, 90, 26);
   hwctx.fillStyle = '#0f172a';
-  hwctx.font = '900 14px sans-serif';
+  hwctx.font = '900 12px sans-serif';
   hwctx.textAlign = 'center';
-  hwctx.fillText('EXIT 1.2 KM', 447, 40);
+  hwctx.fillText('EXIT 1.2 KM', 447, 41);
   // Clean 3-Lane Downward Arrows
   for (const ax of [104, 256, 408]) {
     hwctx.fillStyle = '#ffffff';

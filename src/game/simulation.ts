@@ -55,12 +55,12 @@ export const PLAYER_HALF_DEPTH = 0.45;
 const _coinPickupScratch: number[] = [];
 const _powerUpPickupScratch: number[] = [];
 
-export const BASE_SPEED = 24;
-export const MAX_SPEED = 58;
-export const SPEED_ACCEL_PER_SEC = 0.36;
-export const JUMP_VELOCITY = 15.2;
-export const GRAVITY = 50.0;
-export const SLIDE_DURATION = 0.50;
+export const BASE_SPEED = 25;
+export const MAX_SPEED = 62;
+export const SPEED_ACCEL_PER_SEC = 0.42;
+export const JUMP_VELOCITY = 14.6;
+export const GRAVITY = 44.0;
+export const SLIDE_DURATION = 0.68;
 export const LANE_SPRING_K = 18.5;
 export const MAGNET_RADIUS = 15.0;
 export const MAGNET_PULL_SPEED = 42.0;
@@ -1107,8 +1107,8 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
         events.fastFell = true;
       }
       p.isFastFalling = true;
-      p.vy = Math.min(p.vy, -28.5);
-      p.slideBufferTimer = 0.32;
+      p.vy = Math.min(p.vy, -29.0);
+      p.slideBufferTimer = 0.34;
     }
   }
   world.pendingSlide = false;
@@ -1122,7 +1122,7 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     if (p.slideTimer <= 0) {
       p.isSliding = false;
       p.slideTimer = 0;
-      p.slideRecoveryTimer = 0.24;
+      p.slideRecoveryTimer = 0.28;
     }
   }
 
@@ -1151,12 +1151,12 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     p.jumpElapsed += dt;
     let gravityScale = 1.0;
     if (p.isFastFalling) {
-      gravityScale = 1.86;
-    } else if (Math.abs(p.vy) < 3.1) {
+      gravityScale = 1.92;
+    } else if (Math.abs(p.vy) < 3.4) {
       // Natural athletic hang-time poise at jump apex for crisp obstacle clearance readability
-      gravityScale = 0.74;
+      gravityScale = 0.70;
     } else if (p.vy < 0) {
-      gravityScale = 1.36;
+      gravityScale = 1.30;
     }
     if (p.activeZoneEvent === 'zero_g_surge' && !p.isFastFalling) {
       gravityScale *= 0.70;
@@ -1539,12 +1539,12 @@ export function computeTargetSpeedForDistance(
     typeof elapsedSec === 'number' && Number.isFinite(elapsedSec)
       ? Math.max(0, elapsedSec)
       : d / Math.max(14, baseSpeed);
-  const distFactor = 1 - Math.exp(-(d * 0.00036 * rate));
-  const timeFactor = 1 - Math.exp(-(t * 0.0092 * rate));
+  const distFactor = 1 - Math.exp(-(d * 0.00046 * rate));
+  const timeFactor = 1 - Math.exp(-(t * 0.0118 * rate));
   const combinedProgress = distFactor * 0.56 + timeFactor * 0.44;
-  // Smooth early warm-up curve prevents sudden speed spikes during the first 25 seconds
-  const warmupProgress = Math.min(1, (t / 26) * 0.5 + (d / 600) * 0.5);
-  const warmupScale = 0.55 + 0.45 * warmupProgress;
+  // Smooth athletic warm-up curve builds realistic highway momentum cleanly over the opening 22s
+  const warmupProgress = Math.min(1, (t / 22) * 0.5 + (d / 520) * 0.5);
+  const warmupScale = 0.62 + 0.38 * warmupProgress;
   return Math.min(maxSpeed, baseSpeed + span * Math.min(1, combinedProgress * warmupScale));
 }
 
@@ -1744,11 +1744,11 @@ export function getSprintCameraMotion(
       : 0;
   const slideRecoveryLiftY =
     p.slideRecoveryTimer > 0
-      ? Math.sin((p.slideRecoveryTimer / 0.24) * Math.PI) * 0.062
+      ? Math.sin((p.slideRecoveryTimer / 0.28) * Math.PI) * 0.064
       : 0;
   const slideRecoveryPitch =
     p.slideRecoveryTimer > 0
-      ? Math.sin((p.slideRecoveryTimer / 0.24) * Math.PI) * -0.042
+      ? Math.sin((p.slideRecoveryTimer / 0.28) * Math.PI) * -0.044
       : 0;
 
   const landingNod = -(p.landingPitchKick || p.landingImpulse) * 0.082;

@@ -114,27 +114,27 @@ export function computeCyberBloomParams(
 ): CyberBloomParams {
   // Strict HDR emissive-only thresholds (> 1.12 linear) prevent sky dome, sun, clouds,
   // road speculars, and daytime buildings from blooming into camera-blocking glare.
-  let strength = 0.12;
-  let radius = 0.20;
-  let threshold = 1.48;
+  let strength = 0.13;
+  let radius = 0.22;
+  let threshold = 1.44;
 
   if (skyThemeId === 'cyber_midnight' || activeTimeOfDay === 'night') {
-    strength = 0.24;
-    radius = 0.28;
-    threshold = 1.18;
+    strength = 0.27;
+    radius = 0.30;
+    threshold = 1.16;
   } else if (skyThemeId === 'sunset_neon' || activeTimeOfDay === 'evening') {
-    strength = 0.18;
-    radius = 0.24;
-    threshold = 1.32;
+    strength = 0.20;
+    radius = 0.26;
+    threshold = 1.28;
   } else if (skyThemeId === 'morning_fog') {
-    strength = 0.14;
-    radius = 0.22;
-    threshold = 1.42;
+    strength = 0.15;
+    radius = 0.24;
+    threshold = 1.38;
   }
 
   if (hoverboardActive) {
     strength += 0.05;
-    radius = Math.min(0.36, radius + 0.03);
+    radius = Math.min(0.38, radius + 0.03);
     threshold = Math.max(1.12, threshold - 0.04);
   }
 

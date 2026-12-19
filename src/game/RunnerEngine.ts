@@ -296,7 +296,7 @@ const CameraMotionBlurShader = {
     uGradeCyber: { value: 0.24 },
     uChromaticAberration: { value: 0.0 },
     uChromaticOffset: { value: new THREE.Vector2(0, 0) },
-    uSharpen: { value: 0.22 },
+    uSharpen: { value: 0.28 },
     uTexelSize: { value: new THREE.Vector2(1 / 1280, 1 / 720) },
   },
   vertexShader: /* glsl */ `
@@ -382,16 +382,16 @@ const CameraMotionBlurShader = {
         col += (bloom * 0.25) * uBloomStrength;
       }
 
-      // Crisp natural contrast & subtle cyberpunk color grading (zero daylight overexposure)
+      // Filmic cinema contrast & balanced warm-highlight / cool-shadow grading (zero daylight overexposure)
       float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
-      vec3 warmTint = vec3(1.015, 1.002, 0.982);
-      vec3 cyberTint = mix(vec3(0.965, 1.005, 1.045), vec3(1.02, 0.99, 1.03), smoothstep(0.5, 0.92, lum));
-      vec3 grade = mix(vec3(1.0), warmTint, uGradeWarmth * 0.38) * mix(vec3(1.0), cyberTint, uGradeCyber * 0.38);
-      col = (col - 0.5) * 1.025 + 0.5;
+      vec3 warmTint = vec3(1.02, 1.004, 0.978);
+      vec3 cyberTint = mix(vec3(0.96, 1.006, 1.048), vec3(1.022, 0.992, 1.028), smoothstep(0.48, 0.92, lum));
+      vec3 grade = mix(vec3(1.0), warmTint, uGradeWarmth * 0.44) * mix(vec3(1.0), cyberTint, uGradeCyber * 0.40);
+      col = (col - 0.5) * 1.038 + 0.5;
       col *= grade;
 
-      // Subtle cinematic edge vignette to frame the 3-lane highway
-      float vig = 1.0 - smoothstep(0.62, 1.14, r) * 0.10;
+      // Subtle cinema-lens edge vignette framing the 3-lane highway
+      float vig = 1.0 - smoothstep(0.60, 1.15, r) * 0.115;
       col = clamp(col * vig, 0.0, 1.0);
 
       gl_FragColor = vec4(col, centerSample.a);
@@ -703,7 +703,7 @@ export class RunnerEngine {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.03;
+    this.renderer.toneMappingExposure = 1.07;
     const baseOptimalDpr = resolveOptimalDpr(
       this.graphicsQuality,
       window.devicePixelRatio || 1,
@@ -4523,7 +4523,7 @@ export class RunnerEngine {
             const nitroBlend = p.nitroSpeedBlend || 0;
             const swingAmp = 0.56 + driveRatio * 0.24 + nitroBlend * 0.14;
             const landBrace = Math.min(1, p.landingImpulse * 1.15);
-            const slidePush = Math.min(1, p.slideRecoveryTimer / 0.24);
+            const slidePush = Math.min(1, p.slideRecoveryTimer / 0.28);
             const footStrikeDip = Math.pow(Math.abs(swing), 1.8) * 0.028;
 
             targetLShoulderX = swing * swingAmp - landBrace * 0.26 + slidePush * 0.20 + nitroBlend * 0.10;
@@ -4587,7 +4587,7 @@ export class RunnerEngine {
 
         // First-Person Articulated Athletic Hip-Slide Legs & Boots (multi-phase entry tuck -> glide -> athletic push-off stand)
         this.playerLegs = this.robotLegs;
-        const recoveryAmt = p.slideRecoveryTimer > 0 ? Math.min(1, p.slideRecoveryTimer / 0.24) : 0;
+        const recoveryAmt = p.slideRecoveryTimer > 0 ? Math.min(1, p.slideRecoveryTimer / 0.28) : 0;
         const showSlidingLegs = p.alive && (p.slideBlend > 0.04 || recoveryAmt > 0.02) && p.hoverboardTimer <= 0;
         this.playerLegs.group.visible = showSlidingLegs;
         if (showSlidingLegs) {
@@ -4683,16 +4683,16 @@ export class RunnerEngine {
         const fovHighSpeedRatio = THREE.MathUtils.clamp((speedKmh - 70) / 125, 0, 1);
         const zoneEventFovKick = (activeEventCfg?.fovBoostDeg ?? 0) * p.zoneSpeedBlend * 0.65;
         const nitroFovKick = (p.nitroSpeedBlend || 0) * (isPortraitView ? 9.5 : 11.2);
-        const slideFovPulse = p.slideBlend * 4.2;
-        const airHeightRatio = !p.isGrounded ? THREE.MathUtils.clamp(p.y / 2.2, 0, 1) : 0;
-        const takeoffFovSnap = Math.min(1, p.jumpTakeoffImpulse) * 1.35;
+        const slideFovPulse = p.slideBlend * 4.8;
+        const airHeightRatio = !p.isGrounded ? THREE.MathUtils.clamp(p.y / 2.4, 0, 1) : 0;
+        const takeoffFovSnap = Math.min(1, p.jumpTakeoffImpulse) * 1.45;
         const jumpFovBreath = p.isFastFalling
-          ? -2.2
-          : airHeightRatio * 2.6 + takeoffFovSnap - Math.min(1, p.landingImpulse) * 1.3;
+          ? -2.4
+          : airHeightRatio * 2.9 + takeoffFovSnap - Math.min(1, p.landingImpulse) * 1.4;
         const targetFov =
           baseFov +
-          fovHighSpeedRatio * (isPortraitView ? 8.0 : 9.2) +
-          (p.hoverboardTimer > 0 ? 2.2 : 0) +
+          fovHighSpeedRatio * (isPortraitView ? 8.6 : 10.2) +
+          (p.hoverboardTimer > 0 ? 2.4 : 0) +
           slideFovPulse +
           jumpFovBreath +
           zoneEventFovKick +
@@ -5370,6 +5370,11 @@ export class RunnerEngine {
         this.assets.neonSignMats[i].emissiveIntensity +=
           (targetSignEmissive - this.assets.neonSignMats[i].emissiveIntensity) * alpha;
       }
+    }
+    if (this.assets?.highwaySignMat) {
+      const targetHwEmissive = isDayPeriod ? 0.06 : isEveningPeriod ? 0.38 : 0.62;
+      this.assets.highwaySignMat.emissiveIntensity +=
+        (targetHwEmissive - this.assets.highwaySignMat.emissiveIntensity) * alpha;
     }
 
     return preset;
