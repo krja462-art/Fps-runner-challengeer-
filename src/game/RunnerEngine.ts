@@ -926,29 +926,31 @@ export class RunnerEngine {
     // Multi-Tier Building-Height Sky Flying Car Highway (realistic eVTOL vehicles cruising past skyscrapers)
     this.skyTrafficGroup = new THREE.Group();
     this.skyTrafficCars = [];
-    const skyTailGeo = new THREE.BoxGeometry(0.14, 0.08, 7.6);
+    // Sleek tapered aviation light-streaks (cinematic eVTOL corridors without blocky neon bars)
+    const skyTailGeo = new THREE.ConeGeometry(0.065, 6.4, 6);
+    skyTailGeo.rotateX(-Math.PI / 2);
     const skyTailRedMat = new THREE.MeshBasicMaterial({
-      color: 0xff3b5c,
+      color: 0xe11d48,
       transparent: true,
-      opacity: 0.48,
+      opacity: 0.24,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
     const skyTailCyanMat = new THREE.MeshBasicMaterial({
-      color: 0x38bdf8,
+      color: 0xbae6fd,
       transparent: true,
-      opacity: 0.36,
+      opacity: 0.17,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
     const skyStrobeMat = new THREE.MeshBasicMaterial({
-      color: 0xe0f2fe,
+      color: 0xf8fafc,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.62,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
-    const skyStrobeGeo = new THREE.SphereGeometry(0.22, 6, 6);
+    const skyStrobeGeo = new THREE.SphereGeometry(0.11, 6, 6);
     const skySpecs: Array<{
       mode: 'longitudinal' | 'crossing';
       laneX: number;
@@ -976,16 +978,16 @@ export class RunnerEngine {
       const sp = skySpecs[i];
       const car = buildFlyingCarGroup(this.assets, i + 2, false);
       car.scale.setScalar(sp.scale);
-      // Volumetric twin navigation light-trails trailing behind the flying car (-Z local rear)
+      // Realistic subtle tapered navigation light-trails trailing behind the flying car (-Z local rear)
       const trailMat = sp.dir === 1 ? skyTailRedMat : skyTailCyanMat;
       const trailL = new THREE.Mesh(skyTailGeo, trailMat);
-      trailL.position.set(-0.78, 0.72, -5.9);
+      trailL.position.set(-0.74, 0.78, -5.4);
       const trailR = new THREE.Mesh(skyTailGeo, trailMat);
-      trailR.position.set(0.78, 0.72, -5.9);
+      trailR.position.set(0.74, 0.78, -5.4);
       const strobeL = new THREE.Mesh(skyStrobeGeo, skyStrobeMat);
-      strobeL.position.set(-0.98, 0.85, 1.9);
+      strobeL.position.set(-0.98, 0.86, 1.9);
       const strobeR = new THREE.Mesh(skyStrobeGeo, skyStrobeMat);
-      strobeR.position.set(0.98, 0.85, 1.9);
+      strobeR.position.set(0.98, 0.86, 1.9);
       car.add(trailL, trailR, strobeL, strobeR);
 
       if (sp.mode === 'longitudinal') {

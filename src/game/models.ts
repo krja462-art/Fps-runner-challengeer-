@@ -312,59 +312,59 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
   // Authentic Real-World Showroom Automotive Metallic & Clearcoat Paints
   const carPaintColors = [
     0x121822, // Obsidian Black Metallic
-    0xdce3ec, // Pearl Glacier White
-    0x8f1826, // Deep Metallic Crimson
-    0x4a5565, // Graphite Slate Grey
-    0x142c4c, // Midnight Navy Metallic
-    0x9ba6b4, // Brushed Titanium Silver
-    0x27303c, // Charcoal Gunmetal
-    0x6e4a32, // Deep Espresso Bronze
+    0xcbd2dc, // Metallic Ceramic Pearl
+    0x6b1420, // Deep Garnet Metallic
+    0x374151, // Anthracite Slate Grey
+    0x0f223d, // Midnight Sapphire Metallic
+    0x7e8a98, // Liquid Titanium Silver
+    0x1e2530, // Obsidian Gunmetal
+    0x523928, // Smoked Bronze Metallic
   ];
   const carPaintMats = carPaintColors.map(
     (hex) =>
       new THREE.MeshPhysicalMaterial({
         color: hex,
-        roughness: 0.16,
-        metalness: 0.86,
+        roughness: 0.14,
+        metalness: 0.9,
         clearcoat: 1.0,
-        clearcoatRoughness: 0.04,
-        reflectivity: 0.96,
-        envMapIntensity: 1.82,
+        clearcoatRoughness: 0.03,
+        reflectivity: 0.98,
+        envMapIntensity: 2.1,
       }),
   );
 
-  // Ultra-HD clearcoat aerospace & hypercar metallic finishes for realistic eVTOL flying cars
+  // Photorealistic aerospace stealth & hypercar metallic finishes for realistic eVTOL flying cars
   const hoverCarColors = [
-    0x1d2430, // Obsidian Carbon Metallic
-    0x7c8796, // Brushed Aerospace Titanium
-    0x273447, // Midnight Slate Blue
-    0x3a4350, // Gunmetal Graphite
-    0x9ba4b0, // Liquid Mercury Silver
-    0x2c2420, // Stealth Espresso Bronze
+    0x151b26, // Stealth Carbon Obsidian
+    0x5e6978, // Brushed Aerospace Titanium
+    0x1c2839, // Deep Naval Slate Metallic
+    0x2d3542, // Machined Gunmetal Graphite
+    0x828c99, // Liquid Mercury Alloy
+    0x261f1b, // Anodized Dark Bronze
   ];
   const hoverCarPaintMats = hoverCarColors.map(
     (hex) =>
       new THREE.MeshPhysicalMaterial({
         color: hex,
-        roughness: 0.14,
-        metalness: 0.90,
+        roughness: 0.12,
+        metalness: 0.92,
         clearcoat: 1.0,
-        clearcoatRoughness: 0.04,
-        reflectivity: 0.96,
-        envMapIntensity: 1.88,
+        clearcoatRoughness: 0.03,
+        reflectivity: 0.98,
+        envMapIntensity: 2.2,
       }),
   );
 
-  // Vibrant Real-World Metropolitan Architectural Brick, Terracotta, Limestone, Copper & Slate Facades
+  // Weathered Real-World Metropolitan Architectural Brick, Limestone, Copper & Slate Facades
   const classicBuildingHexes = [
-    0xc96446, // Warm Terracotta Masonry
-    0x9b4238, // Heritage Red-Brown Brick
-    0x3b8a80, // Coastal Verdigris Copper
-    0xdec08f, // Champagne Sandstone Travertine
-    0x3f6499, // Metropolitan Cobalt Slate
-    0xd49448, // Golden Ochre Limestone
-    0x528568, // Botanical Sage Stone
-    0x7b5c7a, // Dusk Plum Granite
+    0x9c5a44, // Weathered Terracotta Masonry
+    0x7c3e36, // Aged Heritage Red Brick
+    0x386963, // Oxidized Verdigris Copper
+    0xb5a182, // Honed Sandstone Travertine
+    0x384d6b, // Metropolitan Slate Blue
+    0xa37b4b, // Muted Ochre Limestone
+    0x496655, // Weathered Sage Stone
+    0x5d4c5c, // Dusk Plum Granite
   ];
   const classicBuildingMats = classicBuildingHexes.map(
     (hex) =>
@@ -427,14 +427,12 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
       }),
   );
 
-  const flowerBloomMats = [0xe63946, 0xf4a261, 0xd6418b, 0x8c52ba].map(
+  const flowerBloomMats = [0x8c343c, 0xa8764c, 0x7e425e, 0x5c476e].map(
     (hex) =>
       new THREE.MeshStandardMaterial({
         color: hex,
-        emissive: hex,
-        emissiveIntensity: 0.04,
-        roughness: 0.72,
-        metalness: 0.02,
+        roughness: 0.9,
+        metalness: 0.0,
       }),
   );
 
@@ -480,12 +478,12 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
     carPaintMats,
     hoverCarPaintMats,
     carGlassMat: new THREE.MeshPhysicalMaterial({
-      color: 0x050c18,
-      roughness: 0.03,
-      metalness: 0.94,
+      color: 0x030710,
+      roughness: 0.02,
+      metalness: 0.96,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.02,
-      envMapIntensity: 2.25,
+      clearcoatRoughness: 0.015,
+      envMapIntensity: 2.6,
     }),
     carGrilleMat: new THREE.MeshStandardMaterial({
       color: 0x0c1322,
@@ -526,16 +524,16 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
       envMapIntensity: 1.95,
     }),
     headlightMat: new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      emissive: 0xfff8e1,
-      emissiveIntensity: 2.2,
-      roughness: 0.1,
+      color: 0xf8fafc,
+      emissive: 0xf4f7ff,
+      emissiveIntensity: 2.35,
+      roughness: 0.08,
     }),
     taillightMat: new THREE.MeshStandardMaterial({
-      color: 0xff2238,
-      emissive: 0xff1a35,
-      emissiveIntensity: 2.0,
-      roughness: 0.14,
+      color: 0xc81e3a,
+      emissive: 0xe11d48,
+      emissiveIntensity: 1.85,
+      roughness: 0.12,
     }),
     bogieMat: new THREE.MeshStandardMaterial({
       color: 0x1e293b,
@@ -821,59 +819,59 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
       metalness: 0.02,
     }),
     treeFoliagePalettes: [
-      // 0: Natural Urban Oak & Sunlit Emerald Canopy
+      // 0: Natural Urban Oak Canopy (deep muted photorealistic greens)
       {
         base: new THREE.MeshStandardMaterial({
-          color: 0x2a5436,
+          color: 0x1e3824,
           map: textures.foliageAlbedo,
           bumpMap: textures.foliageBump,
-          bumpScale: 0.06,
-          roughness: 0.80,
-          metalness: 0.02,
+          bumpScale: 0.08,
+          roughness: 0.9,
+          metalness: 0.0,
         }),
         highlight: new THREE.MeshStandardMaterial({
-          color: 0x457d4f,
+          color: 0x2f5233,
           map: textures.foliageAlbedo,
           bumpMap: textures.foliageBump,
-          bumpScale: 0.06,
-          roughness: 0.74,
-          metalness: 0.02,
+          bumpScale: 0.08,
+          roughness: 0.86,
+          metalness: 0.0,
         }),
       },
       // 1: Mediterranean Olive & Sage Boulevard Canopy
       {
         base: new THREE.MeshStandardMaterial({
-          color: 0x3b5c3e,
+          color: 0x2b3e2c,
           map: textures.foliageAlbedo,
           bumpMap: textures.foliageBump,
-          bumpScale: 0.06,
-          roughness: 0.82,
-          metalness: 0.02,
+          bumpScale: 0.08,
+          roughness: 0.92,
+          metalness: 0.0,
         }),
         highlight: new THREE.MeshStandardMaterial({
-          color: 0x5c8a53,
+          color: 0x425b3d,
           map: textures.foliageAlbedo,
           bumpMap: textures.foliageBump,
-          bumpScale: 0.06,
-          roughness: 0.76,
-          metalness: 0.02,
+          bumpScale: 0.08,
+          roughness: 0.88,
+          metalness: 0.0,
         }),
       },
-      // 2: Sunlit Urban Linden Green Canopy
+      // 2: Weathered Urban Linden Canopy
       {
         base: new THREE.MeshStandardMaterial({
-          color: 0x426931,
+          color: 0x2f4224,
           map: textures.foliageAlbedo,
           bumpMap: textures.foliageBump,
-          bumpScale: 0.06,
-          roughness: 0.82,
-          metalness: 0.02,
+          bumpScale: 0.08,
+          roughness: 0.92,
+          metalness: 0.0,
         }),
         highlight: new THREE.MeshStandardMaterial({
-          color: 0x6c9644,
+          color: 0x4a6134,
           map: textures.foliageAlbedo,
           bumpMap: textures.foliageBump,
-          bumpScale: 0.06,
+          bumpScale: 0.08,
           roughness: 0.76,
           metalness: 0.02,
         }),
@@ -1432,39 +1430,39 @@ export function buildPlayerArmsGroup(assets: SharedAssets): PlayerArmsRig {
 export function buildRobotArmsGroup(assets: SharedAssets): PlayerArmsRig {
   const group = new THREE.Group();
 
-  // Brushed champagne titanium-gold fasteners, joint collars & precision mechanical locks
+  // Machined brushed titanium fasteners, joint collars & precision mechanical locks
   const brassAccentMat = new THREE.MeshStandardMaterial({
-    color: 0xc89b44,
-    roughness: 0.18,
+    color: 0x9aa6b5,
+    roughness: 0.22,
     metalness: 0.94,
+    envMapIntensity: 1.4,
+  });
+  // Dark anodized carbon-gunmetal secondary aero armor plates (cinematic realism, zero toy plastic)
+  const crimsonArmorAccentMat = new THREE.MeshStandardMaterial({
+    color: 0x262f3d,
+    roughness: 0.28,
+    metalness: 0.88,
     envMapIntensity: 1.35,
   });
-  // Deep PVD-anodized crimson titanium secondary aero armor plates (realistic metallic alloy, zero plastic neon)
-  const crimsonArmorAccentMat = new THREE.MeshStandardMaterial({
-    color: 0x9e1b32,
-    roughness: 0.2,
-    metalness: 0.9,
-    envMapIntensity: 1.3,
-  });
-  // Anodized aerospace cobalt-indigo dorsal inlay accent
+  // Muted brushed slate-cobalt dorsal inlay accent
   const violetPlasmaAccentMat = new THREE.MeshStandardMaterial({
-    color: 0x3b68c4,
-    emissive: 0x1d4ed8,
-    emissiveIntensity: 0.45,
-    roughness: 0.24,
-    metalness: 0.86,
+    color: 0x2b3f5e,
+    emissive: 0x0f172a,
+    emissiveIntensity: 0.18,
+    roughness: 0.26,
+    metalness: 0.88,
   });
   const gripRubberMat = new THREE.MeshStandardMaterial({
-    color: 0x12161e,
-    roughness: 0.88,
-    metalness: 0.08,
+    color: 0x10141b,
+    roughness: 0.9,
+    metalness: 0.06,
   });
   const subtleCyanLedMat = new THREE.MeshStandardMaterial({
-    color: 0x22d3ee,
-    emissive: 0x06b6d4,
-    emissiveIntensity: 1.25,
-    roughness: 0.18,
-    metalness: 0.25,
+    color: 0x38bdf8,
+    emissive: 0x0284c7,
+    emissiveIntensity: 0.85,
+    roughness: 0.2,
+    metalness: 0.22,
   });
 
   // Sculpted beveled dorsal forearm armor shell (classic ergonomic aerospace profile)
@@ -2478,12 +2476,32 @@ function buildWheelMesh(assets: SharedAssets, radius: number, width: number): TH
  *   roof rails, muscular wheel-arch cladding, full-width front crystalline LED lightbar + split
  *   matrix headlamps, front/rear skid diffusers & roof spoiler)
  */
+let sharedCarContactShadowGeo: THREE.PlaneGeometry | null = null;
+let sharedCarContactShadowMat: THREE.MeshBasicMaterial | null = null;
+
 export function buildModernCarGroup(assets: SharedAssets, variant: number): THREE.Group {
   const group = new THREE.Group();
   const carStyle = Math.abs(variant) % 3;
   const isBmwLook = carStyle === 0;
   const isSuvLook = carStyle === 2;
   const paintMat = assets.carPaintMats[Math.abs(variant) % assets.carPaintMats.length];
+
+  // Grounded ambient-occlusion contact shadow decal anchoring chassis onto wet asphalt
+  if (!sharedCarContactShadowGeo) {
+    sharedCarContactShadowGeo = new THREE.PlaneGeometry(2.26, 4.9);
+    sharedCarContactShadowGeo.rotateX(-Math.PI / 2);
+  }
+  if (!sharedCarContactShadowMat) {
+    sharedCarContactShadowMat = new THREE.MeshBasicMaterial({
+      color: 0x020409,
+      transparent: true,
+      opacity: 0.54,
+      depthWrite: false,
+    });
+  }
+  const contactShadow = new THREE.Mesh(sharedCarContactShadowGeo, sharedCarContactShadowMat);
+  contactShadow.position.set(0, 0.03, 0.02);
+  group.add(contactShadow);
 
   // Separate sprung chassis group above wheels so suspension bounce animates cleanly
   const chassis = new THREE.Group();
@@ -3641,11 +3659,11 @@ export function buildFlyingCarGroup(
   const darkMetalMat = assets.robotFrameMat;
   const drlAmberMat = assets.neonAmberMat;
 
-  // Focused, photorealistic translucent turbine wash & vectored ion exhaust plumes (zero chunky cartoon flames)
+  // Ultra-subtle cinema-grade translucent turbine heat-wash (zero cartoon neon flames)
   const ionCoreMat = new THREE.MeshBasicMaterial({
-    color: 0xdbeafe,
+    color: 0xe2ecff,
     transparent: true,
-    opacity: 0.48,
+    opacity: 0.24,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     toneMapped: false,
@@ -3653,17 +3671,17 @@ export function buildFlyingCarGroup(
   const ionWashMat = new THREE.MeshBasicMaterial({
     color: 0x60a5fa,
     transparent: true,
-    opacity: 0.24,
+    opacity: 0.11,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     toneMapped: false,
   });
   const heatRingMat = new THREE.MeshStandardMaterial({
-    color: 0x7a6558,
-    emissive: 0xd97706,
-    emissiveIntensity: 0.35,
-    roughness: 0.34,
-    metalness: 0.9,
+    color: 0x5c4f47,
+    emissive: 0xb45309,
+    emissiveIntensity: 0.22,
+    roughness: 0.28,
+    metalness: 0.94,
   });
 
   // 1. Sculpted Clearcoat Aerospace eVTOL Hypercar Fuselage + Aerodynamic Haunches

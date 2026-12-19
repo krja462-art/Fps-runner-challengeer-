@@ -50,7 +50,7 @@ interface ShopModalProps {
 }
 
 type ShopTab = 'avatars' | 'frames' | 'boosters' | 'missions';
-type CatalogSeriesFilter = 'all' | 'series1' | 'series2';
+type CatalogSeriesFilter = 'all' | 'series1' | 'series2' | 'series3';
 
 const RARITY_TEXT_COLORS: Record<ShopSkinRarity, string> = {
   standard: 'text-slate-400',
@@ -200,13 +200,15 @@ export function ShopModal({
 
   const filteredAvatars = useMemo(() => {
     if (seriesFilter === 'series1') return AVATAR_ITEMS.slice(0, 20);
-    if (seriesFilter === 'series2') return AVATAR_ITEMS.slice(20);
+    if (seriesFilter === 'series2') return AVATAR_ITEMS.slice(20, 40);
+    if (seriesFilter === 'series3') return AVATAR_ITEMS.slice(40);
     return AVATAR_ITEMS;
   }, [seriesFilter]);
 
   const filteredFrames = useMemo(() => {
     if (seriesFilter === 'series1') return AVATAR_FRAMES.slice(0, 20);
-    if (seriesFilter === 'series2') return AVATAR_FRAMES.slice(20);
+    if (seriesFilter === 'series2') return AVATAR_FRAMES.slice(20, 40);
+    if (seriesFilter === 'series3') return AVATAR_FRAMES.slice(40);
     return AVATAR_FRAMES;
   }, [seriesFilter]);
 
@@ -436,12 +438,16 @@ export function ShopModal({
               <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 Collection Filter
               </span>
-              <div className="grid grid-cols-3 sm:inline-flex items-center gap-1 p-0.5 rounded-lg bg-slate-950 border border-slate-800 w-full sm:w-auto">
+              <div className="grid grid-cols-4 sm:inline-flex items-center gap-1 p-0.5 rounded-lg bg-slate-950 border border-slate-800 w-full sm:w-auto">
                 {(
                   [
                     { id: 'all' as const, label: `All (${showcaseTotalCount})` },
-                    { id: 'series1' as const, label: 'Series I (20)' },
-                    { id: 'series2' as const, label: 'Series II (20)' },
+                    { id: 'series1' as const, label: 'Series I' },
+                    { id: 'series2' as const, label: 'Series II' },
+                    {
+                      id: 'series3' as const,
+                      label: `Series III (${Math.max(0, showcaseTotalCount - 40)})`,
+                    },
                   ] as const
                 ).map((opt) => (
                   <button
@@ -449,7 +455,7 @@ export function ShopModal({
                     type="button"
                     data-testid={`shop-series-${opt.id}`}
                     onClick={() => setSeriesFilter(opt.id)}
-                    className={`px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-md text-[11px] font-bold text-center whitespace-nowrap transition-colors cursor-pointer ${
+                    className={`px-1.5 sm:px-2.5 py-1.5 sm:py-1 rounded-md text-[10px] sm:text-[11px] font-bold text-center whitespace-nowrap transition-colors cursor-pointer ${
                       seriesFilter === opt.id
                         ? 'bg-cyan-500/25 text-white border border-cyan-400/50'
                         : 'text-slate-400 hover:text-slate-200 border border-transparent'

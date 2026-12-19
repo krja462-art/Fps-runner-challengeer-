@@ -220,8 +220,8 @@ export function TitleScreen({
 
       {/* Top Bar */}
       <div className="relative z-10 flex flex-col items-center w-full">
-        <div className="w-full flex items-start justify-between gap-1.5 sm:gap-2">
-          {/* Top-Left: Frosted White-Transparent Player Profile Card */}
+        <div className="w-full flex flex-wrap sm:flex-nowrap items-start justify-between gap-2">
+          {/* Top-Left: Crisp Unclipped Player Profile Card */}
           <button
             type="button"
             data-testid="player-profile-btn"
@@ -230,58 +230,70 @@ export function TitleScreen({
               e.currentTarget.blur();
               togglePanel('profile');
             }}
-            className="pointer-events-auto flex-1 sm:flex-initial max-w-[54vw] sm:max-w-[300px] flex items-center gap-1.5 sm:gap-2.5 px-2 py-1.5 sm:px-3 sm:py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/40 hover:border-white/75 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_8px_24px_rgba(0,0,0,0.52)] transition-colors text-left cursor-pointer group min-w-0"
+            className="pointer-events-auto w-full sm:w-auto sm:min-w-[300px] sm:max-w-[390px] flex flex-col gap-1.5 px-2.5 py-2 sm:px-3.5 sm:py-2.5 rounded-xl bg-slate-950/65 hover:bg-slate-900/75 border border-white/30 hover:border-cyan-300/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_10px_28px_rgba(0,0,0,0.55)] transition-colors text-left cursor-pointer group order-1"
           >
-            <PlayerAvatarSvg
-              className="w-9 h-9 sm:w-12 sm:h-12 shrink-0"
-              avatarStyle={save.avatarStyle}
-              avatarId={save.equippedAvatarId}
-              frameId={save.equippedAvatarFrameId}
-              photoUrl={displayAvatarPhoto}
-            />
-            <div className="flex flex-col leading-tight pr-0.5 min-w-0 flex-1 overflow-hidden">
-              <div className="flex items-center gap-1 min-w-0">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+              <div className="relative shrink-0 p-0.5 overflow-visible">
+                <PlayerAvatarSvg
+                  className="w-12 h-12 sm:w-14 sm:h-14 shrink-0"
+                  avatarStyle={save.avatarStyle}
+                  avatarId={save.equippedAvatarId}
+                  frameId={save.equippedAvatarFrameId}
+                  photoUrl={displayAvatarPhoto}
+                />
                 <span
-                  data-testid="player-nickname"
-                  className="text-xs sm:text-sm font-black tracking-wider uppercase text-white [text-shadow:0_1px_4px_rgba(0,0,0,0.9)] truncate min-w-0"
+                  data-testid="player-level-badge"
+                  className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 z-20 px-1.5 py-[1px] rounded-md bg-gradient-to-r from-cyan-500 to-blue-600 border border-white/80 text-[9px] font-black leading-tight tracking-wider text-white shadow-[0_2px_10px_rgba(0,0,0,0.92)] whitespace-nowrap tabular-nums"
                 >
-                  {save.playerName}
+                  LVL {runnerLevel}
                 </span>
-                {cloudSynced && (
+              </div>
+
+              <div className="flex flex-col justify-center gap-1 min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 min-w-0">
                   <span
-                    data-testid="lobby-cloud-sync-badge"
-                    title="Progress synced to Cloud"
-                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/50 text-[8px] font-black uppercase tracking-wider text-emerald-300 shrink-0"
+                    data-testid="player-nickname"
+                    className="text-sm sm:text-[15px] font-black tracking-wide uppercase text-white [text-shadow:0_1px_4px_rgba(0,0,0,0.9)] truncate min-w-0"
                   >
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                    CLOUD
+                    {save.playerName}
                   </span>
-                )}
-                <Pencil className="w-3 h-3 text-white/85 opacity-80 group-hover:opacity-100 shrink-0" />
-              </div>
-              <div className="flex items-center gap-1 min-w-0 max-w-full overflow-hidden text-[10px] sm:text-xs font-extrabold tracking-wide text-white/95 [text-shadow:0_1px_3px_rgba(0,0,0,0.9)] tabular-nums">
-                <span className="shrink-0">LVL {runnerLevel}</span>
-                <span className="shrink-0 opacity-70">·</span>
-                <span className="truncate min-w-0">
-                  BEST{' '}
-                  <span data-testid="high-score" className="text-amber-200">
-                    {save.highScore.toLocaleString()}
+                  {cloudSynced && (
+                    <span
+                      data-testid="lobby-cloud-sync-badge"
+                      title="Progress synced to Cloud"
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/50 text-[8px] font-black uppercase tracking-wider text-emerald-300 shrink-0 whitespace-nowrap"
+                    >
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                      CLOUD
+                    </span>
+                  )}
+                  <Pencil className="w-3 h-3 text-white/75 opacity-80 group-hover:opacity-100 shrink-0" />
+                </div>
+
+                <div className="flex items-center justify-between gap-2 text-[11px] font-extrabold tracking-wide text-slate-200 tabular-nums">
+                  <span className="whitespace-nowrap">
+                    BEST{' '}
+                    <span data-testid="high-score" className="text-amber-300">
+                      {save.highScore.toLocaleString()}
+                    </span>
                   </span>
-                </span>
-              </div>
-              <div className="mt-1 flex items-center gap-1.5 min-w-0 max-w-full overflow-hidden">
-                <div className="w-12 sm:w-24 shrink-0 h-1.5 rounded-full bg-black/55 border border-white/25 overflow-hidden">
+                  <span className="text-[10px] font-bold text-cyan-200/95 whitespace-nowrap">
+                    {levelProgress.isMaxLevel
+                      ? 'MAX LVL'
+                      : `${levelProgress.totalDistanceKm.toLocaleString()}/${levelProgress.nextLevelTargetKm.toLocaleString()} km`}
+                  </span>
+                </div>
+
+                <div className="w-full h-1.5 rounded-full bg-slate-900/90 border border-white/20 overflow-hidden">
                   <div
-                    className="h-full bg-gradient-to-r from-cyan-300 to-amber-300"
+                    className="h-full rounded-full bg-gradient-to-r from-cyan-400 via-sky-300 to-amber-300 transition-all duration-300"
                     style={{ width: `${Math.max(4, levelProgress.progressRatio * 100)}%` }}
                   />
                 </div>
-                <span className="text-[9px] font-bold text-white/90 tabular-nums truncate min-w-0">
-                  {levelProgress.isMaxLevel
-                    ? 'MAX'
-                    : `${levelProgress.totalDistanceKm.toLocaleString()}/${levelProgress.nextLevelTargetKm.toLocaleString()}km`}
-                </span>
               </div>
+            </div>
+
+            <div className="pt-1 border-t border-white/15 flex items-center justify-between gap-2 min-w-0">
               <HardAchievementBadgeStrip
                 metrics={{
                   level: runnerLevel,
@@ -290,13 +302,16 @@ export function TitleScreen({
                   matchesWon: save.matchesWon,
                 }}
                 size="xs"
-                className="mt-1 overflow-hidden max-w-full"
+                className="flex-wrap gap-1 min-w-0"
               />
+              <span className="text-[9px] font-bold uppercase tracking-wider text-white/60 shrink-0 whitespace-nowrap group-hover:text-cyan-200 transition-colors">
+                Profile ›
+              </span>
             </div>
           </button>
 
           {/* Top-Right: Daily Reward (+200), Coin Wallet, Settings Gear & Audio Mute */}
-          <div className="pointer-events-auto flex items-center gap-1 sm:gap-2 shrink-0">
+          <div className="pointer-events-auto flex items-center gap-1 sm:gap-2 shrink-0 ml-auto order-2">
             <button
               type="button"
               data-testid="daily-reward-btn"

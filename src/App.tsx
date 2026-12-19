@@ -12,6 +12,7 @@ import { LevelUpBannerOverlay } from './components/LevelUpBannerOverlay';
 import { LoadingScreen } from './components/LoadingScreen';
 import { NetworkStatusBanner } from './components/NetworkStatusBanner';
 import { ExitConfirmModal, PauseModal } from './components/PauseModal';
+import { MobileControlGuideOverlay } from './components/MobileControlGuideOverlay';
 import { ShopModal } from './components/ShopModal';
 import { SplashScreen } from './components/SplashScreen';
 import { SquadMatchModal } from './components/SquadMatchModal';
@@ -238,6 +239,8 @@ export default function App() {
   const [runStats, setRunStats] = useState<RunStats | null>(null);
   const [showShop, setShowShop] = useState(false);
   const [showDailyReward, setShowDailyReward] = useState(false);
+  const [showMobileGuide, setShowMobileGuide] = useState(false);
+  const pendingFirstRunGuideRef = useRef(false);
   const [showWelcomeGift, setShowWelcomeGift] = useState(false);
   const welcomeAutoShownRef = useRef(false);
   const [showExitConfirm, setShowExitConfirm] = useState(false);
@@ -2075,6 +2078,18 @@ export default function App() {
     setGameState('splash');
   }, [updateSave]);
 
+  const handleDismissMobileGuide = useCallback(() => {
+    try {
+      window.localStorage.setItem('rgm_onboarding_guide_v1', '1');
+    } catch {
+      // Storage optional
+    }
+    setShowMobileGuide(false);
+    if (gameStateRef.current === 'playing') {
+      engineRef.current?.setPaused(false);
+    }
+  }, []);
+
   const handleLoadingComplete = useCallback(() => {
     if (gameStateRef.current !== 'loading') return;
     if (
@@ -2086,9 +2101,20 @@ export default function App() {
       setGameState('splash');
       return;
     }
+    if (pendingFirstRunGuideRef.current) {
+      pendingFirstRunGuideRef.current = false;
+      launchSquadMatchInternal(true);
+      window.setTimeout(() => {
+        if (gameStateRef.current === 'playing') {
+          engineRef.current?.setPaused(true);
+          setShowMobileGuide(true);
+        }
+      }, 60);
+      return;
+    }
     gameStateRef.current = 'title';
     setGameState('title');
-  }, []);
+  }, [launchSquadMatchInternal]);
 
   const handleIntroComplete = useCallback(() => {
     if (gameStateRef.current !== 'intro') return;
@@ -2104,8 +2130,18 @@ export default function App() {
     }
   }, []);
 
+  const shouldLaunchFirstRunGuide = () => {
+    try {
+      return window.localStorage.getItem('rgm_onboarding_guide_v1') !== '1';
+    } catch {
+      return false;
+    }
+  };
+
   const handleEnterLoading = useCallback(() => {
     setSplashAuthError(null);
+    const isFirstEntry = !saveRef.current.hasEnteredLobby && shouldLaunchFirstRunGuide();
+    pendingFirstRunGuideRef.current = isFirstEntry;
     const nextSave = markLobbySessionEntered(saveRef.current);
     if (nextSave !== saveRef.current) {
       updateSave(nextSave);
@@ -2132,6 +2168,7 @@ export default function App() {
       }
       setRunnerProfile(null);
     }
+    pendingFirstRunGuideRef.current = !saveRef.current.hasEnteredLobby && shouldLaunchFirstRunGuide();
     updateSave(
       markLobbySessionEntered({
         ...saveRef.current,
@@ -2146,7 +2183,7 @@ export default function App() {
 
   // 320ms Squad Match Simulation & Remote Room Sync during active match (minimizes React main-thread overhead)
   useEffect(() => {
-    if (gameState !== 'playing') return;
+    if (gameState !== 'playing' || showMobileGuide) return;
     const timer = window.setInterval(() => {
       if (matchFinalizedRef.current || duelCountdownRef.current !== null) return;
       const dist = localEliminatedRef.current
@@ -2226,7 +2263,7 @@ export default function App() {
     }, 320);
 
     return () => window.clearInterval(timer);
-  }, [finalizeCompletedMatch, gameState]);
+  }, [finalizeCompletedMatch, gameState, showMobileGuide]);
 
   // Sync game state to document.body.dataset.state, central GameStateManager & Android 3D WebGL loop gate
   useEffect(() => {
@@ -2622,6 +2659,10 @@ export default function App() {
       gameStateRef.current = 'playing';
       setGameState('playing');
       engine.startNewRun();
+      if (params.get('guide') === '1') {
+        engine.setPaused(true);
+        setShowMobileGuide(true);
+      }
       const forcedZoneEvent = params.get('zoneEvent');
       if (
         forcedZoneEvent === 'cyber_storm' ||
@@ -3020,6 +3061,10 @@ export default function App() {
         hapticsEnabled={!save.muted && save.sfxEnabled && save.hapticIntensity !== 'off'}
         hapticIntensity={save.hapticIntensity}
       />
+
+      {showMobileGuide && gameState === 'playing' && (
+        <MobileControlGuideOverlay onStartRun={handleDismissMobileGuide} />
+      )}
 
       {/* Synchronized 3-2-1-GO 1v1 Duel Launch Countdown Overlay */}
       {duelCountdown && (

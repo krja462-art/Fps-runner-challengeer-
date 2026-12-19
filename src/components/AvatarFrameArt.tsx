@@ -570,6 +570,69 @@ export function AvatarFrameSvg({ frame, className = 'w-full h-full' }: AvatarFra
           <polygon points="38,115 60,125 82,115 60,110" fill={`url(#${accentGradId})`} stroke="#083344" strokeWidth="1.1" />
         </g>
       )}
+
+      {motif === 'titanium_visor' && (
+        <g>
+          <path d="M18,2 L102,2 L114,14 L106,18 L98,9 L22,9 L14,18 L6,14 Z" fill="#1e293b" stroke={primaryHex} strokeWidth="1.4" />
+          <line x1="28" y1="5.5" x2="92" y2="5.5" stroke={accentHex} strokeWidth="2.4" strokeLinecap="round" />
+          <path d="M22,118 L98,118 L108,108 L99,108 L93,113 L27,113 L21,108 L12,108 Z" fill="#0f172a" stroke={accentHex} strokeWidth="1.3" />
+          <rect x="0" y="44" width="6" height="32" rx="2" fill={primaryHex} stroke={secondaryHex} strokeWidth="1" />
+          <rect x="114" y="44" width="6" height="32" rx="2" fill={primaryHex} stroke={secondaryHex} strokeWidth="1" />
+        </g>
+      )}
+
+      {motif === 'solar_aegis' && (
+        <g>
+          <path d="M28,10 L46,-4 L60,4 L74,-4 L92,10 L78,13 L60,8 L42,13 Z" fill={`url(#${gradId})`} stroke={secondaryHex} strokeWidth="1.2" />
+          <path d="M5,32 L-5,44 L2,60 L-5,76 L5,88 L9,74 L6,60 L9,46 Z" fill={primaryHex} stroke={secondaryHex} strokeWidth="1.1" />
+          <path d="M115,32 L125,44 L118,60 L125,76 L115,88 L111,74 L114,60 L111,46 Z" fill={primaryHex} stroke={secondaryHex} strokeWidth="1.1" />
+          <polygon points="44,114 60,124 76,114 60,110" fill={accentHex} stroke={secondaryHex} strokeWidth="1.1" />
+        </g>
+      )}
+
+      {motif === 'recon_optics' && (
+        <g fill="none" strokeLinecap="round">
+          <path d="M6,28 L6,8 L26,8 M94,8 L114,8 L114,28 M6,92 L6,112 L26,112 M94,112 L114,112 L114,92" stroke={primaryHex} strokeWidth="2.6" />
+          <path d="M16,18 L24,18 M96,18 L104,18 M16,102 L24,102 M96,102 L104,102" stroke={accentHex} strokeWidth="1.6" />
+          <circle cx="60" cy="4" r="3" fill={accentHex} stroke={secondaryHex} strokeWidth="1" />
+          <circle cx="60" cy="116" r="3" fill={accentHex} stroke={secondaryHex} strokeWidth="1" />
+          <line x1="-2" y1="60" x2="11" y2="60" stroke={accentHex} strokeWidth="2.2" />
+          <line x1="109" y1="60" x2="122" y2="60" stroke={accentHex} strokeWidth="2.2" />
+        </g>
+      )}
+
+      {motif === 'android_core' && (
+        <g>
+          <path d="M16,8 Q60,-6 104,8" fill="none" stroke={primaryHex} strokeWidth="3.2" strokeLinecap="round" />
+          <path d="M16,112 Q60,126 104,112" fill="none" stroke={primaryHex} strokeWidth="3.2" strokeLinecap="round" />
+          <circle cx="6" cy="60" r="6" fill={secondaryHex} stroke={primaryHex} strokeWidth="1.8" />
+          <circle cx="6" cy="60" r="2.6" fill={accentHex} />
+          <circle cx="114" cy="60" r="6" fill={secondaryHex} stroke={primaryHex} strokeWidth="1.8" />
+          <circle cx="114" cy="60" r="2.6" fill={accentHex} />
+          <rect x="46" y="-1" width="28" height="5.5" rx="2.5" fill={accentHex} stroke={secondaryHex} strokeWidth="1" />
+        </g>
+      )}
+
+      {motif === 'carbon_apex' && (
+        <g>
+          <path d="M10,2 L44,2 L36,10 L4,10 Z M76,2 L110,2 L116,10 L84,10 Z" fill="#1e293b" stroke={accentHex} strokeWidth="1.4" />
+          <path d="M10,118 L44,118 L36,110 L4,110 Z M76,118 L110,118 L116,110 L84,110 Z" fill="#1e293b" stroke={accentHex} strokeWidth="1.4" />
+          <polygon points="48,1 72,1 67,8 53,8" fill={accentHex} />
+          <polygon points="48,119 72,119 67,112 53,112" fill={accentHex} />
+          <line x1="2" y1="30" x2="2" y2="90" stroke={accentHex} strokeWidth="2.2" strokeDasharray="8 6" />
+          <line x1="118" y1="30" x2="118" y2="90" stroke={accentHex} strokeWidth="2.2" strokeDasharray="8 6" />
+        </g>
+      )}
+
+      {motif === 'crimson_sovereign' && (
+        <g>
+          <polygon points="24,9 36,-4 48,4 60,-10 72,4 84,-4 96,9 82,12 38,12" fill={`url(#${gradId})`} stroke={secondaryHex} strokeWidth="1.3" />
+          <path d="M3,32 L-7,46 L0,60 L-7,74 L3,88 L9,74 L6,60 L9,46 Z" fill={secondaryHex} stroke={primaryHex} strokeWidth="1.5" />
+          <path d="M117,32 L127,46 L120,60 L127,74 L117,88 L111,74 L114,60 L111,46 Z" fill={secondaryHex} stroke={primaryHex} strokeWidth="1.5" />
+          <polygon points="36,114 60,126 84,114 60,108" fill={`url(#${accentGradId})`} stroke={secondaryHex} strokeWidth="1.2" />
+          <circle cx="60" cy="4" r="2.6" fill="#ffffff" />
+        </g>
+      )}
     </svg>
   );
 }
