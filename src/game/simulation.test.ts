@@ -1314,3 +1314,24 @@ test('collectible nitro booster grants hypersonic speed burst, full invulnerabil
   assert.equal(hud.invulnActive, true);
 });
 
+test('jump takeoff delivers upward plantar push-off and hip-slide applies realistic roll and crouch pitch', () => {
+  const world = createRunnerWorld(createDefaultSaveData(), 42);
+  queueJump(world);
+  for (let i = 0; i < 4; i++) stepRunnerSimulation(world, 1 / 60);
+  assert.equal(world.player.isGrounded, false);
+  assert.ok(world.player.jumpTakeoffImpulse > 0);
+  const takeoffCam = getSprintCameraMotion(world.player, 1.0, 0);
+  assert.ok(takeoffCam.offsetY > 0.03, `jump takeoff offsetY should push upward, got ${takeoffCam.offsetY}`);
+  assert.ok(takeoffCam.pitchOffset > 0.02, `jump ascent should pitch upward cleanly, got ${takeoffCam.pitchOffset}`);
+
+  // Fast-forward back to ground and trigger hip slide
+  for (let i = 0; i < 90; i++) stepRunnerSimulation(world, 1 / 60);
+  assert.equal(world.player.isGrounded, true);
+  queueSlide(world);
+  for (let i = 0; i < 16; i++) stepRunnerSimulation(world, 1 / 60);
+  const slideCam = getSprintCameraMotion(world.player, 1.0, 0);
+  assert.ok(slideCam.pitchOffset > 0.06, `slide should keep forward horizon pitch (${slideCam.pitchOffset})`);
+  assert.ok(Math.abs(slideCam.rollOffset) > 0.08, `hip slide should tilt camera roll (${slideCam.rollOffset})`);
+});
+
+

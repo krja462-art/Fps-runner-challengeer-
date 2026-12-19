@@ -53,7 +53,7 @@ import {
   type SquadSlot,
   type SquadTeamId,
 } from '../game/squadMatch';
-import type { AvatarSource, AvatarStyle, DifficultyId } from '../game/types';
+import type { AvatarSource, AvatarStyle, DifficultyId, PersistentSaveData } from '../game/types';
 
 export enum OperationType {
   CREATE = 'create',
@@ -104,6 +104,14 @@ export interface SquadRoomSnapshot {
   winningTeam: '' | SquadTeamId;
   alphaAliveCount: number;
   bravoAliveCount: number;
+  playerCount: number;
+  updatedAtMs: number;
+}
+
+export interface OpenSquadRoomSummary {
+  matchId: string;
+  hostUid: string;
+  difficulty: DifficultyId;
   playerCount: number;
   updatedAtMs: number;
 }
@@ -1524,5 +1532,241 @@ export function subscribeVoiceSignals(
     },
   );
 }
+
+export async function loadRunnerCloudSave(uid: string): Promise<Partial<PersistentSaveData> | null> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified || !uid || user.uid !== uid) return null;
+  const saveRef = doc(db, 'users', uid, 'private', 'save');
+  try {
+    const snap = await getDoc(saveRef);
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    const rawJson = typeof data.saveJson === 'string' ? data.saveJson : '';
+    let parsed: Partial<PersistentSaveData> = {};
+    if (rawJson) {
+      try {
+        const obj = JSON.parse(rawJson);
+        if (obj && typeof obj === 'object') {
+          parsed = obj as Partial<PersistentSaveData>;
+        }
+      } catch {
+        parsed = {};
+      }
+    }
+    return {
+      ...parsed,
+      coins: typeof data.coins === 'number' ? data.coins : parsed.coins,
+      highScore: typeof data.highScore === 'number' ? data.highScore : parsed.highScore,
+      bestDistance: typeof data.bestDistance === 'number' ? data.bestDistance : parsed.bestDistance,
+      totalDistance: typeof data.totalDistance === 'number' ? data.totalDistance : parsed.totalDistance,
+      totalCoinsCollected:
+        typeof data.totalCoinsCollected === 'number'
+          ? data.totalCoinsCollected
+          : parsed.totalCoinsCollected,
+      totalObstaclesJumped:
+        typeof data.totalObstaclesJumped === 'number'
+          ? data.totalObstaclesJumped
+          : parsed.totalObstaclesJumped,
+      matchesPlayed:
+        typeof data.matchesPlayed === 'number' ? data.matchesPlayed : parsed.matchesPlayed,
+      matchesWon: typeof data.matchesWon === 'number' ? data.matchesWon : parsed.matchesWon,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, `users/${uid}/private/save`);
+  }
+}
+
+export async function saveRunnerCloudSave(uid: string, save: PersistentSaveData): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified || !uid || user.uid !== uid) return;
+  const saveRef = doc(db, 'users', uid, 'private', 'save');
+
+  const clampNum = (v: unknown, max: number) =>
+    typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(max, Math.floor(v))) : 0;
+
+  let saveJson = JSON.stringify(save);
+  if (saveJson.length > 15400) {
+    const compacted: PersistentSaveData = {
+      ...save,
+      recentMatches: (save.recentMatches ?? []).slice(0, 5),
+    };
+    saveJson = JSON.stringify(compacted);
+  }
+  if (saveJson.length > 15800) {
+    const minimal: PersistentSaveData = {
+      ...save,
+      recentMatches: [],
+    };
+    saveJson = JSON.stringify(minimal).slice(0, 15900);
+  }
+
+  try {
+    await setDoc(saveRef, {
+      uid,
+      version: 1,
+      coins: clampNum(save.coins, 100_000_000),
+      highScore: clampNum(save.highScore, 100_000_000),
+      bestDistance: clampNum(save.bestDistance, 10_000_000),
+      totalDistance: clampNum(save.totalDistance, 100_000_000),
+      totalRuns: clampNum((save.recentMatches ?? []).length + (save.matchesPlayed ?? 0), 1_000_000),
+      totalCoinsCollected: clampNum(save.totalCoinsCollected, 100_000_000),
+      totalObstaclesJumped: clampNum(save.totalObstaclesJumped, 100_000_000),
+      matchesPlayed: clampNum(save.matchesPlayed, 1_000_000),
+      matchesWon: clampNum(save.matchesWon, 1_000_000),
+      saveJson,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `users/${uid}/private/save`);
+  }
+}
+
+export function subscribeOpenSquadMatches(
+  onRooms: (rooms: OpenSquadRoomSummary[]) => void,
+  onError?: (err: Error) => void,
+): () => void {
+  const q = query(
+    collection(db, 'squadMatches'),
+    where('status', '==', 'waiting'),
+    limit(16),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const now = Date.now();
+      const rooms: OpenSquadRoomSummary[] = snap.docs
+        .map((d) => {
+          const data = d.data();
+          const diff =
+            data.difficulty === 'chill' ||
+            data.difficulty === 'classic' ||
+            data.difficulty === 'turbo' ||
+            data.difficulty === 'extreme' ||
+            data.difficulty === 'apex'
+              ? (data.difficulty as DifficultyId)
+              : 'classic';
+          return {
+            matchId: d.id,
+            hostUid: typeof data.hostUid === 'string' ? data.hostUid : '',
+            difficulty: diff,
+            playerCount: typeof data.playerCount === 'number' ? data.playerCount : 1,
+            updatedAtMs: tsToMs(data.updatedAt),
+          };
+        })
+        .filter((r) => r.playerCount > 0 && r.playerCount < 2 && now - r.updatedAtMs < 300_000)
+        .sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+      onRooms(rooms);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, 'squadMatches');
+      } catch (wrapped) {
+        onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+      }
+    },
+  );
+}
+
+export async function joinOpenSquadMatch(params: {
+  matchId: string;
+  preferredTeam: SquadTeamId;
+  playerName: string;
+  avatarId: AvatarStyle;
+  photoUrl?: string;
+  avatarSource?: AvatarSource;
+  equippedAvatarId?: string;
+  equippedAvatarFrameId?: string;
+  bestDistance: number;
+}): Promise<{ matchId: string; isHost: boolean; team: SquadTeamId; slot: SquadSlot }> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) {
+    throw new Error('Sign in with Google to join an online 1v1 room.');
+  }
+
+  const cleanName = sanitizePlayerName(params.playerName);
+  const cleanPhoto =
+    params.avatarSource === 'preset' ? '' : sanitizePhotoUrl(params.photoUrl || user.photoURL);
+  const resolvedSource: AvatarSource =
+    params.avatarSource === 'google' && cleanPhoto ? 'google' : 'preset';
+  const cleanEquippedAvatarId = sanitizeCatalogField(params.equippedAvatarId);
+  const cleanEquippedFrameId = sanitizeCatalogField(params.equippedAvatarFrameId);
+  const title = getRunnerRankTitle(0, params.bestDistance);
+
+  const membersSnap = await getDocs(
+    query(collection(db, 'squadMatches', params.matchId, 'members'), limit(12)),
+  );
+  const activeMembers = membersSnap.docs
+    .map((m) => {
+      const md = m.data();
+      return {
+        uid: typeof md.uid === 'string' ? md.uid : m.id,
+        team: (md.team === 'bravo' ? 'bravo' : 'alpha') as SquadTeamId,
+        slot: 1 as SquadSlot,
+        ready: Boolean(md.ready),
+      };
+    })
+    .filter((m) => m.ready);
+
+  if (activeMembers.length >= 2) {
+    throw new Error('1v1 room is already full.');
+  }
+
+  const { team: chosenTeam, slot: chosenSlot } = pickBalancedTeamSlot(
+    activeMembers,
+    user.uid,
+    params.preferredTeam,
+    1,
+  );
+
+  const roomRef = doc(db, 'squadMatches', params.matchId);
+  const memberRef = doc(db, 'squadMatches', params.matchId, 'members', user.uid);
+  let hostUid = '';
+
+  await runTransaction(db, async (tx) => {
+    const roomSnap = await tx.get(roomRef);
+    const existingMember = await tx.get(memberRef);
+    if (!roomSnap.exists() || roomSnap.data().status !== 'waiting') {
+      throw new Error('Match already started or closed.');
+    }
+    hostUid = String(roomSnap.data().hostUid ?? '');
+    const curCount = typeof roomSnap.data().playerCount === 'number' ? roomSnap.data().playerCount : 1;
+    const wasAlreadyReady = existingMember.exists() && Boolean(existingMember.data().ready);
+    if (!wasAlreadyReady && curCount >= 2) {
+      throw new Error('1v1 room is full.');
+    }
+    tx.set(memberRef, {
+      memberId: user.uid,
+      matchId: params.matchId,
+      uid: user.uid,
+      team: chosenTeam,
+      slot: chosenSlot,
+      playerName: cleanName,
+      title,
+      avatarId: params.avatarId,
+      photoUrl: cleanPhoto,
+      avatarSource: resolvedSource,
+      equippedAvatarId: cleanEquippedAvatarId,
+      equippedAvatarFrameId: cleanEquippedFrameId,
+      distance: 0,
+      alive: true,
+      ready: true,
+      updatedAt: serverTimestamp(),
+    });
+    if (!wasAlreadyReady) {
+      tx.update(roomRef, {
+        playerCount: Math.min(2, curCount + 1),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  });
+
+  return {
+    matchId: params.matchId,
+    isHost: hostUid === user.uid,
+    team: chosenTeam,
+    slot: chosenSlot,
+  };
+}
+
 
 

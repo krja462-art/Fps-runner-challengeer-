@@ -783,14 +783,43 @@ export const GameHUD = React.memo(function GameHUD({
             </div>
             <div className="flex flex-col gap-1">
               {oppSummary.members.length > 0 ? (
-                oppSummary.members.map((member) => (
-                  <SquadMemberCard
-                    key={`enemy_${member.slot}`}
-                    runner={member}
-                    side="enemy"
-                    speaking={voiceState.remoteSpeaking && voiceState.speakerEnabled}
-                  />
-                ))
+                <>
+                  {oppSummary.members.map((member) => (
+                    <SquadMemberCard
+                      key={`enemy_${member.slot}`}
+                      runner={member}
+                      side="enemy"
+                      speaking={voiceState.remoteSpeaking && voiceState.speakerEnabled}
+                    />
+                  ))}
+                  {(() => {
+                    const localRunner = yourSummary.members.find((m) => m.isLocalPlayer);
+                    const rival = oppSummary.members[0];
+                    if (!rival) return null;
+                    const gapM = Math.round((localRunner?.distance ?? hud.distance) - rival.distance);
+                    return (
+                      <div
+                        data-testid="hud-duel-gap"
+                        className={`flex items-center justify-between px-2.5 py-0.5 rounded-lg border text-[9px] sm:text-[10px] font-black uppercase tracking-wider tabular-nums ${
+                          gapM > 0
+                            ? 'bg-emerald-950/90 border-emerald-400/75 text-emerald-300'
+                            : gapM < 0
+                              ? 'bg-rose-950/90 border-rose-400/75 text-rose-300'
+                              : 'bg-[#0b152a]/92 border-amber-300/65 text-amber-200'
+                        }`}
+                      >
+                        <span>RACE GAP</span>
+                        <span>
+                          {gapM > 0
+                            ? `+${gapM}m AHEAD`
+                            : gapM < 0
+                              ? `${gapM}m BEHIND`
+                              : 'TIED'}
+                        </span>
+                      </div>
+                    );
+                  })()}
+                </>
               ) : (
                 <div className="px-2.5 py-2 rounded-xl border-2 border-slate-700/90 bg-[#091224]/96 shadow-[0_6px_18px_rgba(0,0,0,0.72)] flex flex-col items-center text-center leading-tight">
                   <span className="text-[10px] sm:text-xs font-black uppercase tracking-wider text-white">

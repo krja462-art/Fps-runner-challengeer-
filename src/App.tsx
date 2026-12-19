@@ -29,8 +29,11 @@ import {
   formatGoogleAuthError,
   isAuthRedirectPending,
   joinDuelInviteRoom,
+  joinOpenSquadMatch,
   leaveSquadRoom,
+  loadRunnerCloudSave,
   markDuelInviteRoomStarted,
+  saveRunnerCloudSave,
   sendLobbyChatMessage,
   signInWithGoogle,
   signOutUser,
@@ -40,12 +43,14 @@ import {
   subscribeDailyLeaderboard,
   subscribeInviteRoom,
   subscribeLobbyChat,
+  subscribeOpenSquadMatches,
   subscribeSquadRoom,
   switchTeamSlotInRoom,
   syncDailyLeaderboardEntry,
   syncLiveMemberProgress,
   testFirestoreConnection,
   updateRunnerCloudProfile,
+  type OpenSquadRoomSummary,
   type RunnerStatsProfile,
 } from './firebase/squadMatchService';
 import { initializeAdMob, maybeShowPostMatchInterstitial } from './game/admobService';
@@ -84,6 +89,7 @@ import {
   grantAdReward,
   loadSaveData,
   markLobbySessionEntered,
+  mergeCloudAndLocalSave,
   persistSaveData,
   purchaseOrEquipAvatar,
   purchaseOrEquipAvatarFrame,
@@ -273,6 +279,11 @@ export default function App() {
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
   const [remoteMembers, setRemoteMembers] = useState<RemoteSquadMember[]>([]);
   const [connectingRoom, setConnectingRoom] = useState(false);
+  const [openRooms, setOpenRooms] = useState<OpenSquadRoomSummary[]>([]);
+  const [roomActionError, setRoomActionError] = useState<string | null>(null);
+  const [cloudSaveSynced, setCloudSaveSynced] = useState(false);
+  const cloudSyncTimerRef = useRef<number | null>(null);
+  const cloudHydratedUidRef = useRef<string | null>(null);
   const [squadMatch, setSquadMatch] = useState<SquadMatchState>(() => {
     const initialSave = loadSaveData();
     return createSquadRoster({
@@ -334,6 +345,24 @@ export default function App() {
     })(),
   );
 
+  const scheduleCloudSave = useCallback((data: PersistentSaveData) => {
+    const user = auth.currentUser;
+    if (!user || !user.emailVerified) return;
+    if (cloudSyncTimerRef.current !== null) {
+      window.clearTimeout(cloudSyncTimerRef.current);
+    }
+    cloudSyncTimerRef.current = window.setTimeout(() => {
+      cloudSyncTimerRef.current = null;
+      const current = auth.currentUser;
+      if (!current || !current.emailVerified || current.uid !== user.uid) return;
+      void saveRunnerCloudSave(current.uid, data)
+        .then(() => {
+          setCloudSaveSynced(true);
+        })
+        .catch(() => {});
+    }, 1100);
+  }, []);
+
   const updateSave = useCallback((next: PersistentSaveData) => {
     const autoLevel = getRunnerLevelFromSave(next);
     const normalized: PersistentSaveData = {
@@ -347,7 +376,29 @@ export default function App() {
     setSave(normalized);
     persistSaveData(normalized);
     engineRef.current?.updateSaveData(normalized);
-  }, []);
+    if (gameStateRef.current !== 'playing') {
+      scheduleCloudSave(normalized);
+    }
+  }, [scheduleCloudSave]);
+
+  const hydrateCloudSaveForUser = useCallback(
+    (user: User) => {
+      if (!user.emailVerified) return;
+      if (cloudHydratedUidRef.current === user.uid) return;
+      cloudHydratedUidRef.current = user.uid;
+      void loadRunnerCloudSave(user.uid)
+        .then((cloudSave) => {
+          const merged = mergeCloudAndLocalSave(saveRef.current, cloudSave);
+          updateSave(merged);
+          return saveRunnerCloudSave(user.uid, merged);
+        })
+        .then(() => {
+          setCloudSaveSynced(true);
+        })
+        .catch(() => {});
+    },
+    [updateSave],
+  );
 
   useEffect(() => {
     setGlobalHapticIntensity(save.hapticIntensity ?? 'medium');
@@ -553,9 +604,10 @@ export default function App() {
       setRunStats(fallbackStats);
       gameStateRef.current = 'gameover';
       setGameState('gameover');
+      scheduleCloudSave(afterSquadSave);
       void maybeShowPostMatchInterstitial();
     },
-    [updateSave],
+    [scheduleCloudSave, updateSave],
   );
 
   const authResolvedRef = useRef(Boolean(auth.currentUser));
@@ -639,6 +691,7 @@ export default function App() {
           gameStateRef.current = 'loading';
           setGameState('loading');
         }
+        hydrateCloudSaveForUser(user);
         void ensureRunnerProfile(
           user,
           syncedSave.playerName,
@@ -663,6 +716,8 @@ export default function App() {
           })
           .catch(() => {});
       } else {
+        cloudHydratedUidRef.current = null;
+        setCloudSaveSynced(false);
         setRunnerProfile(null);
         setRemoteChatMessages([]);
         setRemoteLeaderboard([]);
@@ -671,8 +726,11 @@ export default function App() {
     return () => {
       unsub();
       cleanupRoomListener();
+      if (cloudSyncTimerRef.current !== null) {
+        window.clearTimeout(cloudSyncTimerRef.current);
+      }
     };
-  }, [cleanupRoomListener, updateSave]);
+  }, [cleanupRoomListener, hydrateCloudSaveForUser, updateSave]);
 
   // Subscribe to Global Lobby Chat, Active 1v1 Invite Rooms & Today's Distance Leaderboard when signed in with Google.
   // Automatically suspended while actively playing so slow/unstable networks & reconnect bursts NEVER stutter 3D gameplay.
@@ -710,6 +768,18 @@ export default function App() {
       unsubLeaderboard();
     };
   }, [authUser, save.todayDateKey, suspendLobbyNetworkSync]);
+
+  // Subscribe to open waiting 1v1 rooms while inside the Online Arena modal
+  useEffect(() => {
+    if (gameState !== 'matchmaking' || !authUser?.emailVerified) {
+      setOpenRooms([]);
+      return undefined;
+    }
+    const unsubRooms = subscribeOpenSquadMatches((rooms) => {
+      setOpenRooms(rooms);
+    });
+    return () => unsubRooms();
+  }, [authUser?.emailVerified, gameState]);
 
   const clearDuelCountdownTimers = useCallback(() => {
     for (const id of countdownTimersRef.current) {
@@ -1067,11 +1137,97 @@ export default function App() {
     }
   }, []);
 
+  const handleJoinOpenSquadRoom = useCallback(
+    async (targetMatchId: string) => {
+      if (!auth.currentUser?.emailVerified) return;
+      setRoomActionError(null);
+      setConnectingRoom(true);
+      const prevRoomId = activeRoomIdRef.current;
+      cleanupRoomListener();
+      if (prevRoomId && prevRoomId !== targetMatchId) {
+        void leaveSquadRoom(prevRoomId);
+      }
+
+      const s = saveRef.current;
+      const localLivePhoto =
+        s.avatarSource === 'google' ? sanitizePhotoUrl(s.photoUrl || auth.currentUser?.photoURL) : '';
+      const localLevel = computeRunnerLevel(s.totalDistance);
+
+      try {
+        const res = await joinOpenSquadMatch({
+          matchId: targetMatchId,
+          preferredTeam: preferredTeamRef.current,
+          playerName: s.playerName,
+          avatarId: s.avatarStyle,
+          photoUrl: localLivePhoto,
+          avatarSource: s.avatarSource,
+          equippedAvatarId: s.equippedAvatarId,
+          equippedAvatarFrameId: s.equippedAvatarFrameId,
+          bestDistance: s.bestDistance,
+        });
+        if (gameStateRef.current !== 'matchmaking') {
+          void leaveSquadRoom(res.matchId);
+          return;
+        }
+        setPreferredTeam(res.team);
+        preferredTeamRef.current = res.team;
+        setPreferredSlot(res.slot);
+        preferredSlotRef.current = res.slot;
+        setActiveRoomId(res.matchId);
+        activeRoomIdRef.current = res.matchId;
+
+        const unsub = subscribeSquadRoom(
+          res.matchId,
+          (room) => {
+            if (room && room.status === 'active' && gameStateRef.current === 'matchmaking') {
+              launchSquadMatchInternal(true);
+            }
+          },
+          (members) => {
+            setRemoteMembers(members);
+            remoteMembersRef.current = members;
+            if (gameStateRef.current === 'matchmaking') {
+              const curSave = saveRef.current;
+              const curPhoto =
+                curSave.avatarSource === 'google'
+                  ? sanitizePhotoUrl(curSave.photoUrl || auth.currentUser?.photoURL)
+                  : '';
+              const syncedRoster = createSquadRoster({
+                matchId: res.matchId,
+                userUid: auth.currentUser?.uid,
+                userTeam: preferredTeamRef.current,
+                userSlot: preferredSlotRef.current,
+                userName: curSave.playerName,
+                userAvatar: curSave.avatarStyle,
+                userPhotoUrl: curPhoto,
+                userAvatarSource: curSave.avatarSource,
+                userEquippedAvatarId: curSave.equippedAvatarId,
+                userEquippedAvatarFrameId: curSave.equippedAvatarFrameId,
+                userLevel: localLevel,
+                userBestDistance: curSave.bestDistance,
+                remoteMembers: members,
+              });
+              squadMatchRef.current = syncedRoster;
+              setSquadMatch(syncedRoster);
+            }
+          },
+        );
+        roomUnsubRef.current = unsub;
+      } catch (err) {
+        setRoomActionError(err instanceof Error ? err.message : 'Unable to join 1v1 room.');
+      } finally {
+        setConnectingRoom(false);
+      }
+    },
+    [cleanupRoomListener, launchSquadMatchInternal],
+  );
+
   const handleCancelMatchmaking = useCallback(() => {
     cleanupRoomListener();
     if (activeRoomIdRef.current) {
       void leaveSquadRoom(activeRoomIdRef.current);
     }
+    setRoomActionError(null);
     setActiveRoomId(null);
     activeRoomIdRef.current = null;
     gameStateRef.current = 'title';
@@ -2338,6 +2494,7 @@ export default function App() {
         <TitleScreen
           save={save}
           authUser={authUser}
+          cloudSynced={Boolean(authUser?.emailVerified && cloudSaveSynced)}
           chatMessages={activeChatMessages}
           chatError={chatError}
           sendingChat={sendingChat}
@@ -2371,11 +2528,20 @@ export default function App() {
           authUser={authUser}
           connectingRoom={connectingRoom}
           difficulty={resolveEffectiveDifficulty(save).id}
+          openRooms={openRooms}
+          hostedPrivateCode={hostedRoomCode}
+          privateBusy={inviteBusy}
+          privateFeedback={inviteFeedback}
+          roomError={roomActionError || chatError}
           onSelectTeamSlot={handleSelectTeamSlot}
           onLaunchMatch={handleLaunchSquadMatch}
           onCancel={handleCancelMatchmaking}
           onSignIn={() => void handleSignIn()}
           onRefreshSearch={handleOpenMatchmaking}
+          onJoinOpenRoom={(matchId) => void handleJoinOpenSquadRoom(matchId)}
+          onCreatePrivateCode={() => void handleCreate1v1Invite('world')}
+          onJoinPrivateCode={(code) => void handleJoin1v1Room(code)}
+          onCancelPrivateCode={(code) => void handleCancelHostedRoom(code)}
         />
       )}
 

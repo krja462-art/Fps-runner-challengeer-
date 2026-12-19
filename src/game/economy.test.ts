@@ -24,6 +24,7 @@ import {
   getUpgradeCost,
   grantAdReward,
   HAPTIC_INTENSITY_OPTIONS,
+  mergeCloudAndLocalSave,
   purchaseOrEquipTrail,
   purchaseUpgrade,
   recordRunOutcome,
@@ -37,6 +38,7 @@ import {
   WELCOME_GIFT_COINS,
 } from './economy';
 import { WELCOME_GIFT_AVATAR_ID, WELCOME_GIFT_FRAME_ID } from './avatarCatalog';
+import type { PersistentSaveData } from './types';
 
 test('upgrade duration and cost scaling', () => {
   assert.equal(getMagnetDuration(1), 10);
@@ -371,4 +373,75 @@ test('automated 7-day Daily Reward system rotates Coins, HD Avatars, Avatar Fram
   assert.equal(d8.dayInCycle, 1);
   assert.equal(d8.rewardCoins, 250);
 });
+
+test('mergeCloudAndLocalSave preserves higher career stats, union unlocks, upgrades, and same-day daily progress', () => {
+  const todayKey = '2026-12-17';
+  const local: PersistentSaveData = {
+    ...createDefaultSaveData(),
+    todayDateKey: todayKey,
+    todayDistance: 450,
+    todayCoinsCollected: 35,
+    coins: 180,
+    highScore: 3100,
+    bestDistance: 610,
+    totalDistance: 2400,
+    magnetLevel: 3,
+    unlockedTrails: ['cyan_pulse', 'solar_flare'],
+    claimedDailyMissionIds: ['daily_dist_500'],
+    claimedAchievementIds: ['ach_dist_500'],
+  };
+
+  const cloud = {
+    playerName: 'APEX_RAVI',
+    todayDateKey: todayKey,
+    todayDistance: 820,
+    todayCoinsCollected: 20,
+    coins: 940,
+    highScore: 9500,
+    bestDistance: 1450,
+    totalDistance: 8900,
+    matchesPlayed: 12,
+    matchesWon: 8,
+    magnetLevel: 2,
+    multiplierLevel: 4,
+    unlockedTrails: ['cyan_pulse', 'plasma_violet'],
+    equippedTrail: 'plasma_violet',
+    claimedAchievementIds: ['ach_coins_500'],
+    welcomeCoinClaimed: true,
+  };
+
+  const merged = mergeCloudAndLocalSave(
+    local,
+    cloud as unknown as Partial<typeof local>,
+    todayKey,
+  );
+
+  assert.equal(merged.playerName, 'APEX_RAVI');
+  assert.equal(merged.coins, 940);
+  assert.equal(merged.highScore, 9500);
+  assert.equal(merged.bestDistance, 1450);
+  assert.equal(merged.totalDistance, 8900);
+  assert.equal(merged.matchesPlayed, 12);
+  assert.equal(merged.matchesWon, 8);
+  assert.equal(merged.magnetLevel, 3, 'higher local magnet upgrade should be kept');
+  assert.equal(merged.multiplierLevel, 4, 'higher cloud multiplier upgrade should be merged');
+  assert.equal(merged.todayDistance, 820);
+  assert.equal(merged.todayCoinsCollected, 35);
+  assert.ok(merged.unlockedTrails.includes('solar_flare'));
+  assert.ok(merged.unlockedTrails.includes('plasma_violet'));
+  assert.ok(merged.claimedAchievementIds?.includes('ach_dist_500'));
+  assert.ok(merged.claimedAchievementIds?.includes('ach_coins_500'));
+  assert.equal(merged.welcomeCoinClaimed, true);
+
+  // Stale cloud day should not overwrite fresh today counts
+  const nextDayMerged = mergeCloudAndLocalSave(
+    local,
+    cloud as unknown as Partial<typeof local>,
+    '2026-12-18',
+  );
+  assert.equal(nextDayMerged.todayDistance, 0);
+  assert.deepEqual(nextDayMerged.claimedDailyMissionIds, []);
+  assert.equal(mergeCloudAndLocalSave(local, null, todayKey).highScore, 3100);
+});
+
 

@@ -367,6 +367,52 @@ service cloud.firestore {
         && data.createdAt == request.time;
     }
 
+    function isValidRunnerCloudSave(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'version',
+          'coins',
+          'highScore',
+          'bestDistance',
+          'totalDistance',
+          'totalRuns',
+          'totalCoinsCollected',
+          'totalObstaclesJumped',
+          'matchesPlayed',
+          'matchesWon',
+          'saveJson',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'version',
+          'coins',
+          'highScore',
+          'bestDistance',
+          'totalDistance',
+          'totalRuns',
+          'totalCoinsCollected',
+          'totalObstaclesJumped',
+          'matchesPlayed',
+          'matchesWon',
+          'saveJson',
+          'updatedAt'
+        ])
+        && data.uid == userId
+        && data.version is number && data.version >= 1 && data.version <= 99
+        && data.coins is number && data.coins >= 0 && data.coins <= 100000000
+        && data.highScore is number && data.highScore >= 0 && data.highScore <= 100000000
+        && data.bestDistance is number && data.bestDistance >= 0 && data.bestDistance <= 10000000
+        && data.totalDistance is number && data.totalDistance >= 0 && data.totalDistance <= 100000000
+        && data.totalRuns is number && data.totalRuns >= 0 && data.totalRuns <= 1000000
+        && data.totalCoinsCollected is number && data.totalCoinsCollected >= 0 && data.totalCoinsCollected <= 100000000
+        && data.totalObstaclesJumped is number && data.totalObstaclesJumped >= 0 && data.totalObstaclesJumped <= 100000000
+        && data.matchesPlayed is number && data.matchesPlayed >= 0 && data.matchesPlayed <= 1000000
+        && data.matchesWon is number && data.matchesWon >= 0 && data.matchesWon <= 1000000
+        && data.saveJson is string && data.saveJson.size() >= 2 && data.saveJson.size() <= 16000
+        && data.updatedAt == request.time;
+    }
+
     match /users/{userId} {
       allow get: if isOwner(userId) && isValidId(userId);
       allow list: if false;
@@ -403,6 +449,41 @@ service cloud.firestore {
         ]);
 
       allow delete: if false;
+
+      match /private/{docId} {
+        allow get: if isOwner(userId) && isValidId(userId) && docId == 'save';
+        allow list: if false;
+
+        allow create: if isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(userId)
+          && docId == 'save'
+          && isValidRunnerCloudSave(incoming(), userId)
+          && incoming().uid == request.auth.uid;
+
+        allow update: if isVerifiedUser()
+          && isOwner(userId)
+          && isValidId(userId)
+          && docId == 'save'
+          && isValidRunnerCloudSave(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'version',
+            'coins',
+            'highScore',
+            'bestDistance',
+            'totalDistance',
+            'totalRuns',
+            'totalCoinsCollected',
+            'totalObstaclesJumped',
+            'matchesPlayed',
+            'matchesWon',
+            'saveJson',
+            'updatedAt'
+          ]);
+
+        allow delete: if false;
+      }
     }
 
     match /chatMessages/{messageId} {

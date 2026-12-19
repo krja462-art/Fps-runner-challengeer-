@@ -45,6 +45,8 @@ export interface SharedAssets {
   glassTowerMats: THREE.MeshStandardMaterial[];
   concreteTowerMat: THREE.MeshStandardMaterial;
   classicBuildingMats: THREE.MeshStandardMaterial[];
+  podiumMats: THREE.MeshStandardMaterial[];
+  highwaySignMat: THREE.MeshStandardMaterial;
   classicAwningMats: THREE.MeshStandardMaterial[];
   flowerBloomMats: THREE.MeshStandardMaterial[];
   terracottaMat: THREE.MeshStandardMaterial;
@@ -380,6 +382,40 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
       }),
   );
 
+  // Authentic Human-Scale Street-Level Granite / Limestone Building Podiums (zero miniature upper windows)
+  const podiumHexes = [
+    0xdad3c6, // Honed Limestone Travertine
+    0x9ea5b0, // Architectural Grey Granite
+    0x7c746b, // Charcoal Basalt Stone
+    0xc5a888, // Warm Roman Sandstone
+  ];
+  const podiumMats = podiumHexes.map(
+    (hex) =>
+      new THREE.MeshStandardMaterial({
+        color: hex,
+        map: textures.podiumFacade,
+        bumpMap: textures.podiumFacadeBump,
+        bumpScale: 0.28,
+        roughnessMap: textures.podiumFacadeRoughness,
+        emissive: 0xffdfa8,
+        emissiveMap: textures.podiumFacade,
+        emissiveIntensity: 0.06,
+        roughness: 0.74,
+        metalness: 0.16,
+        envMapIntensity: 1.18,
+      }),
+  );
+
+  const highwaySignMat = new THREE.MeshStandardMaterial({
+    color: 0xc2dfd0,
+    map: textures.highwaySign,
+    emissive: 0x10b981,
+    emissiveMap: textures.highwaySign,
+    emissiveIntensity: 0.22,
+    roughness: 0.55,
+    metalness: 0.08,
+  });
+
   const classicAwningMats = [0xb3262e, 0x1b5299, 0x226e4e, 0xc97b1e, 0x6e326d].map(
     (hex) =>
       new THREE.MeshStandardMaterial({
@@ -665,6 +701,8 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
       envMapIntensity: 0.95,
     }),
     classicBuildingMats,
+    podiumMats,
+    highwaySignMat,
     classicAwningMats,
     flowerBloomMats,
     monorailDigitalMat: new THREE.MeshStandardMaterial({
@@ -5962,8 +6000,8 @@ function buildRealisticBuilding(
 
   const podiumH = 4.4;
   const podiumStoneMat = useClassicFacade
-    ? assets.classicBuildingMats[(Math.abs(seed) + 3) % assets.classicBuildingMats.length]
-    : assets.darkTrimMat;
+    ? assets.podiumMats[(Math.abs(seed) + 1) % assets.podiumMats.length]
+    : assets.podiumMats[2];
   const podium = new THREE.Mesh(
     new THREE.BoxGeometry(width + 1.2, podiumH, depth + 1.2),
     podiumStoneMat,
@@ -5971,6 +6009,12 @@ function buildRealisticBuilding(
   podium.position.set(0, podiumH * 0.5, 0);
   podium.castShadow = true;
   podium.receiveShadow = true;
+  // Architectural polished granite base plinth skirt anchored flush onto the sidewalk
+  const podiumPlinth = new THREE.Mesh(
+    new THREE.BoxGeometry(width + 1.44, 0.42, depth + 1.44),
+    assets.darkTrimMat,
+  );
+  podiumPlinth.position.set(0, 0.21, 0);
   const podiumCornice = new THREE.Mesh(
     new THREE.BoxGeometry(width + 1.72, 0.52, depth + 1.72),
     trimMat,
@@ -5987,7 +6031,13 @@ function buildRealisticBuilding(
     sfMullion.position.set(0, 1.75, mz);
     bGroup.add(sfMullion);
   }
-  bGroup.add(podium, podiumCornice, storefrontGlass);
+  // Street-facing horizontal storefront transom lintel
+  const sfTransom = new THREE.Mesh(
+    new THREE.BoxGeometry(width + 1.38, 0.12, depth * 0.85),
+    assets.darkTrimMat,
+  );
+  sfTransom.position.set(0, 2.65, 0);
+  bGroup.add(podium, podiumPlinth, podiumCornice, storefrontGlass, sfTransom);
 
   // Classic colorful sloped striped storefront awning + architectural retail signage facing the footpath
   const facingX = -roadSide * (width * 0.5 + 0.92);
@@ -6096,12 +6146,22 @@ function buildRealisticBuilding(
   );
   roofParapet.position.set(0, roofY + 0.17, 0);
 
-  // Realistic rooftop mechanical HVAC penthouse, cooling louvers & skylight atrium
+  // Realistic rooftop mechanical HVAC penthouse, twin chiller fan shrouds & skylight atrium
   const hvacPenthouse = new THREE.Mesh(
     new THREE.BoxGeometry(upperW * 0.46, 1.4, upperD * 0.44),
     assets.darkTrimMat,
   );
   hvacPenthouse.position.set(upperW * 0.14, roofY + 0.70, -upperD * 0.12);
+  const chillerFanA = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.55, 0.62, 0.34, 12),
+    assets.steelMat,
+  );
+  chillerFanA.position.set(upperW * 0.14, roofY + 1.54, -upperD * 0.20);
+  const chillerFanB = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.55, 0.62, 0.34, 12),
+    assets.steelMat,
+  );
+  chillerFanB.position.set(upperW * 0.14, roofY + 1.54, -upperD * 0.04);
   const hvacUnitB = new THREE.Mesh(
     new THREE.BoxGeometry(upperW * 0.28, 0.9, upperD * 0.28),
     assets.steelMat,
@@ -6112,7 +6172,7 @@ function buildRealisticBuilding(
     assets.glassTowerMat,
   );
   skylightRoof.position.set(-upperW * 0.12, roofY + 0.21, -upperD * 0.20);
-  bGroup.add(roofParapet, hvacPenthouse, hvacUnitB, skylightRoof);
+  bGroup.add(roofParapet, hvacPenthouse, chillerFanA, chillerFanB, hvacUnitB, skylightRoof);
 
   // Tapered Stainless Telecom Spire + Small Crimson FAA Aviation Strobe Beacon (zero floating cartoon rings)
   const spireBase = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.38, 1.2, 8), assets.darkTrimMat);
@@ -6802,6 +6862,15 @@ export function buildTrackSegmentGroup(
       group.add(webDiag);
     }
 
+    // Crisp Real-World Emerald Expressway Overhead Directional Sign Board mounted across truss
+    const hwFrame = new THREE.Mesh(new THREE.BoxGeometry(8.8, 2.55, 0.24), assets.darkTrimMat);
+    hwFrame.position.set(0, 8.52, -5.72);
+    const hwTrim = new THREE.Mesh(new THREE.BoxGeometry(8.96, 0.14, 0.28), assets.steelMat);
+    hwTrim.position.set(0, 9.82, -5.72);
+    const hwFace = new THREE.Mesh(new THREE.PlaneGeometry(8.45, 2.28), assets.highwaySignMat);
+    hwFace.position.set(0, 8.52, -5.58);
+    group.add(hwFrame, hwTrim, hwFace);
+
     // 3 Crisp Overhead Lane-Status Signal Boards aligned directly over the 3 running lanes (-3.2, 0, +3.2)
     const laneBoardGeo = new THREE.BoxGeometry(1.15, 0.62, 0.16);
     const laneLedGeo = new THREE.BoxGeometry(0.76, 0.12, 0.04);
@@ -6821,7 +6890,13 @@ export function buildTrackSegmentGroup(
   const sideR = new THREE.Mesh(sidewalkGeo, assets.sidewalkMat);
   sideR.position.set(11.4, 0.05, 0);
   sideR.receiveShadow = true;
-  group.add(sideL, sideR);
+  // Tactile high-visibility yellow crosswalk curb warning pads aligned with asphalt zebra crossing (z ~ +12.5)
+  const tactilePadGeo = new THREE.BoxGeometry(0.68, 0.025, 2.85);
+  const tactileL = new THREE.Mesh(tactilePadGeo, assets.neonAmberMat);
+  tactileL.position.set(-6.45, 0.18, 12.55);
+  const tactileR = new THREE.Mesh(tactilePadGeo, assets.neonAmberMat);
+  tactileR.position.set(6.45, 0.18, 12.55);
+  group.add(sideL, sideR, tactileL, tactileR);
 
   // 3. Night-Activated Roadside Streetlamps along Both Road Edges (4 per 32m segment)
   const lampBulbMat = new THREE.MeshStandardMaterial({
@@ -6861,11 +6936,23 @@ export function buildTrackSegmentGroup(
     group.add(lampL, lampR);
   }
 
+  // Architectural stone tree planter curbs grounding street trees flush into the sidewalk
+  const planterWallGeo = new THREE.BoxGeometry(2.15, 0.28, 2.15);
+  const planterSoilGeo = new THREE.BoxGeometry(1.86, 0.30, 1.86);
+  const planterL = new THREE.Mesh(planterWallGeo, assets.concreteMat);
+  planterL.position.set(-9.3, 0.26, 0);
+  const soilL = new THREE.Mesh(planterSoilGeo, assets.treeSoilMat);
+  soilL.position.set(-9.3, 0.27, 0);
+  const planterR = new THREE.Mesh(planterWallGeo, assets.concreteMat);
+  planterR.position.set(9.3, 0.26, 0);
+  const soilR = new THREE.Mesh(planterSoilGeo, assets.treeSoilMat);
+  soilR.position.set(9.3, 0.27, 0);
+
   const treeL = buildStreetTree(assets, index);
   treeL.position.set(-9.3, 0.17, 0);
   const treeR = buildStreetTree(assets, index + 1);
   treeR.position.set(9.3, 0.17, 0);
-  group.add(treeL, treeR);
+  group.add(planterL, soilL, planterR, soilR, treeL, treeR);
 
   // 3b. Dense Low-Poly Cyber-Metro Street Furniture: Holographic Info Kiosks, Neon Benches & Digital Dustbins
   // Holographic Information Kiosks angled diagonally toward oncoming runners along mid-promenade

@@ -450,12 +450,80 @@
         "micEnabled",
         "createdAt"
       ]
+    },
+    "RunnerCloudSave": {
+      "title": "RunnerCloudSave",
+      "description": "Owner-only cloud progression snapshot at /users/{userId}/private/save storing career totals, wallet coins, upgrades, unlocked cosmetics, missions, and achievements.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "version": {
+          "type": "number"
+        },
+        "coins": {
+          "type": "number"
+        },
+        "highScore": {
+          "type": "number"
+        },
+        "bestDistance": {
+          "type": "number"
+        },
+        "totalDistance": {
+          "type": "number"
+        },
+        "totalRuns": {
+          "type": "number"
+        },
+        "totalCoinsCollected": {
+          "type": "number"
+        },
+        "totalObstaclesJumped": {
+          "type": "number"
+        },
+        "matchesPlayed": {
+          "type": "number"
+        },
+        "matchesWon": {
+          "type": "number"
+        },
+        "saveJson": {
+          "type": "string",
+          "maxLength": 16000
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "version",
+        "coins",
+        "highScore",
+        "bestDistance",
+        "totalDistance",
+        "totalRuns",
+        "totalCoinsCollected",
+        "totalObstaclesJumped",
+        "matchesPlayed",
+        "matchesWon",
+        "saveJson",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/RunnerProfile" },
       "description": "Owner-only runner profile storing squad wins, avatar preference, and today distance."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/RunnerCloudSave" },
+      "description": "Owner-only private cloud save snapshot at docId 'save' for full cross-device progression sync."
     },
     "/chatMessages/{messageId}": {
       "schema": { "$ref": "#/entities/ChatMessage" },

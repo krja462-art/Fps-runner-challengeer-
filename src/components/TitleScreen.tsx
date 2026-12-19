@@ -46,6 +46,7 @@ import lobbyMetroBackdropImg from '../assets/images/lobby_metro_backdrop_1796398
 interface TitleScreenProps {
   save: PersistentSaveData;
   authUser: User | null;
+  cloudSynced?: boolean;
   chatMessages: LobbyChatMessage[];
   chatError: string | null;
   sendingChat: boolean;
@@ -80,6 +81,7 @@ type ActivePanel = 'profile' | 'settings' | 'leaderboard' | 'chat' | null;
 export function TitleScreen({
   save,
   authUser,
+  cloudSynced = false,
   chatMessages,
   chatError,
   sendingChat,
@@ -225,6 +227,16 @@ export function TitleScreen({
                 >
                   {save.playerName}
                 </span>
+                {cloudSynced && (
+                  <span
+                    data-testid="lobby-cloud-sync-badge"
+                    title="Progress synced to Cloud"
+                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/50 text-[8px] font-black uppercase tracking-wider text-emerald-300 shrink-0"
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                    CLOUD
+                  </span>
+                )}
                 <Pencil className="w-3 h-3 text-white/85 opacity-80 group-hover:opacity-100 shrink-0" />
               </div>
               <div className="flex items-center gap-1 min-w-0 max-w-full overflow-hidden text-[10px] sm:text-xs font-extrabold tracking-wide text-white/95 [text-shadow:0_1px_3px_rgba(0,0,0,0.9)] tabular-nums">

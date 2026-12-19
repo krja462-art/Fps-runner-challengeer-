@@ -17,6 +17,10 @@ export interface ProceduralTextures {
   buildingConcrete: THREE.CanvasTexture;
   buildingConcreteBump: THREE.CanvasTexture;
   buildingConcreteRoughness: THREE.CanvasTexture;
+  podiumFacade: THREE.CanvasTexture;
+  podiumFacadeBump: THREE.CanvasTexture;
+  podiumFacadeRoughness: THREE.CanvasTexture;
+  highwaySign: THREE.CanvasTexture;
   neonSigns: THREE.CanvasTexture[];
   sectorBillboard: THREE.CanvasTexture;
   skinAlbedo: THREE.CanvasTexture;
@@ -1692,6 +1696,194 @@ export function createProceduralTextures(
   buildingConcreteRoughness.wrapT = THREE.RepeatWrapping;
   buildingConcreteRoughness.anisotropy = maxAnisotropy;
 
+  // 8c. Real-World Street-Level Building Podium Facade (Granite Colonnade Piers + Double-Height Retail Arcade, no miniature upper windows)
+  const podCanvas = document.createElement('canvas');
+  podCanvas.width = 512 * hdScale;
+  podCanvas.height = 256 * hdScale;
+  const pctx = podCanvas.getContext('2d')!;
+  pctx.scale(hdScale, hdScale);
+
+  // Polished dark granite lower plinth & warm honed limestone ashlar colonnade
+  const podBaseGrad = pctx.createLinearGradient(0, 0, 0, 256);
+  podBaseGrad.addColorStop(0, '#cfc8bc');
+  podBaseGrad.addColorStop(0.76, '#c2bbb0');
+  podBaseGrad.addColorStop(0.78, '#464d59');
+  podBaseGrad.addColorStop(1, '#2d333d');
+  pctx.fillStyle = podBaseGrad;
+  pctx.fillRect(0, 0, 512, 256);
+
+  // Large-format architectural limestone ashlar blocks
+  for (let py = 0; py < 200; py += 25) {
+    for (let px = 0; px < 512; px += 64) {
+      const shade = Math.floor((hashFloat(px * 13 + py * 29 + 303) - 0.5) * 16);
+      const off = (Math.floor(py / 25) % 2) * 32;
+      pctx.fillStyle = `rgb(${204 + shade}, ${198 + shade}, ${188 + shade})`;
+      pctx.fillRect((px + off) % 512 + 1.5, py + 1.5, 61, 22.5);
+    }
+  }
+  pctx.fillStyle = 'rgba(20, 24, 32, 0.22)';
+  for (let py = 0; py < 200; py += 25) {
+    pctx.fillRect(0, py, 512, 1.5);
+  }
+  // Natural granite mineral speckle on street-level stonework
+  for (let i = 0; i < 2200; i++) {
+    const gx = hashFloat(i * 2 + 23001) * 512;
+    const gy = hashFloat(i * 2 + 23002) * 256;
+    pctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(15,18,24,0.12)';
+    pctx.fillRect(gx, gy, 1.8, 1.5);
+  }
+  // Top cornice frieze & architectural brushed-bronze horizontal lintel band
+  pctx.fillStyle = '#e6e0d4';
+  pctx.fillRect(0, 0, 512, 14);
+  pctx.fillStyle = 'rgba(12, 16, 24, 0.42)';
+  pctx.fillRect(0, 14, 512, 4);
+  pctx.fillStyle = '#4a3d31';
+  pctx.fillRect(0, 44, 512, 12);
+
+  // Double-height street-level storefront glazing bays framed by wide granite piers
+  for (const bx of [28, 152, 276, 400]) {
+    const bw = 88;
+    // Recessed bronze window surround
+    pctx.fillStyle = '#232830';
+    pctx.fillRect(bx - 4, 56, bw + 8, 154);
+    const shopGrad = pctx.createLinearGradient(bx, 60, bx, 206);
+    shopGrad.addColorStop(0, '#182b3f');
+    shopGrad.addColorStop(0.32, '#2d455c');
+    shopGrad.addColorStop(0.74, '#b88f5a');
+    shopGrad.addColorStop(1, '#5c422a');
+    pctx.fillStyle = shopGrad;
+    pctx.fillRect(bx, 60, bw, 146);
+    // Warm interior showroom pendant glow & ceiling beam
+    pctx.fillStyle = 'rgba(255, 232, 185, 0.42)';
+    pctx.fillRect(bx + 8, 72, bw - 16, 8);
+    pctx.fillStyle = 'rgba(255, 224, 160, 0.16)';
+    pctx.fillRect(bx + 4, 145, bw - 8, 56);
+    // Vertical bronze mullion + entry transom rail
+    pctx.fillStyle = '#1b2029';
+    pctx.fillRect(bx + bw * 0.5 - 2, 60, 4, 146);
+    pctx.fillRect(bx, 102, bw, 4);
+    // Natural crisp sky glare reflection streak across street glass
+    pctx.fillStyle = 'rgba(225, 240, 255, 0.22)';
+    pctx.beginPath();
+    pctx.moveTo(bx + 6, 62);
+    pctx.lineTo(bx + 26, 62);
+    pctx.lineTo(bx + 12, 204);
+    pctx.lineTo(bx + 6, 204);
+    pctx.closePath();
+    pctx.fill();
+  }
+  const podiumFacade = new THREE.CanvasTexture(podCanvas);
+  podiumFacade.colorSpace = THREE.SRGBColorSpace;
+  podiumFacade.wrapS = THREE.RepeatWrapping;
+  podiumFacade.wrapT = THREE.ClampToEdgeWrapping;
+  podiumFacade.minFilter = THREE.LinearMipmapLinearFilter;
+  podiumFacade.magFilter = THREE.LinearFilter;
+  podiumFacade.anisotropy = maxAnisotropy;
+
+  const podBumpCanvas = document.createElement('canvas');
+  podBumpCanvas.width = 512 * hdScale;
+  podBumpCanvas.height = 256 * hdScale;
+  const pbctx = podBumpCanvas.getContext('2d')!;
+  pbctx.scale(hdScale, hdScale);
+  pbctx.fillStyle = '#a8a8a8';
+  pbctx.fillRect(0, 0, 512, 256);
+  pbctx.fillStyle = '#d8d8d8';
+  pbctx.fillRect(0, 0, 512, 14);
+  pbctx.fillRect(0, 210, 512, 46);
+  pbctx.fillStyle = '#626262';
+  for (let py = 0; py < 200; py += 25) {
+    pbctx.fillRect(0, py, 512, 1.5);
+  }
+  for (const bx of [28, 152, 276, 400]) {
+    pbctx.fillStyle = '#c8c8c8';
+    pbctx.fillRect(bx - 4, 56, 96, 154);
+    pbctx.fillStyle = '#1a1a1a';
+    pbctx.fillRect(bx, 60, 88, 146);
+    pbctx.fillStyle = '#929292';
+    pbctx.fillRect(bx + 42, 60, 4, 146);
+    pbctx.fillRect(bx, 102, 88, 4);
+  }
+  const podiumFacadeBump = new THREE.CanvasTexture(podBumpCanvas);
+  podiumFacadeBump.wrapS = THREE.RepeatWrapping;
+  podiumFacadeBump.wrapT = THREE.ClampToEdgeWrapping;
+  podiumFacadeBump.anisotropy = maxAnisotropy;
+
+  const podRoughCanvas = document.createElement('canvas');
+  podRoughCanvas.width = 512 * hdScale;
+  podRoughCanvas.height = 256 * hdScale;
+  const prctx = podRoughCanvas.getContext('2d')!;
+  prctx.scale(hdScale, hdScale);
+  prctx.fillStyle = '#c4c4c4';
+  prctx.fillRect(0, 0, 512, 256);
+  prctx.fillStyle = '#585858'; // Honed granite base sheen
+  prctx.fillRect(0, 210, 512, 46);
+  for (const bx of [28, 152, 276, 400]) {
+    prctx.fillStyle = '#141414'; // Specular street-level storefront glass
+    prctx.fillRect(bx, 60, 88, 146);
+  }
+  const podiumFacadeRoughness = new THREE.CanvasTexture(podRoughCanvas);
+  podiumFacadeRoughness.wrapS = THREE.RepeatWrapping;
+  podiumFacadeRoughness.wrapT = THREE.ClampToEdgeWrapping;
+  podiumFacadeRoughness.anisotropy = maxAnisotropy;
+
+  // 8d. Real-World Emerald Expressway Overhead Highway Directional Gantry Sign (512x160)
+  const hwCanvas = document.createElement('canvas');
+  hwCanvas.width = 512 * hdScale;
+  hwCanvas.height = 160 * hdScale;
+  const hwctx = hwCanvas.getContext('2d')!;
+  hwctx.scale(hdScale, hdScale);
+  const hwGrad = hwctx.createLinearGradient(0, 0, 0, 160);
+  hwGrad.addColorStop(0, '#0a4f36');
+  hwGrad.addColorStop(0.5, '#0d6143');
+  hwGrad.addColorStop(1, '#08422d');
+  hwctx.fillStyle = hwGrad;
+  hwctx.fillRect(0, 0, 512, 160);
+  // Crisp white retro-reflective highway border
+  hwctx.strokeStyle = '#f8fafc';
+  hwctx.lineWidth = 5;
+  hwctx.strokeRect(8, 8, 496, 144);
+  // Route Shield Badge (M-09)
+  hwctx.fillStyle = '#f8fafc';
+  hwctx.fillRect(24, 24, 86, 48);
+  hwctx.fillStyle = '#0f172a';
+  hwctx.font = '900 13px sans-serif';
+  hwctx.textAlign = 'center';
+  hwctx.fillText('METRO', 67, 39);
+  hwctx.font = '900 26px sans-serif';
+  hwctx.fillText('M-09', 67, 65);
+  // Highway Destination Typography
+  hwctx.textAlign = 'left';
+  hwctx.fillStyle = '#ffffff';
+  hwctx.font = '900 28px sans-serif';
+  hwctx.fillText('DOWNTOWN EXPRESS', 128, 52);
+  hwctx.fillStyle = '#fde047';
+  hwctx.font = '800 18px monospace';
+  hwctx.fillText('CENTRAL DISTRICT · THROUGH LANES', 128, 80);
+  // Exit Badge on Right
+  hwctx.fillStyle = '#facc15';
+  hwctx.fillRect(404, 22, 86, 26);
+  hwctx.fillStyle = '#0f172a';
+  hwctx.font = '900 14px sans-serif';
+  hwctx.textAlign = 'center';
+  hwctx.fillText('EXIT 1.2 KM', 447, 40);
+  // Clean 3-Lane Downward Arrows
+  for (const ax of [104, 256, 408]) {
+    hwctx.fillStyle = '#ffffff';
+    hwctx.beginPath();
+    hwctx.moveTo(ax - 7, 102);
+    hwctx.lineTo(ax + 7, 102);
+    hwctx.lineTo(ax + 7, 126);
+    hwctx.lineTo(ax + 18, 126);
+    hwctx.lineTo(ax, 144);
+    hwctx.lineTo(ax - 18, 126);
+    hwctx.lineTo(ax - 7, 126);
+    hwctx.closePath();
+    hwctx.fill();
+  }
+  const highwaySign = new THREE.CanvasTexture(hwCanvas);
+  highwaySign.colorSpace = THREE.SRGBColorSpace;
+  highwaySign.anisotropy = maxAnisotropy;
+
   // 9. Colorful Illuminated Cyber-Metro Neon Signboards & Technical Banners
   const signSpecs = [
     { bg: '#081226', border: '#00f0ff', accent: '#38bdf8', label: 'METRO // X', sub: 'EXPRESS LINE' },
@@ -2860,7 +3052,15 @@ export function createProceduralTextures(
   const rotorBlur = new THREE.CanvasTexture(rbCanvas);
   rotorBlur.colorSpace = THREE.SRGBColorSpace;
 
-  allTextures.push(carbonWeave, licensePlate, rotorBlur);
+  allTextures.push(
+    carbonWeave,
+    licensePlate,
+    rotorBlur,
+    podiumFacade,
+    podiumFacadeBump,
+    podiumFacadeRoughness,
+    highwaySign,
+  );
   const dynamicLcdTextures = new Set<THREE.CanvasTexture>([
     lcdLoading,
     lcdIntro,
@@ -2900,6 +3100,10 @@ export function createProceduralTextures(
     buildingConcrete,
     buildingConcreteBump,
     buildingConcreteRoughness,
+    podiumFacade,
+    podiumFacadeBump,
+    podiumFacadeRoughness,
+    highwaySign,
     neonSigns,
     sectorBillboard,
     skinAlbedo,

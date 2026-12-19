@@ -2355,3 +2355,282 @@ export function recordRunOutcome(
     isNewHighScore,
   };
 }
+
+function mergeStringUnion(
+  localArr: readonly string[] | undefined,
+  cloudArr: unknown,
+  fallback: string[],
+  allowed?: ReadonlySet<string>,
+): string[] {
+  const out: string[] = [];
+  const pushValid = (item: unknown) => {
+    if (typeof item !== 'string' || !item) return;
+    if (allowed && !allowed.has(item)) return;
+    if (!out.includes(item)) out.push(item);
+  };
+  for (const x of fallback) pushValid(x);
+  if (Array.isArray(localArr)) {
+    for (const x of localArr) pushValid(x);
+  }
+  if (Array.isArray(cloudArr)) {
+    for (const x of cloudArr) pushValid(x);
+  }
+  return out;
+}
+
+const VALID_TRAIL_IDS = new Set<string>(HOVERBOARD_TRAILS.map((t) => t.id));
+const VALID_HANDS_IDS = new Set<string>(HANDS_SKINS.map((s) => s.id));
+const VALID_LEGS_IDS = new Set<string>(LEGS_SKINS.map((s) => s.id));
+const VALID_BOARD_IDS = new Set<string>(BOARD_SKINS.map((s) => s.id));
+const VALID_AVATAR_IDS = new Set<string>(AVATAR_ITEMS.map((a) => a.id));
+const VALID_FRAME_IDS = new Set<string>(AVATAR_FRAMES.map((f) => f.id));
+
+export function mergeCloudAndLocalSave(
+  local: PersistentSaveData,
+  cloud: Partial<PersistentSaveData> | null | undefined,
+  todayKey = getTodayDateKey(),
+): PersistentSaveData {
+  if (!cloud || typeof cloud !== 'object') return local;
+
+  const nonNegInt = (v: unknown, fallback = 0): number =>
+    typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.floor(v)) : fallback;
+
+  const bestDistance = Math.max(nonNegInt(local.bestDistance), nonNegInt(cloud.bestDistance));
+  const totalDistance = Math.max(
+    bestDistance,
+    nonNegInt(local.totalDistance),
+    nonNegInt(cloud.totalDistance),
+  );
+  const highScore = Math.max(nonNegInt(local.highScore), nonNegInt(cloud.highScore));
+  const bestTopSpeedKmh = Math.max(
+    nonNegInt(local.bestTopSpeedKmh),
+    Math.min(400, nonNegInt(cloud.bestTopSpeedKmh)),
+  );
+  const matchesPlayed = Math.max(nonNegInt(local.matchesPlayed), nonNegInt(cloud.matchesPlayed));
+  const matchesWon = Math.min(
+    matchesPlayed,
+    Math.max(nonNegInt(local.matchesWon), nonNegInt(cloud.matchesWon)),
+  );
+
+  const unlockedTrails = mergeStringUnion(
+    local.unlockedTrails,
+    cloud.unlockedTrails,
+    ['cyan_pulse'],
+    VALID_TRAIL_IDS,
+  ) as HoverboardTrailId[];
+  const unlockedHandsSkins = mergeStringUnion(
+    local.unlockedHandsSkins,
+    cloud.unlockedHandsSkins,
+    [DEFAULT_HANDS_SKIN_ID],
+    VALID_HANDS_IDS,
+  );
+  const unlockedLegsSkins = mergeStringUnion(
+    local.unlockedLegsSkins,
+    cloud.unlockedLegsSkins,
+    [DEFAULT_LEGS_SKIN_ID],
+    VALID_LEGS_IDS,
+  );
+  const unlockedBoardSkins = mergeStringUnion(
+    local.unlockedBoardSkins,
+    cloud.unlockedBoardSkins,
+    [DEFAULT_BOARD_SKIN_ID],
+    VALID_BOARD_IDS,
+  );
+  const unlockedAvatars = mergeStringUnion(
+    local.unlockedAvatars,
+    cloud.unlockedAvatars,
+    [DEFAULT_AVATAR_ID],
+    VALID_AVATAR_IDS,
+  );
+  const unlockedAvatarFrames = mergeStringUnion(
+    local.unlockedAvatarFrames,
+    cloud.unlockedAvatarFrames,
+    [DEFAULT_AVATAR_FRAME_ID],
+    VALID_FRAME_IDS,
+  );
+
+  const localSameDay = local.todayDateKey === todayKey;
+  const cloudSameDay = cloud.todayDateKey === todayKey;
+  const todayDistance = Math.max(
+    localSameDay ? nonNegInt(local.todayDistance) : 0,
+    cloudSameDay ? nonNegInt(cloud.todayDistance) : 0,
+  );
+  const todayCoinsCollected = Math.max(
+    localSameDay ? nonNegInt(local.todayCoinsCollected) : 0,
+    cloudSameDay ? nonNegInt(cloud.todayCoinsCollected) : 0,
+  );
+  const todayObstaclesJumped = Math.max(
+    localSameDay ? nonNegInt(local.todayObstaclesJumped) : 0,
+    cloudSameDay ? nonNegInt(cloud.todayObstaclesJumped) : 0,
+  );
+  const claimedDailyMissionIds = mergeStringUnion(
+    localSameDay ? (local.claimedDailyMissionIds ?? []) : [],
+    cloudSameDay ? cloud.claimedDailyMissionIds : [],
+    [],
+  );
+  const claimedAchievementIds = mergeStringUnion(
+    local.claimedAchievementIds ?? [],
+    cloud.claimedAchievementIds,
+    [],
+  );
+
+  const matchMap = new Map<string, MatchHistoryItem>();
+  const addMatch = (m: unknown) => {
+    if (!m || typeof m !== 'object') return;
+    const item = m as Partial<MatchHistoryItem>;
+    if (
+      typeof item.id !== 'string' ||
+      (item.result !== 'WIN' && item.result !== 'DEFEAT' && item.result !== 'SOLO') ||
+      typeof item.distance !== 'number'
+    ) {
+      return;
+    }
+    matchMap.set(item.id, {
+      id: item.id,
+      result: item.result,
+      score: nonNegInt(item.score),
+      distance: nonNegInt(item.distance),
+      topSpeedKmh: nonNegInt(item.topSpeedKmh),
+      coinsEarned: nonNegInt(item.coinsEarned),
+      opponentName: sanitizePlayerName(item.opponentName),
+      timestamp: typeof item.timestamp === 'number' && Number.isFinite(item.timestamp) ? item.timestamp : 0,
+    });
+  };
+  if (Array.isArray(cloud.recentMatches)) {
+    for (const m of cloud.recentMatches) addMatch(m);
+  }
+  for (const m of local.recentMatches) addMatch(m);
+  const recentMatches = Array.from(matchMap.values())
+    .sort((a, b) => b.timestamp - a.timestamp)
+    .slice(0, 12);
+
+  const cloudHasName =
+    typeof cloud.playerName === 'string' && sanitizePlayerName(cloud.playerName) !== 'PLAYER';
+  const localIsDefaultName = sanitizePlayerName(local.playerName) === 'PLAYER';
+  const playerName =
+    localIsDefaultName && cloudHasName ? sanitizePlayerName(cloud.playerName) : local.playerName;
+
+  const difficultyMode: DifficultyMode =
+    local.difficultyMode && local.difficultyMode !== 'auto'
+      ? local.difficultyMode
+      : cloud.difficultyMode &&
+          (cloud.difficultyMode === 'chill' ||
+            cloud.difficultyMode === 'classic' ||
+            cloud.difficultyMode === 'turbo' ||
+            cloud.difficultyMode === 'extreme' ||
+            cloud.difficultyMode === 'apex')
+        ? cloud.difficultyMode
+        : 'auto';
+
+  const resolvedDiff = resolveEffectiveDifficulty({ totalDistance, difficultyMode });
+
+  const localHasNonDefaultAvatar = local.equippedAvatarId !== DEFAULT_AVATAR_ID;
+  const equippedAvatarId =
+    !localHasNonDefaultAvatar &&
+    typeof cloud.equippedAvatarId === 'string' &&
+    unlockedAvatars.includes(cloud.equippedAvatarId)
+      ? cloud.equippedAvatarId
+      : unlockedAvatars.includes(local.equippedAvatarId)
+        ? local.equippedAvatarId
+        : DEFAULT_AVATAR_ID;
+
+  const localHasNonDefaultFrame = local.equippedAvatarFrameId !== DEFAULT_AVATAR_FRAME_ID;
+  const equippedAvatarFrameId =
+    !localHasNonDefaultFrame &&
+    typeof cloud.equippedAvatarFrameId === 'string' &&
+    unlockedAvatarFrames.includes(cloud.equippedAvatarFrameId)
+      ? cloud.equippedAvatarFrameId
+      : unlockedAvatarFrames.includes(local.equippedAvatarFrameId)
+        ? local.equippedAvatarFrameId
+        : DEFAULT_AVATAR_FRAME_ID;
+
+  const equippedTrail = (
+    local.equippedTrail !== 'cyan_pulse' && unlockedTrails.includes(local.equippedTrail)
+      ? local.equippedTrail
+      : typeof cloud.equippedTrail === 'string' && unlockedTrails.includes(cloud.equippedTrail as HoverboardTrailId)
+        ? (cloud.equippedTrail as HoverboardTrailId)
+        : local.equippedTrail
+  );
+
+  return {
+    ...local,
+    playerName,
+    todayDateKey: todayKey,
+    todayDistance,
+    todayCoinsCollected,
+    todayObstaclesJumped,
+    claimedDailyMissionIds,
+    claimedAchievementIds,
+    coins: Math.max(nonNegInt(local.coins), nonNegInt(cloud.coins)),
+    highScore,
+    bestDistance,
+    bestTopSpeedKmh,
+    totalDistance,
+    matchesPlayed,
+    matchesWon,
+    recentMatches,
+    magnetLevel: Math.max(clampLevel(local.magnetLevel, 1), clampLevel(cloud.magnetLevel, 1)),
+    multiplierLevel: Math.max(
+      clampLevel(local.multiplierLevel, 1),
+      clampLevel(cloud.multiplierLevel, 1),
+    ),
+    hoverboardLevel: Math.max(
+      clampLevel(local.hoverboardLevel, 1),
+      clampLevel(cloud.hoverboardLevel, 1),
+    ),
+    boardSpeedLevel: Math.max(
+      clampLevel(local.boardSpeedLevel, 1),
+      clampLevel(cloud.boardSpeedLevel, 1),
+    ),
+    unlockedTrails,
+    equippedTrail,
+    unlockedHandsSkins,
+    equippedHandsSkin: unlockedHandsSkins.includes(local.equippedHandsSkin)
+      ? local.equippedHandsSkin
+      : DEFAULT_HANDS_SKIN_ID,
+    unlockedLegsSkins,
+    equippedLegsSkin: unlockedLegsSkins.includes(local.equippedLegsSkin)
+      ? local.equippedLegsSkin
+      : DEFAULT_LEGS_SKIN_ID,
+    unlockedBoardSkins,
+    equippedBoardSkin: unlockedBoardSkins.includes(local.equippedBoardSkin)
+      ? local.equippedBoardSkin
+      : DEFAULT_BOARD_SKIN_ID,
+    unlockedAvatars,
+    equippedAvatarId,
+    unlockedAvatarFrames,
+    equippedAvatarFrameId,
+    difficulty: resolvedDiff.id,
+    difficultyMode,
+    hasEnteredLobby: Boolean(local.hasEnteredLobby) || Boolean(cloud.hasEnteredLobby),
+    dailyRewardStreak: Math.max(
+      nonNegInt(local.dailyRewardStreak),
+      Math.min(365, nonNegInt(cloud.dailyRewardStreak)),
+    ),
+    welcomeCoinClaimed: Boolean(local.welcomeCoinClaimed) || Boolean(cloud.welcomeCoinClaimed),
+    welcomeBundleClaimed: Boolean(local.welcomeBundleClaimed) || Boolean(cloud.welcomeBundleClaimed),
+    welcomeRewardDismissed:
+      Boolean(local.welcomeRewardDismissed) || Boolean(cloud.welcomeRewardDismissed),
+    totalNearMisses: Math.max(
+      nonNegInt(local.totalNearMisses),
+      nonNegInt(cloud.totalNearMisses),
+    ),
+    totalEventsSurvived: Math.max(
+      nonNegInt(local.totalEventsSurvived),
+      nonNegInt(cloud.totalEventsSurvived),
+    ),
+    bestStuntCombo: Math.max(
+      nonNegInt(local.bestStuntCombo),
+      nonNegInt(cloud.bestStuntCombo),
+    ),
+    totalCoinsCollected: Math.max(
+      nonNegInt(local.totalCoinsCollected),
+      nonNegInt(cloud.totalCoinsCollected),
+    ),
+    totalObstaclesJumped: Math.max(
+      nonNegInt(local.totalObstaclesJumped),
+      nonNegInt(cloud.totalObstaclesJumped),
+    ),
+  };
+}
+

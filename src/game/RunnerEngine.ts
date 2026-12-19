@@ -4479,36 +4479,36 @@ export class RunnerEngine {
             if (velNorm > 0.12) {
               // Explosive human takeoff knee-drive & opposing arm spring impulse
               const springBoost = Math.min(1, p.jumpTakeoffImpulse);
-              const leadSX = 0.38 + velNorm * 0.38 + springBoost * 0.18;
-              const trailSX = -0.22 - velNorm * 0.24 - springBoost * 0.10;
-              const leadFX = 0.88 + velNorm * 0.18 + springBoost * 0.08;
-              const trailFX = 0.44 + velNorm * 0.10;
+              const leadSX = 0.46 + velNorm * 0.42 + springBoost * 0.22;
+              const trailSX = -0.26 - velNorm * 0.26 - springBoost * 0.12;
+              const leadFX = 0.94 + velNorm * 0.20 + springBoost * 0.10;
+              const trailFX = 0.42 + velNorm * 0.10;
               targetLShoulderX = leadLeft ? leadSX : trailSX;
               targetRShoulderX = leadLeft ? trailSX : leadSX;
-              targetLShoulderZ = leadLeft ? 0.11 : 0.23;
-              targetRShoulderZ = leadLeft ? -0.23 : -0.11;
+              targetLShoulderZ = leadLeft ? 0.10 : 0.24;
+              targetRShoulderZ = leadLeft ? -0.24 : -0.10;
               targetLForearmX = leadLeft ? leadFX : trailFX;
               targetRForearmX = leadLeft ? trailFX : leadFX;
-              targetArmGroupY = 0.042 * velNorm + springBoost * 0.020;
+              targetArmGroupY = 0.048 * velNorm + springBoost * 0.024;
             } else if (velNorm > -0.2) {
               // Mid-air apex athletic tuck & torso poise
-              targetLShoulderX = 0.22 + (leadLeft ? 0.05 : -0.04);
-              targetRShoulderX = 0.22 + (leadLeft ? -0.04 : 0.05);
-              targetLShoulderZ = 0.24;
-              targetRShoulderZ = -0.24;
-              targetLForearmX = 0.70;
-              targetRForearmX = 0.66;
-              targetArmGroupY = 0.016;
+              targetLShoulderX = 0.24 + (leadLeft ? 0.06 : -0.04);
+              targetRShoulderX = 0.24 + (leadLeft ? -0.04 : 0.06);
+              targetLShoulderZ = 0.25;
+              targetRShoulderZ = -0.25;
+              targetLForearmX = 0.72;
+              targetRForearmX = 0.68;
+              targetArmGroupY = 0.018;
             } else {
               // Descent & pre-impact landing brace
               const dropAmt = Math.min(1, -velNorm);
-              targetLShoulderX = -0.22 * dropAmt;
-              targetRShoulderX = -0.24 * dropAmt;
-              targetLShoulderZ = 0.28 + dropAmt * 0.11;
-              targetRShoulderZ = -0.28 - dropAmt * 0.11;
-              targetLForearmX = 0.42 + dropAmt * 0.12;
-              targetRForearmX = 0.46 + dropAmt * 0.12;
-              targetArmGroupY = -0.028 * dropAmt;
+              targetLShoulderX = -0.26 * dropAmt;
+              targetRShoulderX = -0.28 * dropAmt;
+              targetLShoulderZ = 0.30 + dropAmt * 0.12;
+              targetRShoulderZ = -0.30 - dropAmt * 0.12;
+              targetLForearmX = 0.40 + dropAmt * 0.14;
+              targetRForearmX = 0.44 + dropAmt * 0.14;
+              targetArmGroupY = -0.032 * dropAmt;
             }
           } else {
             // Authentic first-person athletic sprinter arm-pump: expressive alternating shoulder drive,
@@ -4521,23 +4521,23 @@ export class RunnerEngine {
               1,
             );
             const nitroBlend = p.nitroSpeedBlend || 0;
-            const swingAmp = 0.52 + driveRatio * 0.22 + nitroBlend * 0.14;
+            const swingAmp = 0.56 + driveRatio * 0.24 + nitroBlend * 0.14;
             const landBrace = Math.min(1, p.landingImpulse * 1.15);
             const slidePush = Math.min(1, p.slideRecoveryTimer / 0.24);
-            const footStrikeDip = Math.pow(Math.abs(swing), 1.8) * 0.026;
+            const footStrikeDip = Math.pow(Math.abs(swing), 1.8) * 0.028;
 
-            targetLShoulderX = swing * swingAmp - landBrace * 0.24 + slidePush * 0.18 + nitroBlend * 0.10;
-            targetRShoulderX = -swing * swingAmp - landBrace * 0.24 + slidePush * 0.18 + nitroBlend * 0.10;
+            targetLShoulderX = swing * swingAmp - landBrace * 0.26 + slidePush * 0.20 + nitroBlend * 0.10;
+            targetRShoulderX = -swing * swingAmp - landBrace * 0.26 + slidePush * 0.20 + nitroBlend * 0.10;
             // Subtle inward elbow tuck on forward drive like a real track sprinter
-            targetLShoulderZ = 0.07 - Math.max(0, swing) * 0.12 + landBrace * 0.14 + slidePush * 0.08;
-            targetRShoulderZ = -0.07 + Math.max(0, -swing) * 0.12 - landBrace * 0.14 - slidePush * 0.08;
+            targetLShoulderZ = 0.065 - Math.max(0, swing) * 0.135 + landBrace * 0.15 + slidePush * 0.08;
+            targetRShoulderZ = -0.065 + Math.max(0, -swing) * 0.135 - landBrace * 0.15 - slidePush * 0.08;
             // Forearms flex sharply as each fist drives up past the ribcage and relax on backswing
-            targetLForearmX = 0.54 + Math.max(0, swing) * (0.42 + driveRatio * 0.14) - landBrace * 0.12 + slidePush * 0.16;
-            targetRForearmX = 0.54 + Math.max(0, -swing) * (0.42 + driveRatio * 0.14) - landBrace * 0.12 + slidePush * 0.16;
-            targetLHandX = Math.max(0, swing) * 0.12;
-            targetRHandX = Math.max(0, -swing) * 0.12;
-            targetArmGroupY = -footStrikeDip - landBrace * 0.058 - slidePush * 0.032;
-            targetArmGroupZ = -0.022 * driveRatio - nitroBlend * 0.055;
+            targetLForearmX = 0.56 + Math.max(0, swing) * (0.44 + driveRatio * 0.14) - landBrace * 0.12 + slidePush * 0.16;
+            targetRForearmX = 0.56 + Math.max(0, -swing) * (0.44 + driveRatio * 0.14) - landBrace * 0.12 + slidePush * 0.16;
+            targetLHandX = Math.max(0, swing) * 0.14;
+            targetRHandX = Math.max(0, -swing) * 0.14;
+            targetArmGroupY = -footStrikeDip - landBrace * 0.064 - slidePush * 0.036;
+            targetArmGroupZ = -0.024 * driveRatio - nitroBlend * 0.055;
           }
 
           const armRig = this.playerArms;
@@ -4558,6 +4558,11 @@ export class RunnerEngine {
           armRig.group.position.y = camMotion.offsetY * 0.42 + targetArmGroupY;
           armRig.group.position.z += (targetArmGroupZ - armRig.group.position.z) * armBlend;
           armRig.group.rotation.z = p.cameraRoll * 0.48 + camMotion.rollOffset * 0.72;
+          const isSprintArmCycle = p.isGrounded && !p.isSliding && !isVaulting && p.hoverboardTimer <= 0;
+          const targetTorsoTwistY = isSprintArmCycle
+            ? Math.sin(p.bobPhase * 0.5) * 0.032
+            : 0;
+          armRig.group.rotation.y += (targetTorsoTwistY - armRig.group.rotation.y) * armBlend;
 
           // Dynamic Glowing LED Status Strips on First-Person Cybernetic Arm (blazing nitro orange -> Zone Event -> overdrive -> cyan)
           if (armRig.ledStatusMat) {
@@ -4598,8 +4603,8 @@ export class RunnerEngine {
           this.playerLegs.group.rotation.z = p.cameraRoll * 0.56 - slideDir * 0.062 * sb;
 
           // Extended lead boot glides cleanly forward with gentle knee-flex while trailing leg tucks into athletic parkour fold
-          const leadKneeFlex = -0.08 * sb - recoveryAmt * 0.22;
-          const trailKneeFold = -0.48 * sb - recoveryAmt * 0.18;
+          const leadKneeFlex = -0.05 * sb - recoveryAmt * 0.24;
+          const trailKneeFold = -0.64 * sb - recoveryAmt * 0.20;
           if (slideDir >= 0) {
             this.playerLegs.leftHip.rotation.x = -0.04 * sb + skidVib * 0.85;
             this.playerLegs.leftHip.rotation.y = -0.07 * sb;
@@ -4725,10 +4730,11 @@ export class RunnerEngine {
         this.motionBlurStrength +=
           (blurParams.strength - this.motionBlurStrength) * (1 - Math.exp(-10 * dt));
         if (this.motionBlurPass) {
-          this.motionBlurPass.uniforms.uStrength.value = 0;
+          const peripheralBoost = speedKmh >= 108 ? Math.min(0.015, blurParams.strength * 0.68) : 0;
+          this.motionBlurPass.uniforms.uStrength.value = peripheralBoost;
           this.motionBlurPass.uniforms.uVelocity.value.set(0, 0);
           this.motionBlurPass.uniforms.uCenter.value.set(0.5, 0.48);
-          this.motionBlurPass.uniforms.uFocalRadius.value = blurParams.focalRadius;
+          this.motionBlurPass.uniforms.uFocalRadius.value = Math.max(0.42, blurParams.focalRadius + 0.06);
           const isNight = this.currentActiveTimeOfDay === 'night';
           const isEvening = this.currentActiveTimeOfDay === 'evening';
           this.motionBlurPass.uniforms.uBloomStrength.value = 0.08;
