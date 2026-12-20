@@ -645,8 +645,7 @@ export class RunnerEngine {
   private targetFps: TargetFps = 60;
   private liveLeaderboardEntries: LiveLcdLeaderboardEntry[] = [];
 
-  // Input state
-  private keysDown = new Set<string>();
+  // Android touch-only input state
   private touchStartX = 0;
   private touchStartY = 0;
   private touchOriginX = 0;
@@ -3833,7 +3832,6 @@ export class RunnerEngine {
     }
     this.lastTime = performance.now();
     this.scheduleNextTick(this.isSoftwareGl);
-    this.keysDown.clear();
     this.hudSyncTimer = 0;
     this.slideSparkTimer = 0;
     this.lastFootstepIndex = 0;
@@ -5185,40 +5183,6 @@ export class RunnerEngine {
     this.frameId = window.setTimeout(poll, 5);
   }
 
-  private handleKeyDown = (e: KeyboardEvent): void => {
-    if (e.repeat) return;
-    if (this.keysDown.has(e.code)) return;
-    this.keysDown.add(e.code);
-    soundEngine.unlock();
-
-    if (this.gameState !== 'playing') return;
-
-    if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
-      e.preventDefault();
-      queueLaneSwitch(this.world, -1);
-    } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
-      e.preventDefault();
-      queueLaneSwitch(this.world, 1);
-    } else if (e.code === 'ArrowUp' || e.code === 'KeyW') {
-      e.preventDefault();
-      queueJump(this.world);
-    } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
-      e.preventDefault();
-      queueSlide(this.world);
-    } else if (e.code === 'Space' || e.code === 'KeyB') {
-      e.preventDefault();
-      queueHoverboard(this.world);
-    }
-  };
-
-  private handleKeyUp = (e: KeyboardEvent): void => {
-    this.keysDown.delete(e.code);
-  };
-
-  private handleBlur = (): void => {
-    this.keysDown.clear();
-  };
-
   private handleTouchStart = (e: TouchEvent): void => {
     soundEngine.unlock();
     if (this.gameState !== 'playing' || e.touches.length === 0) return;
@@ -5243,9 +5207,9 @@ export class RunnerEngine {
     const axis: 'x' | 'y' = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
     const now = performance.now();
     // Allow instant fluid perpendicular combo swipes (e.g., lane-switch -> jump/slide) without lifting thumb;
-    // guard same-axis repeats with a crisp 150ms cooldown so one swipe never double-fires.
+    // guard same-axis repeats with a crisp 120ms cooldown so one swipe never double-fires.
     if (this.touchSwiped) {
-      const cooldownMs = this.lastSwipeAxis === axis ? 150 : 65;
+      const cooldownMs = this.lastSwipeAxis === axis ? 120 : 50;
       if (now - this.lastSwipeTime < cooldownMs) return;
     }
 
@@ -5352,9 +5316,6 @@ export class RunnerEngine {
   };
 
   private bindInputs(): void {
-    window.addEventListener('keydown', this.handleKeyDown);
-    window.addEventListener('keyup', this.handleKeyUp);
-    window.addEventListener('blur', this.handleBlur);
     window.addEventListener('resize', this.handleResize);
     this.renderer.domElement.addEventListener('touchstart', this.handleTouchStart, { passive: true });
     this.renderer.domElement.addEventListener('touchmove', this.handleTouchMove, { passive: true });
@@ -5507,7 +5468,7 @@ export class RunnerEngine {
 
     // 2. Key Directional Sun / Moon Light (color, intensity & elevation-reactive angle tracking player Z)
     this.dirLight.color.lerp(_targetColor.setHex(skyTheme ? skyTheme.dirColorHex : preset.dirColorHex), alpha);
-    const targetDirInt = skyTheme ? skyTheme.dirIntensity : preset.dirIntensity;
+    const targetDirInt = (skyTheme ? skyTheme.dirIntensity : preset.dirIntensity) * 1.12;
     this.dirLight.intensity +=
       (targetDirInt + this.lightningFlash * 2.4 - this.dirLight.intensity) * alpha;
 
@@ -5542,7 +5503,7 @@ export class RunnerEngine {
       const pairIdx = Math.floor(i / 2);
       rl.position.set(sideX, 7.2, roadBaseZ - pairIdx * 16);
       rl.color.lerp(_targetColor.setHex(targetRoadHex), alpha);
-      rl.intensity += (targetRoadInt * 0.62 - rl.intensity) * alpha;
+      rl.intensity += (targetRoadInt * 0.78 - rl.intensity) * alpha;
     }
 
     // 6. Photorealistic Time-of-Day Architectural Window Lighting & Signage
@@ -5611,9 +5572,6 @@ export class RunnerEngine {
     clearTimeout(this.frameId);
     soundEngine.stopMusic();
 
-    window.removeEventListener('keydown', this.handleKeyDown);
-    window.removeEventListener('keyup', this.handleKeyUp);
-    window.removeEventListener('blur', this.handleBlur);
     window.removeEventListener('resize', this.handleResize);
     this.renderer.domElement.removeEventListener('touchstart', this.handleTouchStart);
     this.renderer.domElement.removeEventListener('touchmove', this.handleTouchMove);

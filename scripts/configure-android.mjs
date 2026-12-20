@@ -317,7 +317,7 @@ if (fs.existsSync(appGradlePath)) {
       const after = gradle.slice(buildTypesIdx);
       const patchedAfter = after.replace(
         /(release\s*\{)/,
-        `$1\n            debuggable false\n            def ksPath = System.getenv("RGM_KEYSTORE_PATH")\n            if (ksPath != null && file(ksPath).exists()) {\n                signingConfig signingConfigs.release\n            }`,
+        `$1\n            debuggable false\n            def ksPath = System.getenv("RGM_KEYSTORE_PATH")\n            if (ksPath != null && !ksPath.trim().isEmpty() && file(ksPath.trim()).exists()) {\n                signingConfig signingConfigs.release\n            }`,
       );
       gradle = before + patchedAfter;
     }
@@ -327,8 +327,8 @@ if (fs.existsSync(appGradlePath)) {
     const signingBlock = `signingConfigs {
         release {
             def ksPath = System.getenv("RGM_KEYSTORE_PATH")
-            if (ksPath != null && file(ksPath).exists()) {
-                storeFile file(ksPath)
+            if (ksPath != null && !ksPath.trim().isEmpty() && file(ksPath.trim()).exists()) {
+                storeFile file(ksPath.trim())
                 storePassword System.getenv("RGM_KEYSTORE_PASSWORD")
                 keyAlias System.getenv("RGM_KEY_ALIAS")
                 keyPassword System.getenv("RGM_KEY_PASSWORD")

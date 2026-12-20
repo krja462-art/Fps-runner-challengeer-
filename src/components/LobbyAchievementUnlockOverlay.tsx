@@ -187,18 +187,6 @@ export function LobbyAchievementUnlockOverlay({
     setQueue((prev) => prev.slice(1));
   }, []);
 
-  useEffect(() => {
-    if (!active) return undefined;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        handleAdvance();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [active, handleAdvance]);
-
   if (!active) return null;
 
   const theme = RARITY_THEMES[active.rarity];

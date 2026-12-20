@@ -2709,59 +2709,7 @@ export default function App() {
     };
   }, [clearDuelCountdownTimers, finalizeCompletedMatch, triggerCoinEarned, triggerHitFlash, updateSave]);
 
-  // Unified keyboard handshake for Title Start, Matchmaking Escape, & Playing/Paused Escape/P toggle
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.repeat) return;
-      const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
-        return;
-      }
-      if (showShopRef.current) {
-        if (e.code === 'Escape' || e.key === 'Escape') setShowShop(false);
-        return;
-      }
-      if (showDailyRewardRef.current) {
-        if (e.code === 'Escape' || e.key === 'Escape') setShowDailyReward(false);
-        return;
-      }
-      if (showWelcomeGiftRef.current) {
-        if (e.code === 'Escape' || e.key === 'Escape') {
-          setShowWelcomeGift(false);
-          updateSave(dismissWelcomeGiftModal(saveRef.current));
-        }
-        return;
-      }
-      if (gameStateRef.current === 'intro') {
-        if (e.code === 'Enter' || e.code === 'Space' || e.code === 'Escape' || e.key === 'Escape') {
-          e.preventDefault();
-          setIntroSkipSignal((n) => n + 1);
-        }
-        return;
-      }
-      if (gameStateRef.current === 'matchmaking') {
-        if (e.code === 'Escape' || e.key === 'Escape') {
-          e.preventDefault();
-          handleCancelMatchmaking();
-        }
-        return;
-      }
-      if (gameStateRef.current === 'title' && (e.code === 'Enter' || e.code === 'Space')) {
-        e.preventDefault();
-        handleOpenMatchmaking();
-      } else if (e.code === 'Escape' || e.key === 'Escape' || e.code === 'KeyP' || e.key === 'p' || e.key === 'P') {
-        if (gameStateRef.current === 'playing') {
-          e.preventDefault();
-          handlePause();
-        } else if (gameStateRef.current === 'paused') {
-          e.preventDefault();
-          handleResume();
-        }
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleCancelMatchmaking, handleIntroComplete, handleOpenMatchmaking, handlePause, handleResume, updateSave]);
+  // Android-only mode: all gameplay & menu actions run exclusively via touch gestures and native hardware Back button (rgm:android-back).
 
   // Auto-prune local preview chat messages older than 24h
   useEffect(() => {

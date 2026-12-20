@@ -549,8 +549,8 @@ export function SplashScreen({
                   runs immediately with local progress saved on your device.
                 </p>
                 <p>
-                  <strong className="text-white">Controls:</strong> Swipe or use Arrow Keys / WASD
-                  to switch lanes, jump, and slide. Double-tap or press Space for Hoverboard shield.
+                  <strong className="text-white">Controls:</strong> Swipe left, right, up, or down
+                  to switch lanes, jump, and slide. Double-tap anywhere for Hoverboard shield.
                 </p>
                 <button
                   type="button"

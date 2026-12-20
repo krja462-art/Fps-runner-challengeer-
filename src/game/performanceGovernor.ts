@@ -13,7 +13,7 @@ export interface ComposerDecisionInput {
 /**
  * Resolve crisp Full HD yet GPU-friendly DPR caps so mobile & Retina GPUs stay razor-sharp without 4K fill-rate stalls.
  * - Software WebGL: 1.0
- * - Mobile / Capacitor Android APK: Low 1.0, Medium 1.35, High 1.5 (crisp native HD without 4K mobile GPU lag)
+ * - Mobile / Capacitor Android APK: Low 0.9, Medium 1.0, High 1.25 (locked 60 FPS on budget Android GPUs first)
  * - Desktop GPU: Low 1.15, Medium 1.5, High 2.0 (true Retina HD clarity)
  */
 export function resolveOptimalDpr(
@@ -26,10 +26,10 @@ export function resolveOptimalDpr(
   const safeDeviceDpr = Number.isFinite(devicePixelRatio) && devicePixelRatio > 0 ? devicePixelRatio : 1;
   const maxDpr = isMobileOrCapacitor
     ? quality === 'low'
-      ? 1.0
+      ? 0.9
       : quality === 'medium'
-        ? 1.35
-        : 1.5
+        ? 1.0
+        : 1.25
     : quality === 'low'
       ? 1.15
       : quality === 'medium'
@@ -91,9 +91,11 @@ export function shouldUpdateShadowMapThisFrame(
   shadowsEnabled: boolean,
   isSoftwareGl: boolean,
   highSpeed = false,
+  isMobileOrCapacitor = false,
 ): boolean {
   if (!shadowsEnabled || isSoftwareGl) return false;
-  return frameIndex % (highSpeed ? 3 : 2) === 0;
+  const cadence = isMobileOrCapacitor ? 4 : highSpeed ? 3 : 2;
+  return frameIndex % cadence === 0;
 }
 
 export interface PerformanceGovernorSnapshot {
@@ -138,9 +140,9 @@ export class AdaptivePerformanceGovernor {
 
     if (this.samples.length >= Math.min(12, this.maxSamples)) {
       const avg = this.sampleSum / this.samples.length;
-      if (!this.degraded && avg > 22.5) {
+      if (!this.degraded && avg > 19.5) {
         this.degraded = true;
-      } else if (this.degraded && avg < 16.8) {
+      } else if (this.degraded && avg < 15.8) {
         this.degraded = false;
       }
     }

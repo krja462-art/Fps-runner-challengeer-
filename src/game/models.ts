@@ -466,14 +466,14 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
       envMapIntensity: 1.12,
     }),
     roadMat: new THREE.MeshStandardMaterial({
-      color: 0xd0d4da,
+      color: 0xcfd6e0,
       map: textures.roadAlbedo,
       bumpMap: textures.roadBump,
-      bumpScale: 0.48,
+      bumpScale: 0.56,
       roughnessMap: textures.roadRoughness,
-      roughness: 0.72,
-      metalness: 0.08,
-      envMapIntensity: 0.85,
+      roughness: 0.62,
+      metalness: 0.14,
+      envMapIntensity: 1.05,
     }),
     carPaintMats,
     hoverCarPaintMats,
@@ -774,30 +774,30 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
       emissiveIntensity: 1.2,
       roughness: 0.14,
     }),
-    // HD Aerospace Satin-PVD Brushed Titanium Cyber-Mecha Armor Plating (fast single-BRDF MeshStandardMaterial)
+    // HD Aerospace Dark Forged Gunmetal Titanium Cyber-Mecha Armor Plating (fast single-BRDF MeshStandardMaterial)
     robotArmorMat: new THREE.MeshStandardMaterial({
-      color: 0xf1f5f9,
+      color: 0x566173,
       map: textures.robotArmorAlbedo,
       bumpMap: textures.robotArmorBump,
-      bumpScale: 0.028,
-      roughness: 0.24,
-      metalness: 0.86,
-      envMapIntensity: 1.08,
+      bumpScale: 0.032,
+      roughness: 0.30,
+      metalness: 0.90,
+      envMapIntensity: 1.15,
     }),
-    // Matte Gunmetal Carbon-Fiber Inner Exo-Chassis (strong >= 0.40 roughness contrast against satin titanium)
+    // Matte Obsidian Carbon-Fiber Inner Exo-Chassis (crisp roughness contrast against satin gunmetal)
     robotFrameMat: new THREE.MeshStandardMaterial({
-      color: 0x111620,
+      color: 0x0c1118,
       bumpMap: textures.robotArmorBump,
-      bumpScale: 0.009,
-      roughness: 0.68,
-      metalness: 0.42,
+      bumpScale: 0.010,
+      roughness: 0.64,
+      metalness: 0.45,
     }),
-    // Mirror-Brushed Aerospace Chrome Actuator Steel
+    // Machined Dark Titanium Actuator Steel
     robotChromeMat: new THREE.MeshStandardMaterial({
-      color: 0xd8e0ea,
-      roughness: 0.11,
-      metalness: 0.96,
-      envMapIntensity: 1.38,
+      color: 0x8fa0b5,
+      roughness: 0.18,
+      metalness: 0.95,
+      envMapIntensity: 1.25,
     }),
     moonMat: new THREE.MeshBasicMaterial({
       color: 0xffffff,
@@ -1430,12 +1430,12 @@ export function buildPlayerArmsGroup(assets: SharedAssets): PlayerArmsRig {
 export function buildRobotArmsGroup(assets: SharedAssets): PlayerArmsRig {
   const group = new THREE.Group();
 
-  // Machined brushed titanium fasteners, joint collars & precision mechanical locks
+  // Machined dark brushed steel fasteners, joint collars & precision mechanical locks
   const brassAccentMat = new THREE.MeshStandardMaterial({
-    color: 0x9aa6b5,
-    roughness: 0.22,
-    metalness: 0.94,
-    envMapIntensity: 1.4,
+    color: 0x6b788a,
+    roughness: 0.28,
+    metalness: 0.92,
+    envMapIntensity: 1.25,
   });
   // Dark anodized carbon-gunmetal secondary aero armor plates (cinematic realism, zero toy plastic)
   const crimsonArmorAccentMat = new THREE.MeshStandardMaterial({

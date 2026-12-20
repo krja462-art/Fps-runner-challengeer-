@@ -1261,7 +1261,7 @@ export function SettingsModal({
                   <HelpCircle className="w-3.5 h-3.5" />
                   <span>Runner Controls &amp; Auto Systems</span>
                 </div>
-                <p>Swipe or use Arrow Keys / WASD to switch lanes, jump, and slide. Double-tap or press Space for Hoverboard.</p>
+                <p>Swipe left, right, up, or down to switch lanes, jump, and slide. Double-tap anywhere for Hoverboard shield.</p>
                 <p className="text-slate-300 flex items-center gap-1.5 flex-wrap">
                   <Gauge className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                   <span>

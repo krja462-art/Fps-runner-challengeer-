@@ -132,18 +132,6 @@ export function LobbyLevelUpOverlay({
     setCelebration(null);
   }, []);
 
-  useEffect(() => {
-    if (!celebration) return undefined;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        handleClose();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [celebration, handleClose]);
-
   if (!celebration) return null;
 
   return (

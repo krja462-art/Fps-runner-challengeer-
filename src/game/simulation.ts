@@ -58,10 +58,10 @@ const _powerUpPickupScratch: number[] = [];
 export const BASE_SPEED = 25;
 export const MAX_SPEED = 62;
 export const SPEED_ACCEL_PER_SEC = 0.42;
-export const JUMP_VELOCITY = 14.6;
-export const GRAVITY = 44.0;
-export const SLIDE_DURATION = 0.68;
-export const LANE_SPRING_K = 18.5;
+export const JUMP_VELOCITY = 15.1;
+export const GRAVITY = 47.5;
+export const SLIDE_DURATION = 0.62;
+export const LANE_SPRING_K = 24.0;
 export const MAGNET_RADIUS = 15.0;
 export const MAGNET_PULL_SPEED = 42.0;
 
@@ -1122,7 +1122,7 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     if (p.slideTimer <= 0) {
       p.isSliding = false;
       p.slideTimer = 0;
-      p.slideRecoveryTimer = 0.28;
+      p.slideRecoveryTimer = 0.18;
     }
   }
 
@@ -1136,7 +1136,7 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     0,
     Math.min(1, (p.speed - p.baseSpeed) / Math.max(1, p.maxSpeed - p.baseSpeed)),
   );
-  const dynamicLaneK = LANE_SPRING_K + speedNormForSpring * 3.8;
+  const dynamicLaneK = LANE_SPRING_K + speedNormForSpring * 5.2;
   const targetX = laneToX(p.targetLane);
   const lateralBlend = 1 - Math.exp(-dynamicLaneK * dt);
   const prevX = p.x;

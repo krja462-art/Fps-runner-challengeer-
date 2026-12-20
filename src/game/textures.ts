@@ -2198,19 +2198,19 @@ export function createProceduralTextures(
 
   // Rich anodized cobalt-titanium pearl metallic base gradient
   const robGrad = rbc.createLinearGradient(0, 0, 512, 512);
-  robGrad.addColorStop(0, '#1e40af');
-  robGrad.addColorStop(0.24, '#242d3d');
-  robGrad.addColorStop(0.5, '#3b475c');
-  robGrad.addColorStop(0.76, '#1f2836');
-  robGrad.addColorStop(1, '#121822');
+  robGrad.addColorStop(0, '#5a6473');
+  robGrad.addColorStop(0.24, '#47505e');
+  robGrad.addColorStop(0.5, '#6e7888');
+  robGrad.addColorStop(0.76, '#3e4754');
+  robGrad.addColorStop(1, '#262d38');
   rbc.fillStyle = robGrad;
   rbc.fillRect(0, 0, 512, 512);
 
   // Machined brushed aerospace satin-titanium upper armor shell
   const titaniumGrad = rbc.createLinearGradient(0, 0, 512, 190);
-  titaniumGrad.addColorStop(0, '#6e7b8e');
-  titaniumGrad.addColorStop(0.5, '#4b5769');
-  titaniumGrad.addColorStop(1, '#2b3444');
+  titaniumGrad.addColorStop(0, '#828d9c');
+  titaniumGrad.addColorStop(0.5, '#606a78');
+  titaniumGrad.addColorStop(1, '#3a424f');
   rbc.fillStyle = titaniumGrad;
   rbc.beginPath();
   rbc.moveTo(0, 0);
@@ -2224,9 +2224,9 @@ export function createProceduralTextures(
 
   // Dark forged gunmetal lower armor fairing
   const gunmetalGrad = rbc.createLinearGradient(0, 330, 512, 512);
-  gunmetalGrad.addColorStop(0, '#2a3342');
-  gunmetalGrad.addColorStop(0.5, '#1d2431');
-  gunmetalGrad.addColorStop(1, '#111620');
+  gunmetalGrad.addColorStop(0, '#3e4754');
+  gunmetalGrad.addColorStop(0.5, '#2b323d');
+  gunmetalGrad.addColorStop(1, '#181d25');
   rbc.fillStyle = gunmetalGrad;
   rbc.beginPath();
   rbc.moveTo(0, 356);
@@ -2258,9 +2258,9 @@ export function createProceduralTextures(
     }
   }
 
-  // Subtle machined titanium-bronze chamfer trim lines
-  rbc.strokeStyle = '#b48a46';
-  rbc.lineWidth = 2.6;
+  // Subtle machined brushed dark steel chamfer trim lines
+  rbc.strokeStyle = '#9aa5b4';
+  rbc.lineWidth = 2.4;
   rbc.beginPath();
   rbc.moveTo(16, 184);
   rbc.lineTo(154, 184);

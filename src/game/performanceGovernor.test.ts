@@ -15,10 +15,10 @@ test('resolveOptimalDpr enforces crisp HD yet GPU-safe DPR caps per quality tier
   assert.equal(resolveOptimalDpr('high', 1.25, false), 1.25);
   assert.equal(resolveOptimalDpr('high', 2.0, true), 1);
 
-  // Mobile / Android Capacitor APK smooth native HD yet fill-rate-safe caps
-  assert.equal(resolveOptimalDpr('high', 3.0, false, true), 1.5);
-  assert.equal(resolveOptimalDpr('medium', 3.0, false, true), 1.35);
-  assert.equal(resolveOptimalDpr('low', 3.0, false, true), 1.0);
+  // Mobile / Android Capacitor APK budget-first locked 60 FPS caps
+  assert.equal(resolveOptimalDpr('high', 3.0, false, true), 1.25);
+  assert.equal(resolveOptimalDpr('medium', 3.0, false, true), 1.0);
+  assert.equal(resolveOptimalDpr('low', 3.0, false, true), 0.9);
 });
 
 test('shouldRunComposerPass bypasses offscreen composer on mobile APK, low/medium, degraded, or idle blur', () => {
@@ -81,7 +81,7 @@ test('shouldRunComposerPass bypasses offscreen composer on mobile APK, low/mediu
   );
 });
 
-test('shouldUpdateShadowMapThisFrame updates at half rate normally, 1/3 rate at high speed, and never on software GL', () => {
+test('shouldUpdateShadowMapThisFrame updates at half rate normally, 1/3 rate at high speed, 1/4 rate on mobile, and never on software GL', () => {
   assert.equal(shouldUpdateShadowMapThisFrame(0, true, false), true);
   assert.equal(shouldUpdateShadowMapThisFrame(1, true, false), false);
   assert.equal(shouldUpdateShadowMapThisFrame(2, true, false), true);
@@ -89,6 +89,9 @@ test('shouldUpdateShadowMapThisFrame updates at half rate normally, 1/3 rate at 
   assert.equal(shouldUpdateShadowMapThisFrame(1, true, false, true), false);
   assert.equal(shouldUpdateShadowMapThisFrame(2, true, false, true), false);
   assert.equal(shouldUpdateShadowMapThisFrame(3, true, false, true), true);
+  assert.equal(shouldUpdateShadowMapThisFrame(0, true, false, false, true), true);
+  assert.equal(shouldUpdateShadowMapThisFrame(2, true, false, false, true), false);
+  assert.equal(shouldUpdateShadowMapThisFrame(4, true, false, false, true), true);
   assert.equal(shouldUpdateShadowMapThisFrame(0, false, false), false);
   assert.equal(shouldUpdateShadowMapThisFrame(0, true, true), false);
 });

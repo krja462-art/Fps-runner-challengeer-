@@ -28,7 +28,6 @@ const CONTROL_ITEMS = [
         <ArrowRight className="w-5 h-5" />
       </div>
     ),
-    keyHint: 'A / D · ← →',
   },
   {
     id: 'jump',
@@ -39,7 +38,6 @@ const CONTROL_ITEMS = [
     accentBg: 'bg-emerald-500/15',
     accentText: 'text-emerald-300',
     icon: <ArrowUp className="w-6 h-6 text-emerald-300" />,
-    keyHint: 'W · ↑ · Space',
   },
   {
     id: 'slide',
@@ -50,7 +48,6 @@ const CONTROL_ITEMS = [
     accentBg: 'bg-amber-500/15',
     accentText: 'text-amber-300',
     icon: <ArrowDown className="w-6 h-6 text-amber-300" />,
-    keyHint: 'S · ↓',
   },
   {
     id: 'board',
@@ -61,7 +58,6 @@ const CONTROL_ITEMS = [
     accentBg: 'bg-fuchsia-500/15',
     accentText: 'text-fuchsia-300',
     icon: <Shield className="w-6 h-6 text-fuchsia-300" />,
-    keyHint: 'Shift · H',
   },
 ] as const;
 
@@ -81,7 +77,7 @@ export function MobileControlGuideOverlay({ onStartRun }: MobileControlGuideOver
               </div>
               <div>
                 <p className="text-[10px] font-black uppercase tracking-[0.2em] text-cyan-300">
-                  First Run · Quick Briefing
+                  Android Touch Controls
                 </p>
                 <h2 className="text-lg sm:text-xl font-black uppercase tracking-wide text-white leading-tight">
                   Mobile Control Guide
@@ -89,11 +85,11 @@ export function MobileControlGuideOverlay({ onStartRun }: MobileControlGuideOver
               </div>
             </div>
             <span className="px-2 py-1 rounded-md bg-emerald-500/15 border border-emerald-400/40 text-[9px] font-black uppercase tracking-wider text-emerald-300 shrink-0">
-              Touch Ready
+              Touch Only
             </span>
           </div>
           <p className="mt-2.5 text-xs text-slate-300 leading-relaxed">
-            Swipe anywhere on the screen to dodge high-speed city traffic and robotic barriers. Your run is paused until you tap Start.
+            Swipe anywhere on your screen to dodge high-speed city traffic and robotic barriers. Your run is paused until you tap Start.
           </p>
         </div>
 
@@ -115,9 +111,6 @@ export function MobileControlGuideOverlay({ onStartRun }: MobileControlGuideOver
                 </p>
                 <p className="text-sm font-black text-white leading-snug">{item.action}</p>
                 <p className="mt-0.5 text-[11px] text-slate-400 leading-snug">{item.detail}</p>
-                <p className="mt-1 text-[9px] font-bold uppercase tracking-wider text-slate-500">
-                  PC: {item.keyHint}
-                </p>
               </div>
             </div>
           ))}
