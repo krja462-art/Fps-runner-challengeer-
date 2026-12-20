@@ -1539,12 +1539,13 @@ export function computeTargetSpeedForDistance(
     typeof elapsedSec === 'number' && Number.isFinite(elapsedSec)
       ? Math.max(0, elapsedSec)
       : d / Math.max(14, baseSpeed);
-  const distFactor = 1 - Math.exp(-(d * 0.00046 * rate));
-  const timeFactor = 1 - Math.exp(-(t * 0.0118 * rate));
+  const distFactor = 1 - Math.exp(-(d * 0.0005 * rate));
+  const timeFactor = 1 - Math.exp(-(t * 0.0132 * rate));
   const combinedProgress = distFactor * 0.56 + timeFactor * 0.44;
-  // Smooth athletic warm-up curve builds realistic highway momentum cleanly over the opening 22s
-  const warmupProgress = Math.min(1, (t / 22) * 0.5 + (d / 520) * 0.5);
-  const warmupScale = 0.62 + 0.38 * warmupProgress;
+  // Smooth S-curve athletic warm-up: controlled opening launch that builds thrilling high-speed momentum cleanly
+  const warmupProgress = Math.min(1, (t / 24) * 0.52 + (d / 560) * 0.48);
+  const smoothWarmup = warmupProgress * warmupProgress * (3 - 2 * warmupProgress);
+  const warmupScale = 0.58 + 0.42 * smoothWarmup;
   return Math.min(maxSpeed, baseSpeed + span * Math.min(1, combinedProgress * warmupScale));
 }
 
@@ -1584,14 +1585,14 @@ export function computeCameraMotionBlurParams(
     return { strength: 0, velX: 0, velY: 0, focalRadius: 0.42 };
   }
   const baseStrength = computeMotionBlurStrength(speedKmh, hoverboardActive, alive);
-  // Keep peripheral blur refined & clean (never muddy), scaling up cleanly at high speeds
-  const highSpeedFactor = Math.max(0, Math.min(1, (speedKmh - 72) / 125));
-  const strength = Math.min(0.024, baseStrength * (0.35 + highSpeedFactor * 0.55));
+  // Crisp peripheral side-edge blur that ramps smoothly above 76 km/h without muddying the center highway
+  const highSpeedFactor = Math.max(0, Math.min(1, (speedKmh - 76) / 115));
+  const strength = Math.min(0.024, baseStrength * (0.38 + highSpeedFactor * 0.62));
   // Subtle screen-space camera motion vector for lateral lane switches and jump/slide dives
   const velX = Math.max(-0.014, Math.min(0.014, lateralCamVel * 0.00055));
   const velY = Math.max(-0.012, Math.min(0.012, verticalCamVel * 0.00045));
   // Protected central focal zone keeps cars, drones, buildings, LCD TVs, and coins 100% razor sharp
-  const focalRadius = Math.max(0.30, 0.42 - highSpeedFactor * 0.09);
+  const focalRadius = Math.max(0.32, 0.44 - highSpeedFactor * 0.11);
   return { strength, velX, velY, focalRadius };
 }
 

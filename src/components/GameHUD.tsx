@@ -297,6 +297,11 @@ export const GameHUD = React.memo(function GameHUD({
     }
   }, [hud.distance]);
 
+  const speedEdgeRatio = Math.max(
+    0,
+    Math.min(1, (hud.speedKmh - 88) / 92 + (hud.nitroActive ? 0.35 : 0)),
+  );
+
   return (
     <div
       data-testid="game-hud-root"
@@ -305,6 +310,76 @@ export const GameHUD = React.memo(function GameHUD({
       data-nitro-active={hud.nitroActive ? 'active' : 'idle'}
       className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] sm:p-4"
     >
+      {/* Zero-Lag Peripheral Side-Edge Speed Blur & Wind-Streak Vignette (0% center opacity — keeps center road crystal sharp!) */}
+      {speedEdgeRatio > 0.02 && (
+        <div
+          data-testid="hud-speed-edge-blur"
+          aria-hidden="true"
+          className="fixed inset-0 pointer-events-none overflow-hidden transition-opacity duration-150"
+          style={{ opacity: Math.min(1, speedEdgeRatio) }}
+        >
+          {/* Left peripheral atmospheric rush veil */}
+          <div
+            className="absolute inset-y-0 left-0 w-[18%] sm:w-[16%]"
+            style={{
+              background:
+                'linear-gradient(to right, rgba(6, 16, 34, 0.42) 0%, rgba(14, 165, 233, 0.09) 42%, transparent 100%)',
+            }}
+          />
+          {/* Right peripheral atmospheric rush veil */}
+          <div
+            className="absolute inset-y-0 right-0 w-[18%] sm:w-[16%]"
+            style={{
+              background:
+                'linear-gradient(to left, rgba(6, 16, 34, 0.42) 0%, rgba(14, 165, 233, 0.09) 42%, transparent 100%)',
+            }}
+          />
+          {/* Crisp horizontal side motion streaks (left/right outer borders only) */}
+          <div
+            className="absolute left-0 top-[26%] w-[11%] h-[2px]"
+            style={{
+              background:
+                'linear-gradient(to right, rgba(224,242,254,0.48), transparent)',
+            }}
+          />
+          <div
+            className="absolute left-0 top-[54%] w-[14%] h-[2px]"
+            style={{
+              background:
+                'linear-gradient(to right, rgba(125,211,252,0.42), transparent)',
+            }}
+          />
+          <div
+            className="absolute left-0 top-[76%] w-[9%] h-[1.5px]"
+            style={{
+              background:
+                'linear-gradient(to right, rgba(224,242,254,0.34), transparent)',
+            }}
+          />
+          <div
+            className="absolute right-0 top-[28%] w-[11%] h-[2px]"
+            style={{
+              background:
+                'linear-gradient(to left, rgba(224,242,254,0.48), transparent)',
+            }}
+          />
+          <div
+            className="absolute right-0 top-[52%] w-[14%] h-[2px]"
+            style={{
+              background:
+                'linear-gradient(to left, rgba(125,211,252,0.42), transparent)',
+            }}
+          />
+          <div
+            className="absolute right-0 top-[74%] w-[9%] h-[1.5px]"
+            style={{
+              background:
+                'linear-gradient(to left, rgba(224,242,254,0.34), transparent)',
+            }}
+          />
+        </div>
+      )}
+
       {/* Perimeter-Only Hypersonic Nitro Edge Glow (0% center opacity — keeps oncoming 3D road crystal clear!) */}
       {hud.nitroActive && (
         <div

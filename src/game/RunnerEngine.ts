@@ -332,10 +332,13 @@ const CameraMotionBlurShader = {
       vec2 toEdge = vUv - uCenter;
       float r = length(toEdge);
 
-      // Keep the entire inner focal area razor-sharp (zero blur on road, cars, drones, buildings & LCD TVs)
-      float peripheralMask = smoothstep(uFocalRadius, 0.86, r);
+      // Horizontally weighted peripheral mask: blurs left/right buildings & curbs at high speed
+      // while keeping the entire central road, oncoming cars, drones & coins 100% HD razor sharp.
+      vec2 sideWeighted = vec2(toEdge.x * 1.18, toEdge.y * 0.64);
+      float sideR = length(sideWeighted);
+      float peripheralMask = smoothstep(uFocalRadius, 0.78, sideR);
       float effectiveStrength = uStrength * peripheralMask;
-      vec2 camStreak = uVelocity * (0.35 + peripheralMask * 0.65);
+      vec2 camStreak = uVelocity * (0.28 + peripheralMask * 0.72);
 
       vec3 col = centerSample.rgb;
       if (effectiveStrength >= 0.0004 || length(camStreak) >= 0.0004) {
@@ -4671,33 +4674,49 @@ export class RunnerEngine {
               targetArmGroupY = -0.032 * dropAmt;
             }
           } else {
-            // Authentic first-person athletic sprinter arm-pump: expressive alternating shoulder drive,
-            // dynamic elbow flexion on forward drive, natural inward forearm tuck, and heel-strike chest cadence!
+            // Authentic human sprinter arm kinematics:
+            // asymmetric upward forward drive vs relaxed trailing backswing, elbow flexion pulse,
+            // phase-lagged wrist follow-through, inward cross-chest tuck, and lane-cut counter-balance!
             const stride = p.bobPhase * 0.5;
             const swing = Math.sin(stride);
+            const wristLag = Math.sin(stride - 0.55);
             const driveRatio = THREE.MathUtils.clamp(
               (p.speed - p.baseSpeed) / Math.max(1, p.maxSpeed - p.baseSpeed),
               0,
               1,
             );
             const nitroBlend = p.nitroSpeedBlend || 0;
-            const swingAmp = 0.56 + driveRatio * 0.24 + nitroBlend * 0.14;
+            const swingAmp = 0.60 + driveRatio * 0.28 + nitroBlend * 0.16;
             const landBrace = Math.min(1, p.landingImpulse * 1.15);
             const slidePush = Math.min(1, p.slideRecoveryTimer / 0.28);
-            const footStrikeDip = Math.pow(Math.abs(swing), 1.8) * 0.028;
+            const footStrikeDip = Math.pow(Math.abs(swing), 1.75) * (0.028 + driveRatio * 0.012);
+            const laneCutDelta = THREE.MathUtils.clamp((laneToX(p.targetLane) - p.x) * 0.28, -0.35, 0.35);
 
-            targetLShoulderX = swing * swingAmp - landBrace * 0.26 + slidePush * 0.20 + nitroBlend * 0.10;
-            targetRShoulderX = -swing * swingAmp - landBrace * 0.26 + slidePush * 0.20 + nitroBlend * 0.10;
-            // Subtle inward elbow tuck on forward drive like a real track sprinter
-            targetLShoulderZ = 0.065 - Math.max(0, swing) * 0.135 + landBrace * 0.15 + slidePush * 0.08;
-            targetRShoulderZ = -0.065 + Math.max(0, -swing) * 0.135 - landBrace * 0.15 - slidePush * 0.08;
-            // Forearms flex sharply as each fist drives up past the ribcage and relax on backswing
-            targetLForearmX = 0.56 + Math.max(0, swing) * (0.44 + driveRatio * 0.14) - landBrace * 0.12 + slidePush * 0.16;
-            targetRForearmX = 0.56 + Math.max(0, -swing) * (0.44 + driveRatio * 0.14) - landBrace * 0.12 + slidePush * 0.16;
-            targetLHandX = Math.max(0, swing) * 0.14;
-            targetRHandX = Math.max(0, -swing) * 0.14;
-            targetArmGroupY = -footStrikeDip - landBrace * 0.064 - slidePush * 0.036;
-            targetArmGroupZ = -0.024 * driveRatio - nitroBlend * 0.055;
+            // Asymmetric human swing curve: snappier drive forward, slightly softer arc behind the hip
+            const lDrive = swing >= 0 ? Math.pow(swing, 0.86) : -Math.pow(-swing, 1.12);
+            const rDrive = -swing >= 0 ? Math.pow(-swing, 0.86) : -Math.pow(swing, 1.12);
+
+            targetLShoulderX =
+              lDrive * swingAmp - landBrace * 0.26 + slidePush * 0.20 + driveRatio * 0.07 + nitroBlend * 0.12;
+            targetRShoulderX =
+              rDrive * swingAmp - landBrace * 0.26 + slidePush * 0.20 + driveRatio * 0.07 + nitroBlend * 0.12;
+            // Natural inward elbow sweep across chest on forward drive + subtle lane-cut flare
+            targetLShoulderZ =
+              0.07 - Math.max(0, lDrive) * 0.155 + landBrace * 0.15 + slidePush * 0.08 + Math.max(0, -laneCutDelta) * 0.18;
+            targetRShoulderZ =
+              -0.07 + Math.max(0, rDrive) * 0.155 - landBrace * 0.15 - slidePush * 0.08 - Math.max(0, laneCutDelta) * 0.18;
+            // Forearms tighten as hands pump past the ribcage and loosen naturally on backswing
+            targetLForearmX =
+              0.52 + Math.max(0, lDrive) * (0.50 + driveRatio * 0.16) - Math.max(0, -lDrive) * 0.10 - landBrace * 0.12 + slidePush * 0.16;
+            targetRForearmX =
+              0.52 + Math.max(0, rDrive) * (0.50 + driveRatio * 0.16) - Math.max(0, -rDrive) * 0.10 - landBrace * 0.12 + slidePush * 0.16;
+            // Phase-lagged wrist follow-through & pronation roll so hands feel soft, weighty & human
+            targetLHandX = Math.max(0, wristLag) * 0.18 - Math.max(0, -wristLag) * 0.07;
+            targetRHandX = Math.max(0, -wristLag) * 0.18 - Math.max(0, wristLag) * 0.07;
+            targetLHandZ = -Math.max(0, lDrive) * 0.11 + laneCutDelta * 0.08;
+            targetRHandZ = Math.max(0, rDrive) * 0.11 + laneCutDelta * 0.08;
+            targetArmGroupY = -footStrikeDip - landBrace * 0.064 - slidePush * 0.036 + driveRatio * 0.012;
+            targetArmGroupZ = -0.028 * driveRatio - nitroBlend * 0.062;
           }
 
           const armRig = this.playerArms;
@@ -4846,7 +4865,7 @@ export class RunnerEngine {
           camMotion.offsetX * 0.28 +
           strideYawLook +
           (laneToX(p.targetLane) - p.x) * 0.16;
-        const speedHorizonDip = speedRatio * 0.048;
+        const speedHorizonDip = speedRatio * 0.085;
         const targetLookY = eyeY * 0.97 - 0.012 - speedHorizonDip + camMotion.pitchOffset * 6.2;
         const targetRoll = p.cameraRoll + camMotion.rollOffset + camMotion.shakeRoll;
 
@@ -4854,35 +4873,39 @@ export class RunnerEngine {
         this.camSmoothLookY += (targetLookY - this.camSmoothLookY) * lookAlphaY;
         this.camSmoothRoll += (targetRoll - this.camSmoothRoll) * rollAlpha;
 
-        const lookAheadDist = 25.0 + speedRatio * 6.5;
+        // Forward athletic chest-lean pushes camera slightly downrange at high speed for visceral forward rush
+        const forwardLeanZ =
+          (isSprintingGround ? -0.10 * Math.min(1.2, speedRatio) : 0) -
+          (p.nitroSpeedBlend || 0) * 0.12;
+        const lookAheadDist = 24.5 + speedRatio * 9.0;
         this.camera.position.set(
           p.x + camMotion.offsetX + camMotion.shakeX + impactX + buffetX,
           eyeY + camMotion.offsetY + camMotion.shakeY + impactY + buffetY,
-          p.z,
+          p.z + forwardLeanZ,
         );
         this.camera.lookAt(
           this.camSmoothLookX + camMotion.shakeX * 0.45 + impactX * 0.38 + buffetX * 0.36,
           this.camSmoothLookY + camMotion.shakeY * 0.42 + impactY * 0.34 + buffetY * 0.30,
-          p.z - lookAheadDist,
+          p.z + forwardLeanZ - lookAheadDist,
         );
         this.camera.rotation.z += this.camSmoothRoll + impactRoll + buffetRoll;
 
-        // Cinema 35mm Optical Field of View: crisp framing + physical jump air-expansion, fast-fall dive tuck & low-to-tarmac slide rush
+        // Cinema 35mm Optical Field of View: expansive speed rush + crisp framing + physical jump/slide breath
         const isPortraitView = this.camera.aspect < 1;
         const baseFov = isPortraitView ? 58 : 62;
-        const fovHighSpeedRatio = THREE.MathUtils.clamp((speedKmh - 70) / 125, 0, 1);
-        const zoneEventFovKick = (activeEventCfg?.fovBoostDeg ?? 0) * p.zoneSpeedBlend * 0.65;
-        const nitroFovKick = (p.nitroSpeedBlend || 0) * (isPortraitView ? 9.5 : 11.2);
-        const slideFovPulse = p.slideBlend * 4.8;
+        const fovHighSpeedRatio = THREE.MathUtils.clamp((speedKmh - 70) / 118, 0, 1);
+        const zoneEventFovKick = (activeEventCfg?.fovBoostDeg ?? 0) * p.zoneSpeedBlend * 0.72;
+        const nitroFovKick = (p.nitroSpeedBlend || 0) * (isPortraitView ? 11.0 : 12.8);
+        const slideFovPulse = p.slideBlend * 5.2;
         const airHeightRatio = !p.isGrounded ? THREE.MathUtils.clamp(p.y / 2.4, 0, 1) : 0;
-        const takeoffFovSnap = Math.min(1, p.jumpTakeoffImpulse) * 1.45;
+        const takeoffFovSnap = Math.min(1, p.jumpTakeoffImpulse) * 1.6;
         const jumpFovBreath = p.isFastFalling
-          ? -2.4
-          : airHeightRatio * 2.9 + takeoffFovSnap - Math.min(1, p.landingImpulse) * 1.4;
+          ? -2.6
+          : airHeightRatio * 3.1 + takeoffFovSnap - Math.min(1, p.landingImpulse) * 1.5;
         const targetFov =
           baseFov +
-          fovHighSpeedRatio * (isPortraitView ? 8.6 : 10.2) +
-          (p.hoverboardTimer > 0 ? 2.4 : 0) +
+          fovHighSpeedRatio * (isPortraitView ? 11.4 : 13.6) +
+          (p.hoverboardTimer > 0 ? 2.8 : 0) +
           slideFovPulse +
           jumpFovBreath +
           zoneEventFovKick +
@@ -4920,11 +4943,14 @@ export class RunnerEngine {
         this.motionBlurStrength +=
           (blurParams.strength - this.motionBlurStrength) * (1 - Math.exp(-10 * dt));
         if (this.motionBlurPass) {
-          const peripheralBoost = speedKmh >= 108 ? Math.min(0.015, blurParams.strength * 0.68) : 0;
+          const peripheralBoost = speedKmh >= 86 ? Math.min(0.022, blurParams.strength * 0.96) : 0;
           this.motionBlurPass.uniforms.uStrength.value = peripheralBoost;
-          this.motionBlurPass.uniforms.uVelocity.value.set(0, 0);
+          this.motionBlurPass.uniforms.uVelocity.value.set(
+            speedKmh >= 86 ? blurParams.velX * 0.45 : 0,
+            speedKmh >= 86 ? blurParams.velY * 0.22 : 0,
+          );
           this.motionBlurPass.uniforms.uCenter.value.set(0.5, 0.48);
-          this.motionBlurPass.uniforms.uFocalRadius.value = Math.max(0.42, blurParams.focalRadius + 0.06);
+          this.motionBlurPass.uniforms.uFocalRadius.value = blurParams.focalRadius;
           const isNight = this.currentActiveTimeOfDay === 'night';
           const isEvening = this.currentActiveTimeOfDay === 'evening';
           this.motionBlurPass.uniforms.uBloomStrength.value = 0.08;
@@ -5118,7 +5144,12 @@ export class RunnerEngine {
             this.bloomPass.threshold = Math.max(1.12, bloomParams.threshold);
           }
           if (this.motionBlurPass) {
-            this.motionBlurPass.enabled = this.deathChromaticTimer > 0.005;
+            const pNow = this.world.player;
+            const liveSpeedKmh = pNow.speed * 3.6;
+            const highSpeedBlurActive =
+              this.gameState === 'playing' && pNow.alive && liveSpeedKmh >= 86;
+            this.motionBlurPass.enabled =
+              this.deathChromaticTimer > 0.005 || highSpeedBlurActive;
           }
           postComposer.render();
         } else {
