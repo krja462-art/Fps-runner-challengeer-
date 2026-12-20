@@ -42,7 +42,10 @@ test('configure-android.mjs injects debuggable false and signingConfig strictly 
     fs.mkdirSync(javaPkgDir, { recursive: true });
     fs.mkdirSync(path.join(tmpDir, 'resources'), { recursive: true });
     fs.mkdirSync(path.join(tmpDir, 'public', 'assets', 'clean'), { recursive: true });
-    fs.writeFileSync(path.join(tmpDir, 'resources', 'icon.png'), Buffer.from([137, 80, 78, 71]));
+    fs.writeFileSync(
+      path.join(tmpDir, 'resources', 'icon.png'),
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    );
     fs.writeFileSync(path.join(tmpDir, 'public', 'assets', 'clean', 'intro_splash.jpg'), Buffer.from([255, 216, 255]));
     fs.writeFileSync(
       path.join(javaPkgDir, 'MainActivity.java'),
@@ -153,6 +156,12 @@ test('configure-android.mjs injects debuggable false and signingConfig strictly 
       fs.existsSync(path.join(resDir, 'drawable', 'splash.png')) &&
         fs.existsSync(path.join(resDir, 'drawable-port-xxhdpi', 'splash.png')),
       'configure-android.mjs must generate custom RGM native splash drawables',
+    );
+    const splashHeader = fs.readFileSync(path.join(resDir, 'drawable', 'splash.png')).subarray(0, 8);
+    assert.deepEqual(
+      splashHeader,
+      Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+      'configure-android.mjs must never write non-PNG (e.g. JPEG) bytes to splash.png',
     );
 
     const patchedProguard = fs.readFileSync(path.join(appDir, 'proguard-rules.pro'), 'utf8');
