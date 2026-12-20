@@ -25,6 +25,7 @@ import {
   grantAdReward,
   HAPTIC_INTENSITY_OPTIONS,
   mergeCloudAndLocalSave,
+  purchaseOrEquipAvatar,
   purchaseOrEquipTrail,
   purchaseUpgrade,
   recordRunOutcome,
@@ -34,10 +35,11 @@ import {
   sanitizePhotoUrl,
   sanitizePlayerName,
   shouldShowWelcomeGiftModal,
+  unequipAvatarToGoogle,
   updatePlayerProfile,
   WELCOME_GIFT_COINS,
 } from './economy';
-import { WELCOME_GIFT_AVATAR_ID, WELCOME_GIFT_FRAME_ID } from './avatarCatalog';
+import { DEFAULT_AVATAR_ID, WELCOME_GIFT_AVATAR_ID, WELCOME_GIFT_FRAME_ID } from './avatarCatalog';
 import type { PersistentSaveData } from './types';
 
 test('upgrade duration and cost scaling', () => {
@@ -443,5 +445,50 @@ test('mergeCloudAndLocalSave preserves higher career stats, union unlocks, upgra
   assert.deepEqual(nextDayMerged.claimedDailyMissionIds, []);
   assert.equal(mergeCloudAndLocalSave(local, null, todayKey).highScore, 3100);
 });
+
+test('unequipAvatarToGoogle switches to Google photo live, allows re-equipping custom avatar, and preserves choice on refresh', () => {
+  const googlePhoto = 'https://lh3.googleusercontent.com/a/runner-avatar=s512-c';
+  const base = createDefaultSaveData();
+
+  // Signed-in player equips welcome/custom avatar
+  const signedIn = applyGoogleAuthToSave(base, 'Kartik Runner', googlePhoto, true);
+  assert.equal(signedIn.avatarSource, 'google');
+
+  const bundled = claimWelcomeAvatarBundle(signedIn).save;
+  const equipped = purchaseOrEquipAvatar(bundled, WELCOME_GIFT_AVATAR_ID);
+  assert.equal(equipped.success, true);
+  assert.equal(equipped.save.avatarSource, 'preset');
+  assert.equal(equipped.save.equippedAvatarId, WELCOME_GIFT_AVATAR_ID);
+
+  // Page refresh (forceGoogleAvatar=false) keeps equipped custom avatar
+  const refreshedEquipped = applyGoogleAuthToSave(equipped.save, 'Kartik Runner', googlePhoto, false);
+  assert.equal(refreshedEquipped.avatarSource, 'preset');
+  assert.equal(refreshedEquipped.equippedAvatarId, WELCOME_GIFT_AVATAR_ID);
+
+  // Unequip switches live back to Google photo
+  const unequipped = unequipAvatarToGoogle(refreshedEquipped, googlePhoto);
+  assert.equal(unequipped.usedGooglePhoto, true);
+  assert.equal(unequipped.save.avatarSource, 'google');
+  assert.equal(unequipped.save.photoUrl, googlePhoto);
+
+  // Page refresh after unequip keeps Google photo active
+  const refreshedGoogle = applyGoogleAuthToSave(unequipped.save, 'Kartik Runner', googlePhoto, false);
+  assert.equal(refreshedGoogle.avatarSource, 'google');
+  assert.equal(refreshedGoogle.photoUrl, googlePhoto);
+
+  // Re-equipping an already-owned custom avatar switches back to preset
+  const reEquipped = purchaseOrEquipAvatar(refreshedGoogle, WELCOME_GIFT_AVATAR_ID);
+  assert.equal(reEquipped.success, true);
+  assert.equal(reEquipped.save.avatarSource, 'preset');
+  assert.equal(reEquipped.save.equippedAvatarId, WELCOME_GIFT_AVATAR_ID);
+
+  // Guest without Google photo falls back to default avatar on unequip
+  const guestBase = { ...base, equippedAvatarId: WELCOME_GIFT_AVATAR_ID, unlockedAvatars: [DEFAULT_AVATAR_ID, WELCOME_GIFT_AVATAR_ID] };
+  const guestUnequip = unequipAvatarToGoogle(guestBase, null);
+  assert.equal(guestUnequip.usedGooglePhoto, false);
+  assert.equal(guestUnequip.save.avatarSource, 'preset');
+  assert.equal(guestUnequip.save.equippedAvatarId, DEFAULT_AVATAR_ID);
+});
+
 
 

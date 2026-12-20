@@ -308,6 +308,19 @@ if (fs.existsSync(appGradlePath)) {
 
   gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${APP_VERSION_CODE}`);
   gradle = gradle.replace(/versionName\s+"[^"]*"/, `versionName "${APP_VERSION_NAME}"`);
+  gradle = gradle.replace(/proguard-android\.txt/g, 'proguard-android-optimize.txt');
+
+  // Ensure Java 21 source/target compatibility sits cleanly inside android {} (never inside nested aaptOptions/defaultConfig)
+  if (!/compileOptions\s*\{/.test(gradle)) {
+    const anchorRegex = /signingConfigs\s*\{|buildTypes\s*\{/;
+    if (anchorRegex.test(gradle)) {
+      gradle = gradle.replace(
+        anchorRegex,
+        (match) =>
+          `compileOptions {\n        sourceCompatibility JavaVersion.VERSION_21\n        targetCompatibility JavaVersion.VERSION_21\n    }\n    ${match}`,
+      );
+    }
+  }
 
   // Inject signingConfig & debuggable false strictly inside buildTypes -> release (BEFORE inserting signingConfigs.release!)
   if (!gradle.includes('signingConfig signingConfigs.release')) {
@@ -344,8 +357,23 @@ if (fs.existsSync(appGradlePath)) {
 
   fs.writeFileSync(appGradlePath, gradle, 'utf8');
   console.log(
-    `Configured android/app/build.gradle (versionCode=${APP_VERSION_CODE}, versionName=${APP_VERSION_NAME}, V1+V2+V3 release signing).`,
+    `Configured android/app/build.gradle (versionCode=${APP_VERSION_CODE}, versionName=${APP_VERSION_NAME}, Java 21, V1+V2+V3 release signing).`,
   );
+}
+
+// 4b. Ensure android/gradle.properties allocates enough heap for AGP 8.13 + AdMob Kotlin release builds
+const gradlePropsPath = path.join(androidDir, 'gradle.properties');
+if (fs.existsSync(gradlePropsPath)) {
+  let props = fs.readFileSync(gradlePropsPath, 'utf8');
+  if (/^org\.gradle\.jvmargs=/m.test(props)) {
+    props = props.replace(
+      /^org\.gradle\.jvmargs=.*$/m,
+      'org.gradle.jvmargs=-Xmx2048m -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8',
+    );
+  } else {
+    props += '\norg.gradle.jvmargs=-Xmx2048m -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8\n';
+  }
+  fs.writeFileSync(gradlePropsPath, props, 'utf8');
 }
 
 // 5. Write clean ProGuard rules keeping Capacitor WebView, AdMob Plugin & JS Bridge intact

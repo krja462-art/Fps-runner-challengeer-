@@ -41,8 +41,10 @@ import {
 
 interface ShopModalProps {
   save: PersistentSaveData;
+  googlePhotoUrl?: string;
   onUpgrade: (kind: UpgradeKind) => void;
   onBuyOrEquipAvatar: (avatarId: string) => { success: boolean; purchased: boolean };
+  onUnequipAvatar?: () => { usedGooglePhoto: boolean };
   onBuyOrEquipAvatarFrame: (frameId: string) => { success: boolean; purchased: boolean };
   onClaimDailyMission: (missionId: string) => { claimed: boolean; rewardCoins: number };
   onClaimAchievement: (achievementId: string) => { claimed: boolean; rewardCoins: number };
@@ -51,6 +53,7 @@ interface ShopModalProps {
 
 type ShopTab = 'avatars' | 'frames' | 'boosters' | 'missions';
 type CatalogSeriesFilter = 'all' | 'series1' | 'series2' | 'series3';
+type AchievementFilterTab = 'all' | 'claimable' | 'unlocked' | 'locked';
 
 const RARITY_TEXT_COLORS: Record<ShopSkinRarity, string> = {
   standard: 'text-slate-400',
@@ -70,8 +73,10 @@ const ACHIEVEMENT_RARITY_STYLES: Record<AchievementRarity, string> = {
 
 export function ShopModal({
   save,
+  googlePhotoUrl = '',
   onUpgrade,
   onBuyOrEquipAvatar,
+  onUnequipAvatar,
   onBuyOrEquipAvatarFrame,
   onClaimDailyMission,
   onClaimAchievement,
@@ -79,6 +84,7 @@ export function ShopModal({
 }: ShopModalProps) {
   const [activeTab, setActiveTab] = useState<ShopTab>('avatars');
   const [seriesFilter, setSeriesFilter] = useState<CatalogSeriesFilter>('all');
+  const [achievementFilter, setAchievementFilter] = useState<AchievementFilterTab>('all');
   const [previewAvatarId, setPreviewAvatarId] = useState<string>(save.equippedAvatarId);
   const [previewFrameId, setPreviewFrameId] = useState<string>(save.equippedAvatarFrameId);
   const [purchaseToast, setPurchaseToast] = useState<string | null>(null);
@@ -99,13 +105,22 @@ export function ShopModal({
     [save.unlockedAvatarFrames],
   );
 
+  const hasGooglePhoto = Boolean(googlePhotoUrl);
+  const isUsingGoogleAvatar = save.avatarSource === 'google' && hasGooglePhoto;
+
   const isAvatarOwned = unlockedAvatarsSet.has(activeAvatar.id) || activeAvatar.cost === 0;
-  const isAvatarEquipped = save.equippedAvatarId === activeAvatar.id;
+  const isAvatarEquipped = !isUsingGoogleAvatar && save.equippedAvatarId === activeAvatar.id;
   const canAffordAvatar = save.coins >= activeAvatar.cost;
 
   const isFrameOwned = unlockedFramesSet.has(activeFrame.id) || activeFrame.cost === 0;
   const isFrameEquipped = save.equippedAvatarFrameId === activeFrame.id;
   const canAffordFrame = save.coins >= activeFrame.cost;
+
+  const canUnequipActiveAvatar =
+    activeTab === 'avatars' &&
+    isAvatarEquipped &&
+    Boolean(onUnequipAvatar) &&
+    (hasGooglePhoto || activeAvatar.cost > 0);
 
   const handleAvatarPrimaryAction = () => {
     if (isAvatarEquipped) return;
@@ -117,6 +132,16 @@ export function ShopModal({
           : `Equipped ${activeAvatar.name}`,
       );
     }
+  };
+
+  const handleUnequipAvatarAction = () => {
+    if (!onUnequipAvatar) return;
+    const res = onUnequipAvatar();
+    triggerToast(
+      res.usedGooglePhoto
+        ? 'Unequipped · Showing Google Avatar'
+        : 'Unequipped · Reverted to Starter Avatar',
+    );
   };
 
   const handleFramePrimaryAction = () => {
@@ -142,11 +167,38 @@ export function ShopModal({
     });
   }, [save]);
 
+  const achievementCounts = useMemo(() => {
+    let claimable = 0;
+    let unlocked = 0;
+    let locked = 0;
+    for (const a of achievements) {
+      if (a.unlocked) {
+        unlocked += 1;
+        if (!a.claimed) claimable += 1;
+      } else {
+        locked += 1;
+      }
+    }
+    return { all: achievements.length, claimable, unlocked, locked };
+  }, [achievements]);
+
+  const filteredAchievements = useMemo(() => {
+    if (achievementFilter === 'claimable') {
+      return achievements.filter((a) => a.unlocked && !a.claimed);
+    }
+    if (achievementFilter === 'unlocked') {
+      return achievements.filter((a) => a.unlocked);
+    }
+    if (achievementFilter === 'locked') {
+      return achievements.filter((a) => !a.unlocked);
+    }
+    return achievements;
+  }, [achievementFilter, achievements]);
+
   const claimableRewardsCount = useMemo(
     () =>
-      dailyMissions.filter((m) => m.completed && !m.claimed).length +
-      achievements.filter((a) => a.unlocked && !a.claimed).length,
-    [dailyMissions, achievements],
+      dailyMissions.filter((m) => m.completed && !m.claimed).length + achievementCounts.claimable,
+    [dailyMissions, achievementCounts.claimable],
   );
 
   const handleClaimMissionClick = (missionId: string, title: string) => {
@@ -352,7 +404,18 @@ export function ShopModal({
                   className="w-20 h-20 sm:w-28 sm:h-28"
                   avatarId={activeAvatar.id}
                   frameId={activeFrame.id}
+                  photoUrl={
+                    isUsingGoogleAvatar &&
+                    (activeTab === 'frames' || previewAvatarId === save.equippedAvatarId)
+                      ? googlePhotoUrl
+                      : ''
+                  }
                 />
+                {isUsingGoogleAvatar && (
+                  <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-md bg-cyan-500 text-slate-950 text-[9px] font-black uppercase tracking-wider whitespace-nowrap shadow">
+                    Google Photo
+                  </span>
+                )}
               </div>
 
               <div className="flex-1 min-w-0 text-left flex flex-col items-start gap-1.5 sm:gap-2">
@@ -424,10 +487,36 @@ export function ShopModal({
                     )}
                   </button>
 
+                  {activeTab === 'avatars' && isAvatarEquipped && (
+                    <button
+                      type="button"
+                      data-testid="shop-unequip-avatar-btn"
+                      disabled={!canUnequipActiveAvatar}
+                      onClick={handleUnequipAvatarAction}
+                      className={`inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-sm font-extrabold border transition-colors whitespace-nowrap ${
+                        canUnequipActiveAvatar
+                          ? 'bg-rose-500/15 hover:bg-rose-500/25 border-rose-400/60 text-rose-200 cursor-pointer'
+                          : 'bg-slate-900 border-slate-700 text-slate-500 cursor-not-allowed'
+                      }`}
+                    >
+                      <span>{hasGooglePhoto ? 'Unequip (Google)' : 'Unequip'}</span>
+                    </button>
+                  )}
+
+                  {activeTab === 'avatars' && isUsingGoogleAvatar && (
+                    <span
+                      data-testid="shop-google-avatar-active"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500/15 border border-cyan-400/45 text-[11px] font-bold text-cyan-200"
+                    >
+                      <Check className="w-3.5 h-3.5 text-cyan-300" />
+                      <span>Google Avatar Live</span>
+                    </span>
+                  )}
+
                   <span className="hidden sm:inline text-xs text-slate-400">
                     {activeTab === 'avatars'
                       ? `Previewed with ${activeFrame.name} frame`
-                      : `Previewed on ${activeAvatar.name}`}
+                      : `Previewed on ${isUsingGoogleAvatar ? 'Google Avatar' : activeAvatar.name}`}
                   </span>
                 </div>
               </div>
@@ -476,7 +565,7 @@ export function ShopModal({
                 >
                   {filteredAvatars.map((item) => {
                     const isOwned = unlockedAvatarsSet.has(item.id) || item.cost === 0;
-                    const isEquipped = save.equippedAvatarId === item.id;
+                    const isEquipped = !isUsingGoogleAvatar && save.equippedAvatarId === item.id;
                     const isSelected = previewAvatarId === item.id;
                     const canAfford = save.coins >= item.cost;
 
@@ -816,17 +905,81 @@ export function ShopModal({
 
             {/* Achievements Section */}
             <section className="flex flex-col gap-2.5">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-black uppercase tracking-widest text-amber-300">
-                  Career Achievements
-                </h3>
-                <span className="text-[11px] font-semibold text-slate-400 tabular-nums">
-                  {achievements.filter((a) => a.unlocked).length}/{achievements.length} Unlocked
-                </span>
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-black uppercase tracking-widest text-amber-300">
+                    Career Achievements
+                  </h3>
+                  <span className="text-[11px] font-semibold text-slate-400 tabular-nums">
+                    {achievementCounts.unlocked}/{achievementCounts.all} Unlocked
+                  </span>
+                </div>
+
+                {/* Filter Tabs: All / Claimable / Unlocked / Locked */}
+                <div
+                  role="tablist"
+                  aria-label="Filter career achievements"
+                  data-testid="shop-achievement-filters"
+                  className="grid grid-cols-4 sm:inline-flex items-center gap-1 p-0.5 rounded-lg bg-slate-950 border border-slate-800 w-full sm:w-auto"
+                >
+                  {(
+                    [
+                      { id: 'all' as const, label: 'All', count: achievementCounts.all },
+                      {
+                        id: 'claimable' as const,
+                        label: 'Claimable',
+                        count: achievementCounts.claimable,
+                      },
+                      {
+                        id: 'unlocked' as const,
+                        label: 'Unlocked',
+                        count: achievementCounts.unlocked,
+                      },
+                      { id: 'locked' as const, label: 'Locked', count: achievementCounts.locked },
+                    ] as const
+                  ).map((f) => {
+                    const isActive = achievementFilter === f.id;
+                    const highlightClaim = f.id === 'claimable' && f.count > 0;
+                    return (
+                      <button
+                        key={f.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={isActive}
+                        data-testid={`shop-ach-filter-${f.id}`}
+                        onClick={() => setAchievementFilter(f.id)}
+                        className={`px-1.5 sm:px-2.5 py-1.5 sm:py-1 rounded-md text-[10px] sm:text-[11px] font-bold text-center whitespace-nowrap transition-colors cursor-pointer ${
+                          isActive
+                            ? highlightClaim
+                              ? 'bg-amber-400/25 text-amber-200 border border-amber-400/60'
+                              : 'bg-cyan-500/25 text-white border border-cyan-400/50'
+                            : highlightClaim
+                              ? 'text-amber-300 hover:text-amber-200 border border-transparent'
+                              : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                        }`}
+                      >
+                        <span>{f.label}</span>
+                        <span className="ml-1 tabular-nums opacity-85">({f.count})</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
+              {filteredAchievements.length === 0 ? (
+                <div
+                  data-testid="shop-achievements-empty"
+                  className="rounded-xl border border-slate-800 bg-slate-950/70 px-4 py-7 text-center text-xs font-semibold text-slate-400"
+                >
+                  {achievementFilter === 'claimable'
+                    ? 'No claimable milestone rewards right now. Keep running to unlock more!'
+                    : achievementFilter === 'unlocked'
+                      ? 'No milestones unlocked yet. Complete runs to earn your first badge.'
+                      : 'Every milestone achievement is unlocked!'}
+                </div>
+              ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {achievements.map((ach) => {
+                {filteredAchievements.map((ach) => {
                   const pct = Math.min(100, Math.round((ach.current / Math.max(1, ach.target)) * 100));
                   const canClaim = ach.unlocked && !ach.claimed;
                   return (
@@ -910,6 +1063,7 @@ export function ShopModal({
                   );
                 })}
               </div>
+              )}
             </section>
           </div>
         )}

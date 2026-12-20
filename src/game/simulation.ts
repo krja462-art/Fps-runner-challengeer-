@@ -1650,7 +1650,7 @@ export function getSprintCameraMotion(
     Math.min(1.25, (p.speed - p.baseSpeed) / Math.max(1, p.maxSpeed - p.baseSpeed)),
   );
   const sprinting = p.alive && p.isGrounded && !p.isSliding && p.hoverboardTimer <= 0;
-  const strideAmp = sprinting ? 0.96 + Math.min(1, speedRatio) * 0.54 : 0;
+  const strideAmp = sprinting ? 0.96 + Math.min(1.15, speedRatio) * 0.68 : 0;
 
   // Authentic real-world biomechanical running stride (GoPro chest/head-cam physics):
   // 1) Asymmetric sharp heel-strike ground-contact compression (steep impact trough)
@@ -1771,7 +1771,7 @@ export function getSprintCameraMotion(
   const sprintHeadNod =
     (Math.sin(p.bobPhase - 0.32) * 0.021 - footPlantStrike * footAsymmetry * 0.0165) * strideAmp;
   const sprintForwardLean = sprinting
-    ? -0.0125 * Math.min(1, speedRatio) - (p.nitroSpeedBlend || 0) * 0.018
+    ? -0.0165 * Math.min(1.15, speedRatio) - (p.nitroSpeedBlend || 0) * 0.022
     : 0;
   const pitchOffset =
     sprintHeadNod +
@@ -1781,9 +1781,11 @@ export function getSprintCameraMotion(
     vaultPitch +
     slidePitch +
     slideRecoveryPitch;
-  // Counter-phase shoulder roll coupled with subtle heel-strike torque impulse
+  // Counter-phase shoulder roll coupled with subtle heel-strike torque impulse & speed cadence
   const rollOffset =
-    (cosStride * 0.031 + sinStride * footPlantStrike * 0.0095) * strideAmp +
+    (cosStride * (0.031 + Math.min(1, speedRatio) * 0.014) +
+      sinStride * footPlantStrike * 0.0115) *
+      strideAmp +
     airRoll +
     slideRoll +
     vaultRoll;

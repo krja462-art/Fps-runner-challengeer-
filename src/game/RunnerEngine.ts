@@ -721,7 +721,7 @@ export class RunnerEngine {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.07;
+    this.renderer.toneMappingExposure = 1.12;
     const baseOptimalDpr = resolveOptimalDpr(
       this.graphicsQuality,
       window.devicePixelRatio || 1,
@@ -753,7 +753,7 @@ export class RunnerEngine {
 
     // Cinema 35mm HD first-person camera framing (58° portrait / 62° landscape + 0.22 near plane for razor-sharp depth precision)
     const initialFov = width < height ? 58 : 62;
-    this.camera = new THREE.PerspectiveCamera(initialFov, width / height, 0.22, this.isMobileDevice ? 380 : 460);
+    this.camera = new THREE.PerspectiveCamera(initialFov, width / height, 0.25, this.isMobileDevice ? 380 : 460);
     this.camera.position.set(0, 2.2, 0);
     this.scene.add(this.camera);
 
@@ -4684,7 +4684,7 @@ export class RunnerEngine {
               1,
             );
             const nitroBlend = p.nitroSpeedBlend || 0;
-            const swingAmp = 0.60 + driveRatio * 0.28 + nitroBlend * 0.16;
+            const swingAmp = 0.62 + driveRatio * 0.34 + nitroBlend * 0.18;
             const landBrace = Math.min(1, p.landingImpulse * 1.15);
             const slidePush = Math.min(1, p.slideRecoveryTimer / 0.28);
             const footStrikeDip = Math.pow(Math.abs(swing), 1.75) * (0.028 + driveRatio * 0.012);
@@ -4856,15 +4856,15 @@ export class RunnerEngine {
         const rollAlpha = 1 - Math.exp(-13.5 * dt);
         const isSprintingGround = p.alive && p.isGrounded && !p.isSliding && p.hoverboardTimer <= 0;
         const strideYawLook = isSprintingGround
-          ? Math.cos(p.bobPhase * 0.5) * (0.14 + Math.min(1, speedRatio) * 0.08)
+          ? Math.cos(p.bobPhase * 0.5) * (0.14 + Math.min(1, speedRatio) * 0.11)
           : 0;
         const targetLookX =
           p.x * 0.94 +
           camMotion.offsetX * 0.28 +
           strideYawLook +
           (laneToX(p.targetLane) - p.x) * 0.16;
-        const speedHorizonDip = speedRatio * 0.085;
-        const targetLookY = eyeY * 0.97 - 0.012 - speedHorizonDip + camMotion.pitchOffset * 6.2;
+        const speedHorizonDip = speedRatio * 0.105;
+        const targetLookY = eyeY * 0.97 - 0.012 - speedHorizonDip + camMotion.pitchOffset * 6.4;
         const targetRoll = p.cameraRoll + camMotion.rollOffset + camMotion.shakeRoll;
 
         this.camSmoothLookX += (targetLookX - this.camSmoothLookX) * lookAlphaX;
@@ -4873,8 +4873,8 @@ export class RunnerEngine {
 
         // Forward athletic chest-lean pushes camera slightly downrange at high speed for visceral forward rush
         const forwardLeanZ =
-          (isSprintingGround ? -0.10 * Math.min(1.2, speedRatio) : 0) -
-          (p.nitroSpeedBlend || 0) * 0.12;
+          (isSprintingGround ? -0.14 * Math.min(1.25, speedRatio) : 0) -
+          (p.nitroSpeedBlend || 0) * 0.15;
         const lookAheadDist = 24.5 + speedRatio * 9.0;
         this.camera.position.set(
           p.x + camMotion.offsetX + camMotion.shakeX + impactX + buffetX,
@@ -4902,7 +4902,7 @@ export class RunnerEngine {
           : airHeightRatio * 3.1 + takeoffFovSnap - Math.min(1, p.landingImpulse) * 1.5;
         const targetFov =
           baseFov +
-          fovHighSpeedRatio * (isPortraitView ? 11.4 : 13.6) +
+          fovHighSpeedRatio * (isPortraitView ? 12.8 : 15.2) +
           (p.hoverboardTimer > 0 ? 2.8 : 0) +
           slideFovPulse +
           jumpFovBreath +

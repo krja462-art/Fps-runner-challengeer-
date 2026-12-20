@@ -995,6 +995,31 @@ export function purchaseOrEquipAvatar(
   };
 }
 
+export function unequipAvatarToGoogle(
+  save: PersistentSaveData,
+  googlePhotoUrl?: string | null,
+): { save: PersistentSaveData; usedGooglePhoto: boolean } {
+  const cleanPhoto = sanitizePhotoUrl(googlePhotoUrl || save.photoUrl);
+  if (cleanPhoto) {
+    return {
+      save: {
+        ...save,
+        photoUrl: cleanPhoto,
+        avatarSource: 'google',
+      },
+      usedGooglePhoto: true,
+    };
+  }
+  return {
+    save: {
+      ...save,
+      equippedAvatarId: DEFAULT_AVATAR_ID,
+      avatarSource: 'preset',
+    },
+    usedGooglePhoto: false,
+  };
+}
+
 export function purchaseOrEquipAvatarFrame(
   save: PersistentSaveData,
   frameId: string,

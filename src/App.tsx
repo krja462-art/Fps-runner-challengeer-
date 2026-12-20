@@ -114,6 +114,7 @@ import {
   purchaseOrEquipAvatar,
   purchaseOrEquipAvatarFrame,
   purchaseUpgrade,
+  unequipAvatarToGoogle,
   recordRunOutcome,
   recordSquadMatchResult,
   resetGameSettings,
@@ -1948,6 +1949,14 @@ export default function App() {
     [applyLiveAvatarFrameSync, updateSave],
   );
 
+  const handleUnequipAvatar = useCallback(() => {
+    const res = unequipAvatarToGoogle(saveRef.current, authUser?.photoURL || auth.currentUser?.photoURL);
+    soundEngine.playCoin(1);
+    updateSave(res.save);
+    applyLiveAvatarFrameSync(res.save);
+    return { usedGooglePhoto: res.usedGooglePhoto };
+  }, [applyLiveAvatarFrameSync, authUser?.photoURL, updateSave]);
+
   const handleBuyOrEquipAvatarFrame = useCallback(
     (frameId: string) => {
       const res = purchaseOrEquipAvatarFrame(saveRef.current, frameId);
@@ -3072,8 +3081,10 @@ export default function App() {
       {showShop && (
         <ShopModal
           save={save}
+          googlePhotoUrl={sanitizePhotoUrl(save.photoUrl || authUser?.photoURL)}
           onUpgrade={handleUpgrade}
           onBuyOrEquipAvatar={handleBuyOrEquipAvatar}
+          onUnequipAvatar={handleUnequipAvatar}
           onBuyOrEquipAvatarFrame={handleBuyOrEquipAvatarFrame}
           onClaimDailyMission={handleClaimDailyMission}
           onClaimAchievement={handleClaimAchievement}
