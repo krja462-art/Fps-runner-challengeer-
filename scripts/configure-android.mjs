@@ -30,20 +30,36 @@ if (!fs.existsSync(androidDir)) {
   process.exit(1);
 }
 
-function hasImageMagickConvert() {
+function detectImageMagickCommand() {
+  for (const cmd of ['convert', 'magick']) {
+    try {
+      execFileSync(cmd, ['-version'], { stdio: 'ignore' });
+      return cmd;
+    } catch {
+      // Try next command
+    }
+  }
+  return null;
+}
+
+function isPngFile(filePath) {
   try {
-    execFileSync('convert', ['-version'], { stdio: 'ignore' });
-    return true;
+    if (!fs.existsSync(filePath)) return false;
+    const fd = fs.openSync(filePath, 'r');
+    const buf = Buffer.alloc(8);
+    fs.readSync(fd, buf, 0, 8, 0);
+    fs.closeSync(fd);
+    return buf.equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
   } catch {
     return false;
   }
 }
 
-function writeResizedPng(src, dest, sizePx, canResize) {
-  if (canResize) {
+function writeResizedPng(src, dest, sizePx, imCmd) {
+  if (imCmd) {
     try {
       execFileSync(
-        'convert',
+        imCmd,
         [src, '-resize', `${sizePx}x${sizePx}!`, '-strip', `PNG32:${dest}`],
         { stdio: 'ignore' },
       );
@@ -52,16 +68,18 @@ function writeResizedPng(src, dest, sizePx, canResize) {
       // Fallback to direct copy below
     }
   }
-  fs.copyFileSync(src, dest);
+  if (isPngFile(src)) {
+    fs.copyFileSync(src, dest);
+  }
 }
 
-function writeAdaptiveForegroundPng(src, dest, canvasSizePx, canResize) {
-  if (canResize) {
+function writeAdaptiveForegroundPng(src, dest, canvasSizePx, imCmd) {
+  if (imCmd) {
     try {
       // Keep artwork cleanly inside Android's 66% adaptive icon safe zone so circles/squircles never crop the RGM emblem
       const innerPx = Math.max(32, Math.round(canvasSizePx * 0.68));
       execFileSync(
-        'convert',
+        imCmd,
         [
           src,
           '-resize',
@@ -82,14 +100,16 @@ function writeAdaptiveForegroundPng(src, dest, canvasSizePx, canResize) {
       // Fallback to direct copy below
     }
   }
-  fs.copyFileSync(src, dest);
+  if (isPngFile(src)) {
+    fs.copyFileSync(src, dest);
+  }
 }
 
-function writeSplashPng(src, dest, widthPx, heightPx, canResize) {
-  if (canResize) {
+function writeSplashPng(src, dest, widthPx, heightPx, imCmd) {
+  if (imCmd) {
     try {
       execFileSync(
-        'convert',
+        imCmd,
         [
           src,
           '-resize',
@@ -105,13 +125,19 @@ function writeSplashPng(src, dest, widthPx, heightPx, canResize) {
       );
       return;
     } catch {
-      // Fallback to direct copy below
+      // Fallback to safe PNG copy below
     }
   }
-  fs.copyFileSync(src, dest);
+  // Never copy a JPEG (e.g. intro_splash.jpg) onto a .png path — AAPT2 rejects mismatched PNG signatures
+  if (isPngFile(src)) {
+    fs.copyFileSync(src, dest);
+  } else if (!isPngFile(dest) && isPngFile(sourceIconPath)) {
+    fs.copyFileSync(sourceIconPath, dest);
+  }
 }
 
-const canResize = hasImageMagickConvert();
+const imCmd = detectImageMagickCommand();
+const canResize = Boolean(imCmd);
 
 // 1. Apply custom RGM App Icon across all Android mipmap launcher folders (safe-zone adaptive + round + legacy)
 if (fs.existsSync(sourceIconPath)) {
@@ -126,18 +152,18 @@ if (fs.existsSync(sourceIconPath)) {
   for (const { density, iconSize, fgSize } of mipmapSpecs) {
     const targetDir = path.join(resDir, density);
     fs.mkdirSync(targetDir, { recursive: true });
-    writeResizedPng(sourceIconPath, path.join(targetDir, 'ic_launcher.png'), iconSize, canResize);
+    writeResizedPng(sourceIconPath, path.join(targetDir, 'ic_launcher.png'), iconSize, imCmd);
     writeResizedPng(
       sourceIconPath,
       path.join(targetDir, 'ic_launcher_round.png'),
       iconSize,
-      canResize,
+      imCmd,
     );
     writeAdaptiveForegroundPng(
       sourceIconPath,
       path.join(targetDir, 'ic_launcher_foreground.png'),
       fgSize,
-      canResize,
+      imCmd,
     );
   }
 
@@ -182,7 +208,7 @@ if (fs.existsSync(sourceSplashPath)) {
   for (const { dir, width, height } of splashTargets) {
     const targetDir = path.join(resDir, dir);
     fs.mkdirSync(targetDir, { recursive: true });
-    writeSplashPng(sourceSplashPath, path.join(targetDir, 'splash.png'), width, height, canResize);
+    writeSplashPng(sourceSplashPath, path.join(targetDir, 'splash.png'), width, height, imCmd);
   }
   console.log(
     `Generated custom RGM native Android splash drawables (${canResize ? 'portrait-cropped per density' : 'direct copy'}).`,
@@ -368,10 +394,10 @@ if (fs.existsSync(gradlePropsPath)) {
   if (/^org\.gradle\.jvmargs=/m.test(props)) {
     props = props.replace(
       /^org\.gradle\.jvmargs=.*$/m,
-      'org.gradle.jvmargs=-Xmx2048m -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8',
+      'org.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8',
     );
   } else {
-    props += '\norg.gradle.jvmargs=-Xmx2048m -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8\n';
+    props += '\norg.gradle.jvmargs=-Xmx2560m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8\n';
   }
   fs.writeFileSync(gradlePropsPath, props, 'utf8');
 }

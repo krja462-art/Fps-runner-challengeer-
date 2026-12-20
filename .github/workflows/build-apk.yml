@@ -7,18 +7,21 @@ on:
       - master
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: rgm-android-apk-${{ github.ref }}
   cancel-in-progress: true
 
 env:
-  GRADLE_OPTS: -Dorg.gradle.daemon=false -Xmx2048m -XX:MaxMetaspaceSize=512m
+  GRADLE_OPTS: -Dorg.gradle.daemon=false -Xmx2560m -XX:MaxMetaspaceSize=768m
 
 jobs:
   build-android-release-apk:
     name: Build Signed Uptodown Release APK (v1.4.0)
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
 
     steps:
       - name: Checkout repository
@@ -36,28 +39,39 @@ jobs:
           java-version: '21'
 
       - name: Setup Android SDK (API 36) & Accept Licenses
+        shell: bash
         run: |
+          set -eo pipefail
           SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           if [ ! -d "$SDK_DIR" ]; then
             echo "::error::Android SDK directory not found at $SDK_DIR"
             exit 1
           fi
-          echo "Using preinstalled Android SDK at: $SDK_DIR"
+          echo "Using Android SDK at: $SDK_DIR"
           echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
-          SDKMANAGER_BIN=$(find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -n 1)
+
+          SDKMANAGER_BIN=""
+          if [ -d "$SDK_DIR/cmdline-tools" ]; then
+            SDKMANAGER_BIN=$(find "$SDK_DIR/cmdline-tools" -name sdkmanager -type f 2>/dev/null | sort -V | tail -n 1 || true)
+          fi
           if [ -z "$SDKMANAGER_BIN" ]; then
             echo "Installing Android cmdline-tools..."
             mkdir -p "$SDK_DIR/cmdline-tools"
             TMP_ZIP="/tmp/cmdline-tools.zip"
             curl -fsSL "https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip" -o "$TMP_ZIP"
-            unzip -q "$TMP_ZIP" -d "$SDK_DIR/cmdline-tools"
+            rm -rf /tmp/cmdline-tools-extract
+            mkdir -p /tmp/cmdline-tools-extract
+            unzip -q "$TMP_ZIP" -d /tmp/cmdline-tools-extract
             rm -rf "$SDK_DIR/cmdline-tools/latest"
-            mv "$SDK_DIR/cmdline-tools/cmdline-tools" "$SDK_DIR/cmdline-tools/latest"
-            rm -f "$TMP_ZIP"
+            mv /tmp/cmdline-tools-extract/cmdline-tools "$SDK_DIR/cmdline-tools/latest"
+            rm -rf "$TMP_ZIP" /tmp/cmdline-tools-extract
             SDKMANAGER_BIN="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
           fi
+          chmod +x "$SDKMANAGER_BIN"
+          set +o pipefail
           yes | "$SDKMANAGER_BIN" --sdk_root="$SDK_DIR" --licenses >/dev/null 2>&1 || true
+          set -o pipefail
           "$SDKMANAGER_BIN" --sdk_root="$SDK_DIR" "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
       - name: Install dependencies
@@ -67,7 +81,7 @@ jobs:
         run: npm run lint
 
       - name: Run unit test suite
-        run: npx --yes tsx --test src/game/*.test.ts
+        run: ./node_modules/.bin/tsx --test src/game/*.test.ts
 
       - name: Build web bundle (dist)
         env:
@@ -105,12 +119,14 @@ jobs:
         run: node scripts/configure-android.mjs
 
       - name: Prepare Production Release Signing Keystore
+        shell: bash
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          set -eo pipefail
           KS_PATH="$GITHUB_WORKSPACE/rgm-release.jks"
           rm -f "$KS_PATH"
           if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
@@ -148,10 +164,18 @@ jobs:
 
       - name: Build Signed Release APK (Uptodown Ready)
         working-directory: android
-        run: ./gradlew assembleRelease --no-daemon --stacktrace --max-workers=2 -Dkotlin.compiler.execution.strategy=in-process
+        run: |
+          ./gradlew assembleRelease \
+            --no-daemon \
+            --stacktrace \
+            --max-workers=2 \
+            -Dkotlin.compiler.execution.strategy=in-process \
+            -Dorg.gradle.jvmargs="-Xmx2560m -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8"
 
       - name: Verify Release APK Signature, Zipalign & Store Metadata
+        shell: bash
         run: |
+          set -eo pipefail
           APK_PATH="android/app/build/outputs/apk/release/app-release.apk"
           if [ ! -f "$APK_PATH" ]; then
             echo "::error::Expected signed release APK not found at $APK_PATH"
@@ -159,14 +183,15 @@ jobs:
             exit 1
           fi
           SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          APKSIGNER_BIN=$(find "$SDK_DIR/build-tools" -maxdepth 2 -name apksigner | sort -V | tail -n 1)
-          ZIPALIGN_BIN=$(find "$SDK_DIR/build-tools" -maxdepth 2 -name zipalign | sort -V | tail -n 1)
+          APKSIGNER_BIN=$(find "$SDK_DIR/build-tools" -maxdepth 2 -name apksigner -type f 2>/dev/null | sort -V | tail -n 1 || true)
+          ZIPALIGN_BIN=$(find "$SDK_DIR/build-tools" -maxdepth 2 -name zipalign -type f 2>/dev/null | sort -V | tail -n 1 || true)
           if [ -z "$APKSIGNER_BIN" ]; then
             echo "::error::apksigner not found under $SDK_DIR/build-tools"
             exit 1
           fi
           if [ -n "$ZIPALIGN_BIN" ]; then
-            "$ZIPALIGN_BIN" -c -v 4 "$APK_PATH" | tail -n 5
+            "$ZIPALIGN_BIN" -c 4 "$APK_PATH"
+            echo "Zipalign 4-byte check PASSED."
           fi
           "$APKSIGNER_BIN" verify --verbose --print-certs "$APK_PATH"
           ls -lh "$APK_PATH"

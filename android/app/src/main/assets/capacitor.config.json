@@ -1,0 +1,41 @@
+{
+	"appId": "com.rgmstudio.runnerground",
+	"appName": "RGM - Runner Ground Mobile",
+	"webDir": "dist",
+	"server": {
+		"androidScheme": "https",
+		"allowNavigation": [
+			"localhost",
+			"*.firebaseapp.com",
+			"*.web.app",
+			"*.google.com",
+			"accounts.google.com",
+			"accounts.youtube.com",
+			"oauth2.googleapis.com",
+			"*.googleapis.com",
+			"*.googleusercontent.com",
+			"*.gstatic.com"
+		]
+	},
+	"android": {
+		"backgroundColor": "#060913",
+		"allowMixedContent": false,
+		"captureInput": true,
+		"webContentsDebuggingEnabled": false
+	},
+	"plugins": {
+		"StatusBar": {
+			"overlaysWebView": true,
+			"style": "DARK",
+			"backgroundColor": "#060913"
+		},
+		"SplashScreen": {
+			"launchShowDuration": 1200,
+			"backgroundColor": "#060913",
+			"showSpinner": false,
+			"androidSplashResourceName": "splash",
+			"splashFullScreen": true,
+			"splashImmersive": true
+		}
+	}
+}
