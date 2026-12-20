@@ -291,12 +291,12 @@ const CameraMotionBlurShader = {
     uVelocity: { value: new THREE.Vector2(0, 0) },
     uCenter: { value: new THREE.Vector2(0.5, 0.48) },
     uFocalRadius: { value: 0.36 },
-    uBloomStrength: { value: 0.10 },
+    uBloomStrength: { value: 0.13 },
     uGradeWarmth: { value: 0.28 },
     uGradeCyber: { value: 0.24 },
     uChromaticAberration: { value: 0.0 },
     uChromaticOffset: { value: new THREE.Vector2(0, 0) },
-    uSharpen: { value: 0.28 },
+    uSharpen: { value: 0.36 },
     uTexelSize: { value: new THREE.Vector2(1 / 1280, 1 / 720) },
   },
   vertexShader: /* glsl */ `
@@ -323,7 +323,7 @@ const CameraMotionBlurShader = {
 
     vec3 extractBright(vec3 c) {
       float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
-      float mask = smoothstep(0.86, 1.18, lum);
+      float mask = smoothstep(0.84, 1.15, lum);
       return c * mask;
     }
 
@@ -360,7 +360,7 @@ const CameraMotionBlurShader = {
         vec3 w = texture2D(tDiffuse, clamp(vUv - vec2(uTexelSize.x, 0.0), 0.001, 0.999)).rgb;
         vec3 avg = (n + s + e + w) * 0.25;
         vec3 detail = col - avg;
-        col = clamp(col + clamp(detail, -0.09, 0.09) * uSharpen, 0.0, 1.0);
+        col = clamp(col + clamp(detail, -0.11, 0.11) * uSharpen, 0.0, 1.0);
       }
 
       // Screen-space chromatic aberration RGB split during death impact shake
@@ -375,9 +375,9 @@ const CameraMotionBlurShader = {
         col = mix(col, col + vec3(0.42, 0.04, 0.14), impactGlow);
       }
 
-      // Single-pass lightweight 4-tap diagonal highlight bloom for neon signs, coins, traffic lights & lane markers
+      // Single-pass lightweight 4-tap diagonal highlight bloom for neon signs, headlights, coins & traffic lights
       if (uBloomStrength > 0.005) {
-        vec2 bOff = vec2(0.0038, 0.0064);
+        vec2 bOff = vec2(0.0040, 0.0068);
         vec3 bloom = extractBright(texture2D(tDiffuse, clamp(vUv + vec2( bOff.x,  bOff.y), 0.001, 0.999)).rgb);
         bloom += extractBright(texture2D(tDiffuse, clamp(vUv + vec2(-bOff.x,  bOff.y), 0.001, 0.999)).rgb);
         bloom += extractBright(texture2D(tDiffuse, clamp(vUv + vec2( bOff.x, -bOff.y), 0.001, 0.999)).rgb);
@@ -385,16 +385,17 @@ const CameraMotionBlurShader = {
         col += (bloom * 0.25) * uBloomStrength;
       }
 
-      // Filmic cinema contrast & balanced warm-highlight / cool-shadow grading (zero daylight overexposure)
+      // Filmic cinema contrast, subtle mid-tone vibrance & warm-highlight / cool-shadow grading
       float lum = dot(col, vec3(0.2126, 0.7152, 0.0722));
-      vec3 warmTint = vec3(1.02, 1.004, 0.978);
-      vec3 cyberTint = mix(vec3(0.96, 1.006, 1.048), vec3(1.022, 0.992, 1.028), smoothstep(0.48, 0.92, lum));
-      vec3 grade = mix(vec3(1.0), warmTint, uGradeWarmth * 0.44) * mix(vec3(1.0), cyberTint, uGradeCyber * 0.40);
-      col = (col - 0.5) * 1.038 + 0.5;
+      vec3 warmTint = vec3(1.028, 1.006, 0.972);
+      vec3 cyberTint = mix(vec3(0.948, 1.008, 1.056), vec3(1.028, 0.994, 1.024), smoothstep(0.46, 0.90, lum));
+      vec3 grade = mix(vec3(1.0), warmTint, uGradeWarmth * 0.48) * mix(vec3(1.0), cyberTint, uGradeCyber * 0.44);
+      col = mix(vec3(lum), col, 1.06);
+      col = (col - 0.5) * 1.072 + 0.5;
       col *= grade;
 
       // Subtle cinema-lens edge vignette framing the 3-lane highway
-      float vig = 1.0 - smoothstep(0.60, 1.15, r) * 0.115;
+      float vig = 1.0 - smoothstep(0.58, 1.14, r) * 0.145;
       col = clamp(col * vig, 0.0, 1.0);
 
       gl_FragColor = vec4(col, centerSample.a);
@@ -760,7 +761,7 @@ export class RunnerEngine {
     // Balanced studio PBR environment map (crisp metallic car & architectural glass reflections)
     const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 1.08;
+    this.scene.environmentIntensity = 1.22;
     pmremGenerator.dispose();
 
     // Warm golden dusk sunlight key light + cool sky / urban ground HemisphereLight fill
@@ -776,7 +777,7 @@ export class RunnerEngine {
     this.dirLight.castShadow = !this.isSoftwareGl && !this.isMobileDevice;
     const shadowMapDim = this.graphicsQuality === 'high' ? 2048 : 1024;
     this.dirLight.shadow.mapSize.set(shadowMapDim, shadowMapDim);
-    this.dirLight.shadow.radius = 2.5;
+    this.dirLight.shadow.radius = 2.0;
     this.dirLight.shadow.camera.near = 2;
     this.dirLight.shadow.camera.far = 96;
     const d = 22;
@@ -784,8 +785,8 @@ export class RunnerEngine {
     this.dirLight.shadow.camera.right = d;
     this.dirLight.shadow.camera.top = d;
     this.dirLight.shadow.camera.bottom = -d;
-    this.dirLight.shadow.bias = -0.0004;
-    this.dirLight.shadow.normalBias = 0.018;
+    this.dirLight.shadow.bias = -0.0003;
+    this.dirLight.shadow.normalBias = 0.016;
     this.scene.add(this.dirLight);
     this.scene.add(this.dirLight.target);
 
@@ -4951,9 +4952,13 @@ export class RunnerEngine {
           this.motionBlurPass.uniforms.uFocalRadius.value = blurParams.focalRadius;
           const isNight = this.currentActiveTimeOfDay === 'night';
           const isEvening = this.currentActiveTimeOfDay === 'evening';
-          this.motionBlurPass.uniforms.uBloomStrength.value = 0.08;
-          this.motionBlurPass.uniforms.uGradeWarmth.value = isEvening ? 0.42 : isNight ? 0.08 : 0.18;
-          this.motionBlurPass.uniforms.uGradeCyber.value = isNight ? 0.54 : isEvening ? 0.24 : 0.12;
+          this.motionBlurPass.uniforms.uBloomStrength.value = isNight
+            ? 0.16
+            : isEvening
+              ? 0.14
+              : 0.11;
+          this.motionBlurPass.uniforms.uGradeWarmth.value = isEvening ? 0.44 : isNight ? 0.10 : 0.22;
+          this.motionBlurPass.uniforms.uGradeCyber.value = isNight ? 0.56 : isEvening ? 0.28 : 0.16;
           this.motionBlurPass.uniforms.uChromaticAberration.value = 0;
           this.motionBlurPass.uniforms.uChromaticOffset.value.set(0, 0);
         }
@@ -5489,7 +5494,8 @@ export class RunnerEngine {
     // 4. PBR Studio Environment Intensity
     const currentEnvInt =
       typeof this.scene.environmentIntensity === 'number' ? this.scene.environmentIntensity : 1.0;
-    const targetEnvInt = skyTheme ? skyTheme.environmentIntensity : preset.environmentIntensity;
+    const baseEnvInt = skyTheme ? skyTheme.environmentIntensity : preset.environmentIntensity;
+    const targetEnvInt = Math.min(1.42, baseEnvInt + 0.14);
     this.scene.environmentIntensity =
       currentEnvInt + (targetEnvInt - currentEnvInt) * alpha;
 

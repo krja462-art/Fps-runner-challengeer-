@@ -58,11 +58,11 @@ test('LiveVoiceChatController manages speaker toggle, solo fallback, status labe
   assert.equal(controller.toggleSpeaker(), true);
   assert.equal(controller.getState().speakerEnabled, true);
 
-  // Turning mic on in Node (no navigator.mediaDevices) degrades gracefully without throwing
+  // Turning mic on in AI / solo session (hasOnlineOpponent === false) is safely ignored without opening microphone
   const micResult = await controller.toggleMic();
   assert.equal(micResult, false);
-  assert.equal(controller.getState().status, 'unsupported');
-  assert.equal(getVoiceStatusLabel(controller.getState()), 'VOICE N/A');
+  assert.equal(controller.getState().micEnabled, false);
+  assert.equal(controller.getState().status, 'solo_ready');
 
   // Status labels reflect live connected voice combinations cleanly
   assert.equal(

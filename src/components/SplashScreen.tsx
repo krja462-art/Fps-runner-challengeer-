@@ -329,6 +329,10 @@ export function SplashScreen({
           </>
         ) : (
           <>
+            <div className="flex items-center justify-center gap-1.5 text-[10px] font-black uppercase tracking-[0.18em] text-cyan-200/90 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+              <span>RGM Official · Cloud Sync · 1v1 Voice</span>
+            </div>
             <p className="text-[11px] sm:text-xs font-bold uppercase tracking-[0.16em] text-slate-200 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
               {t.prompt}
             </p>
@@ -414,7 +418,7 @@ export function SplashScreen({
         <div className="pt-1 text-[10px] sm:text-[11px] leading-snug text-slate-400">
           <p>{t.terms}</p>
           <p className="mt-0.5 font-bold tracking-wider uppercase text-slate-500">
-            v1.3.0 - RGM STUDIO
+            v1.4.0 - RGM STUDIO
           </p>
         </div>
       </footer>

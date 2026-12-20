@@ -66,6 +66,8 @@ const DEFAULT_SIGNALING_TRANSPORT: VoiceSignalingTransport = {
 const RTC_ICE_SERVERS: RTCIceServer[] = [
   { urls: 'stun:stun.l.google.com:19302' },
   { urls: 'stun:stun1.l.google.com:19302' },
+  { urls: 'stun:stun2.l.google.com:19302' },
+  { urls: 'stun:stun3.l.google.com:19302' },
 ];
 
 /**
@@ -227,7 +229,10 @@ export class LiveVoiceChatController {
   }
 
   private setupPeerConnection(matchId: string, localUid: string, peerUid: string): void {
-    const pc = new RTCPeerConnection({ iceServers: RTC_ICE_SERVERS });
+    const pc = new RTCPeerConnection({
+      iceServers: RTC_ICE_SERVERS,
+      iceCandidatePoolSize: 4,
+    });
     this.pc = pc;
 
     // Attach existing mic stream if user already enabled mic, otherwise add recvonly audio transceiver
@@ -265,6 +270,24 @@ export class LiveVoiceChatController {
         this.emit({ status: 'connected', errorMessage: null });
       } else if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
         this.emit({ status: 'connecting', remoteSpeaking: false });
+        if (pc.connectionState === 'failed' && typeof pc.restartIce === 'function') {
+          try {
+            pc.restartIce();
+          } catch {
+            // Non-fatal ICE restart fallback
+          }
+        }
+      }
+    };
+
+    pc.oniceconnectionstatechange = () => {
+      if (this.disposed) return;
+      if (pc.iceConnectionState === 'failed' && typeof pc.restartIce === 'function') {
+        try {
+          pc.restartIce();
+        } catch {
+          // Ignore ICE restart error
+        }
       }
     };
 
@@ -328,6 +351,16 @@ export class LiveVoiceChatController {
       try {
         if (sig.type === 'offer' && sig.sdp) {
           this.emit({ remoteMicEnabled: sig.micEnabled });
+          const isPolite = Boolean(
+            this.localUid && this.peerUid && !shouldInitiateVoiceOffer(this.localUid, this.peerUid),
+          );
+          if (pc.signalingState === 'have-local-offer') {
+            if (!isPolite) {
+              // Impolite peer keeps its offer; polite peer rolls back cleanly to avoid SDP glare crashes
+              continue;
+            }
+            await pc.setLocalDescription({ type: 'rollback' });
+          }
           await pc.setRemoteDescription({ type: 'offer', sdp: sig.sdp });
           await this.flushPendingIceCandidates(pc);
           const answer = await pc.createAnswer();
@@ -419,7 +452,12 @@ export class LiveVoiceChatController {
       return false;
     }
 
-    // Turning mic ON
+    // Turning mic ON — refuse capture outside live human-vs-human matches (e.g. AI opponents / solo)
+    if (!this.state.hasOnlineOpponent) {
+      this.emit({ micEnabled: false, localSpeaking: false });
+      return false;
+    }
+
     if (
       typeof navigator === 'undefined' ||
       !navigator.mediaDevices ||

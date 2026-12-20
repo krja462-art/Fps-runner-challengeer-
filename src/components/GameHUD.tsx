@@ -237,7 +237,10 @@ export const GameHUD = React.memo(function GameHUD({
           ? 'from-cyan-400 via-sky-300 to-amber-300'
           : 'from-sky-500 via-cyan-300 to-teal-200';
   const showImpactFlash = hitFlash === 'death' || hitFlash === 'red';
-  const voiceStatusLabel = getVoiceStatusLabel(voiceState);
+  const hasLiveHumanOpponent =
+    Boolean(voiceState.hasOnlineOpponent) &&
+    oppSummary.members.some((m) => !m.isLocalPlayer && !m.isAi);
+  const voiceStatusLabel = hasLiveHumanOpponent ? getVoiceStatusLabel(voiceState) : null;
 
   // Responsive HUD pulse state for Coin Collection & Combo Multiplier Activations
   const [coinPulseSeq, setCoinPulseSeq] = useState(0);
@@ -736,40 +739,42 @@ export const GameHUD = React.memo(function GameHUD({
               onTouchStart={(e) => e.stopPropagation()}
             >
               <div className="flex items-center justify-center gap-1.5 sm:gap-2">
-                {/* Left of Pause: Live Microphone Toggle (ON / OFF) */}
-                <button
-                  type="button"
-                  tabIndex={-1}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    e.currentTarget.blur();
-                    onToggleVoiceMic?.();
-                  }}
-                  aria-label={
-                    voiceState.micEnabled
-                      ? 'Turn Off Live Microphone'
-                      : 'Turn On Live Microphone'
-                  }
-                  aria-pressed={voiceState.micEnabled}
-                  data-testid="hud-voice-mic-btn"
-                  className={`relative flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-xl border cursor-pointer shadow-[0_6px_18px_rgba(0,0,0,0.75)] transition-all ${
-                    voiceState.micEnabled
-                      ? 'bg-emerald-500/25 hover:bg-emerald-500/35 border-emerald-400 text-emerald-200 shadow-[0_0_16px_rgba(16,185,129,0.45)]'
-                      : 'bg-[#07132b]/94 hover:bg-[#13254c]/95 border-slate-500/80 hover:border-cyan-300 text-slate-300'
-                  }`}
-                >
-                  {voiceState.micEnabled ? (
-                    <Mic className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-300" />
-                  ) : (
-                    <MicOff className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-rose-400" />
-                  )}
-                  {voiceState.localSpeaking && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.95)]"
-                    />
-                  )}
-                </button>
+                {/* Left of Pause: Live Microphone Toggle — active ONLY when matched with a live human opponent */}
+                {hasLiveHumanOpponent && (
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      e.currentTarget.blur();
+                      onToggleVoiceMic?.();
+                    }}
+                    aria-label={
+                      voiceState.micEnabled
+                        ? 'Turn Off Live Microphone'
+                        : 'Turn On Live Microphone'
+                    }
+                    aria-pressed={voiceState.micEnabled}
+                    data-testid="hud-voice-mic-btn"
+                    className={`relative flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-xl border cursor-pointer shadow-[0_6px_18px_rgba(0,0,0,0.75)] transition-all ${
+                      voiceState.micEnabled
+                        ? 'bg-emerald-500/25 hover:bg-emerald-500/35 border-emerald-400 text-emerald-200 shadow-[0_0_16px_rgba(16,185,129,0.45)]'
+                        : 'bg-[#07132b]/94 hover:bg-[#13254c]/95 border-slate-500/80 hover:border-cyan-300 text-slate-300'
+                    }`}
+                  >
+                    {voiceState.micEnabled ? (
+                      <Mic className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-300" />
+                    ) : (
+                      <MicOff className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-rose-400" />
+                    )}
+                    {voiceState.localSpeaking && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.95)]"
+                      />
+                    )}
+                  </button>
+                )}
 
                 {/* Center: Pause Button */}
                 <button
@@ -790,40 +795,42 @@ export const GameHUD = React.memo(function GameHUD({
                   </span>
                 </button>
 
-                {/* Right of Pause: Opponent Voice Speaker / Volume Toggle (ON / OFF) */}
-                <button
-                  type="button"
-                  tabIndex={-1}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    e.currentTarget.blur();
-                    onToggleVoiceSpeaker?.();
-                  }}
-                  aria-label={
-                    voiceState.speakerEnabled
-                      ? 'Mute Live Voice Speaker'
-                      : 'Enable Live Voice Speaker'
-                  }
-                  aria-pressed={voiceState.speakerEnabled}
-                  data-testid="hud-voice-speaker-btn"
-                  className={`relative flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-xl border cursor-pointer shadow-[0_6px_18px_rgba(0,0,0,0.75)] transition-all ${
-                    voiceState.speakerEnabled
-                      ? 'bg-cyan-500/22 hover:bg-cyan-500/32 border-cyan-300/85 text-cyan-200 shadow-[0_0_14px_rgba(34,211,238,0.35)]'
-                      : 'bg-[#07132b]/94 hover:bg-[#13254c]/95 border-rose-400/75 text-rose-300'
-                  }`}
-                >
-                  {voiceState.speakerEnabled ? (
-                    <Volume2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-cyan-300" />
-                  ) : (
-                    <VolumeX className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-rose-400" />
-                  )}
-                  {voiceState.remoteSpeaking && voiceState.speakerEnabled && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-cyan-300 shadow-[0_0_8px_rgba(34,211,238,0.95)]"
-                    />
-                  )}
-                </button>
+                {/* Right of Pause: Opponent Voice Speaker Toggle — active ONLY when matched with a live human opponent */}
+                {hasLiveHumanOpponent && (
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      e.currentTarget.blur();
+                      onToggleVoiceSpeaker?.();
+                    }}
+                    aria-label={
+                      voiceState.speakerEnabled
+                        ? 'Mute Live Voice Speaker'
+                        : 'Enable Live Voice Speaker'
+                    }
+                    aria-pressed={voiceState.speakerEnabled}
+                    data-testid="hud-voice-speaker-btn"
+                    className={`relative flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-xl border cursor-pointer shadow-[0_6px_18px_rgba(0,0,0,0.75)] transition-all ${
+                      voiceState.speakerEnabled
+                        ? 'bg-cyan-500/22 hover:bg-cyan-500/32 border-cyan-300/85 text-cyan-200 shadow-[0_0_14px_rgba(34,211,238,0.35)]'
+                        : 'bg-[#07132b]/94 hover:bg-[#13254c]/95 border-rose-400/75 text-rose-300'
+                    }`}
+                  >
+                    {voiceState.speakerEnabled ? (
+                      <Volume2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-cyan-300" />
+                    ) : (
+                      <VolumeX className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-rose-400" />
+                    )}
+                    {voiceState.remoteSpeaking && voiceState.speakerEnabled && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-cyan-300 shadow-[0_0_8px_rgba(34,211,238,0.95)]"
+                      />
+                    )}
+                  </button>
+                )}
               </div>
 
               {voiceStatusLabel && (
