@@ -36,6 +36,7 @@ export interface CrazyGamesRawSDK {
   };
   ad?: {
     requestAd: (type: 'midgame' | 'rewarded', callbacks: CrazyGamesAdCallbacks) => void;
+    hasAdblock?: () => Promise<boolean>;
   };
   data?: {
     getItem: (key: string) => string | null;
@@ -66,8 +67,9 @@ declare global {
   }
 }
 
-export const MIDGAME_MATCH_CADENCE = 2;
+export const MIDGAME_MATCH_CADENCE = 1;
 export const CRAZYGAMES_INIT_TIMEOUT_MS = 6000;
+const CRAZYGAMES_SCRIPT_WAIT_MS = 3000;
 const CRAZYGAMES_AD_SAFETY_TIMEOUT_MS = 90000;
 
 let sdkInitPromise: Promise<boolean> | null = null;
@@ -184,16 +186,35 @@ export function isCrazyGamesAdInFlight(): boolean {
   return adInFlight;
 }
 
+async function waitForCrazyGamesSdk(timeoutMs: number): Promise<CrazyGamesRawSDK | undefined> {
+  const existing = getRawSdk();
+  if (existing) return existing;
+  if (customSdkProviderForTest || typeof window === 'undefined' || typeof document === 'undefined') {
+    return undefined;
+  }
+  // Only poll when the CrazyGames SDK script tag is actually present in the document
+  const hasScriptTag = Boolean(document.querySelector('script[src*="crazygames-sdk"]'));
+  if (!hasScriptTag) return undefined;
+
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    const sdk = getRawSdk();
+    if (sdk) return sdk;
+  }
+  return getRawSdk();
+}
+
 /**
  * Safely initializes the CrazyGames HTML5 SDK v3.
  * Never throws or blocks startup when running outside CrazyGames (offline / standalone / adblock).
  */
 export async function initializeCrazyGames(): Promise<boolean> {
-  if (sdkInitialized) return sdkEnvironment !== 'disabled';
+  if (sdkInitialized && sdkEnvironment !== 'disabled') return true;
   if (sdkInitPromise) return sdkInitPromise;
 
   sdkInitPromise = (async () => {
-    const sdk = getRawSdk();
+    const sdk = await waitForCrazyGamesSdk(CRAZYGAMES_SCRIPT_WAIT_MS);
     if (!sdk || typeof sdk.init !== 'function') {
       sdkInitialized = false;
       sdkEnvironment = 'disabled';
@@ -216,6 +237,7 @@ export async function initializeCrazyGames(): Promise<boolean> {
         settingsListenerBound = (updated) => applySdkSettings(updated);
         sdk.game.addSettingsChangeListener(settingsListenerBound);
       }
+      console.info(`[CrazyGames SDK] ready (env=${sdkEnvironment})`);
       return true;
     } catch (err) {
       console.warn('CrazyGames SDK init skipped:', err);
@@ -525,20 +547,24 @@ function runCrazyGamesAd(type: 'midgame' | 'rewarded'): Promise<CrazyGamesAdOutc
     }, CRAZYGAMES_AD_SAFETY_TIMEOUT_MS);
 
     try {
+      console.info(`[CrazyGames SDK] requesting ${type} ad (env=${sdkEnvironment})`);
       sdk.ad.requestAd(type, {
         adStarted: () => {
+          console.info(`[CrazyGames SDK] ${type} adStarted`);
           // CrazyGames mandatory rule: mute audio & pause gameplay during every ad
           cgGameplayStop();
           hooks.onAdPause?.(true);
           hooks.onPlatformMuteChange?.(true);
         },
         adFinished: () => {
+          console.info(`[CrazyGames SDK] ${type} adFinished`);
           finish({
             status: type === 'rewarded' ? 'rewarded' : 'shown',
             provider: 'crazygames',
           });
         },
         adError: (error) => {
+          console.info(`[CrazyGames SDK] ${type} adError`, error);
           finish({
             status: 'error',
             provider: 'crazygames',

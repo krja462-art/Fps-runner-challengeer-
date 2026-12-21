@@ -1771,7 +1771,7 @@ export default function App() {
         } else {
           const localRoom = guestInviteRooms[code];
           if (!localRoom) {
-            setChatError(`Sign in with Google to join live room ${code}.`);
+            setChatError(`Room ${code} loaded — sign in with Google for live cross-device PvP, or tap Start 1v1 Duel.`);
             return;
           }
           if (localRoom.status !== 'waiting' || Date.now() - localRoom.createdAtMs >= INVITE_ROOM_TTL_MS) {
@@ -2501,6 +2501,9 @@ export default function App() {
     }
   }, [gameState]);
 
+  const createInviteRef = useRef(handleCreate1v1Invite);
+  createInviteRef.current = handleCreate1v1Invite;
+
   useEffect(() => {
     setCrazyGamesLifecycleHooks({
       onPlatformMuteChange: (platformMuted) => {
@@ -2550,9 +2553,10 @@ export default function App() {
       if (urlOrSdkRoomId) {
         launchInviteRoom(urlOrSdkRoomId);
       } else if (isCrazyGamesInstantMultiplayer()) {
-        // CrazyGames requirement: Instant Multiplayer launches straight into a private lobby
+        // CrazyGames requirement: Instant Multiplayer launches straight into a hosted private lobby with Invite button
         setPrivateLobbyAutoOpen(true);
         setGameState('matchmaking');
+        void createInviteRef.current('world');
       }
 
       removeJoinRoomListener = addCrazyGamesJoinRoomListener((params) => {
@@ -3248,6 +3252,7 @@ export default function App() {
           onBuyOrEquipAvatarFrame={handleBuyOrEquipAvatarFrame}
           onClaimDailyMission={handleClaimDailyMission}
           onClaimAchievement={handleClaimAchievement}
+          onWatchAdCoins={handleWatchAdCoins}
           onClose={() => setShowShop(false)}
         />
       )}

@@ -166,7 +166,7 @@ test('CrazyGames rewarded ad mutes audio during ad, rewards only on adFinished, 
   assert.deepEqual(muteStates, [true, false]);
   assert.deepEqual(pauseStates, [true, false]);
 
-  // Midgame cadence skips before reaching threshold
+  // Midgame ad fires reliably on completed match cadence (1 = QA-ready; CrazyGames backend rate-limits production)
   shouldError = false;
   for (let i = 0; i < MIDGAME_MATCH_CADENCE - 1; i++) {
     const skipped = await maybeShowCrazyGamesMidgameAd();
@@ -174,6 +174,7 @@ test('CrazyGames rewarded ad mutes audio during ad, rewards only on adFinished, 
   }
   const shown = await maybeShowCrazyGamesMidgameAd();
   assert.equal(shown.status, 'shown');
+  assert.equal(shown.provider, 'crazygames');
 });
 
 test('CrazyGames multiplayer invite APIs support instant multiplayer, invite links, invite button, and joinRoom listener', async () => {

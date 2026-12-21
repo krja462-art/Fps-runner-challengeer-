@@ -296,7 +296,7 @@ const CameraMotionBlurShader = {
     uGradeCyber: { value: 0.24 },
     uChromaticAberration: { value: 0.0 },
     uChromaticOffset: { value: new THREE.Vector2(0, 0) },
-    uSharpen: { value: 0.36 },
+    uSharpen: { value: 0.48 },
     uTexelSize: { value: new THREE.Vector2(1 / 1280, 1 / 720) },
   },
   vertexShader: /* glsl */ `
@@ -341,26 +341,27 @@ const CameraMotionBlurShader = {
       vec2 camStreak = uVelocity * (0.28 + peripheralMask * 0.72);
 
       vec3 col = centerSample.rgb;
-      if (effectiveStrength >= 0.0004 || length(camStreak) >= 0.0004) {
+      if (effectiveStrength >= 0.0008 || length(camStreak) >= 0.0008) {
         vec2 radialDir = r > 0.0001 ? (toEdge / r) : vec2(0.0);
-        vec2 blurVec = radialDir * effectiveStrength + camStreak;
-        vec3 accum = col * 0.34;
-        accum += texture2D(tDiffuse, clamp(vUv - blurVec * 0.28, 0.001, 0.999)).rgb * 0.16;
-        accum += texture2D(tDiffuse, clamp(vUv - blurVec * 0.58, 0.001, 0.999)).rgb * 0.13;
-        accum += texture2D(tDiffuse, clamp(vUv - blurVec * 0.92, 0.001, 0.999)).rgb * 0.09;
-        accum += texture2D(tDiffuse, clamp(vUv + blurVec * 0.28, 0.001, 0.999)).rgb * 0.12;
-        accum += texture2D(tDiffuse, clamp(vUv + blurVec * 0.58, 0.001, 0.999)).rgb * 0.09;
-        accum += texture2D(tDiffuse, clamp(vUv + blurVec * 0.92, 0.001, 0.999)).rgb * 0.07;
+        // Ultra-lightweight peripheral-only speed streak keeps buildings & billboards HD readable
+        vec2 blurVec = (radialDir * effectiveStrength + camStreak) * 0.42;
+        vec3 accum = col * 0.56;
+        accum += texture2D(tDiffuse, clamp(vUv - blurVec * 0.42, 0.001, 0.999)).rgb * 0.14;
+        accum += texture2D(tDiffuse, clamp(vUv - blurVec * 0.82, 0.001, 0.999)).rgb * 0.08;
+        accum += texture2D(tDiffuse, clamp(vUv + blurVec * 0.42, 0.001, 0.999)).rgb * 0.14;
+        accum += texture2D(tDiffuse, clamp(vUv + blurVec * 0.82, 0.001, 0.999)).rgb * 0.08;
         col = accum;
-      } else if (uSharpen > 0.005) {
-        // Lightweight 4-tap Contrast-Adaptive HD Sharpening (crisp car edges, signage & skyline with zero ringing)
+      }
+      // Always apply 4-tap Contrast-Adaptive HD Sharpening across the central focal zone (never disabled while moving!)
+      if (uSharpen > 0.005) {
+        float sharpMask = 1.0 - peripheralMask * 0.55;
         vec3 n = texture2D(tDiffuse, clamp(vUv + vec2(0.0, uTexelSize.y), 0.001, 0.999)).rgb;
         vec3 s = texture2D(tDiffuse, clamp(vUv - vec2(0.0, uTexelSize.y), 0.001, 0.999)).rgb;
         vec3 e = texture2D(tDiffuse, clamp(vUv + vec2(uTexelSize.x, 0.0), 0.001, 0.999)).rgb;
         vec3 w = texture2D(tDiffuse, clamp(vUv - vec2(uTexelSize.x, 0.0), 0.001, 0.999)).rgb;
         vec3 avg = (n + s + e + w) * 0.25;
         vec3 detail = col - avg;
-        col = clamp(col + clamp(detail, -0.11, 0.11) * uSharpen, 0.0, 1.0);
+        col = clamp(col + clamp(detail, -0.12, 0.12) * uSharpen * sharpMask, 0.0, 1.0);
       }
 
       // Screen-space chromatic aberration RGB split during death impact shake
@@ -822,16 +823,45 @@ export class RunnerEngine {
       memProfile.maxTextureDimension,
     );
     this.textureManager.registerProceduralBundle(this.textures);
-    // Preserve high anisotropic filtering on grazing road/sidewalk textures after TextureManager registration
+    // Preserve maximum crisp anisotropic filtering across all visible road, vehicle, building & signage textures
     if (memProfile.tier !== 'ultra-low') {
       const roadAniso = Math.min(memProfile.tier === 'low' ? 8 : 16, maxAniso);
-      this.textures.roadAlbedo.anisotropy = roadAniso;
-      this.textures.roadBump.anisotropy = roadAniso;
-      this.textures.roadRoughness.anisotropy = roadAniso;
-      this.textures.sidewalkAlbedo.anisotropy = roadAniso;
-      this.textures.sidewalkBump.anisotropy = roadAniso;
-      this.textures.buildingGlass.anisotropy = roadAniso;
-      this.textures.buildingConcrete.anisotropy = roadAniso;
+      const sharpTargets: Array<THREE.Texture | undefined> = [
+        this.textures.roadAlbedo,
+        this.textures.roadBump,
+        this.textures.roadRoughness,
+        this.textures.sidewalkAlbedo,
+        this.textures.sidewalkBump,
+        this.textures.buildingGlass,
+        this.textures.buildingGlassBump,
+        this.textures.buildingGlassRoughness,
+        this.textures.buildingConcrete,
+        this.textures.buildingConcreteBump,
+        this.textures.buildingConcreteRoughness,
+        this.textures.podiumFacade,
+        this.textures.busSide,
+        this.textures.busSideBump,
+        this.textures.busSideRoughness,
+        this.textures.highwaySign,
+        this.textures.sectorBillboard,
+        this.textures.apexArenaBillboard,
+        this.textures.carbonWeave,
+        this.textures.licensePlate,
+        this.textures.holoStreetSign,
+        this.textures.monorailDigitalSide,
+        this.textures.hazardStripe,
+        this.textures.lcdLeaderboard,
+        this.textures.lcdIntro,
+        this.textures.lcdLoading,
+        this.textures.robotArmorAlbedo,
+        this.textures.robotArmorBump,
+      ];
+      for (const tex of sharpTargets) {
+        if (tex) tex.anisotropy = roadAniso;
+      }
+      for (const signTex of this.textures.neonSigns) {
+        signTex.anisotropy = roadAniso;
+      }
     }
     if (this.scene.environment) {
       this.textureManager.register({
@@ -1475,8 +1505,8 @@ export class RunnerEngine {
     const width = Math.max(1, this.container.clientWidth || window.innerWidth);
     const height = Math.max(1, this.container.clientHeight || window.innerHeight);
     const rendererDpr = this.renderer.getPixelRatio();
-    // Preserve crisp HiDPI clarity on Desktop High (up to 1.5x) while keeping UnrealBloomPass at quarter-resolution
-    this.composerDpr = Math.min(rendererDpr, 1.5);
+    // Preserve native Retina HiDPI crispness on Desktop High (up to 2.0x) so offscreen composer never softens edges
+    this.composerDpr = Math.min(rendererDpr, 2.0);
     const rtWidth = Math.max(1, Math.floor(width * this.composerDpr));
     const rtHeight = Math.max(1, Math.floor(height * this.composerDpr));
 
@@ -2526,7 +2556,10 @@ export class RunnerEngine {
               ? 0.00074
               : 0;
     const baseFogDensity = Math.max(skyTheme.fogDensity, weatherFogFloor);
-    const targetFogDensity = Math.min(0.00105, baseFogDensity * skyPreset.fogDensityMultiplier);
+    const targetFogDensity = Math.min(
+      activeWeather === 'fog' ? 0.00105 : 0.00072,
+      baseFogDensity * skyPreset.fogDensityMultiplier,
+    );
     // Compute proximity to the nearest metro Neon Gate / tunnel section for depth-based volumetric tunnel fog
     let nearestTunnelDist = Number.POSITIVE_INFINITY;
     for (let i = 0; i < this.trackSegments.length; i++) {
@@ -3757,7 +3790,7 @@ export class RunnerEngine {
       if (this.composer) {
         const width = Math.max(1, this.container.clientWidth || window.innerWidth);
         const height = Math.max(1, this.container.clientHeight || window.innerHeight);
-        this.composerDpr = Math.min(dpr, 1.5);
+        this.composerDpr = Math.min(dpr, 2.0);
         this.composer.setPixelRatio(this.composerDpr);
         this.composer.setSize(width, height);
         if (this.bloomPass) {
@@ -5013,21 +5046,21 @@ export class RunnerEngine {
         this.motionBlurStrength +=
           (blurParams.strength - this.motionBlurStrength) * (1 - Math.exp(-10 * dt));
         if (this.motionBlurPass) {
-          const peripheralBoost = speedKmh >= 86 ? Math.min(0.022, blurParams.strength * 0.96) : 0;
+          const peripheralBoost = speedKmh >= 96 ? Math.min(0.012, blurParams.strength * 0.55) : 0;
           this.motionBlurPass.uniforms.uStrength.value = peripheralBoost;
           this.motionBlurPass.uniforms.uVelocity.value.set(
-            speedKmh >= 86 ? blurParams.velX * 0.45 : 0,
-            speedKmh >= 86 ? blurParams.velY * 0.22 : 0,
+            speedKmh >= 96 ? blurParams.velX * 0.25 : 0,
+            speedKmh >= 96 ? blurParams.velY * 0.14 : 0,
           );
           this.motionBlurPass.uniforms.uCenter.value.set(0.5, 0.48);
-          this.motionBlurPass.uniforms.uFocalRadius.value = blurParams.focalRadius;
+          this.motionBlurPass.uniforms.uFocalRadius.value = Math.max(0.42, blurParams.focalRadius);
           const isNight = this.currentActiveTimeOfDay === 'night';
           const isEvening = this.currentActiveTimeOfDay === 'evening';
           this.motionBlurPass.uniforms.uBloomStrength.value = isNight
-            ? 0.16
+            ? 0.13
             : isEvening
-              ? 0.14
-              : 0.11;
+              ? 0.10
+              : 0.07;
           this.motionBlurPass.uniforms.uGradeWarmth.value = isEvening ? 0.44 : isNight ? 0.10 : 0.22;
           this.motionBlurPass.uniforms.uGradeCyber.value = isNight ? 0.56 : isEvening ? 0.28 : 0.16;
           this.motionBlurPass.uniforms.uChromaticAberration.value = 0;

@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   Check,
+  Film,
   Frame,
   Gauge,
   Lock,
@@ -9,6 +10,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import { showCrazyGamesRewardedAd } from '../game/crazyGamesService';
 import {
   AVATAR_FRAMES,
   AVATAR_ITEMS,
@@ -16,6 +18,7 @@ import {
   getAvatarItemConfig,
 } from '../game/avatarCatalog';
 import {
+  AD_REWARD_COINS,
   computeDailyMissions,
   computeRunnerAchievements,
   getHoverboardDuration,
@@ -48,6 +51,7 @@ interface ShopModalProps {
   onBuyOrEquipAvatarFrame: (frameId: string) => { success: boolean; purchased: boolean };
   onClaimDailyMission: (missionId: string) => { claimed: boolean; rewardCoins: number };
   onClaimAchievement: (achievementId: string) => { claimed: boolean; rewardCoins: number };
+  onWatchAdCoins?: () => void;
   onClose: () => void;
 }
 
@@ -80,6 +84,7 @@ export function ShopModal({
   onBuyOrEquipAvatarFrame,
   onClaimDailyMission,
   onClaimAchievement,
+  onWatchAdCoins,
   onClose,
 }: ShopModalProps) {
   const [activeTab, setActiveTab] = useState<ShopTab>('avatars');
@@ -88,12 +93,33 @@ export function ShopModal({
   const [previewAvatarId, setPreviewAvatarId] = useState<string>(save.equippedAvatarId);
   const [previewFrameId, setPreviewFrameId] = useState<string>(save.equippedAvatarFrameId);
   const [purchaseToast, setPurchaseToast] = useState<string | null>(null);
+  const [adBusy, setAdBusy] = useState(false);
 
   const triggerToast = (msg: string) => {
     setPurchaseToast(msg);
     window.setTimeout(() => {
       setPurchaseToast((cur) => (cur === msg ? null : cur));
     }, 2000);
+  };
+
+  const handleShopRewardedAd = async () => {
+    if (!onWatchAdCoins || adBusy) return;
+    setAdBusy(true);
+    try {
+      const outcome = await showCrazyGamesRewardedAd();
+      if (outcome.status === 'rewarded') {
+        onWatchAdCoins();
+        triggerToast(`+${AD_REWARD_COINS} Free Coins Added!`);
+      } else if (outcome.status === 'unavailable') {
+        triggerToast('Rewarded ads load inside CrazyGames.');
+      } else if (outcome.errorCode === 'adblock') {
+        triggerToast('Disable ad blocker to claim +100 Coins.');
+      } else {
+        triggerToast('Ad unavailable right now — try again shortly.');
+      }
+    } finally {
+      setAdBusy(false);
+    }
   };
 
   const activeAvatar = useMemo(() => getAvatarItemConfig(previewAvatarId), [previewAvatarId]);
@@ -290,7 +316,19 @@ export function ShopModal({
             </h2>
           </div>
 
-          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+            {onWatchAdCoins && (
+              <button
+                type="button"
+                data-testid="shop-watch-ad-coins-btn"
+                disabled={adBusy}
+                onClick={() => void handleShopRewardedAd()}
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-400/20 hover:bg-amber-400/30 disabled:opacity-60 border border-amber-300/65 text-amber-200 text-xs font-black uppercase tracking-wider cursor-pointer transition-colors"
+              >
+                <Film className="w-3.5 h-3.5 shrink-0" />
+                <span>{adBusy ? 'Loading...' : `+${AD_REWARD_COINS} Ad`}</span>
+              </button>
+            )}
             <div
               data-testid="shop-coin-balance"
               className="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 rounded-lg bg-slate-900 border border-amber-400/40"

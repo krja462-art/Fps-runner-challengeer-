@@ -173,7 +173,7 @@ export function SquadMatchModal({
     }
   }, [initialPrivateCode]);
 
-  // Show native CrazyGames Invite button while hosting a private room and hide on cleanup
+  // Show native CrazyGames Invite button whenever a private room code is hosted (works for guests & signed-in players)
   useEffect(() => {
     if (!hostedPrivateCode) {
       hideCrazyGamesInviteButton();
@@ -729,7 +729,8 @@ export function SquadMatchModal({
               ) : (
                 <button
                   type="button"
-                  disabled={privateBusy || !isVerifiedOnline}
+                  data-testid="create-private-code-btn"
+                  disabled={privateBusy}
                   onClick={() => {
                     soundEngine.playUiClick();
                     onCreatePrivateCode?.();
@@ -773,8 +774,8 @@ export function SquadMatchModal({
                 </button>
               </div>
               {!isVerifiedOnline && (
-                <p className="text-[10px] font-bold text-amber-300">
-                  Sign in with Google to host or join cross-device private 1v1 duels.
+                <p className="text-[10px] font-bold text-cyan-200/90">
+                  Guest private lobby active — invite link &amp; instant duel work now. Sign in with Google for live cross-device PvP.
                 </p>
               )}
               {(privateFeedback || roomError) && (
@@ -801,14 +802,16 @@ export function SquadMatchModal({
                 ? '1V1 OPPONENT MATCHED · STARTING IN...'
                 : isVerifiedOnline
                   ? 'SEARCHING FOR LIVE 1V1 OPPONENT...'
-                  : 'GOOGLE LOGIN REQUIRED FOR 1V1 ONLINE'}
+                  : hostedPrivateCode
+                    ? `PRIVATE LOBBY ${hostedPrivateCode} READY · INVITE LINK ACTIVE`
+                    : 'INSTANT 1V1 DUEL OR CREATE PRIVATE ROOM'}
             </p>
             <p className="text-[11px] sm:text-sm font-extrabold uppercase tracking-wider text-slate-200">
               {hasRealOpponent
                 ? '1V1 HEAD-TO-HEAD DUEL READY'
                 : isVerifiedOnline
                   ? 'MATCH LAUNCHES AUTOMATICALLY WHEN RIVAL JOINS'
-                  : 'PRACTICE IN SOLO MODE OR SIGN IN FOR ONLINE 1V1'}
+                  : 'PLAY INSTANT 1V1 DUEL (AI RIVAL) OR SIGN IN FOR CROSS-DEVICE PVP'}
             </p>
           </div>
 
@@ -855,7 +858,7 @@ export function SquadMatchModal({
                 className="py-2.5 px-3 rounded-xl bg-white hover:bg-cyan-50 text-slate-950 font-black text-xs sm:text-sm uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <GoogleMarkSvg className="w-4 h-4 shrink-0" />
-                <span>Google Sign-In</span>
+                <span>Live PvP Login</span>
               </button>
               <button
                 type="button"
@@ -864,7 +867,7 @@ export function SquadMatchModal({
                 onClick={triggerLaunch}
                 className="py-2.5 px-3 rounded-xl bg-gradient-to-b from-[#ffe566] via-[#facc15] to-[#eab308] hover:from-[#fef08a] hover:via-[#fde047] hover:to-[#f59e0b] border-2 border-[#fef9c3] text-slate-950 font-black text-xs sm:text-sm uppercase tracking-wider cursor-pointer"
               >
-                Solo Practice
+                Start 1v1 Duel
               </button>
             </div>
           )}

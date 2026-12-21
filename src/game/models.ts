@@ -4086,132 +4086,317 @@ export function buildCyberBikeGroup(
   const paintMat = assets.carPaintMats[Math.abs(variant) % assets.carPaintMats.length];
   const glowMat = variant % 2 === 0 ? assets.neonCyanMat : assets.neonAmberMat;
 
-  // 1. Sculpted R15 aerodynamic supersport fairing chassis (nose facing oncoming +Z)
+  // 1. Sculpted SuperSport aerodynamic fairing chassis (nose facing oncoming +Z)
   const hull = new THREE.Mesh(assets.bikeBodyGeo, paintMat);
   hull.castShadow = !flyingMode;
   hull.receiveShadow = !flyingMode;
   root.add(hull);
 
-  // 2. Twin Rotating Multi-Spoke SuperSport Wheels (grounded at Y = 0.34) OR Hover Repulsors
+  // Recessed carbon engine casing, lower aero belly pan & radiator intake mesh
+  const bellyPan = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.19, 1.08), assets.carbonFiberMat);
+  bellyPan.position.set(0, 0.36, 0.02);
+  const engineBlock = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.32, 0.62), assets.darkTrimMat);
+  engineBlock.position.set(0, 0.56, 0.08);
+  const radiator = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.24, 0.06), assets.carGrilleMat);
+  radiator.position.set(0, 0.56, 0.66);
+  radiator.rotation.x = -0.22;
+  // Twin perimeter frame spars connecting steering head to swingarm pivot
+  for (const side of [-1, 1] as const) {
+    const spar = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.09, 0.94), assets.alloyRimMat);
+    spar.position.set(side * 0.245, 0.78, 0.06);
+    spar.rotation.x = 0.22;
+    root.add(spar);
+  }
+  root.add(bellyPan, engineBlock, radiator);
+
+  // 2. Front 120-section & wider rear 190-section multi-spoke SuperSport wheels + dual drilled brake discs & Brembo calipers
   const wheels: THREE.Group[] = [];
   if (!flyingMode) {
-    for (const wz of [1.06, -0.98]) {
-      const wheel = buildWheelMesh(assets, 0.34, 0.16);
-      wheel.position.set(0, 0.34, wz);
+    const wheelSpecs = [
+      { z: 1.06, r: 0.34, w: 0.15, dualDisc: true },
+      { z: -0.98, r: 0.35, w: 0.21, dualDisc: false },
+    ];
+    for (const spec of wheelSpecs) {
+      const wheel = buildWheelMesh(assets, spec.r, spec.w);
+      wheel.position.set(0, spec.r, spec.z);
       wheel.userData.animated = true;
-      // Brake disc rotor inside front/rear hub
-      const disc = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.18, 0.18, 0.025, 12),
-        assets.coinRimMat,
-      );
-      disc.rotation.z = Math.PI / 2;
-      disc.position.x = 0.085;
-      wheel.add(disc);
+      const discOffsets = spec.dualDisc ? [-0.088, 0.088] : [0.115];
+      for (const dx of discOffsets) {
+        const disc = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.195, 0.195, 0.018, 20),
+          assets.alloyRimMat,
+        );
+        disc.rotation.z = Math.PI / 2;
+        disc.position.x = dx;
+        wheel.add(disc);
+        const carrier = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.115, 0.115, 0.022, 16),
+          assets.darkTrimMat,
+        );
+        carrier.rotation.z = Math.PI / 2;
+        carrier.position.x = dx;
+        wheel.add(carrier);
+      }
       root.add(wheel);
       wheels.push(wheel);
     }
+
+    // Red Brembo radial brake calipers mounted statically on front forks & rear swingarm
+    for (const side of [-1, 1] as const) {
+      const caliper = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.095, 0.075), assets.brakeCaliperMat);
+      caliper.position.set(side * 0.098, 0.44, 0.92);
+      caliper.rotation.x = -0.35;
+      root.add(caliper);
+    }
+
+    // Sculpted carbon-fiber front wheel mudguard fender
+    const frontFender = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.378, 0.378, 0.17, 16, 1, true, -Math.PI * 0.38, Math.PI * 0.72),
+      assets.carbonFiberMat,
+    );
+    frontFender.rotation.z = Math.PI / 2;
+    frontFender.position.set(0, 0.34, 1.06);
+    root.add(frontFender);
+
+    // Rear aluminum swingarm + bright monoshock coil spring
+    for (const side of [-1, 1] as const) {
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.09, 0.74), assets.alloyRimMat);
+      arm.position.set(side * 0.155, 0.39, -0.64);
+      arm.rotation.x = -0.14;
+      root.add(arm);
+    }
+    const shock = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.042, 0.042, 0.32, 10),
+      assets.brakeCaliperMat,
+    );
+    shock.position.set(0, 0.56, -0.46);
+    shock.rotation.x = 0.52;
+    root.add(shock);
   } else {
-    const gravGeo = new THREE.CylinderGeometry(0.26, 0.3, 0.1, 12);
-    for (const wz of [0.95, -0.95]) {
+    const gravGeo = new THREE.CylinderGeometry(0.26, 0.32, 0.1, 16);
+    for (const wz of [0.98, -0.95]) {
       const grav = new THREE.Mesh(gravGeo, glowMat);
       grav.position.set(0, 0.28, wz);
       root.add(grav);
     }
   }
 
-  // 3. Signature R15 V4 Anodized Gold USD Front Forks + matte carbon lower belly pan
-  const forkGeo = new THREE.CylinderGeometry(0.038, 0.034, 0.72, 10);
-  for (const fx of [-0.16, 0.16]) {
-    const forkUpper = new THREE.Mesh(forkGeo, assets.coinRimMat);
-    forkUpper.position.set(fx, 0.66, 0.9);
+  // 3. Anodized Gold USD Telescopic Front Forks + Lower Chrome Stanchions + Machined Triple-Clamp Crown
+  const forkOuterGeo = new THREE.CylinderGeometry(0.036, 0.034, 0.48, 12);
+  const forkInnerGeo = new THREE.CylinderGeometry(0.025, 0.025, 0.34, 12);
+  for (const fx of [-0.155, 0.155]) {
+    const forkUpper = new THREE.Mesh(forkOuterGeo, assets.coinRimMat);
+    forkUpper.position.set(fx, 0.76, 0.84);
     forkUpper.rotation.x = -0.36;
-    root.add(forkUpper);
+    const forkLower = new THREE.Mesh(forkInnerGeo, assets.alloyRimMat);
+    forkLower.position.set(fx, 0.46, 0.99);
+    forkLower.rotation.x = -0.36;
+    root.add(forkUpper, forkLower);
   }
-  const bellyPan = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.16, 1.02), assets.carGrilleMat);
-  bellyPan.position.set(0, 0.36, 0.02);
-  root.add(bellyPan);
+  const tripleClamp = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.045, 0.12), assets.alloyRimMat);
+  tripleClamp.position.set(0, 0.99, 0.71);
+  tripleClamp.rotation.x = -0.34;
+  root.add(tripleClamp);
 
-  // 4. Tall Smoked Bubble Aero Windscreen + Sculpted Winglet Fairing Flanks
-  const screen = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.42, 0.06), assets.carGlassMat);
-  screen.position.set(0, 1.12, 0.88);
-  screen.rotation.x = -0.82;
+  // 4. Curved Smoked Racing Bubble Windscreen + Sculpted MotoGP Carbon Side Winglets
+  const screenGeo = new THREE.CylinderGeometry(
+    0.26,
+    0.29,
+    0.44,
+    18,
+    1,
+    true,
+    Math.PI * 0.18,
+    Math.PI * 0.64,
+  );
+  const screen = new THREE.Mesh(screenGeo, assets.carGlassMat);
+  screen.position.set(0, 1.07, 0.78);
+  screen.rotation.x = -0.78;
+  screen.rotation.y = Math.PI;
+  root.add(screen);
 
-  const wingGeo = new THREE.BoxGeometry(0.14, 0.05, 0.44);
-  const wingL = new THREE.Mesh(wingGeo, assets.carGrilleMat);
-  wingL.position.set(-0.34, 0.84, 0.74);
-  wingL.rotation.z = 0.16;
-  const wingR = new THREE.Mesh(wingGeo, assets.carGrilleMat);
-  wingR.position.set(0.34, 0.84, 0.74);
-  wingR.rotation.z = -0.16;
-  root.add(screen, wingL, wingR);
-
-  // 5. Clip-on Racing Handlebars + Mirrors
-  const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.8, 8), assets.darkTrimMat);
-  bar.rotation.z = Math.PI / 2;
-  bar.position.set(0, 1.03, 0.62);
-  const gripGeo = new THREE.CylinderGeometry(0.032, 0.032, 0.15, 8);
-  gripGeo.rotateZ(Math.PI / 2);
-  const gripL = new THREE.Mesh(gripGeo, glowMat);
-  gripL.position.set(-0.36, 1.03, 0.62);
-  const gripR = new THREE.Mesh(gripGeo, glowMat);
-  gripR.position.set(0.36, 1.03, 0.62);
-  root.add(bar, gripL, gripR);
-
-  // 6. R15 Iconic Front Cowl: Central M1 RAM-Air Duct + Bi-Function Projector + Twin Swept LED DRLs
-  const ramIntake = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 0.14), assets.carGrilleMat);
-  ramIntake.position.set(0, 0.82, 1.38);
-  const projectorGeo = new THREE.CylinderGeometry(0.065, 0.065, 0.12, 12);
-  projectorGeo.rotateX(Math.PI / 2);
-  const projectorEye = new THREE.Mesh(projectorGeo, assets.headlightMat);
-  projectorEye.position.set(0, 0.82, 1.39);
+  // Glowing TFT Digital Cockpit Instrument Screen inside fairing nose
+  const tftDash = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.09, 0.02), assets.neonCyanMat);
+  tftDash.position.set(0, 0.99, 0.83);
+  tftDash.rotation.x = -0.58;
+  root.add(tftDash);
 
   for (const side of [-1, 1] as const) {
-    const drl = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.04, 0.12), assets.headlightMat);
-    drl.position.set(side * 0.19, 0.9, 1.33);
-    drl.rotation.z = side * 0.28;
-    root.add(drl);
+    const wingUpper = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.032, 0.36), assets.carbonFiberMat);
+    wingUpper.position.set(side * 0.33, 0.83, 0.82);
+    wingUpper.rotation.z = -side * 0.18;
+    wingUpper.rotation.y = side * 0.16;
+    const wingTip = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.075, 0.22), paintMat);
+    wingTip.position.set(side * 0.405, 0.815, 0.84);
+    root.add(wingUpper, wingTip);
   }
-  root.add(ramIntake, projectorEye);
 
-  // 7. Full-Leathers Crouched Racing Rider + Full-Face Aerodynamic Visor Helmet
-  const riderTorso = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.34, 0.56), assets.darkTrimMat);
-  riderTorso.position.set(0, 1.12, 0.04);
-  riderTorso.rotation.x = 0.56;
-  const spineHump = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.14, 0.34), paintMat);
+  // 5. Angled Clip-On Racing Handlebars + Brake/Clutch Levers + Aerodynamic Fairing Mirrors
+  for (const side of [-1, 1] as const) {
+    const clip = new THREE.Mesh(new THREE.CylinderGeometry(0.019, 0.019, 0.26, 10), assets.darkTrimMat);
+    clip.rotation.z = Math.PI / 2 - side * 0.16;
+    clip.rotation.y = -side * 0.24;
+    clip.position.set(side * 0.26, 0.99, 0.64);
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.13, 10), assets.tireRubberMat);
+    grip.rotation.z = Math.PI / 2 - side * 0.16;
+    grip.rotation.y = -side * 0.24;
+    grip.position.set(side * 0.34, 0.97, 0.62);
+    const lever = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.012, 0.016), assets.alloyRimMat);
+    lever.position.set(side * 0.33, 0.975, 0.68);
+    lever.rotation.y = -side * 0.22;
+    // Fairing-mounted aero stalk + mirror housing
+    const stalk = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.18, 0.036), assets.carbonFiberMat);
+    stalk.position.set(side * 0.28, 1.07, 0.98);
+    stalk.rotation.z = -side * 0.58;
+    const mirrorPod = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.068, 0.055), paintMat);
+    mirrorPod.position.set(side * 0.37, 1.13, 0.96);
+    mirrorPod.rotation.y = -side * 0.24;
+    const mirrorLens = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.048, 0.012), assets.carGlassMat);
+    mirrorLens.position.set(side * 0.37, 1.13, 0.93);
+    mirrorLens.rotation.y = -side * 0.24;
+    root.add(clip, grip, lever, stalk, mirrorPod, mirrorLens);
+  }
+
+  // 6. Iconic SuperSport Nose: Recessed RAM-Air Duct + Twin LED Projectors + Swept Eyebrow DRLs
+  const ramIntake = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 0.14), assets.carGrilleMat);
+  ramIntake.position.set(0, 0.80, 1.38);
+  const projectorGeo = new THREE.CylinderGeometry(0.052, 0.052, 0.10, 16);
+  projectorGeo.rotateX(Math.PI / 2);
+  for (const side of [-1, 1] as const) {
+    const projectorEye = new THREE.Mesh(projectorGeo, assets.headlightMat);
+    projectorEye.position.set(side * 0.135, 0.82, 1.36);
+    const drl = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.028, 0.09), assets.headlightMat);
+    drl.position.set(side * 0.17, 0.90, 1.32);
+    drl.rotation.z = side * 0.28;
+    drl.rotation.y = side * 0.18;
+    root.add(projectorEye, drl);
+  }
+  root.add(ramIntake);
+
+  // 7. Sculpted Full-Leathers Crouched Sportbike Rider + Rounded Aero Helmet & Wrap-Around Iridium Visor
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.165, 0.34, 10, 16), assets.darkTrimMat);
+  torso.position.set(0, 1.14, 0.05);
+  torso.rotation.x = 0.86;
+  torso.scale.set(1.12, 1.0, 0.82);
+
+  const spineHump = new THREE.Mesh(new THREE.CapsuleGeometry(0.082, 0.20, 8, 12), paintMat);
   spineHump.position.set(0, 1.24, -0.14);
-  spineHump.rotation.x = 0.52;
-  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), assets.alloyRimMat);
+  spineHump.rotation.x = 0.88;
+
+  for (const side of [-1, 1] as const) {
+    // Upper arm + forearm reaching directly onto the clip-on handlebar grips
+    const shoulder = new THREE.Mesh(new THREE.SphereGeometry(0.092, 12, 10), paintMat);
+    shoulder.position.set(side * 0.22, 1.19, 0.24);
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.052, 0.32, 6, 12), assets.darkTrimMat);
+    arm.position.set(side * 0.28, 1.06, 0.45);
+    arm.rotation.x = 0.88;
+    arm.rotation.z = side * 0.18;
+    const glove = new THREE.Mesh(new THREE.SphereGeometry(0.044, 10, 8), paintMat);
+    glove.position.set(side * 0.33, 0.975, 0.62);
+
+    // Tucked knee slider & leg gripping the sculpted fuel tank
+    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.30, 6, 12), assets.darkTrimMat);
+    thigh.position.set(side * 0.24, 0.88, -0.02);
+    thigh.rotation.x = 0.62;
+    const kneePuck = new THREE.Mesh(new THREE.SphereGeometry(0.056, 10, 8), paintMat);
+    kneePuck.position.set(side * 0.275, 0.77, 0.16);
+    const boot = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.10, 0.24), assets.carbonFiberMat);
+    boot.position.set(side * 0.22, 0.46, -0.26);
+    boot.rotation.x = -0.3;
+    root.add(shoulder, arm, glove, thigh, kneePuck, boot);
+  }
+
+  // Smooth aerodynamic full-face helmet + curved wrap-around dark-iridium visor + rear spoiler lip
+  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.165, 22, 16), assets.alloyRimMat);
+  helmet.scale.set(0.94, 0.98, 1.14);
   helmet.position.set(0, 1.36, 0.28);
-  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.09, 0.14), assets.neonCyanMat);
-  visor.position.set(0, 1.36, 0.41);
-  root.add(riderTorso, spineHump, helmet, visor);
+  const helmetSpoiler = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.036, 0.14), assets.carbonFiberMat);
+  helmetSpoiler.position.set(0, 1.44, 0.10);
+  helmetSpoiler.rotation.x = -0.28;
+  const visorGeo = new THREE.CylinderGeometry(
+    0.158,
+    0.154,
+    0.095,
+    18,
+    1,
+    true,
+    -Math.PI * 0.34,
+    Math.PI * 0.68,
+  );
+  const visor = new THREE.Mesh(visorGeo, assets.carGlassMat);
+  visor.position.set(0, 1.365, 0.305);
+  const visorTint = new THREE.Mesh(visorGeo, glowMat);
+  visorTint.scale.setScalar(1.01);
+  visorTint.position.set(0, 1.365, 0.307);
+  visorTint.visible = false; // subtle optional cyber variant preserved cleanly
+  root.add(torso, spineHump, helmet, helmetSpoiler, visor, visorTint);
 
-  // 8. Upswept Silver/Carbon Sport Exhaust Canister + Pulsing Flame + Tail LED
-  const tailLight = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.1, 0.1), assets.taillightMat);
-  tailLight.position.set(0, 1.0, -1.34);
+  // 8. Side-Swept Titanium Racing Exhaust Canister + Carbon End-Cap + Pulsing Flame + Tail LED Bar
+  const tailLight = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.065, 0.08), assets.taillightMat);
+  tailLight.position.set(0, 1.01, -1.34);
 
+  const exhaustPipe = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.036, 0.036, 0.44, 12),
+    assets.steelMat,
+  );
+  exhaustPipe.rotation.x = Math.PI / 2 - 0.28;
+  exhaustPipe.position.set(0.24, 0.48, -0.58);
   const muffler = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.068, 0.055, 0.56, 8),
+    new THREE.CylinderGeometry(0.068, 0.056, 0.56, 16),
     assets.alloyRimMat,
   );
   muffler.rotation.x = Math.PI / 2 - 0.34;
-  muffler.position.set(0.26, 0.56, -0.96);
+  muffler.position.set(0.26, 0.59, -0.96);
+  const endCap = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.070, 0.068, 0.09, 16),
+    assets.carbonFiberMat,
+  );
+  endCap.rotation.x = Math.PI / 2 - 0.34;
+  endCap.position.set(0.26, 0.68, -1.21);
 
-  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.065, 0.36, 8), assets.plasmaJetMat);
+  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.058, 0.34, 10), assets.plasmaJetMat);
   flame.rotation.x = -Math.PI / 2 + 0.34;
-  flame.position.set(0.26, 0.68, -1.32);
+  flame.position.set(0.26, 0.72, -1.34);
   flame.userData.animated = true;
 
-  root.add(tailLight, muffler, flame);
+  root.add(tailLight, exhaustPipe, muffler, endCap, flame);
   batchStaticSegmentGroup(root);
 
-  // 9. Ground contact shadow
+  // 9. Grounded asphalt contact shadow, oncoming headlight beam pool & rear ruby brake-light glow
   if (!flyingMode) {
-    const shadow = new THREE.Mesh(assets.shadowGeo, assets.shadowMat);
+    const bikeShadowMat = assets.shadowMat.clone();
+    bikeShadowMat.opacity = 0.72;
+    const shadow = new THREE.Mesh(assets.shadowGeo, bikeShadowMat);
     shadow.rotation.x = -Math.PI / 2;
-    shadow.scale.set(1.45, 3.5, 1);
-    shadow.position.set(0, 0.015, 0);
+    shadow.scale.set(1.55, 3.65, 1);
+    shadow.position.set(0, 0.016, 0.04);
     group.add(shadow);
+
+    const headPoolMat = new THREE.MeshBasicMaterial({
+      color: 0xeef6ff,
+      transparent: true,
+      opacity: 0.14,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const headPool = new THREE.Mesh(assets.shadowGeo, headPoolMat);
+    headPool.rotation.x = -Math.PI / 2;
+    headPool.scale.set(2.1, 6.2, 1);
+    headPool.position.set(0, 0.022, 4.15);
+    group.add(headPool);
+
+    const brakePoolMat = new THREE.MeshBasicMaterial({
+      color: 0xff2b4a,
+      transparent: true,
+      opacity: 0.15,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const brakePool = new THREE.Mesh(assets.shadowGeo, brakePoolMat);
+    brakePool.rotation.x = -Math.PI / 2;
+    brakePool.scale.set(1.6, 2.4, 1);
+    brakePool.position.set(0, 0.02, -1.95);
+    group.add(brakePool);
   }
 
   group.userData.wheels = wheels;

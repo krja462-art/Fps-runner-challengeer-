@@ -1591,8 +1591,8 @@ export function computeCameraMotionBlurParams(
   // Subtle screen-space camera motion vector for lateral lane switches and jump/slide dives
   const velX = Math.max(-0.014, Math.min(0.014, lateralCamVel * 0.00055));
   const velY = Math.max(-0.012, Math.min(0.012, verticalCamVel * 0.00045));
-  // Protected central focal zone keeps cars, drones, buildings, LCD TVs, and coins 100% razor sharp
-  const focalRadius = Math.max(0.32, 0.44 - highSpeedFactor * 0.11);
+  // Protected central focal zone keeps cars, bikes, drones, buildings, LCD TVs, and coins 100% razor sharp
+  const focalRadius = Math.max(0.42, 0.48 - highSpeedFactor * 0.06);
   return { strength, velX, velY, focalRadius };
 }
 
