@@ -122,6 +122,7 @@ import {
   getTodayDateKey,
   grantAdReward,
   loadSaveData,
+  loadSaveDataFromCrazyGames,
   markLobbySessionEntered,
   mergeCloudAndLocalSave,
   persistSaveData,
@@ -2523,6 +2524,19 @@ export default function App() {
     let removeJoinRoomListener = () => {};
     void initializeCrazyGames().then((ready) => {
       if (!ready) return;
+      // Hydrate guest progress from CrazyGames Data Module if richer than localStorage
+      const cgMerged = loadSaveDataFromCrazyGames(saveRef.current);
+      if (cgMerged) {
+        saveRef.current = cgMerged;
+        setSave(cgMerged);
+        engineRef.current?.updateSaveData(cgMerged);
+      }
+      if (typeof saveRef.current.musicVolume === 'number') {
+        soundEngine.setMusicVolume(saveRef.current.musicVolume);
+      }
+      if (typeof saveRef.current.sfxVolume === 'number') {
+        soundEngine.setSfxVolume(saveRef.current.sfxVolume);
+      }
       const launchInviteRoom = (rawRoomId?: string | null) => {
         const cleaned = rawRoomId ? normalizeRoomCode(rawRoomId) : '';
         if (cleaned && isValidInviteRoomCode(cleaned)) {
@@ -3173,6 +3187,28 @@ export default function App() {
       {gameState === 'paused' && (
         <PauseModal
           muted={save.muted}
+          musicVolume={save.musicVolume ?? soundEngine.getMusicVolume()}
+          sfxVolume={save.sfxVolume ?? soundEngine.getSfxVolume()}
+          onChangeMusicVolume={(val) => {
+            soundEngine.setMusicVolume(val);
+            const nextEnabled = val > 0.001;
+            updateSave({
+              ...saveRef.current,
+              musicVolume: val,
+              musicEnabled: nextEnabled,
+              muted: !nextEnabled && !saveRef.current.sfxEnabled,
+            });
+          }}
+          onChangeSfxVolume={(val) => {
+            soundEngine.setSfxVolume(val);
+            const nextEnabled = val > 0.001;
+            updateSave({
+              ...saveRef.current,
+              sfxVolume: val,
+              sfxEnabled: nextEnabled,
+              muted: !saveRef.current.musicEnabled && !nextEnabled,
+            });
+          }}
           onResume={handleResume}
           onRestart={handleLaunchSquadMatch}
           onToggleMute={handleToggleMute}

@@ -156,6 +156,8 @@ export class SoundEngine {
   private platformMuted = false;
   private musicEnabled = true;
   private sfxEnabled = true;
+  private musicVolume = 0.78;
+  private sfxVolume = 0.85;
   private musicPlaying = false;
   private stepTimer: number | null = null;
   private stepIndex = 0;
@@ -1056,28 +1058,38 @@ export class SoundEngine {
   }
 
   private syncAudioBusGains(): void {
-    const musicActive = !this.muted && this.musicEnabled;
-    const sfxActive = !this.muted && this.sfxEnabled;
+    const musicActive = !this.muted && this.musicEnabled && this.musicVolume > 0.001;
+    const sfxActive = !this.muted && this.sfxEnabled && this.sfxVolume > 0.001;
     if (this.ctx) {
       const now = this.ctx.currentTime;
       if (this.masterGain) {
         this.masterGain.gain.setTargetAtTime(musicActive || sfxActive ? 0.80 : 0, now, 0.02);
       }
       if (this.musicGain) {
-        this.musicGain.gain.setTargetAtTime(musicActive ? 0.10 : 0, now, 0.04);
+        this.musicGain.gain.setTargetAtTime(
+          musicActive ? 0.13 * this.musicVolume : 0,
+          now,
+          0.04,
+        );
       }
       if (this.ambientGain) {
-        this.ambientGain.gain.setTargetAtTime(musicActive ? 0.15 : 0, now, 0.04);
+        this.ambientGain.gain.setTargetAtTime(
+          musicActive ? 0.18 * this.musicVolume : 0,
+          now,
+          0.04,
+        );
       }
       if (this.sfxGain) {
-        this.sfxGain.gain.setTargetAtTime(sfxActive ? 0.78 : 0, now, 0.02);
+        this.sfxGain.gain.setTargetAtTime(sfxActive ? 0.92 * this.sfxVolume : 0, now, 0.02);
       }
     }
     if (!sfxActive) {
       this.stopSpeedWindChannel();
       this.setHoverboardHum(false, 0);
     }
+    const htmlMusicVol = musicActive ? Math.max(0.01, Math.min(1, 0.42 * this.musicVolume)) : 0;
     if (this.gameplayAudio) {
+      this.gameplayAudio.volume = htmlMusicVol;
       this.gameplayAudio.muted = !musicActive;
       if (!musicActive) {
         try {
@@ -1093,6 +1105,7 @@ export class SoundEngine {
       this.tryPlayGameplayAudio();
     }
     if (this.lobbyAudio) {
+      this.lobbyAudio.volume = htmlMusicVol;
       this.lobbyAudio.muted = !musicActive;
       if (!musicActive) {
         try {
@@ -1108,6 +1121,7 @@ export class SoundEngine {
       this.tryPlayLobbyAudio();
     }
     if (this.winAudio) {
+      this.winAudio.volume = htmlMusicVol;
       this.winAudio.muted = !musicActive;
       if (!musicActive) {
         try {
@@ -1123,6 +1137,7 @@ export class SoundEngine {
       this.tryPlayWinAudio(false);
     }
     if (this.defeatAudio) {
+      this.defeatAudio.volume = htmlMusicVol;
       this.defeatAudio.muted = !musicActive;
       if (!musicActive) {
         try {
@@ -1145,6 +1160,30 @@ export class SoundEngine {
     this.userMuted = !musicEnabled && !sfxEnabled;
     this.muted = this.userMuted || this.platformMuted;
     this.syncAudioBusGains();
+  }
+
+  public setMusicVolume(volume: number): void {
+    this.musicVolume = Number.isFinite(volume) ? Math.max(0, Math.min(1, volume)) : 0.78;
+    this.musicEnabled = this.musicVolume > 0.001;
+    this.userMuted = !this.musicEnabled && !this.sfxEnabled;
+    this.muted = this.userMuted || this.platformMuted;
+    this.syncAudioBusGains();
+  }
+
+  public setSfxVolume(volume: number): void {
+    this.sfxVolume = Number.isFinite(volume) ? Math.max(0, Math.min(1, volume)) : 0.85;
+    this.sfxEnabled = this.sfxVolume > 0.001;
+    this.userMuted = !this.musicEnabled && !this.sfxEnabled;
+    this.muted = this.userMuted || this.platformMuted;
+    this.syncAudioBusGains();
+  }
+
+  public getMusicVolume(): number {
+    return this.musicVolume;
+  }
+
+  public getSfxVolume(): number {
+    return this.sfxVolume;
   }
 
   public setMusicEnabled(enabled: boolean): void {

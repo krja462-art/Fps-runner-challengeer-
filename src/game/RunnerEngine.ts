@@ -619,6 +619,7 @@ export class RunnerEngine {
   private camSmoothLookX = 0;
   private camSmoothLookY = 1.48;
   private camSmoothRoll = 0;
+  private hoverboardCamPullback = 0;
 
   private frameId = 0;
   private lastTime = 0;
@@ -4469,16 +4470,16 @@ export class RunnerEngine {
         // Active Hoverboard stance + realistic carving bank, yaw, magnetic ground cushion & pulsing plasma aura
         if (p.hoverboardTimer > 0) {
           this.hoverboardMesh.visible = true;
-          const hoverBob = Math.sin(timeSec * 6.8) * 0.036 + Math.cos(timeSec * 12.2) * 0.012;
-          const boardY = p.y + 0.37 + hoverBob;
-          this.hoverboardMesh.position.set(p.x, boardY, p.z - 1.16);
-          this.hoverboardMesh.rotation.z = p.cameraRoll * 1.95;
-          this.hoverboardMesh.rotation.y = -p.cameraRoll * 0.48;
+          const hoverBob = Math.sin(timeSec * 6.8) * 0.04 + Math.cos(timeSec * 12.2) * 0.014;
+          const boardY = p.y + 0.44 + hoverBob;
+          this.hoverboardMesh.position.set(p.x, boardY, p.z - 1.36);
+          this.hoverboardMesh.rotation.z = p.cameraRoll * 2.05;
+          this.hoverboardMesh.rotation.y = -p.cameraRoll * 0.52;
           this.hoverboardMesh.rotation.x = p.isSliding
-            ? 0.16
+            ? 0.17
             : p.isGrounded
-              ? 0.04 + Math.sin(timeSec * 6.5) * 0.015
-              : THREE.MathUtils.clamp(-p.vy * 0.012, -0.22, 0.22);
+              ? 0.055 + Math.sin(timeSec * 6.5) * 0.018
+              : THREE.MathUtils.clamp(-p.vy * 0.014, -0.24, 0.24);
 
           const boardPulse = 0.5 + 0.5 * Math.sin(timeSec * 11.5);
           const flames = this.hoverboardMesh.userData.thrusterFlames as THREE.Mesh[] | undefined;
@@ -4934,19 +4935,27 @@ export class RunnerEngine {
         this.camSmoothLookY += (targetLookY - this.camSmoothLookY) * lookAlphaY;
         this.camSmoothRoll += (targetRoll - this.camSmoothRoll) * rollAlpha;
 
+        // Smooth slight chase-cam pullback during active hoverboard so the glowing deck, plasma rails & asphalt cushion are unmistakably visible
+        const targetPullback = p.alive && p.hoverboardTimer > 0 ? 1 : 0;
+        this.hoverboardCamPullback +=
+          (targetPullback - this.hoverboardCamPullback) * (1 - Math.exp(-5.5 * dt));
+        const boardCamBackZ = this.hoverboardCamPullback * 1.72;
+        const boardCamLiftY = this.hoverboardCamPullback * 0.34;
+
         // Forward athletic chest-lean pushes camera slightly downrange at high speed for visceral forward rush
         const forwardLeanZ =
           (isSprintingGround ? -0.14 * Math.min(1.25, speedRatio) : 0) -
-          (p.nitroSpeedBlend || 0) * 0.15;
+          (p.nitroSpeedBlend || 0) * 0.15 +
+          boardCamBackZ;
         const lookAheadDist = 24.5 + speedRatio * 9.0;
         this.camera.position.set(
           p.x + camMotion.offsetX + camMotion.shakeX + impactX + buffetX,
-          eyeY + camMotion.offsetY + camMotion.shakeY + impactY + buffetY,
+          eyeY + boardCamLiftY + camMotion.offsetY + camMotion.shakeY + impactY + buffetY,
           p.z + forwardLeanZ,
         );
         this.camera.lookAt(
           this.camSmoothLookX + camMotion.shakeX * 0.45 + impactX * 0.38 + buffetX * 0.36,
-          this.camSmoothLookY + camMotion.shakeY * 0.42 + impactY * 0.34 + buffetY * 0.30,
+          this.camSmoothLookY - this.hoverboardCamPullback * 0.28 + camMotion.shakeY * 0.42 + impactY * 0.34 + buffetY * 0.30,
           p.z + forwardLeanZ - lookAheadDist,
         );
         this.camera.rotation.z += this.camSmoothRoll + impactRoll + buffetRoll;
@@ -4966,7 +4975,7 @@ export class RunnerEngine {
         const targetFov =
           baseFov +
           fovHighSpeedRatio * (isPortraitView ? 12.8 : 15.2) +
-          (p.hoverboardTimer > 0 ? 2.8 : 0) +
+          this.hoverboardCamPullback * 4.4 +
           slideFovPulse +
           jumpFovBreath +
           zoneEventFovKick +

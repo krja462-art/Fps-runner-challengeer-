@@ -1,4 +1,5 @@
 import { computeRunnerLevel } from './squadMatch';
+import { cgDataGetItem, cgDataSetItem } from './crazyGamesService';
 import {
   AVATAR_FRAMES,
   AVATAR_ITEMS,
@@ -744,11 +745,59 @@ export function loadSaveData(): PersistentSaveData {
 
 export function persistSaveData(data: PersistentSaveData): void {
   try {
+    const serialized = JSON.stringify(data);
     if (typeof window !== 'undefined' && window.localStorage) {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      window.localStorage.setItem(STORAGE_KEY, serialized);
     }
+    cgDataSetItem(STORAGE_KEY, serialized);
   } catch {
     // Ignore storage quota errors in restricted WebViews
+  }
+}
+
+/**
+ * Hydrates guest save data from CrazyGames Data Module when present and richer than localStorage.
+ */
+export function loadSaveDataFromCrazyGames(currentLocal: PersistentSaveData): PersistentSaveData | null {
+  try {
+    const raw = cgDataGetItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PersistentSaveData>;
+    if (!parsed || typeof parsed !== 'object') return null;
+    const cgCoins = typeof parsed.coins === 'number' && Number.isFinite(parsed.coins) ? parsed.coins : 0;
+    const cgDist =
+      typeof parsed.totalDistance === 'number' && Number.isFinite(parsed.totalDistance)
+        ? parsed.totalDistance
+        : 0;
+    const cgBest =
+      typeof parsed.highScore === 'number' && Number.isFinite(parsed.highScore)
+        ? parsed.highScore
+        : 0;
+    // Only replace localStorage when CrazyGames Data Module has equal or newer progress
+    if (
+      cgDist > currentLocal.totalDistance ||
+      cgBest > currentLocal.highScore ||
+      cgCoins > currentLocal.coins
+    ) {
+      const merged: PersistentSaveData = {
+        ...currentLocal,
+        ...parsed,
+        coins: Math.max(currentLocal.coins, cgCoins),
+        highScore: Math.max(currentLocal.highScore, cgBest),
+        bestDistance: Math.max(
+          currentLocal.bestDistance,
+          typeof parsed.bestDistance === 'number' ? parsed.bestDistance : 0,
+        ),
+        totalDistance: Math.max(currentLocal.totalDistance, cgDist),
+      };
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+      }
+      return merged;
+    }
+    return null;
+  } catch {
+    return null;
   }
 }
 

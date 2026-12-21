@@ -149,6 +149,8 @@ export interface PersistentSaveData {
   targetFps: TargetFps;
   musicEnabled: boolean;
   sfxEnabled: boolean;
+  musicVolume?: number;
+  sfxVolume?: number;
   hapticIntensity: HapticIntensity;
   muted: boolean;
   hasEnteredLobby: boolean;

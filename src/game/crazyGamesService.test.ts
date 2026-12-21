@@ -3,6 +3,9 @@ import test from 'node:test';
 import {
   MIDGAME_MATCH_CADENCE,
   addCrazyGamesJoinRoomListener,
+  cgDataGetItem,
+  cgDataRemoveItem,
+  cgDataSetItem,
   cgGameplayStart,
   cgGameplayStop,
   cgHappytime,
@@ -234,4 +237,31 @@ test('CrazyGames multiplayer invite APIs support instant multiplayer, invite lin
     'showInviteButton:RGM492',
     'hideInviteButton',
   ]);
+});
+
+test('CrazyGames Data Module persists, reads, and removes guest save data safely', async () => {
+  resetCrazyGamesForTest();
+  const store = new Map<string, string>();
+  const mockSdk: CrazyGamesRawSDK = {
+    environment: 'crazygames',
+    init: async () => {},
+    data: {
+      getItem: (k) => store.get(k) ?? null,
+      setItem: (k, v) => {
+        store.set(k, v);
+      },
+      removeItem: (k) => {
+        store.delete(k);
+      },
+    },
+  };
+
+  setCrazyGamesSdkProviderForTest(() => mockSdk);
+  assert.equal(cgDataSetItem('rgm_save', '{"coins":500}'), false);
+  await initializeCrazyGames();
+
+  assert.equal(cgDataSetItem('rgm_save', '{"coins":500}'), true);
+  assert.equal(cgDataGetItem('rgm_save'), '{"coins":500}');
+  cgDataRemoveItem('rgm_save');
+  assert.equal(cgDataGetItem('rgm_save'), null);
 });

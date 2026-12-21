@@ -1,16 +1,32 @@
 import React from 'react';
-import { LogOut, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import { Keyboard, LogOut, Music, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 
 interface PauseModalProps {
   muted: boolean;
+  musicVolume?: number;
+  sfxVolume?: number;
+  onChangeMusicVolume?: (value: number) => void;
+  onChangeSfxVolume?: (value: number) => void;
   onResume: () => void;
   onRestart: () => void;
   onToggleMute: () => void;
   onRequestExit: () => void;
 }
 
+const KEY_HINTS = [
+  { keys: 'A/D · Q/D · ←/→', label: 'Lane' },
+  { keys: 'W · Z · ↑', label: 'Jump' },
+  { keys: 'S · ↓', label: 'Slide' },
+  { keys: 'Space', label: 'Hoverboard' },
+  { keys: 'P', label: 'Pause / Resume' },
+] as const;
+
 export function PauseModal({
   muted,
+  musicVolume = 0.78,
+  sfxVolume = 0.85,
+  onChangeMusicVolume,
+  onChangeSfxVolume,
   onResume,
   onRestart,
   onToggleMute,
@@ -18,52 +34,122 @@ export function PauseModal({
 }: PauseModalProps) {
   return (
     <div
-      className="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/75 p-4"
+      className="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/78 p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="pause-title"
     >
-      <div className="w-full max-w-sm rounded-xl bg-[#090f22] border border-cyan-400/40 p-6 shadow-2xl flex flex-col gap-4">
+      <div className="w-full max-w-md rounded-2xl bg-[#090f22] border border-cyan-400/45 p-5 sm:p-6 shadow-2xl flex flex-col gap-4">
         <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-          <h2 id="pause-title" className="text-2xl font-black italic uppercase tracking-wide text-white">
-            Run Paused
-          </h2>
+          <div>
+            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-cyan-300">RGM</p>
+            <h2 id="pause-title" className="text-2xl font-black italic uppercase tracking-wide text-white leading-tight">
+              Run Paused
+            </h2>
+          </div>
           <button
             type="button"
             onClick={onToggleMute}
             aria-label={muted ? 'Unmute Audio' : 'Mute Audio'}
-            className="flex items-center justify-center w-9 h-9 rounded-lg bg-slate-900 border border-slate-700 text-slate-200 hover:border-cyan-400 cursor-pointer"
+            className="flex items-center justify-center w-10 h-10 rounded-xl bg-slate-900 border border-slate-700 text-slate-200 hover:border-cyan-400 cursor-pointer"
           >
             {muted ? <VolumeX className="w-4 h-4 text-rose-400" /> : <Volume2 className="w-4 h-4 text-cyan-400" />}
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={onResume}
-          className="flex items-center justify-center gap-2 w-full py-3.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-black uppercase tracking-wider cursor-pointer"
-        >
-          <Play className="w-4 h-4 fill-slate-950" />
-          <span>Resume</span>
-        </button>
+        {/* Live Music & SFX Volume Sliders */}
+        <div className="rounded-xl bg-slate-950/75 border border-slate-800 p-3 flex flex-col gap-2.5">
+          <label className="flex flex-col gap-1">
+            <div className="flex items-center justify-between text-[11px] font-black uppercase tracking-wider text-slate-200">
+              <span className="flex items-center gap-1.5">
+                <Music className="w-3.5 h-3.5 text-cyan-300" />
+                Music
+              </span>
+              <span className="text-cyan-300 tabular-nums">{muted ? '0%' : `${Math.round(musicVolume * 100)}%`}</span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={muted ? 0 : Math.round(musicVolume * 100)}
+              data-testid="pause-music-slider"
+              onChange={(e) => onChangeMusicVolume?.(Number(e.target.value) / 100)}
+              className="w-full accent-cyan-400 cursor-pointer"
+            />
+          </label>
 
-        <button
-          type="button"
-          onClick={onRestart}
-          className="flex items-center justify-center gap-2 w-full py-3 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-bold uppercase tracking-wider cursor-pointer"
-        >
-          <RotateCcw className="w-4 h-4" />
-          <span>Restart Run</span>
-        </button>
+          <label className="flex flex-col gap-1">
+            <div className="flex items-center justify-between text-[11px] font-black uppercase tracking-wider text-slate-200">
+              <span className="flex items-center gap-1.5">
+                <Volume2 className="w-3.5 h-3.5 text-emerald-300" />
+                SFX
+              </span>
+              <span className="text-emerald-300 tabular-nums">{muted ? '0%' : `${Math.round(sfxVolume * 100)}%`}</span>
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={muted ? 0 : Math.round(sfxVolume * 100)}
+              data-testid="pause-sfx-slider"
+              onChange={(e) => onChangeSfxVolume?.(Number(e.target.value) / 100)}
+              className="w-full accent-emerald-400 cursor-pointer"
+            />
+          </label>
+        </div>
 
-        <button
-          type="button"
-          onClick={onRequestExit}
-          className="flex items-center justify-center gap-2 w-full py-3 rounded-lg bg-rose-950/60 hover:bg-rose-900/70 border border-rose-500/40 text-rose-200 font-bold uppercase tracking-wider cursor-pointer"
-        >
-          <LogOut className="w-4 h-4" />
-          <span>Exit to Menu</span>
-        </button>
+        {/* Compact Keybindings Cheat Sheet */}
+        <div className="rounded-xl bg-slate-950/60 border border-slate-800/90 p-2.5">
+          <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider text-slate-400 mb-2">
+            <Keyboard className="w-3.5 h-3.5 text-cyan-300" />
+            <span>Controls (Desktop & Touch)</span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+            {KEY_HINTS.map((item) => (
+              <div
+                key={item.label}
+                className="rounded-lg bg-slate-900/90 border border-slate-700/70 px-2 py-1 flex flex-col"
+              >
+                <span className="text-[9px] font-black uppercase tracking-wide text-cyan-300 truncate">
+                  {item.keys}
+                </span>
+                <span className="text-[10px] font-bold text-slate-200">{item.label}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Primary Action Buttons */}
+        <div className="flex flex-col gap-2">
+          <button
+            type="button"
+            onClick={onResume}
+            className="flex items-center justify-center gap-2 w-full py-3 rounded-xl bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-black uppercase tracking-wider cursor-pointer"
+          >
+            <Play className="w-4 h-4 fill-slate-950" />
+            <span>Resume</span>
+          </button>
+
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={onRestart}
+              className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-bold text-xs uppercase tracking-wider cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Restart</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onRequestExit}
+              className="flex items-center justify-center gap-1.5 py-2.5 rounded-xl bg-rose-950/60 hover:bg-rose-900/70 border border-rose-500/40 text-rose-200 font-bold text-xs uppercase tracking-wider cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Menu</span>
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );

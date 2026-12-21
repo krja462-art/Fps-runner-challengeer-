@@ -2493,9 +2493,9 @@ export function buildModernCarGroup(assets: SharedAssets, variant: number): THRE
   }
   if (!sharedCarContactShadowMat) {
     sharedCarContactShadowMat = new THREE.MeshBasicMaterial({
-      color: 0x020409,
+      color: 0x010308,
       transparent: true,
-      opacity: 0.54,
+      opacity: 0.72,
       depthWrite: false,
     });
   }
@@ -2979,21 +2979,30 @@ export function buildModernCarGroup(assets: SharedAssets, variant: number): THRE
   });
   const flashGroundMat = new THREE.MeshBasicMaterial({
     map: assets.celestialGlowTex,
-    color: 0xfff3c4,
+    color: 0xfff5d6,
     transparent: true,
-    opacity: 0.045,
+    opacity: 0.145,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     toneMapped: false,
   });
-  const beamConeGeo = new THREE.ConeGeometry(0.54, 4.4, 12, 1, true);
+  const brakeGroundMat = new THREE.MeshBasicMaterial({
+    map: assets.celestialGlowTex,
+    color: 0xff2b4a,
+    transparent: true,
+    opacity: 0.16,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const beamConeGeo = new THREE.ConeGeometry(0.58, 5.2, 12, 1, true);
   beamConeGeo.rotateX(-Math.PI / 2); // Tip at car headlight, opening forward along +Z toward player
-  const flareGeo = new THREE.PlaneGeometry(0.52, 0.52);
+  const flareGeo = new THREE.PlaneGeometry(0.62, 0.62);
   const flashFlares: THREE.Mesh[] = [];
 
   for (const side of [-1, 1] as const) {
     const beam = new THREE.Mesh(beamConeGeo, flashConeMat);
-    beam.position.set(side * 0.68, 0.56, 4.46);
+    beam.position.set(side * 0.68, 0.55, 4.86);
     chassis.add(beam);
 
     const flare = new THREE.Mesh(flareGeo, flashFlareMat);
@@ -3007,10 +3016,16 @@ export function buildModernCarGroup(assets: SharedAssets, variant: number): THRE
   batchStaticSegmentGroup(chassis);
 
   // Ground asphalt high-beam light pool stretching ahead of the car
-  const groundPool = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 6.4), flashGroundMat);
+  const groundPool = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 7.6), flashGroundMat);
   groundPool.rotation.x = -Math.PI / 2;
-  groundPool.position.set(0, 0.045, 5.2);
+  groundPool.position.set(0, 0.045, 5.6);
   group.add(groundPool);
+
+  // Subtle ruby asphalt reflection behind rear LED brake lights
+  const brakePool = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 3.2), brakeGroundMat);
+  brakePool.rotation.x = -Math.PI / 2;
+  brakePool.position.set(0, 0.042, -3.15);
+  group.add(brakePool);
 
   group.userData.wheels = wheels;
   group.userData.chassis = chassis;

@@ -43,29 +43,31 @@ type LoginModalMode = 'register' | 'help' | 'more' | null;
 
 const LOGIN_COPY = {
   en: {
-    guestPlay: 'GUEST PLAY',
+    guestPlay: 'PLAY NOW',
     register: 'REGISTER',
     helpTop: 'HELP',
     helpSub: 'SUPPORT',
-    prompt: 'SIGN IN TO CONTINUE YOUR JOURNEY',
+    prompt: 'INSTANT PLAY · PROGRESS AUTO-SAVED',
+    playNowCta: 'PLAY NOW',
     googleCta: 'SIGN IN WITH GOOGLE',
     connecting: 'CONNECTING GOOGLE...',
-    guestBtn: 'GUEST',
-    moreBtn: 'MORE LOGIN OPTIONS',
+    guestBtn: 'ACCOUNT',
+    moreBtn: 'MORE OPTIONS',
     enterLobby: 'ENTER GAME LOBBY',
     switchGuest: 'SWITCH TO GUEST',
     terms: '"By continuing, you agree to our Terms of Service & Privacy Policy."',
   },
   hi: {
-    guestPlay: 'GUEST PLAY',
+    guestPlay: 'PLAY NOW',
     register: 'REGISTER',
     helpTop: 'HELP',
     helpSub: 'SUPPORT',
-    prompt: 'APNA JOURNEY SHURU KARNE KE LIYE SIGN IN KAREIN',
+    prompt: 'TURANT KHELEIN · PROGRESS AUTO-SAVE HOGA',
+    playNowCta: 'PLAY NOW',
     googleCta: 'GOOGLE SE SIGN IN KAREIN',
     connecting: 'GOOGLE CONNECT HO RAHA HAI...',
-    guestBtn: 'GUEST',
-    moreBtn: 'MORE LOGIN OPTIONS',
+    guestBtn: 'ACCOUNT',
+    moreBtn: 'MORE OPTIONS',
     enterLobby: 'GAME LOBBY MEIN JAAYEIN',
     switchGuest: 'GUEST MODE CHUNEIN',
     terms: '"Continue karne par aap hamare Terms of Service & Privacy Policy se sahmat hain."',
@@ -331,38 +333,14 @@ export function SplashScreen({
           <>
             <div className="flex items-center justify-center gap-1.5 text-[10px] font-black uppercase tracking-[0.18em] text-cyan-200/90 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <span>RGM Official · Cloud Sync · 1v1 Voice</span>
+              <span>RGM Official · Instant Play · 1v1 Multiplayer</span>
             </div>
             <p className="text-[11px] sm:text-xs font-bold uppercase tracking-[0.16em] text-slate-200 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
               {t.prompt}
             </p>
 
-            {/* Primary Rainbow-Neon Bordered Google Sign-In CTA */}
-            <div className="w-full p-[2px] rounded-xl bg-gradient-to-r from-rose-500 via-slate-200 to-cyan-400 shadow-[0_0_26px_rgba(34,211,238,0.26)]">
-              <button
-                type="button"
-                data-testid="splash-google-btn"
-                disabled={signingIn}
-                onClick={(e) => {
-                  e.currentTarget.blur();
-                  onContinueWithGoogle();
-                }}
-                className="w-full min-h-[52px] px-4 py-3 rounded-[10px] bg-gradient-to-b from-[#232836]/95 to-[#121622]/98 hover:from-[#2b3142] hover:to-[#171d2c] active:scale-[0.99] disabled:opacity-70 flex items-center justify-center gap-3.5 transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-cyan-300"
-              >
-                {signingIn ? (
-                  <Loader2 className="w-6 h-6 text-cyan-300 animate-spin shrink-0" />
-                ) : (
-                  <GoogleMarkSvg className="w-6 h-6 shrink-0" />
-                )}
-                <span className="h-6 w-px bg-slate-500/50 shrink-0" aria-hidden="true" />
-                <span className="text-sm sm:text-base font-black uppercase tracking-wider bg-gradient-to-r from-amber-100 via-white to-fuchsia-200 bg-clip-text text-transparent">
-                  {signingIn ? t.connecting : t.googleCta}
-                </span>
-              </button>
-            </div>
-
-            {/* Secondary Buttons Row: GUEST & MORE LOGIN OPTIONS */}
-            <div className="flex items-center justify-center gap-2.5 sm:gap-3 w-full">
+            {/* Primary Hero CTA: Instant 1-Click Play Now (CrazyGames conversion-first onboarding) */}
+            <div className="w-full p-[2px] rounded-xl bg-gradient-to-r from-cyan-400 via-sky-300 to-emerald-400 shadow-[0_0_28px_rgba(34,211,238,0.42)]">
               <button
                 type="button"
                 data-testid="splash-guest-btn"
@@ -371,9 +349,31 @@ export function SplashScreen({
                   e.currentTarget.blur();
                   onContinueAsGuest();
                 }}
-                className="min-h-[42px] px-5 py-2 rounded-lg bg-[#161b26]/92 hover:bg-[#1f2636] active:scale-[0.98] disabled:opacity-60 border border-slate-400/40 hover:border-cyan-300/75 text-xs font-extrabold uppercase tracking-wider text-slate-100 shadow-[0_4px_14px_rgba(0,0,0,0.6)] transition-all cursor-pointer whitespace-nowrap"
+                className="w-full min-h-[54px] px-5 py-3 rounded-[10px] bg-gradient-to-r from-[#0ea5e9] via-[#06b6d4] to-[#10b981] hover:from-[#38bdf8] hover:to-[#34d399] active:scale-[0.99] disabled:opacity-70 flex items-center justify-center gap-2.5 text-slate-950 font-black uppercase tracking-[0.18em] text-base sm:text-lg transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-white"
               >
-                {t.guestBtn}
+                <Play className="w-5 h-5 fill-slate-950 shrink-0" />
+                <span>{t.playNowCta}</span>
+              </button>
+            </div>
+
+            {/* Secondary Row: Optional Google Sign-In & More Options */}
+            <div className="flex items-center justify-center gap-2.5 w-full">
+              <button
+                type="button"
+                data-testid="splash-google-btn"
+                disabled={signingIn}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onContinueWithGoogle();
+                }}
+                className="flex-1 min-h-[42px] px-3.5 py-2 rounded-lg bg-[#161b26]/92 hover:bg-[#1f2636] active:scale-[0.98] disabled:opacity-60 border border-slate-400/40 hover:border-cyan-300/75 text-[11px] sm:text-xs font-extrabold uppercase tracking-wider text-slate-100 shadow-[0_4px_14px_rgba(0,0,0,0.6)] flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap"
+              >
+                {signingIn ? (
+                  <Loader2 className="w-4 h-4 text-cyan-300 animate-spin shrink-0" />
+                ) : (
+                  <GoogleMarkSvg className="w-4 h-4 shrink-0" />
+                )}
+                <span>{signingIn ? t.connecting : t.googleCta}</span>
               </button>
 
               <button
@@ -384,7 +384,7 @@ export function SplashScreen({
                   e.currentTarget.blur();
                   setModal('more');
                 }}
-                className="min-h-[42px] px-4 py-2 rounded-lg bg-[#161b26]/92 hover:bg-[#1f2636] active:scale-[0.98] disabled:opacity-60 border border-slate-400/40 hover:border-cyan-300/75 text-xs font-extrabold uppercase tracking-wider text-slate-100 shadow-[0_4px_14px_rgba(0,0,0,0.6)] transition-all cursor-pointer whitespace-nowrap"
+                className="min-h-[42px] px-3.5 py-2 rounded-lg bg-[#161b26]/92 hover:bg-[#1f2636] active:scale-[0.98] disabled:opacity-60 border border-slate-400/40 hover:border-cyan-300/75 text-[11px] sm:text-xs font-extrabold uppercase tracking-wider text-slate-100 shadow-[0_4px_14px_rgba(0,0,0,0.6)] transition-all cursor-pointer whitespace-nowrap shrink-0"
               >
                 {t.moreBtn}
               </button>

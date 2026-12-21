@@ -1143,13 +1143,36 @@ export const GameHUD = React.memo(function GameHUD({
               <div className="text-left leading-tight">
                 <div>Board [{hud.hoverboardCharges}]</div>
                 <div className="text-[10px] text-cyan-300/90 font-semibold">
-                  2x Tap Shield
+                  Space / 2x Tap
                 </div>
               </div>
             </div>
           )}
         </div>
       </div>
+
+      {/* Live in-run mini-tutorial prompt strip (first ~15s / 180m, fades away automatically) */}
+      {!localEliminatedWhileTeamAlive && hud.distance < 180 && (
+        <div
+          data-testid="hud-mini-tutorial"
+          className={`pointer-events-none fixed left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 sm:gap-2 px-3 py-1.5 rounded-xl bg-[#061126]/82 border border-cyan-400/45 text-[10px] font-black uppercase tracking-wider text-slate-100 shadow-[0_8px_24px_rgba(0,0,0,0.65)] transition-all duration-300 ${
+            hud.hoverboardRemaining > 0 ? 'bottom-28 sm:bottom-[124px]' : 'bottom-16 sm:bottom-5'
+          }`}
+          style={{ opacity: hud.distance > 140 ? Math.max(0, (180 - hud.distance) / 40) : 0.94 }}
+        >
+          <span className="text-cyan-300">←/→</span>
+          <span className="text-slate-300/80">Lane</span>
+          <span className="text-slate-600">·</span>
+          <span className="text-emerald-300">↑</span>
+          <span className="text-slate-300/80">Jump</span>
+          <span className="text-slate-600">·</span>
+          <span className="text-amber-300">↓</span>
+          <span className="text-slate-300/80">Slide</span>
+          <span className="text-slate-600">·</span>
+          <span className="text-fuchsia-300">Space</span>
+          <span className="text-slate-300/80">Board</span>
+        </div>
+      )}
     </div>
   );
 });

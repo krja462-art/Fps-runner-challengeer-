@@ -37,6 +37,12 @@ export interface CrazyGamesRawSDK {
   ad?: {
     requestAd: (type: 'midgame' | 'rewarded', callbacks: CrazyGamesAdCallbacks) => void;
   };
+  data?: {
+    getItem: (key: string) => string | null;
+    setItem: (key: string, value: string) => void;
+    removeItem: (key: string) => void;
+    clear?: () => void;
+  };
 }
 
 export interface CrazyGamesAdOutcome {
@@ -431,6 +437,53 @@ export function addCrazyGamesJoinRoomListener(
       // Non-fatal
     }
   };
+}
+
+/**
+ * Reads a persisted save string from CrazyGames Data Module (`SDK.data`) when active.
+ */
+export function cgDataGetItem(key: string): string | null {
+  const sdk = getRawSdk();
+  if (!sdkInitialized || sdkEnvironment === 'disabled' || typeof sdk?.data?.getItem !== 'function') {
+    return null;
+  }
+  try {
+    const val = sdk.data.getItem(key);
+    return typeof val === 'string' && val.length > 0 ? val : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Mirrors a persisted save string into CrazyGames Data Module (`SDK.data`) when active.
+ */
+export function cgDataSetItem(key: string, value: string): boolean {
+  const sdk = getRawSdk();
+  if (!sdkInitialized || sdkEnvironment === 'disabled' || typeof sdk?.data?.setItem !== 'function') {
+    return false;
+  }
+  try {
+    sdk.data.setItem(key, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Removes a persisted key from CrazyGames Data Module (`SDK.data`) when active.
+ */
+export function cgDataRemoveItem(key: string): void {
+  const sdk = getRawSdk();
+  if (!sdkInitialized || sdkEnvironment === 'disabled' || typeof sdk?.data?.removeItem !== 'function') {
+    return;
+  }
+  try {
+    sdk.data.removeItem(key);
+  } catch {
+    // Non-fatal
+  }
 }
 
 function runCrazyGamesAd(type: 'midgame' | 'rewarded'): Promise<CrazyGamesAdOutcome> {
