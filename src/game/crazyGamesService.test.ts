@@ -2,19 +2,25 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   MIDGAME_MATCH_CADENCE,
+  addCrazyGamesJoinRoomListener,
   cgGameplayStart,
   cgGameplayStop,
   cgHappytime,
   cgLoadingStart,
   cgLoadingStop,
+  createCrazyGamesInviteLink,
   getCrazyGamesEnvironment,
+  getCrazyGamesInviteParam,
   getCrazyGamesSettings,
+  hideCrazyGamesInviteButton,
   initializeCrazyGames,
+  isCrazyGamesInstantMultiplayer,
   isCrazyGamesSdkReady,
   maybeShowCrazyGamesMidgameAd,
   resetCrazyGamesForTest,
   setCrazyGamesLifecycleHooks,
   setCrazyGamesSdkProviderForTest,
+  showCrazyGamesInviteButton,
   showCrazyGamesRewardedAd,
   type CrazyGamesAdCallbacks,
   type CrazyGamesRawSDK,
@@ -165,4 +171,67 @@ test('CrazyGames rewarded ad mutes audio during ad, rewards only on adFinished, 
   }
   const shown = await maybeShowCrazyGamesMidgameAd();
   assert.equal(shown.status, 'shown');
+});
+
+test('CrazyGames multiplayer invite APIs support instant multiplayer, invite links, invite button, and joinRoom listener', async () => {
+  resetCrazyGamesForTest();
+  const calls: string[] = [];
+  const joinListeners: Array<(params: Record<string, string>) => void> = [];
+
+  const mockSdk: CrazyGamesRawSDK = {
+    environment: 'crazygames',
+    init: async () => {},
+    game: {
+      isInstantMultiplayer: true,
+      inviteLink: (params) => {
+        calls.push(`inviteLink:${params.roomId}`);
+        return `https://www.crazygames.com/game/rgm?roomId=${params.roomId}`;
+      },
+      getInviteParam: (key) => (key === 'roomId' ? 'RGM777' : null),
+      showInviteButton: (params) => {
+        calls.push(`showInviteButton:${params.roomId}`);
+        return `https://www.crazygames.com/game/rgm?roomId=${params.roomId}`;
+      },
+      hideInviteButton: () => {
+        calls.push('hideInviteButton');
+      },
+      addJoinRoomListener: (cb) => {
+        joinListeners.push(cb);
+      },
+      removeJoinRoomListener: (cb) => {
+        const idx = joinListeners.indexOf(cb);
+        if (idx >= 0) joinListeners.splice(idx, 1);
+      },
+    },
+  };
+
+  setCrazyGamesSdkProviderForTest(() => mockSdk);
+  await initializeCrazyGames();
+
+  assert.equal(isCrazyGamesInstantMultiplayer(), true);
+  assert.equal(getCrazyGamesInviteParam('roomId'), 'RGM777');
+  assert.equal(
+    createCrazyGamesInviteLink({ roomId: 'RGM492' }),
+    'https://www.crazygames.com/game/rgm?roomId=RGM492',
+  );
+  assert.equal(
+    showCrazyGamesInviteButton({ roomId: 'RGM492' }),
+    'https://www.crazygames.com/game/rgm?roomId=RGM492',
+  );
+  hideCrazyGamesInviteButton();
+
+  const received: string[] = [];
+  const unsubscribe = addCrazyGamesJoinRoomListener((params) => {
+    received.push(params.roomId);
+  });
+  joinListeners.forEach((cb) => cb({ roomId: 'RGM888' }));
+  unsubscribe();
+  joinListeners.forEach((cb) => cb({ roomId: 'RGM999' }));
+
+  assert.deepEqual(received, ['RGM888']);
+  assert.deepEqual(calls, [
+    'inviteLink:RGM492',
+    'showInviteButton:RGM492',
+    'hideInviteButton',
+  ]);
 });

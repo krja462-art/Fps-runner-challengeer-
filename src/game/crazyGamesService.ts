@@ -20,6 +20,13 @@ export interface CrazyGamesRawSDK {
     gameplayStart?: () => void;
     gameplayStop?: () => void;
     happytime?: () => void;
+    isInstantMultiplayer?: boolean;
+    inviteLink?: (params: Record<string, string | number>) => string;
+    getInviteParam?: (key: string) => string | null;
+    showInviteButton?: (params: Record<string, string | number>) => string;
+    hideInviteButton?: () => void;
+    addJoinRoomListener?: (listener: (inviteParams: Record<string, string>) => void) => void;
+    removeJoinRoomListener?: (listener: (inviteParams: Record<string, string>) => void) => void;
     settings?: {
       muteAudio?: boolean;
       disableChat?: boolean;
@@ -296,6 +303,134 @@ export function cgHappytime(): void {
   } catch {
     // Non-fatal
   }
+}
+
+/**
+ * Returns true when CrazyGames launched the player through Instant Multiplayer
+ * so the game should open/create a private lobby directly.
+ */
+export function isCrazyGamesInstantMultiplayer(): boolean {
+  const sdk = getRawSdk();
+  if (!sdkInitialized || sdkEnvironment === 'disabled') return false;
+  return Boolean(sdk?.game?.isInstantMultiplayer);
+}
+
+/**
+ * Reads an invite parameter (e.g. `roomId`) from CrazyGames SDK or URL search params fallback.
+ */
+export function getCrazyGamesInviteParam(key: string): string | null {
+  const sdk = getRawSdk();
+  if (sdkInitialized && sdkEnvironment !== 'disabled' && typeof sdk?.game?.getInviteParam === 'function') {
+    try {
+      const value = sdk.game.getInviteParam(key);
+      if (typeof value === 'string' && value.trim().length > 0) {
+        return value.trim();
+      }
+    } catch {
+      // Fall through to URL search params
+    }
+  }
+  if (typeof window !== 'undefined' && window.location?.search) {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const fromUrl = params.get(key);
+      if (fromUrl && fromUrl.trim().length > 0) {
+        return fromUrl.trim();
+      }
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+/**
+ * Generates a CrazyGames shareable invite link for a private lobby room,
+ * falling back to the current page URL with query parameters outside CrazyGames.
+ */
+export function createCrazyGamesInviteLink(params: Record<string, string | number>): string {
+  const sdk = getRawSdk();
+  if (sdkInitialized && sdkEnvironment !== 'disabled' && typeof sdk?.game?.inviteLink === 'function') {
+    try {
+      const link = sdk.game.inviteLink(params);
+      if (typeof link === 'string' && link.trim().length > 0) {
+        return link.trim();
+      }
+    } catch {
+      // Fall through to URL fallback
+    }
+  }
+  if (typeof window !== 'undefined' && window.location?.href) {
+    try {
+      const url = new URL(window.location.href);
+      for (const [k, v] of Object.entries(params)) {
+        url.searchParams.set(k, String(v));
+      }
+      return url.toString();
+    } catch {
+      return '';
+    }
+  }
+  return '';
+}
+
+/**
+ * Shows the native CrazyGames overlay Invite button when hosting a private lobby.
+ */
+export function showCrazyGamesInviteButton(params: Record<string, string | number>): string | null {
+  const sdk = getRawSdk();
+  if (!sdkInitialized || sdkEnvironment === 'disabled' || typeof sdk?.game?.showInviteButton !== 'function') {
+    return null;
+  }
+  try {
+    const link = sdk.game.showInviteButton(params);
+    return typeof link === 'string' && link.trim().length > 0 ? link.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Hides the native CrazyGames overlay Invite button when leaving or starting the lobby.
+ */
+export function hideCrazyGamesInviteButton(): void {
+  const sdk = getRawSdk();
+  if (!sdkInitialized || sdkEnvironment === 'disabled' || typeof sdk?.game?.hideInviteButton !== 'function') {
+    return;
+  }
+  try {
+    sdk.game.hideInviteButton();
+  } catch {
+    // Non-fatal
+  }
+}
+
+/**
+ * Subscribes to CrazyGames join-room events when a player clicks an invite link while the game is already loaded.
+ */
+export function addCrazyGamesJoinRoomListener(
+  listener: (inviteParams: Record<string, string>) => void,
+): () => void {
+  const sdk = getRawSdk();
+  if (
+    !sdkInitialized ||
+    sdkEnvironment === 'disabled' ||
+    typeof sdk?.game?.addJoinRoomListener !== 'function'
+  ) {
+    return () => {};
+  }
+  try {
+    sdk.game.addJoinRoomListener(listener);
+  } catch {
+    return () => {};
+  }
+  return () => {
+    try {
+      sdk.game?.removeJoinRoomListener?.(listener);
+    } catch {
+      // Non-fatal
+    }
+  };
 }
 
 function runCrazyGamesAd(type: 'midgame' | 'rewarded'): Promise<CrazyGamesAdOutcome> {

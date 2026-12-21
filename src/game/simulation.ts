@@ -1745,11 +1745,17 @@ export function getSprintCameraMotion(
         slideRumbleAmp
       : 0;
 
-  // Hoverboard smooth magnetic floating sway
+  // Hoverboard realistic magnetic floating buoyancy + smooth aerodynamic carving bank roll
+  const onHoverboard = p.alive && p.hoverboardTimer > 0;
   const boardFloatY =
-    p.alive && p.hoverboardTimer > 0 && p.isGrounded
-      ? Math.sin(timeSec * 4.4) * 0.021 + Math.cos(timeSec * 2.1) * 0.006
+    onHoverboard && p.isGrounded
+      ? Math.sin(timeSec * 5.2) * 0.032 +
+        Math.cos(timeSec * 2.3) * 0.014 +
+        Math.sin(timeSec * 9.1) * 0.006
       : 0;
+  const boardCarveRoll = onHoverboard
+    ? Math.sin(timeSec * 2.6) * 0.022 + (laneToX(p.targetLane) - p.x) * -0.042
+    : 0;
 
   // Real human jump takeoff upward plantar spring push-off + athletic slide stand-up push recovery
   const clampedTakeoff = Math.min(1, Math.max(0, p.jumpTakeoffImpulse));
@@ -1772,7 +1778,9 @@ export function getSprintCameraMotion(
     (Math.sin(p.bobPhase - 0.32) * 0.021 - footPlantStrike * footAsymmetry * 0.0165) * strideAmp;
   const sprintForwardLean = sprinting
     ? -0.0165 * Math.min(1.15, speedRatio) - (p.nitroSpeedBlend || 0) * 0.022
-    : 0;
+    : onHoverboard
+      ? -0.018 - (p.nitroSpeedBlend || 0) * 0.024
+      : 0;
   const pitchOffset =
     sprintHeadNod +
     sprintForwardLean +
@@ -1781,11 +1789,12 @@ export function getSprintCameraMotion(
     vaultPitch +
     slidePitch +
     slideRecoveryPitch;
-  // Counter-phase shoulder roll coupled with subtle heel-strike torque impulse & speed cadence
+  // Counter-phase shoulder roll coupled with subtle heel-strike torque impulse, speed cadence & board carving
   const rollOffset =
     (cosStride * (0.031 + Math.min(1, speedRatio) * 0.014) +
       sinStride * footPlantStrike * 0.0115) *
       strideAmp +
+    boardCarveRoll +
     airRoll +
     slideRoll +
     vaultRoll;

@@ -3472,10 +3472,17 @@ export class RunnerEngine {
       !this.isMobileDevice && speedKmhNow < 120 && !this.perfGovernor.getSnapshot().degraded;
     const coinNearZ = refZ + 2.5;
     const coinFarZ = refZ - 115;
+    const isSlidingNow = this.world.player.slideBlend > 0.12;
+    const playerX = this.world.player.x;
     for (const coin of this.world.coins) {
       if (coin.collected || visibleCoins >= MAX_COIN_INSTANCES) continue;
       if (coin.z > coinNearZ || coin.z < coinFarZ) continue;
-      const bobY = coin.y + Math.sin(timeSec * 4 + coin.id) * 0.08;
+      // Keep the forward sightline completely clear while sliding close to the asphalt
+      if (isSlidingNow) {
+        const dzAhead = refZ - coin.z;
+        if (dzAhead > -0.6 && dzAhead < 6.0 && Math.abs(coin.x - playerX) < 1.15) continue;
+      }
+      const bobY = coin.y + Math.sin(timeSec * 4 + coin.id) * 0.065;
       _dummy.position.set(coin.x, bobY, coin.z);
       _dummy.rotation.set(0, timeSec * 3.4 + coin.id * 0.4, 0);
       _dummy.scale.set(1, 1, 1);
@@ -3486,7 +3493,7 @@ export class RunnerEngine {
       if (renderCoinShadows) {
         _dummy.position.set(coin.x, 0.024, coin.z);
         _dummy.rotation.set(0, 0, 0);
-        _dummy.scale.set(1.05, 1, 1.05);
+        _dummy.scale.set(0.68, 1, 0.68);
         _dummy.updateMatrix();
         this.coinShadowInstanced.setMatrixAt(visibleCoins, _dummy.matrix);
       }
@@ -3705,6 +3712,18 @@ export class RunnerEngine {
     const boardSkin = getBoardSkinConfig(save.equippedBoardSkin);
     this.hoverboardGlowMat.color.setHex(boardSkin.primaryHex);
     this.hoverboardGlowMat.emissive.setHex(boardSkin.primaryHex);
+    const activeAuraMat = this.hoverboardMesh?.userData.activeAuraMat as
+      | THREE.MeshBasicMaterial
+      | undefined;
+    const groundCushionMat = this.hoverboardMesh?.userData.groundCushionMat as
+      | THREE.MeshBasicMaterial
+      | undefined;
+    const noseFlareMat = this.hoverboardMesh?.userData.noseFlareMat as
+      | THREE.MeshBasicMaterial
+      | undefined;
+    if (activeAuraMat) activeAuraMat.color.setHex(boardSkin.primaryHex);
+    if (groundCushionMat) groundCushionMat.color.setHex(boardSkin.secondaryHex);
+    if (noseFlareMat) noseFlareMat.color.setHex(boardSkin.primaryHex);
     soundEngine.setAudioPreferences(save.musicEnabled ?? !save.muted, save.sfxEnabled ?? !save.muted);
     this.refreshRandomizedBillboards('all');
     if (this.gameState === 'playing') {
@@ -4447,23 +4466,66 @@ export class RunnerEngine {
           }
         }
 
-        // Classic Cruiser Hoverboard positioning right beneath player stance + twin thruster plasma flames
+        // Active Hoverboard stance + realistic carving bank, yaw, magnetic ground cushion & pulsing plasma aura
         if (p.hoverboardTimer > 0) {
           this.hoverboardMesh.visible = true;
-          this.hoverboardMesh.position.set(p.x, p.y + 0.36 + Math.sin(timeSec * 8) * 0.028, p.z - 1.16);
-          this.hoverboardMesh.rotation.z = p.cameraRoll * 1.35;
-          this.hoverboardMesh.rotation.x = p.isSliding ? 0.14 : 0.05;
+          const hoverBob = Math.sin(timeSec * 6.8) * 0.036 + Math.cos(timeSec * 12.2) * 0.012;
+          const boardY = p.y + 0.37 + hoverBob;
+          this.hoverboardMesh.position.set(p.x, boardY, p.z - 1.16);
+          this.hoverboardMesh.rotation.z = p.cameraRoll * 1.95;
+          this.hoverboardMesh.rotation.y = -p.cameraRoll * 0.48;
+          this.hoverboardMesh.rotation.x = p.isSliding
+            ? 0.16
+            : p.isGrounded
+              ? 0.04 + Math.sin(timeSec * 6.5) * 0.015
+              : THREE.MathUtils.clamp(-p.vy * 0.012, -0.22, 0.22);
 
+          const boardPulse = 0.5 + 0.5 * Math.sin(timeSec * 11.5);
           const flames = this.hoverboardMesh.userData.thrusterFlames as THREE.Mesh[] | undefined;
           if (flames) {
-            const pulse = 0.82 + Math.sin(timeSec * 28) * 0.28;
+            const flameScale = 0.9 + Math.sin(timeSec * 30) * 0.32;
+            const flameWidth = 0.96 + Math.cos(timeSec * 24) * 0.1;
             for (let i = 0; i < flames.length; i++) {
-              flames[i].scale.set(1, pulse, 1);
+              flames[i].scale.set(flameWidth, flameScale, flameWidth);
             }
           }
 
+          const activeAuraRing = this.hoverboardMesh.userData.activeAuraRing as
+            | THREE.Mesh
+            | undefined;
+          const activeAuraMat = this.hoverboardMesh.userData.activeAuraMat as
+            | THREE.MeshBasicMaterial
+            | undefined;
+          if (activeAuraRing && activeAuraMat) {
+            const auraScale = 0.98 + boardPulse * 0.09;
+            activeAuraRing.scale.set(0.84 * auraScale, 1, 1.56 * auraScale);
+            activeAuraMat.opacity = 0.52 + boardPulse * 0.34;
+          }
+
+          const groundCushion = this.hoverboardMesh.userData.groundCushion as
+            | THREE.Mesh
+            | undefined;
+          const groundCushionMat = this.hoverboardMesh.userData.groundCushionMat as
+            | THREE.MeshBasicMaterial
+            | undefined;
+          if (groundCushion && groundCushionMat) {
+            // Pin glow cushion toward asphalt plane so jump height attenuates it realistically
+            groundCushion.position.y = Math.max(-2.6, -boardY + 0.04);
+            const heightFade = THREE.MathUtils.clamp(1 - Math.max(0, p.y) * 0.38, 0.16, 1);
+            const cushionScale = 0.94 + boardPulse * 0.12 + (1 - heightFade) * 0.25;
+            groundCushion.scale.set(0.88 * cushionScale, 1, 1.54 * cushionScale);
+            groundCushionMat.opacity = (0.34 + boardPulse * 0.28) * heightFade;
+          }
+
+          const noseFlareMat = this.hoverboardMesh.userData.noseFlareMat as
+            | THREE.MeshBasicMaterial
+            | undefined;
+          if (noseFlareMat) {
+            noseFlareMat.opacity = 0.45 + boardPulse * 0.45;
+          }
+
           this.trailEmitTimer += dt;
-          const hoverTrailInterval = this.isMobileDevice ? 0.036 : 0.022;
+          const hoverTrailInterval = this.isMobileDevice ? 0.028 : 0.016;
           if (this.trailEmitTimer >= hoverTrailInterval && !govSnap.degraded) {
             this.trailEmitTimer = 0;
             this.emitHoverboardThrusterTrail(p.x, p.y, p.z, p.speed, p.cameraRoll);
@@ -5320,8 +5382,69 @@ export class RunnerEngine {
     }
   };
 
+  private handleKeyDown = (e: KeyboardEvent): void => {
+    if (e.repeat) return;
+    const target = e.target as HTMLElement | null;
+    if (
+      target &&
+      (target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.isContentEditable)
+    ) {
+      return;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+    // Pause shortcut uses P instead of Escape to avoid exiting fullscreen on CrazyGames
+    if (e.code === 'KeyP') {
+      if (this.gameState === 'playing') {
+        e.preventDefault();
+        this.callbacks.onPauseRequest();
+      }
+      return;
+    }
+
+    if (this.gameState !== 'playing') return;
+    soundEngine.unlock();
+
+    // Supports Arrows + QWERTY (WASD) + AZERTY (ZQSD) physical key layouts per CrazyGames Guidelines
+    switch (e.code) {
+      case 'ArrowLeft':
+      case 'KeyA':
+      case 'KeyQ':
+        e.preventDefault();
+        queueLaneSwitch(this.world, -1);
+        break;
+      case 'ArrowRight':
+      case 'KeyD':
+        e.preventDefault();
+        queueLaneSwitch(this.world, 1);
+        break;
+      case 'ArrowUp':
+      case 'KeyW':
+      case 'KeyZ':
+        e.preventDefault();
+        queueJump(this.world);
+        triggerHaptic(10);
+        break;
+      case 'ArrowDown':
+      case 'KeyS':
+        e.preventDefault();
+        queueSlide(this.world);
+        triggerHaptic(10);
+        break;
+      case 'Space':
+        e.preventDefault();
+        queueHoverboard(this.world);
+        break;
+      default:
+        break;
+    }
+  };
+
   private bindInputs(): void {
     window.addEventListener('resize', this.handleResize);
+    window.addEventListener('keydown', this.handleKeyDown, { passive: false });
     this.renderer.domElement.addEventListener('touchstart', this.handleTouchStart, { passive: true });
     this.renderer.domElement.addEventListener('touchmove', this.handleTouchMove, { passive: true });
     this.renderer.domElement.addEventListener('touchend', this.handleTouchEnd, { passive: true });
@@ -5579,6 +5702,7 @@ export class RunnerEngine {
     soundEngine.stopMusic();
 
     window.removeEventListener('resize', this.handleResize);
+    window.removeEventListener('keydown', this.handleKeyDown);
     this.renderer.domElement.removeEventListener('touchstart', this.handleTouchStart);
     this.renderer.domElement.removeEventListener('touchmove', this.handleTouchMove);
     this.renderer.domElement.removeEventListener('touchend', this.handleTouchEnd);

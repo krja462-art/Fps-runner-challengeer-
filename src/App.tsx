@@ -61,13 +61,17 @@ import {
   type RunnerStatsProfile,
 } from './firebase/squadMatchService';
 import {
+  addCrazyGamesJoinRoomListener,
   cgGameplayStart,
   cgGameplayStop,
   cgHappytime,
   cgLoadingStart,
   cgLoadingStop,
+  getCrazyGamesInviteParam,
   getCrazyGamesSettings,
+  hideCrazyGamesInviteButton,
   initializeCrazyGames,
+  isCrazyGamesInstantMultiplayer,
   maybeShowCrazyGamesMidgameAd,
   setCrazyGamesLifecycleHooks,
 } from './game/crazyGamesService';
@@ -296,6 +300,8 @@ export default function App() {
   const [hostedRoomCode, setHostedRoomCode] = useState<string | null>(null);
   const [inviteBusy, setInviteBusy] = useState(false);
   const [inviteFeedback, setInviteFeedback] = useState<string | null>(null);
+  const [privateLobbyAutoOpen, setPrivateLobbyAutoOpen] = useState(false);
+  const [pendingInviteRoomCode, setPendingInviteRoomCode] = useState<string | null>(null);
   const [duelCountdown, setDuelCountdown] = useState<{
     step: number; // 3, 2, 1, 0 ('GO!')
     roomCode: string;
@@ -1397,6 +1403,9 @@ export default function App() {
     liveSyncInFlightRef.current = false;
     liveSyncFailuresRef.current = 0;
     liveSyncLastDurationMsRef.current = 0;
+    hideCrazyGamesInviteButton();
+    setPrivateLobbyAutoOpen(false);
+    setPendingInviteRoomCode(null);
     gameStateRef.current = 'title';
     setGameState('title');
   }, [cleanupRoomListener]);
@@ -2511,7 +2520,33 @@ export default function App() {
         }
       },
     });
-    void initializeCrazyGames();
+    let removeJoinRoomListener = () => {};
+    void initializeCrazyGames().then((ready) => {
+      if (!ready) return;
+      const launchInviteRoom = (rawRoomId?: string | null) => {
+        const cleaned = rawRoomId ? normalizeRoomCode(rawRoomId) : '';
+        if (cleaned && isValidInviteRoomCode(cleaned)) {
+          setPendingInviteRoomCode(cleaned);
+          setPrivateLobbyAutoOpen(true);
+          setGameState('matchmaking');
+        }
+      };
+
+      const urlOrSdkRoomId = getCrazyGamesInviteParam('roomId');
+      if (urlOrSdkRoomId) {
+        launchInviteRoom(urlOrSdkRoomId);
+      } else if (isCrazyGamesInstantMultiplayer()) {
+        // CrazyGames requirement: Instant Multiplayer launches straight into a private lobby
+        setPrivateLobbyAutoOpen(true);
+        setGameState('matchmaking');
+      }
+
+      removeJoinRoomListener = addCrazyGamesJoinRoomListener((params) => {
+        if (params?.roomId) {
+          launchInviteRoom(params.roomId);
+        }
+      });
+    });
 
     // CrazyGames iframe compliance: prevent arrow/space scroll jumps & suppress right-click menu on canvas
     const handleIframeKeyGuard = (e: KeyboardEvent) => {
@@ -2544,6 +2579,8 @@ export default function App() {
     return () => {
       window.removeEventListener('keydown', handleIframeKeyGuard);
       window.removeEventListener('contextmenu', handleContextMenuGuard);
+      removeJoinRoomListener();
+      hideCrazyGamesInviteButton();
       cgLoadingStop();
       cgGameplayStop();
       soundEngine.setPlatformMuted(false);
@@ -3068,6 +3105,8 @@ export default function App() {
           onCreatePrivateCode={() => void handleCreate1v1Invite('world')}
           onJoinPrivateCode={(code) => void handleJoin1v1Room(code)}
           onCancelPrivateCode={(code) => void handleCancelHostedRoom(code)}
+          initialTab={privateLobbyAutoOpen ? 'private' : 'quick'}
+          initialPrivateCode={pendingInviteRoomCode}
         />
       )}
 

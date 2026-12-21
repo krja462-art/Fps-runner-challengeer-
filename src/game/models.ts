@@ -324,12 +324,12 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
     (hex) =>
       new THREE.MeshPhysicalMaterial({
         color: hex,
-        roughness: 0.14,
-        metalness: 0.9,
+        roughness: 0.11,
+        metalness: 0.92,
         clearcoat: 1.0,
-        clearcoatRoughness: 0.03,
-        reflectivity: 0.98,
-        envMapIntensity: 2.1,
+        clearcoatRoughness: 0.02,
+        reflectivity: 1.0,
+        envMapIntensity: 2.4,
       }),
   );
 
@@ -466,74 +466,74 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
       envMapIntensity: 1.12,
     }),
     roadMat: new THREE.MeshStandardMaterial({
-      color: 0xcfd6e0,
+      color: 0xc2cbd6,
       map: textures.roadAlbedo,
       bumpMap: textures.roadBump,
-      bumpScale: 0.56,
+      bumpScale: 0.72,
       roughnessMap: textures.roadRoughness,
-      roughness: 0.62,
-      metalness: 0.14,
-      envMapIntensity: 1.05,
+      roughness: 0.54,
+      metalness: 0.22,
+      envMapIntensity: 1.38,
     }),
     carPaintMats,
     hoverCarPaintMats,
     carGlassMat: new THREE.MeshPhysicalMaterial({
-      color: 0x030710,
-      roughness: 0.02,
-      metalness: 0.96,
+      color: 0x02060e,
+      roughness: 0.015,
+      metalness: 0.97,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.015,
-      envMapIntensity: 2.6,
+      clearcoatRoughness: 0.01,
+      envMapIntensity: 2.9,
     }),
     carGrilleMat: new THREE.MeshStandardMaterial({
       color: 0x0c1322,
-      roughness: 0.58,
-      metalness: 0.48,
+      roughness: 0.52,
+      metalness: 0.54,
     }),
     carbonFiberMat: new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: textures.carbonWeave,
-      roughness: 0.22,
-      metalness: 0.55,
-      envMapIntensity: 1.48,
+      roughness: 0.18,
+      metalness: 0.62,
+      envMapIntensity: 1.65,
     }),
     licensePlateMat: new THREE.MeshStandardMaterial({
       color: 0xffffff,
       map: textures.licensePlate,
       emissive: 0xe2e8f0,
       emissiveMap: textures.licensePlate,
-      emissiveIntensity: 0.14,
-      roughness: 0.24,
+      emissiveIntensity: 0.18,
+      roughness: 0.22,
       metalness: 0.45,
     }),
     brakeCaliperMat: new THREE.MeshStandardMaterial({
-      color: 0xdc2626,
-      roughness: 0.24,
-      metalness: 0.68,
-      envMapIntensity: 1.3,
+      color: 0xe11d48,
+      roughness: 0.2,
+      metalness: 0.72,
+      envMapIntensity: 1.45,
     }),
     tireRubberMat: new THREE.MeshStandardMaterial({
-      color: 0x13161c,
-      roughness: 0.86,
-      metalness: 0.06,
+      color: 0x0f1217,
+      roughness: 0.80,
+      metalness: 0.08,
     }),
     alloyRimMat: new THREE.MeshStandardMaterial({
-      color: 0xedf4fc,
-      roughness: 0.11,
-      metalness: 0.97,
-      envMapIntensity: 1.95,
+      color: 0xf1f5f9,
+      roughness: 0.08,
+      metalness: 0.98,
+      envMapIntensity: 2.25,
     }),
     headlightMat: new THREE.MeshStandardMaterial({
-      color: 0xf8fafc,
-      emissive: 0xf4f7ff,
-      emissiveIntensity: 2.35,
-      roughness: 0.08,
+      color: 0xffffff,
+      emissive: 0xf5f9ff,
+      emissiveIntensity: 2.65,
+      roughness: 0.06,
     }),
     taillightMat: new THREE.MeshStandardMaterial({
-      color: 0xc81e3a,
-      emissive: 0xe11d48,
-      emissiveIntensity: 1.85,
-      roughness: 0.12,
+      color: 0xd91b3a,
+      emissive: 0xf43f5e,
+      emissiveIntensity: 2.15,
+      roughness: 0.1,
     }),
     bogieMat: new THREE.MeshStandardMaterial({
       color: 0x1e293b,
@@ -642,20 +642,20 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
       toneMapped: false,
     }),
     coinRimMat: new THREE.MeshStandardMaterial({
-      color: 0xf5cc4d,
-      emissive: 0x8a5400,
-      emissiveIntensity: 0.14,
-      roughness: 0.16,
-      metalness: 0.96,
-      envMapIntensity: 2.0,
+      color: 0xf8d45c,
+      emissive: 0x995e00,
+      emissiveIntensity: 0.18,
+      roughness: 0.12,
+      metalness: 0.98,
+      envMapIntensity: 2.25,
     }),
     coinCoreMat: new THREE.MeshStandardMaterial({
-      color: 0xdba518,
-      emissive: 0x6b3d00,
-      emissiveIntensity: 0.1,
-      roughness: 0.26,
-      metalness: 0.94,
-      envMapIntensity: 1.85,
+      color: 0xe2ae1d,
+      emissive: 0x704100,
+      emissiveIntensity: 0.12,
+      roughness: 0.2,
+      metalness: 0.96,
+      envMapIntensity: 2.05,
     }),
     glassTowerMat: new THREE.MeshStandardMaterial({
       color: 0x8bb2d6,
@@ -1035,13 +1035,13 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
       metalness: 0.2,
     }),
     shadowGeo: new THREE.PlaneGeometry(1, 1),
-    coinRimGeo: new THREE.TorusGeometry(0.36, 0.085, 8, 18),
-    coinDiscGeo: new THREE.CylinderGeometry(0.32, 0.32, 0.075, 14),
-    coinEmblemGeo: new THREE.OctahedronGeometry(0.17, 0),
+    coinRimGeo: new THREE.TorusGeometry(0.22, 0.052, 10, 22),
+    coinDiscGeo: new THREE.CylinderGeometry(0.195, 0.195, 0.048, 20),
+    coinEmblemGeo: new THREE.OctahedronGeometry(0.105, 0),
     coinMetalGeo: (() => {
-      const rawRim = new THREE.TorusGeometry(0.36, 0.085, 8, 18);
+      const rawRim = new THREE.TorusGeometry(0.22, 0.052, 10, 22);
       const rim = rawRim.index ? rawRim.toNonIndexed() : rawRim;
-      const rawEmb = new THREE.OctahedronGeometry(0.17, 0);
+      const rawEmb = new THREE.OctahedronGeometry(0.105, 0);
       const emb = rawEmb.index ? rawEmb.toNonIndexed() : rawEmb;
       emb.scale(0.75, 1.18, 0.48);
       if (!rim.attributes.normal) rim.computeVertexNormals();
@@ -5638,7 +5638,59 @@ export function buildPlayerHoverboardGroup(trail: HoverboardTrailConfig): {
     thrusterFlames.push(flame);
   }
 
+  // 7. Active Hoverboard Magnetic Cushion Halo & Perimeter Energy Aura (visible & pulsing while riding!)
+  const activeAuraGeo = new THREE.TorusGeometry(0.68, 0.022, 10, 32);
+  activeAuraGeo.rotateX(Math.PI / 2);
+  const activeAuraMat = new THREE.MeshBasicMaterial({
+    color: trail.primaryHex,
+    transparent: true,
+    opacity: 0.72,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const activeAuraRing = new THREE.Mesh(activeAuraGeo, activeAuraMat);
+  activeAuraRing.position.set(0, -0.055, 0.02);
+  activeAuraRing.scale.set(0.82, 1, 1.56);
+  group.add(activeAuraRing);
+
+  const groundCushionGeo = new THREE.RingGeometry(0.28, 0.62, 28);
+  groundCushionGeo.rotateX(-Math.PI / 2);
+  const groundCushionMat = new THREE.MeshBasicMaterial({
+    color: trail.secondaryHex,
+    transparent: true,
+    opacity: 0.52,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const groundCushion = new THREE.Mesh(groundCushionGeo, groundCushionMat);
+  groundCushion.position.set(0, -0.29, 0.02);
+  groundCushion.scale.set(0.86, 1, 1.52);
+  group.add(groundCushion);
+
+  const noseCoreGeo = new THREE.SphereGeometry(0.055, 10, 8);
+  const noseFlareMat = new THREE.MeshBasicMaterial({
+    color: trail.primaryHex,
+    transparent: true,
+    opacity: 0.62,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const noseFlareL = new THREE.Mesh(noseCoreGeo, noseFlareMat);
+  noseFlareL.position.set(-0.24, -0.03, -0.96);
+  const noseFlareR = new THREE.Mesh(noseCoreGeo, noseFlareMat);
+  noseFlareR.position.set(0.24, -0.03, -0.96);
+  group.add(noseFlareL, noseFlareR);
+
   group.userData.thrusterFlames = thrusterFlames;
+  group.userData.activeAuraRing = activeAuraRing;
+  group.userData.groundCushion = groundCushion;
+  group.userData.activeAuraMat = activeAuraMat;
+  group.userData.groundCushionMat = groundCushionMat;
+  group.userData.noseFlareMat = noseFlareMat;
   group.userData.boardSkinBindings = {
     deckMat: woodCoreMat,
     gripMat: gripTapeMat,

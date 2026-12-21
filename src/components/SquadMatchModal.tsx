@@ -1,8 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { Check, Copy, Globe2, KeyRound, RefreshCw, Swords, Users, Wifi, X } from 'lucide-react';
+import { Check, Copy, Globe2, KeyRound, Link2, RefreshCw, Swords, Users, Wifi, X } from 'lucide-react';
 import type { OpenSquadRoomSummary } from '../firebase/squadMatchService';
 import { soundEngine } from '../game/audio';
+import {
+  createCrazyGamesInviteLink,
+  hideCrazyGamesInviteButton,
+  showCrazyGamesInviteButton,
+} from '../game/crazyGamesService';
 import { sanitizePhotoUrl } from '../game/economy';
 import {
   computeRunnerLevel,
@@ -39,6 +44,8 @@ interface SquadMatchModalProps {
   onCreatePrivateCode?: () => void;
   onJoinPrivateCode?: (roomCode: string) => void;
   onCancelPrivateCode?: (roomCode: string) => void;
+  initialTab?: OnlineHubTab;
+  initialPrivateCode?: string | null;
 }
 
 const COUNTDOWN_START_SEC = 5;
@@ -132,6 +139,8 @@ export function SquadMatchModal({
   onCreatePrivateCode,
   onJoinPrivateCode,
   onCancelPrivateCode,
+  initialTab = 'quick',
+  initialPrivateCode = null,
 }: SquadMatchModalProps) {
   const userSummary = computeTeamSummary(roster.runners, roster.userTeam);
   const oppTeamId: SquadTeamId = roster.userTeam === 'alpha' ? 'bravo' : 'alpha';
@@ -141,14 +150,40 @@ export function SquadMatchModal({
   const hasRealOpponent = oppSummary.totalCount >= 1;
   const totalRealPlayers = roster.runners.length;
 
-  const [activeTab, setActiveTab] = useState<OnlineHubTab>('quick');
-  const [privateCodeInput, setPrivateCodeInput] = useState('');
+  const [activeTab, setActiveTab] = useState<OnlineHubTab>(initialTab);
+  const [privateCodeInput, setPrivateCodeInput] = useState(initialPrivateCode ?? '');
   const [copiedCode, setCopiedCode] = useState(false);
+  const [copiedInviteLink, setCopiedInviteLink] = useState(false);
   const [countdownSec, setCountdownSec] = useState(COUNTDOWN_START_SEC);
   const launchedRef = useRef(false);
   const prevHasOpponentRef = useRef(hasRealOpponent);
   const launchFnRef = useRef(onLaunchMatch);
   launchFnRef.current = onLaunchMatch;
+
+  useEffect(() => {
+    if (initialTab === 'private') {
+      setActiveTab('private');
+    }
+  }, [initialTab]);
+
+  useEffect(() => {
+    if (initialPrivateCode) {
+      setPrivateCodeInput(initialPrivateCode.toUpperCase());
+      setActiveTab('private');
+    }
+  }, [initialPrivateCode]);
+
+  // Show native CrazyGames Invite button while hosting a private room and hide on cleanup
+  useEffect(() => {
+    if (!hostedPrivateCode) {
+      hideCrazyGamesInviteButton();
+      return undefined;
+    }
+    showCrazyGamesInviteButton({ roomId: hostedPrivateCode });
+    return () => {
+      hideCrazyGamesInviteButton();
+    };
+  }, [hostedPrivateCode]);
 
   // Play matchmaking arena entry SFX when modal opens
   useEffect(() => {
@@ -231,6 +266,17 @@ export function SquadMatchModal({
     }
     setCopiedCode(true);
     window.setTimeout(() => setCopiedCode(false), 1800);
+  };
+
+  const handleCopyInviteLink = (code: string) => {
+    soundEngine.playUiClick();
+    const inviteUrl = createCrazyGamesInviteLink({ roomId: code });
+    const textToCopy = inviteUrl || code;
+    if (typeof navigator !== 'undefined' && navigator.clipboard) {
+      void navigator.clipboard.writeText(textToCopy).catch(() => {});
+    }
+    setCopiedInviteLink(true);
+    window.setTimeout(() => setCopiedInviteLink(false), 2000);
   };
 
   const progressPct = hasRealOpponent
@@ -651,17 +697,26 @@ export function SquadMatchModal({
               </div>
 
               {hostedPrivateCode ? (
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                   <div className="px-3 py-1.5 rounded-lg bg-[#050a18] border border-amber-300 text-amber-300 font-black text-sm tracking-[0.2em]">
                     {hostedPrivateCode}
                   </div>
+                  <button
+                    type="button"
+                    data-testid="copy-invite-link-btn"
+                    onClick={() => handleCopyInviteLink(hostedPrivateCode)}
+                    className="px-2.5 py-1.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-[10px] uppercase tracking-wider flex items-center gap-1 cursor-pointer"
+                  >
+                    {copiedInviteLink ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
+                    <span>{copiedInviteLink ? 'Link Copied' : 'Invite Link'}</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => handleCopyCode(hostedPrivateCode)}
                     className="px-2.5 py-1.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-black text-[10px] uppercase tracking-wider flex items-center gap-1 cursor-pointer"
                   >
                     {copiedCode ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>{copiedCode ? 'Copied' : 'Copy'}</span>
+                    <span>{copiedCode ? 'Copied' : 'Code'}</span>
                   </button>
                   <button
                     type="button"
