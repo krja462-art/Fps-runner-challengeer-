@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Check, Crown, Film, ShieldAlert, ShoppingBag, Skull, Trophy, UserPlus } from 'lucide-react';
-import { showNativeAdMobRewardedAd } from '../game/admobService';
+import { showCrazyGamesRewardedAd } from '../game/crazyGamesService';
 import { soundEngine } from '../game/audio';
 import { AD_REWARD_COINS } from '../game/economy';
 import { isFriendInList, type FriendEntry } from '../game/friends';
@@ -280,23 +280,26 @@ export function GameOverModal({
     setAdFeedback(null);
     setLoadingAd(true);
     try {
-      const outcome = await showNativeAdMobRewardedAd();
+      const outcome = await showCrazyGamesRewardedAd();
       if (outcome.status === 'rewarded') {
         setCoinsAdClaimed(true);
         setAdFeedback(`+${AD_REWARD_COINS} Bonus Coins added!`);
         onWatchAdCoins();
         return;
       }
-      if (outcome.status === 'dismissed') {
-        setAdFeedback('Watch the full ad to claim +100 Bonus Coins.');
+      if (outcome.status === 'error' || outcome.status === 'skipped') {
+        setAdFeedback(
+          outcome.errorCode === 'adblock'
+            ? 'Ad blocked — disable ad blocker to claim +100 Bonus Coins.'
+            : 'Ad unavailable right now — please try again in a moment.',
+        );
         return;
       }
-      // Fallback cleanly to the 3s rewarded bonus countdown when AdMob has no fill / offline / web mode
+      // Fallback preview only when running outside CrazyGames (standalone/local dev)
       setAdSecondsLeft(3);
       setAdActive(true);
     } catch {
-      setAdSecondsLeft(3);
-      setAdActive(true);
+      setAdFeedback('Ad unavailable right now — please try again in a moment.');
     } finally {
       setLoadingAd(false);
     }
@@ -311,7 +314,7 @@ export function GameOverModal({
       aria-modal="true"
       aria-labelledby="gameover-title"
     >
-      {/* Rewarded Video Ad Preview Overlay (Web fallback; native Android APK launches Google AdMob SDK) */}
+      {/* Rewarded Video Ad Preview Overlay (local standalone fallback outside CrazyGames iframe) */}
       {adActive && (
         <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-950 p-6 text-center">
           <div className="w-full max-w-sm rounded-xl bg-[#0b1328] border border-amber-400/50 p-6 flex flex-col items-center gap-4">
@@ -337,7 +340,7 @@ export function GameOverModal({
       {/* Full-Screen Cyber Street Backdrop with Victory Gold/Cyan or Defeat Crimson Glow */}
       <div aria-hidden="true" className="fixed inset-0 z-0 pointer-events-none">
         <img
-          src="/assets/aistudio/Gemini_Generated_Image_argaqdargaqdarga_764fcfeb.png"
+          src="./assets/aistudio/Gemini_Generated_Image_argaqdargaqdarga_764fcfeb.png"
           alt=""
           referrerPolicy="no-referrer"
           className="w-full h-full object-cover opacity-40 scale-105 select-none"

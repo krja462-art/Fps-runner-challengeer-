@@ -114,20 +114,16 @@ test('configure-android.mjs injects debuggable false and signingConfig strictly 
 
     const patchedManifest = fs.readFileSync(path.join(appDir, 'src', 'main', 'AndroidManifest.xml'), 'utf8');
     assert.ok(
-      patchedManifest.includes('com.google.android.gms.ads.APPLICATION_ID'),
-      'AndroidManifest.xml must declare com.google.android.gms.ads.APPLICATION_ID for AdMob SDK',
-    );
-    assert.ok(
-      patchedManifest.includes('ca-app-pub-5521483172705849~8738745039'),
-      'AndroidManifest.xml must default to live RGM AdMob App ID',
+      !patchedManifest.includes('com.google.android.gms.ads.APPLICATION_ID'),
+      'AndroidManifest.xml must not include legacy AdMob APPLICATION_ID meta-data',
     );
     assert.ok(
       patchedManifest.includes('android.permission.RECORD_AUDIO'),
       'AndroidManifest.xml must declare RECORD_AUDIO for live gameplay voice chat',
     );
     assert.ok(
-      patchedManifest.includes('com.google.android.gms.permission.AD_ID'),
-      'AndroidManifest.xml must declare AD_ID for Android 13+ Google AdMob ad serving',
+      !patchedManifest.includes('com.google.android.gms.permission.AD_ID'),
+      'AndroidManifest.xml must not include legacy AdMob AD_ID permission',
     );
     assert.ok(
       patchedManifest.includes('android:isGame="true"') &&
@@ -166,12 +162,9 @@ test('configure-android.mjs injects debuggable false and signingConfig strictly 
 
     const patchedProguard = fs.readFileSync(path.join(appDir, 'proguard-rules.pro'), 'utf8');
     assert.ok(
-      patchedProguard.includes('com.getcapacitor.community.admob.**'),
-      'proguard-rules.pro must preserve @capacitor-community/admob plugin classes',
-    );
-    assert.ok(
-      patchedProguard.includes('com.google.android.gms.ads.**'),
-      'proguard-rules.pro must preserve Google Mobile Ads SDK classes',
+      !patchedProguard.includes('com.getcapacitor.community.admob') &&
+        !patchedProguard.includes('com.google.android.gms.ads'),
+      'proguard-rules.pro must not retain legacy AdMob SDK rules',
     );
 
     const patchedMainActivity = fs.readFileSync(path.join(javaPkgDir, 'MainActivity.java'), 'utf8');

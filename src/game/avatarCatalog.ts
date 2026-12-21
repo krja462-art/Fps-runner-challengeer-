@@ -86,7 +86,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Midnight Techwear · Sector Starter',
     rarity: 'standard',
     cost: 0,
-    imageUrl: '/assets/avatars/avatar_01.jpg',
+    imageUrl: './assets/avatars/avatar_01.jpg',
     accentHex: '#22d3ee',
   },
   {
@@ -95,7 +95,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Sapphire AR Visor · Street Ace',
     rarity: 'rare',
     cost: 2200,
-    imageUrl: '/assets/avatars/avatar_02.jpg',
+    imageUrl: './assets/avatars/avatar_02.jpg',
     accentHex: '#38bdf8',
   },
   {
@@ -104,7 +104,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Carbon Hood · Ruby Optical Lens',
     rarity: 'rare',
     cost: 2500,
-    imageUrl: '/assets/avatars/avatar_03.jpg',
+    imageUrl: './assets/avatars/avatar_03.jpg',
     accentHex: '#f43f5e',
   },
   {
@@ -113,7 +113,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Armored Cyber Operative · Azure Core',
     rarity: 'rare',
     cost: 2900,
-    imageUrl: '/assets/avatars/avatar_04.jpg',
+    imageUrl: './assets/avatars/avatar_04.jpg',
     accentHex: '#3b82f6',
   },
   {
@@ -122,7 +122,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Aero Gold Visor · Titanium Flight Suit',
     rarity: 'rare',
     cost: 3300,
-    imageUrl: '/assets/avatars/avatar_05.jpg',
+    imageUrl: './assets/avatars/avatar_05.jpg',
     accentHex: '#f59e0b',
   },
   {
@@ -131,7 +131,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Brushed Steel Helm · Emerald Optic',
     rarity: 'epic',
     cost: 5300,
-    imageUrl: '/assets/avatars/avatar_06.jpg',
+    imageUrl: './assets/avatars/avatar_06.jpg',
     accentHex: '#10b981',
   },
   {
@@ -140,7 +140,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Glacier Cryo Armor · Sub-Zero Visor',
     rarity: 'epic',
     cost: 5800,
-    imageUrl: '/assets/avatars/avatar_07.jpg',
+    imageUrl: './assets/avatars/avatar_07.jpg',
     accentHex: '#7dd3fc',
   },
   {
@@ -149,7 +149,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Forged Copper Exo-Rig · Ember Core',
     rarity: 'epic',
     cost: 6300,
-    imageUrl: '/assets/avatars/avatar_08.jpg',
+    imageUrl: './assets/avatars/avatar_08.jpg',
     accentHex: '#f97316',
   },
   {
@@ -158,7 +158,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Stealth Synthetic Android · Twin Cyan',
     rarity: 'epic',
     cost: 6800,
-    imageUrl: '/assets/avatars/avatar_09.jpg',
+    imageUrl: './assets/avatars/avatar_09.jpg',
     accentHex: '#06b6d4',
   },
   {
@@ -167,7 +167,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Holographic Fox Mask · Synth Orchid',
     rarity: 'epic',
     cost: 7400,
-    imageUrl: '/assets/avatars/avatar_10.jpg',
+    imageUrl: './assets/avatars/avatar_10.jpg',
     accentHex: '#e879f9',
   },
   {
@@ -176,7 +176,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Mirror Titanium Shell · Hyper Blue',
     rarity: 'epic',
     cost: 8000,
-    imageUrl: '/assets/avatars/avatar_11.jpg',
+    imageUrl: './assets/avatars/avatar_11.jpg',
     accentHex: '#60a5fa',
   },
   {
@@ -185,7 +185,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Night-Vision Recon · Carbon Cowl',
     rarity: 'epic',
     cost: 8600,
-    imageUrl: '/assets/avatars/avatar_12.jpg',
+    imageUrl: './assets/avatars/avatar_12.jpg',
     accentHex: '#34d399',
   },
   {
@@ -194,7 +194,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: '24K Filigree Armor · Blazing Amber',
     rarity: 'legendary',
     cost: 13000,
-    imageUrl: '/assets/avatars/avatar_13.jpg',
+    imageUrl: './assets/avatars/avatar_13.jpg',
     accentHex: '#facc15',
   },
   {
@@ -203,7 +203,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Ultraviolet Cloak · Holo Skull Visor',
     rarity: 'legendary',
     cost: 14750,
-    imageUrl: '/assets/avatars/avatar_14.jpg',
+    imageUrl: './assets/avatars/avatar_14.jpg',
     accentHex: '#c084fc',
   },
   {
@@ -212,7 +212,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Volcanic Magma Plate · Scorched Core',
     rarity: 'legendary',
     cost: 16500,
-    imageUrl: '/assets/avatars/avatar_15.jpg',
+    imageUrl: './assets/avatars/avatar_15.jpg',
     accentHex: '#fb923c',
   },
   {
@@ -221,7 +221,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Neo-Kabuto Crest · Crimson Gold',
     rarity: 'legendary',
     cost: 18500,
-    imageUrl: '/assets/avatars/avatar_16.jpg',
+    imageUrl: './assets/avatars/avatar_16.jpg',
     accentHex: '#ef4444',
   },
   {
@@ -230,7 +230,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Imperial Jade Helm · Turquoise Gaze',
     rarity: 'legendary',
     cost: 21250,
-    imageUrl: '/assets/avatars/avatar_17.jpg',
+    imageUrl: './assets/avatars/avatar_17.jpg',
     accentHex: '#2dd4bf',
   },
   {
@@ -239,7 +239,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Starlight Commander · Cosmic Visor',
     rarity: 'mythic',
     cost: 30500,
-    imageUrl: '/assets/avatars/avatar_18.jpg',
+    imageUrl: './assets/avatars/avatar_18.jpg',
     accentHex: '#a5b4fc',
   },
   {
@@ -248,7 +248,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Crowned Grandmaster · Titanium Gold',
     rarity: 'mythic',
     cost: 35500,
-    imageUrl: '/assets/avatars/avatar_19.jpg',
+    imageUrl: './assets/avatars/avatar_19.jpg',
     accentHex: '#fde047',
   },
   {
@@ -257,7 +257,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Iridescent Mythic Deity · Prism Core',
     rarity: 'mythic',
     cost: 42000,
-    imageUrl: '/assets/avatars/avatar_20.jpg',
+    imageUrl: './assets/avatars/avatar_20.jpg',
     accentHex: '#67e8f9',
   },
   // ── Series II · 20 New Ultra-HD Studio Runner Avatars ──
@@ -267,7 +267,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Stealth Carbon Hood · Cyan AR Optics',
     rarity: 'rare',
     cost: 2800,
-    imageUrl: '/assets/avatars/avatar_21.jpg',
+    imageUrl: './assets/avatars/avatar_21.jpg',
     accentHex: '#22d3ee',
   },
   {
@@ -276,7 +276,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Brushed Alloy Helm · Solar Optic',
     rarity: 'rare',
     cost: 3100,
-    imageUrl: '/assets/avatars/avatar_22.jpg',
+    imageUrl: './assets/avatars/avatar_22.jpg',
     accentHex: '#fb923c',
   },
   {
@@ -285,7 +285,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Synth Orchid Plate · Phantom Mask',
     rarity: 'rare',
     cost: 3500,
-    imageUrl: '/assets/avatars/avatar_23.jpg',
+    imageUrl: './assets/avatars/avatar_23.jpg',
     accentHex: '#d946ef',
   },
   {
@@ -294,7 +294,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Midnight Street Jacket · Jade Pulse',
     rarity: 'rare',
     cost: 3700,
-    imageUrl: '/assets/avatars/avatar_24.jpg',
+    imageUrl: './assets/avatars/avatar_24.jpg',
     accentHex: '#34d399',
   },
   {
@@ -303,7 +303,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Pearl Titanium Shell · Gold Visor',
     rarity: 'epic',
     cost: 5700,
-    imageUrl: '/assets/avatars/avatar_25.jpg',
+    imageUrl: './assets/avatars/avatar_25.jpg',
     accentHex: '#f59e0b',
   },
   {
@@ -312,7 +312,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Carbon Predator Mask · Volt Stripes',
     rarity: 'epic',
     cost: 6200,
-    imageUrl: '/assets/avatars/avatar_26.jpg',
+    imageUrl: './assets/avatars/avatar_26.jpg',
     accentHex: '#4ade80',
   },
   {
@@ -321,7 +321,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Tactical Cryo Lens · Platinum Ace',
     rarity: 'epic',
     cost: 6600,
-    imageUrl: '/assets/avatars/avatar_27.jpg',
+    imageUrl: './assets/avatars/avatar_27.jpg',
     accentHex: '#38bdf8',
   },
   {
@@ -330,7 +330,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Ruby Chrome Android · Laser Optic',
     rarity: 'epic',
     cost: 7100,
-    imageUrl: '/assets/avatars/avatar_28.jpg',
+    imageUrl: './assets/avatars/avatar_28.jpg',
     accentHex: '#f43f5e',
   },
   {
@@ -339,7 +339,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Sub-Zero Armor · Sapphire Visor',
     rarity: 'epic',
     cost: 7600,
-    imageUrl: '/assets/avatars/avatar_29.jpg',
+    imageUrl: './assets/avatars/avatar_29.jpg',
     accentHex: '#60a5fa',
   },
   {
@@ -348,7 +348,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Obsidian Forge Plate · Magma Crest',
     rarity: 'epic',
     cost: 8200,
-    imageUrl: '/assets/avatars/avatar_30.jpg',
+    imageUrl: './assets/avatars/avatar_30.jpg',
     accentHex: '#f97316',
   },
   {
@@ -357,7 +357,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Brushed Steel Demon · Crimson Veins',
     rarity: 'epic',
     cost: 8800,
-    imageUrl: '/assets/avatars/avatar_31.jpg',
+    imageUrl: './assets/avatars/avatar_31.jpg',
     accentHex: '#ef4444',
   },
   {
@@ -366,7 +366,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Pearl Combat Collar · Holo Visor',
     rarity: 'epic',
     cost: 9400,
-    imageUrl: '/assets/avatars/avatar_32.jpg',
+    imageUrl: './assets/avatars/avatar_32.jpg',
     accentHex: '#2dd4bf',
   },
   {
@@ -375,7 +375,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Cobalt Carbon Plumes · Gold Lenses',
     rarity: 'legendary',
     cost: 13750,
-    imageUrl: '/assets/avatars/avatar_33.jpg',
+    imageUrl: './assets/avatars/avatar_33.jpg',
     accentHex: '#6366f1',
   },
   {
@@ -384,7 +384,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Gilded Tech Kimono · Scarlet Link',
     rarity: 'legendary',
     cost: 15500,
-    imageUrl: '/assets/avatars/avatar_34.jpg',
+    imageUrl: './assets/avatars/avatar_34.jpg',
     accentHex: '#facc15',
   },
   {
@@ -393,7 +393,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Gunmetal Juggernaut · Plasma Cyan',
     rarity: 'legendary',
     cost: 17250,
-    imageUrl: '/assets/avatars/avatar_35.jpg',
+    imageUrl: './assets/avatars/avatar_35.jpg',
     accentHex: '#06b6d4',
   },
   {
@@ -402,7 +402,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Supersonic Canopy · Neon Amethyst',
     rarity: 'legendary',
     cost: 19500,
-    imageUrl: '/assets/avatars/avatar_36.jpg',
+    imageUrl: './assets/avatars/avatar_36.jpg',
     accentHex: '#c084fc',
   },
   {
@@ -411,7 +411,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Deep Space Visor · 24K Gold Trim',
     rarity: 'legendary',
     cost: 22000,
-    imageUrl: '/assets/avatars/avatar_37.jpg',
+    imageUrl: './assets/avatars/avatar_37.jpg',
     accentHex: '#a855f7',
   },
   {
@@ -420,7 +420,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Emerald Crown Visor · Imperial Suit',
     rarity: 'mythic',
     cost: 32500,
-    imageUrl: '/assets/avatars/avatar_38.jpg',
+    imageUrl: './assets/avatars/avatar_38.jpg',
     accentHex: '#10b981',
   },
   {
@@ -429,7 +429,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Arc Lightning Visor · Graphite Rig',
     rarity: 'mythic',
     cost: 37500,
-    imageUrl: '/assets/avatars/avatar_39.jpg',
+    imageUrl: './assets/avatars/avatar_39.jpg',
     accentHex: '#38bdf8',
   },
   {
@@ -438,7 +438,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Faceted Diamond Chrome · Solar Aura',
     rarity: 'mythic',
     cost: 45000,
-    imageUrl: '/assets/avatars/avatar_40.jpg',
+    imageUrl: './assets/avatars/avatar_40.jpg',
     accentHex: '#fde047',
   },
   // --- SERIES III: CINEMATIC PRO COLLECTION ---
@@ -448,7 +448,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Matte Titanium Helmet · Rain-Slick Spec',
     rarity: 'epic',
     cost: 9200,
-    imageUrl: '/assets/avatars/avatar_41.jpg',
+    imageUrl: './assets/avatars/avatar_41.jpg',
     accentHex: '#38bdf8',
   },
   {
@@ -457,7 +457,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Brushed Gold Armor · Amber Optics',
     rarity: 'legendary',
     cost: 17500,
-    imageUrl: '/assets/avatars/avatar_42.jpg',
+    imageUrl: './assets/avatars/avatar_42.jpg',
     accentHex: '#f59e0b',
   },
   {
@@ -466,7 +466,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Ballistic Half-Mask · Emerald Signal',
     rarity: 'legendary',
     cost: 21500,
-    imageUrl: '/assets/avatars/avatar_43.jpg',
+    imageUrl: './assets/avatars/avatar_43.jpg',
     accentHex: '#10b981',
   },
   {
@@ -475,7 +475,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Pearl Titanium Chassis · Sapphire Iris',
     rarity: 'mythic',
     cost: 36000,
-    imageUrl: '/assets/avatars/avatar_44.jpg',
+    imageUrl: './assets/avatars/avatar_44.jpg',
     accentHex: '#60a5fa',
   },
   {
@@ -484,7 +484,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Carbon Aero Helmet · Iridescent Visor',
     rarity: 'mythic',
     cost: 44000,
-    imageUrl: '/assets/avatars/avatar_45.jpg',
+    imageUrl: './assets/avatars/avatar_45.jpg',
     accentHex: '#fbbf24',
   },
   {
@@ -493,7 +493,7 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     tagline: 'Obsidian Exosuit · Crimson Telemetry',
     rarity: 'mythic',
     cost: 52000,
-    imageUrl: '/assets/avatars/avatar_46.jpg',
+    imageUrl: './assets/avatars/avatar_46.jpg',
     accentHex: '#ef4444',
   },
 ];

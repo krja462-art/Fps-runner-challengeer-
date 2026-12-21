@@ -84,11 +84,6 @@ jobs:
         run: ./node_modules/.bin/tsx --test src/game/*.test.ts
 
       - name: Build web bundle (dist)
-        env:
-          VITE_ADMOB_REWARDED_ID: ${{ secrets.VITE_ADMOB_REWARDED_ID }}
-          VITE_ADMOB_INTERSTITIAL_ID: ${{ secrets.VITE_ADMOB_INTERSTITIAL_ID }}
-          VITE_ADMOB_BANNER_ID: ${{ secrets.VITE_ADMOB_BANNER_ID }}
-          VITE_ADMOB_TEST_MODE: ${{ secrets.VITE_ADMOB_TEST_MODE }}
         run: npm run build
 
       - name: Add Capacitor Android platform (if missing)
@@ -113,9 +108,7 @@ jobs:
             echo "::warning::ImageMagick unavailable; configure-android.mjs will copy icon/splash assets directly."
           fi
 
-      - name: Apply Uptodown Release Config, Adaptive Icons, Splash, AdMob & Manifest Hardening
-        env:
-          ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
+      - name: Apply Uptodown Release Config, Adaptive Icons, Splash & Manifest Hardening
         run: node scripts/configure-android.mjs
 
       - name: Prepare Production Release Signing Keystore

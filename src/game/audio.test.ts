@@ -261,7 +261,7 @@ test('soundEngine crossfades active ambient channels when zoneName changes durin
 });
 
 test('lobby MP3 music points to uploaded track, loops cleanly, respects mute, and stops on gameplay start', async () => {
-  assert.equal(LOBBY_MUSIC_URL, '/assets/aistudio/Sector_Cleared_e8c1280c.mp3');
+  assert.equal(LOBBY_MUSIC_URL, './assets/aistudio/Sector_Cleared_e8c1280c.mp3');
 
   const createdAudios: Array<{
     src: string;
@@ -498,7 +498,7 @@ test('zone ambience profiles use smooth non-sawtooth waveforms and playCarPassBy
 });
 
 test('uploaded gameplay MP3 track plays during active gameplay, loops, and respects Music toggle and stopMusic', async () => {
-  assert.equal(GAMEPLAY_MUSIC_URL, '/assets/aistudio/Low_Light_in_Sector_Nine_298614ec.mp3');
+  assert.equal(GAMEPLAY_MUSIC_URL, './assets/aistudio/Low_Light_in_Sector_Nine_298614ec.mp3');
 
   const createdAudios: Array<{
     src: string;
@@ -649,7 +649,7 @@ test('playLevelUpFanfare synthesizes celebratory multi-layer fanfare and respect
 });
 
 test('SoundManager plays uploaded Win Page victory anthem (Terminal Overdrive) and respects mute/music toggle', async () => {
-  assert.equal(WIN_MUSIC_URL, '/assets/aistudio/Terminal_Overdrive_32be43ed.mp3');
+  assert.equal(WIN_MUSIC_URL, './assets/aistudio/Terminal_Overdrive_32be43ed.mp3');
 
   const createdAudios: Array<{
     src: string;
@@ -768,7 +768,7 @@ test('SoundEngine plays uploaded Defeat music track, respects mute toggle, and s
 
   const sm = new SoundManager();
   try {
-    assert.equal(DEFEAT_MUSIC_URL, '/assets/aistudio/The_Last_Handshake_1d509164.mp3');
+    assert.equal(DEFEAT_MUSIC_URL, './assets/aistudio/The_Last_Handshake_1d509164.mp3');
     sm.setAudioPreferences(true, true);
     sm.startDefeatMusic();
     await Promise.resolve();

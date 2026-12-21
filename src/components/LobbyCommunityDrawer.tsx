@@ -385,7 +385,7 @@ export function LobbyChatPanel({
       {/* Immersive Cyber-City Street Backdrop */}
       <div aria-hidden="true" className="fixed inset-0 z-0 pointer-events-none">
         <img
-          src="/assets/aistudio/Gemini_Generated_Image_argaqdargaqdarga_764fcfeb.png"
+          src="./assets/aistudio/Gemini_Generated_Image_argaqdargaqdarga_764fcfeb.png"
           alt=""
           referrerPolicy="no-referrer"
           className="w-full h-full object-cover opacity-35 scale-105 select-none"
@@ -1558,7 +1558,7 @@ export function DailyLeaderboardModal({
       {/* Immersive Cyber-City Street Backdrop */}
       <div aria-hidden="true" className="fixed inset-0 z-0 pointer-events-none">
         <img
-          src="/assets/aistudio/Gemini_Generated_Image_argaqdargaqdarga_764fcfeb.png"
+          src="./assets/aistudio/Gemini_Generated_Image_argaqdargaqdarga_764fcfeb.png"
           alt=""
           referrerPolicy="no-referrer"
           className="w-full h-full object-cover opacity-35 scale-105 select-none"

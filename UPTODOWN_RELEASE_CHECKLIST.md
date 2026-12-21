@@ -16,8 +16,6 @@ Before pushing a permanent Uptodown update, add these **Repository Secrets** und
 2. `ANDROID_KEYSTORE_PASSWORD` — Keystore store password.
 3. `ANDROID_KEY_ALIAS` — Key alias inside the keystore.
 4. `ANDROID_KEY_PASSWORD` — Private key password.
-5. `ADMOB_APP_ID` *(optional)* — Defaults to the configured live RGM AdMob App ID (`ca-app-pub-5521483172705849~8738745039`).
-6. `VITE_ADMOB_REWARDED_ID`, `VITE_ADMOB_INTERSTITIAL_ID`, `VITE_ADMOB_BANNER_ID`, `VITE_ADMOB_TEST_MODE` *(optional)* — AdMob unit overrides.
 
 > Keep a safe offline backup of your `.jks` keystore and passwords. Uptodown rejects future APK updates signed with a different certificate.
 
@@ -34,6 +32,6 @@ Before pushing a permanent Uptodown update, add these **Repository Secrets** und
 - [ ] Hardware Back button pauses gameplay or closes open modals/shop cleanly.
 - [ ] App backgrounding pauses active runs and resumes audio cleanly.
 - [ ] Budget Android performance test: stable smooth FPS with adaptive quality governor and low DPR cap (`0.9 / 1.0 / 1.25`).
-- [ ] Verify HTTPS-only traffic (`usesCleartextTraffic="false"`, `network_security_config.xml`) and AdMob `APPLICATION_ID` + `AD_ID` permissions present.
+- [ ] Verify HTTPS-only traffic (`usesCleartextTraffic="false"`, `network_security_config.xml`) and no legacy AdMob SDK permissions present.
 - [ ] Store listing ready: custom 512×512 launcher icon (`resources/icon.png`), portrait screenshots (`9:16`), short & full description, Privacy Policy link matching the in-app **Settings → PRIVACY** panel.
 - [ ] Upload **`RGM-Runner-Ground-Mobile-v1.4.0-release.apk`** in the **Uptodown Developers Console** and submit for review.

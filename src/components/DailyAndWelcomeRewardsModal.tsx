@@ -12,7 +12,7 @@ import {
   type DailyRewardClaimResult,
   type DailyRewardSlot,
 } from '../game/economy';
-import { showNativeAdMobRewardedAd } from '../game/admobService';
+import { showCrazyGamesRewardedAd } from '../game/crazyGamesService';
 import { soundEngine, triggerHaptic } from '../game/audio';
 import type { PersistentSaveData } from '../game/types';
 import { CoinSvgIcon, PlayerAvatarSvg } from './GameIcons';
@@ -134,13 +134,17 @@ export function WelcomeGiftModal({
     setFeedback(null);
     setLoadingNativeAd(true);
     try {
-      const outcome = await showNativeAdMobRewardedAd();
+      const outcome = await showCrazyGamesRewardedAd();
       if (outcome.status === 'rewarded') {
         handleCompleteBundleAd();
-      } else if (outcome.status === 'dismissed') {
-        setFeedback('Ad closed early — finish the ad to unlock your Avatar & Frame.');
+      } else if (outcome.status === 'error' || outcome.status === 'skipped') {
+        setFeedback(
+          outcome.errorCode === 'adblock'
+            ? 'Ad blocked — disable ad blocker to unlock your Avatar & Frame.'
+            : 'Ad unavailable right now — please try again in a moment.',
+        );
       } else {
-        // Fallback cleanly to the optional 4s RewardedAdPreview when AdMob has no fill / offline / web mode
+        // Local standalone preview outside CrazyGames iframe
         setWatchingAd(true);
       }
     } finally {
@@ -235,7 +239,7 @@ export function WelcomeGiftModal({
                       <span>Avatar &amp; Frame Claimed</span>
                     </>
                   ) : loadingNativeAd ? (
-                    <span>Loading AdMob Ad...</span>
+                    <span>Loading Ad...</span>
                   ) : (
                     <>
                       <Play className="w-3.5 h-3.5 fill-slate-950" />
@@ -413,11 +417,15 @@ export function DailyRewardModal({
     setFeedback(null);
     setLoadingNativeAd(true);
     try {
-      const outcome = await showNativeAdMobRewardedAd();
+      const outcome = await showCrazyGamesRewardedAd();
       if (outcome.status === 'rewarded') {
         handleCompleteDailyAd();
-      } else if (outcome.status === 'dismissed') {
-        setFeedback('Ad closed early — watch the full rewarded ad to claim today’s reward.');
+      } else if (outcome.status === 'error' || outcome.status === 'skipped') {
+        setFeedback(
+          outcome.errorCode === 'adblock'
+            ? 'Ad blocked — disable ad blocker to claim today’s reward.'
+            : 'Ad unavailable right now — please try again in a moment.',
+        );
       } else {
         setWatchingAd(true);
       }
@@ -613,7 +621,7 @@ export function DailyRewardModal({
                 >
                   {canClaimToday ? (
                     loadingNativeAd ? (
-                      <span>Loading AdMob Ad...</span>
+                      <span>Loading Ad...</span>
                     ) : (
                       <>
                         <Play className="w-4 h-4 fill-slate-950 shrink-0" />

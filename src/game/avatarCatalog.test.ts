@@ -28,7 +28,7 @@ test('avatar catalog defines 46 unique professional avatars with valid disk asse
 
   const publicDir = path.join(process.cwd(), 'public');
   for (const item of AVATAR_ITEMS) {
-    assert.ok(item.imageUrl.startsWith('/assets/avatars/avatar_'));
+    assert.ok(item.imageUrl.startsWith('./assets/avatars/avatar_'));
     assert.ok(item.imageUrl.endsWith('.jpg'));
     assert.ok(item.name.length > 2);
     assert.ok(item.cost >= 0);

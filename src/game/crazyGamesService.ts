@@ -1,0 +1,430 @@
+export type CrazyGamesEnvironment = 'local' | 'crazygames' | 'disabled' | 'unknown';
+
+export interface CrazyGamesGameSettings {
+  muteAudio: boolean;
+  disableChat: boolean;
+}
+
+export interface CrazyGamesAdCallbacks {
+  adStarted?: () => void;
+  adFinished?: () => void;
+  adError?: (error?: { code?: string; message?: string }) => void;
+}
+
+export interface CrazyGamesRawSDK {
+  environment?: string;
+  init: () => Promise<void>;
+  game?: {
+    loadingStart?: () => void;
+    loadingStop?: () => void;
+    gameplayStart?: () => void;
+    gameplayStop?: () => void;
+    happytime?: () => void;
+    settings?: {
+      muteAudio?: boolean;
+      disableChat?: boolean;
+    };
+    addSettingsChangeListener?: (listener: (settings: { muteAudio?: boolean; disableChat?: boolean }) => void) => void;
+    removeSettingsChangeListener?: (listener: (settings: { muteAudio?: boolean; disableChat?: boolean }) => void) => void;
+  };
+  ad?: {
+    requestAd: (type: 'midgame' | 'rewarded', callbacks: CrazyGamesAdCallbacks) => void;
+  };
+}
+
+export interface CrazyGamesAdOutcome {
+  status: 'rewarded' | 'shown' | 'skipped' | 'unavailable' | 'error';
+  provider: 'crazygames' | 'none';
+  errorCode?: string;
+  errorMessage?: string;
+}
+
+export interface CrazyGamesLifecycleHooks {
+  onAdPause?: (paused: boolean) => void;
+  onPlatformMuteChange?: (muted: boolean) => void;
+  onDisableChatChange?: (disabled: boolean) => void;
+}
+
+declare global {
+  interface Window {
+    CrazyGames?: {
+      SDK?: CrazyGamesRawSDK;
+    };
+  }
+}
+
+export const MIDGAME_MATCH_CADENCE = 2;
+export const CRAZYGAMES_INIT_TIMEOUT_MS = 6000;
+const CRAZYGAMES_AD_SAFETY_TIMEOUT_MS = 90000;
+
+let sdkInitPromise: Promise<boolean> | null = null;
+let sdkInitialized = false;
+let sdkEnvironment: CrazyGamesEnvironment = 'unknown';
+let gameplayActive = false;
+let loadingActive = false;
+let adInFlight = false;
+let completedMatchesSinceMidgame = 0;
+let platformMuteAudio = false;
+let platformDisableChat = false;
+let hooks: CrazyGamesLifecycleHooks = {};
+let settingsListenerBound: ((next: { muteAudio?: boolean; disableChat?: boolean }) => void) | null =
+  null;
+const settingsSubscribers = new Set<(settings: CrazyGamesGameSettings) => void>();
+
+let customSdkProviderForTest: (() => CrazyGamesRawSDK | undefined) | null = null;
+
+function getRawSdk(): CrazyGamesRawSDK | undefined {
+  if (customSdkProviderForTest) {
+    return customSdkProviderForTest();
+  }
+  if (typeof window === 'undefined') return undefined;
+  return window.CrazyGames?.SDK;
+}
+
+function normalizeEnvironment(raw?: string): CrazyGamesEnvironment {
+  if (raw === 'crazygames' || raw === 'local' || raw === 'disabled') {
+    return raw;
+  }
+  return 'unknown';
+}
+
+function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      reject(new Error(`${label} timed out after ${ms}ms`));
+    }, ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        clearTimeout(timer);
+        reject(err);
+      },
+    );
+  });
+}
+
+function applySdkSettings(rawSettings?: { muteAudio?: boolean; disableChat?: boolean }): void {
+  const nextMute = Boolean(rawSettings?.muteAudio);
+  const nextDisableChat = Boolean(rawSettings?.disableChat);
+  const muteChanged = nextMute !== platformMuteAudio;
+  const chatChanged = nextDisableChat !== platformDisableChat;
+  platformMuteAudio = nextMute;
+  platformDisableChat = nextDisableChat;
+
+  if (muteChanged && !adInFlight) {
+    hooks.onPlatformMuteChange?.(platformMuteAudio);
+  }
+  if (chatChanged) {
+    hooks.onDisableChatChange?.(platformDisableChat);
+  }
+  if (muteChanged || chatChanged) {
+    const snapshot: CrazyGamesGameSettings = {
+      muteAudio: platformMuteAudio,
+      disableChat: platformDisableChat,
+    };
+    settingsSubscribers.forEach((cb) => cb(snapshot));
+  }
+}
+
+export function setCrazyGamesLifecycleHooks(nextHooks: CrazyGamesLifecycleHooks): void {
+  hooks = { ...hooks, ...nextHooks };
+  if (nextHooks.onPlatformMuteChange) {
+    nextHooks.onPlatformMuteChange(platformMuteAudio || adInFlight);
+  }
+  if (nextHooks.onDisableChatChange) {
+    nextHooks.onDisableChatChange(platformDisableChat);
+  }
+}
+
+export function subscribeCrazyGamesSettings(
+  listener: (settings: CrazyGamesGameSettings) => void,
+): () => void {
+  settingsSubscribers.add(listener);
+  listener({
+    muteAudio: platformMuteAudio,
+    disableChat: platformDisableChat,
+  });
+  return () => {
+    settingsSubscribers.delete(listener);
+  };
+}
+
+export function getCrazyGamesSettings(): CrazyGamesGameSettings {
+  return {
+    muteAudio: platformMuteAudio,
+    disableChat: platformDisableChat,
+  };
+}
+
+export function getCrazyGamesEnvironment(): CrazyGamesEnvironment {
+  return sdkEnvironment;
+}
+
+export function isCrazyGamesSdkReady(): boolean {
+  return sdkInitialized && sdkEnvironment !== 'disabled';
+}
+
+export function isCrazyGamesAdInFlight(): boolean {
+  return adInFlight;
+}
+
+/**
+ * Safely initializes the CrazyGames HTML5 SDK v3.
+ * Never throws or blocks startup when running outside CrazyGames (offline / standalone / adblock).
+ */
+export async function initializeCrazyGames(): Promise<boolean> {
+  if (sdkInitialized) return sdkEnvironment !== 'disabled';
+  if (sdkInitPromise) return sdkInitPromise;
+
+  sdkInitPromise = (async () => {
+    const sdk = getRawSdk();
+    if (!sdk || typeof sdk.init !== 'function') {
+      sdkInitialized = false;
+      sdkEnvironment = 'disabled';
+      return false;
+    }
+
+    try {
+      await withTimeout(sdk.init(), CRAZYGAMES_INIT_TIMEOUT_MS, 'CrazyGames.SDK.init');
+      sdkEnvironment = normalizeEnvironment(sdk.environment);
+      sdkInitialized = true;
+
+      if (sdkEnvironment === 'disabled') {
+        return false;
+      }
+
+      if (sdk.game?.settings) {
+        applySdkSettings(sdk.game.settings);
+      }
+      if (sdk.game?.addSettingsChangeListener && !settingsListenerBound) {
+        settingsListenerBound = (updated) => applySdkSettings(updated);
+        sdk.game.addSettingsChangeListener(settingsListenerBound);
+      }
+      return true;
+    } catch (err) {
+      console.warn('CrazyGames SDK init skipped:', err);
+      sdkInitialized = false;
+      sdkEnvironment = 'disabled';
+      return false;
+    } finally {
+      sdkInitPromise = null;
+    }
+  })();
+
+  return sdkInitPromise;
+}
+
+/**
+ * Signals CrazyGames loading screen start (deduplicated).
+ */
+export function cgLoadingStart(): void {
+  if (loadingActive) return;
+  const sdk = getRawSdk();
+  if (!sdkInitialized || sdkEnvironment === 'disabled' || !sdk?.game?.loadingStart) return;
+  try {
+    sdk.game.loadingStart();
+    loadingActive = true;
+  } catch {
+    // Non-fatal
+  }
+}
+
+/**
+ * Signals CrazyGames loading screen complete (deduplicated).
+ */
+export function cgLoadingStop(): void {
+  if (!loadingActive) return;
+  const sdk = getRawSdk();
+  if (!sdkInitialized || sdkEnvironment === 'disabled' || !sdk?.game?.loadingStop) {
+    loadingActive = false;
+    return;
+  }
+  try {
+    sdk.game.loadingStop();
+  } catch {
+    // Non-fatal
+  } finally {
+    loadingActive = false;
+  }
+}
+
+/**
+ * Signals active gameplay start/resume to CrazyGames (strictly deduplicated).
+ */
+export function cgGameplayStart(): void {
+  if (gameplayActive || adInFlight) return;
+  const sdk = getRawSdk();
+  if (!sdkInitialized || sdkEnvironment === 'disabled' || !sdk?.game?.gameplayStart) return;
+  try {
+    sdk.game.gameplayStart();
+    gameplayActive = true;
+  } catch {
+    // Non-fatal
+  }
+}
+
+/**
+ * Signals active gameplay pause/stop/gameover/lobby exit to CrazyGames (strictly deduplicated).
+ */
+export function cgGameplayStop(): void {
+  if (!gameplayActive) return;
+  const sdk = getRawSdk();
+  if (!sdkInitialized || sdkEnvironment === 'disabled' || !sdk?.game?.gameplayStop) {
+    gameplayActive = false;
+    return;
+  }
+  try {
+    sdk.game.gameplayStop();
+  } catch {
+    // Non-fatal
+  } finally {
+    gameplayActive = false;
+  }
+}
+
+/**
+ * Celebrates major wins or personal-best milestones on CrazyGames.
+ */
+export function cgHappytime(): void {
+  const sdk = getRawSdk();
+  if (!sdkInitialized || sdkEnvironment === 'disabled' || !sdk?.game?.happytime) return;
+  try {
+    sdk.game.happytime();
+  } catch {
+    // Non-fatal
+  }
+}
+
+function runCrazyGamesAd(type: 'midgame' | 'rewarded'): Promise<CrazyGamesAdOutcome> {
+  return new Promise<CrazyGamesAdOutcome>((resolve) => {
+    const sdk = getRawSdk();
+    if (!sdkInitialized || sdkEnvironment === 'disabled' || !sdk?.ad?.requestAd) {
+      resolve({ status: 'unavailable', provider: 'none' });
+      return;
+    }
+    if (adInFlight) {
+      resolve({ status: 'skipped', provider: 'crazygames' });
+      return;
+    }
+
+    adInFlight = true;
+    let settled = false;
+    const wasGameplayActive = gameplayActive;
+
+    const finish = (outcome: CrazyGamesAdOutcome) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(safetyTimer);
+      adInFlight = false;
+      hooks.onPlatformMuteChange?.(platformMuteAudio);
+      hooks.onAdPause?.(false);
+      if (wasGameplayActive && type === 'rewarded') {
+        cgGameplayStart();
+      }
+      resolve(outcome);
+    };
+
+    const safetyTimer = setTimeout(() => {
+      finish({
+        status: 'error',
+        provider: 'crazygames',
+        errorCode: 'timeout',
+        errorMessage: 'Ad timed out before completing.',
+      });
+    }, CRAZYGAMES_AD_SAFETY_TIMEOUT_MS);
+
+    try {
+      sdk.ad.requestAd(type, {
+        adStarted: () => {
+          // CrazyGames mandatory rule: mute audio & pause gameplay during every ad
+          cgGameplayStop();
+          hooks.onAdPause?.(true);
+          hooks.onPlatformMuteChange?.(true);
+        },
+        adFinished: () => {
+          finish({
+            status: type === 'rewarded' ? 'rewarded' : 'shown',
+            provider: 'crazygames',
+          });
+        },
+        adError: (error) => {
+          finish({
+            status: 'error',
+            provider: 'crazygames',
+            errorCode: error?.code,
+            errorMessage: error?.message ?? 'Ad could not be loaded.',
+          });
+        },
+      });
+    } catch (err) {
+      finish({
+        status: 'error',
+        provider: 'crazygames',
+        errorMessage: err instanceof Error ? err.message : 'Unable to request CrazyGames ad.',
+      });
+    }
+  });
+}
+
+/**
+ * Displays a CrazyGames Rewarded Video Ad.
+ * Reward is strictly granted ONLY when `status === 'rewarded'` (`adFinished` fired).
+ */
+export async function showCrazyGamesRewardedAd(): Promise<CrazyGamesAdOutcome> {
+  if (!sdkInitialized) {
+    await initializeCrazyGames();
+  }
+  if (!isCrazyGamesSdkReady()) {
+    return { status: 'unavailable', provider: 'none' };
+  }
+  return runCrazyGamesAd('rewarded');
+}
+
+/**
+ * Displays a CrazyGames Midgame Video Ad only at natural post-match breaks.
+ * Skips the player's very first match to follow CrazyGames onboarding guidelines.
+ */
+export async function maybeShowCrazyGamesMidgameAd(): Promise<CrazyGamesAdOutcome> {
+  completedMatchesSinceMidgame += 1;
+  if (completedMatchesSinceMidgame < MIDGAME_MATCH_CADENCE) {
+    return { status: 'skipped', provider: isCrazyGamesSdkReady() ? 'crazygames' : 'none' };
+  }
+  completedMatchesSinceMidgame = 0;
+
+  if (!sdkInitialized) {
+    await initializeCrazyGames();
+  }
+  if (!isCrazyGamesSdkReady()) {
+    return { status: 'unavailable', provider: 'none' };
+  }
+  return runCrazyGamesAd('midgame');
+}
+
+export function isGameplayActiveForTest(): boolean {
+  return gameplayActive;
+}
+
+export function setCrazyGamesSdkProviderForTest(
+  provider: (() => CrazyGamesRawSDK | undefined) | null,
+): void {
+  customSdkProviderForTest = provider;
+}
+
+export function resetCrazyGamesForTest(): void {
+  sdkInitPromise = null;
+  sdkInitialized = false;
+  sdkEnvironment = 'unknown';
+  gameplayActive = false;
+  loadingActive = false;
+  adInFlight = false;
+  completedMatchesSinceMidgame = 0;
+  platformMuteAudio = false;
+  platformDisableChat = false;
+  hooks = {};
+  settingsListenerBound = null;
+  settingsSubscribers.clear();
+  customSdkProviderForTest = null;
+}

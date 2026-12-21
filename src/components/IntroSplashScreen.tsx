@@ -95,7 +95,7 @@ export function IntroSplashScreen({
         {!imgFailed ? (
           <div className="relative w-full h-full overflow-hidden flex items-center justify-center">
             <img
-              src="/assets/clean/intro_splash.jpg"
+              src="./assets/clean/intro_splash.jpg"
               alt="RGM - Runner Ground Mobile"
               referrerPolicy="no-referrer"
               onLoad={() => setImgReady(true)}

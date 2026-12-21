@@ -271,20 +271,15 @@ if (fs.existsSync(manifestPath)) {
     }
   }
 
-  // Ensure Google AdMob APPLICATION_ID meta-data is present inside <application> (defaults to live RGM AdMob App ID)
-  const admobAppId =
-    process.env.ADMOB_APP_ID && /^ca-app-pub-\d{16}~\d{10}$/.test(process.env.ADMOB_APP_ID.trim())
-      ? process.env.ADMOB_APP_ID.trim()
-      : 'ca-app-pub-5521483172705849~8738745039';
-  const admobMetaTag = `        <meta-data\n            android:name="com.google.android.gms.ads.APPLICATION_ID"\n            android:value="${admobAppId}" />`;
-  if (manifest.includes('com.google.android.gms.ads.APPLICATION_ID')) {
-    manifest = manifest.replace(
-      /<meta-data\s+android:name="com\.google\.android\.gms\.ads\.APPLICATION_ID"\s+android:value="[^"]*"\s*\/>/,
-      admobMetaTag.trim(),
-    );
-  } else {
-    manifest = manifest.replace(/<\/application>/, `${admobMetaTag}\n    </application>`);
-  }
+  // Remove legacy AdMob tags when migrating to CrazyGames HTML5 / ad-SDK-free Android builds
+  manifest = manifest.replace(
+    /\s*<meta-data\s+android:name="com\.google\.android\.gms\.ads\.APPLICATION_ID"\s+android:value="[^"]*"\s*\/>/g,
+    '',
+  );
+  manifest = manifest.replace(
+    /\s*<uses-permission\s+android:name="com\.google\.android\.gms\.permission\.AD_ID"\s*\/>/g,
+    '',
+  );
 
   // Ensure strictly minimal required permissions (INTERNET, ACCESS_NETWORK_STATE, VIBRATE, plus RECORD_AUDIO/MODIFY_AUDIO_SETTINGS for live gameplay voice chat)
   const requiredPermissions = [
@@ -293,7 +288,6 @@ if (fs.existsSync(manifestPath)) {
     'android.permission.VIBRATE',
     'android.permission.RECORD_AUDIO',
     'android.permission.MODIFY_AUDIO_SETTINGS',
-    'com.google.android.gms.permission.AD_ID',
   ];
   for (const perm of requiredPermissions) {
     if (!manifest.includes(perm)) {
@@ -325,7 +319,7 @@ if (fs.existsSync(manifestPath)) {
   }
 
   fs.writeFileSync(manifestPath, manifest, 'utf8');
-  console.log('Hardened AndroidManifest.xml for Uptodown game release & AdMob compliance.');
+  console.log('Hardened AndroidManifest.xml for release compliance.');
 }
 
 // 4. Configure android/app/build.gradle with semantic versionCode/versionName & production V1+V2+V3 release signing
@@ -387,7 +381,7 @@ if (fs.existsSync(appGradlePath)) {
   );
 }
 
-// 4b. Ensure android/gradle.properties allocates enough heap for AGP 8.13 + AdMob Kotlin release builds
+// 4b. Ensure android/gradle.properties allocates enough heap for AGP 8.13 release builds
 const gradlePropsPath = path.join(androidDir, 'gradle.properties');
 if (fs.existsSync(gradlePropsPath)) {
   let props = fs.readFileSync(gradlePropsPath, 'utf8');
@@ -402,15 +396,12 @@ if (fs.existsSync(gradlePropsPath)) {
   fs.writeFileSync(gradlePropsPath, props, 'utf8');
 }
 
-// 5. Write clean ProGuard rules keeping Capacitor WebView, AdMob Plugin & JS Bridge intact
-const proguardRules = `# Keep Capacitor Bridge, AdMob Plugin & Plugin annotations intact for release builds
+// 5. Write clean ProGuard rules keeping Capacitor WebView & JS Bridge intact
+const proguardRules = `# Keep Capacitor Bridge & Plugin annotations intact for release builds
 -keep class com.getcapacitor.** { *; }
--keep class com.getcapacitor.community.admob.** { *; }
--keep class com.google.android.gms.ads.** { *; }
 -keep class com.rgmstudio.runnerground.** { *; }
 -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
 -dontwarn com.getcapacitor.**
--dontwarn com.google.android.gms.ads.**
 `;
 fs.writeFileSync(proguardPath, proguardRules, 'utf8');
 

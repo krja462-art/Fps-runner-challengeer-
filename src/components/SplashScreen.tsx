@@ -154,7 +154,7 @@ export function SplashScreen({
         {!heroFailed && (
           <div className="w-full max-w-[490px] h-full min-w-0 px-2 sm:px-0 flex items-center justify-center sm:[mask-image:linear-gradient(to_right,transparent_0%,black_10%,black_90%,transparent_100%)] sm:[-webkit-mask-image:linear-gradient(to_right,transparent_0%,black_10%,black_90%,transparent_100%)]">
             <img
-              src="/assets/clean/login_backdrop.jpg"
+              src="./assets/clean/login_backdrop.jpg"
               alt=""
               referrerPolicy="no-referrer"
               onError={() => setHeroFailed(true)}

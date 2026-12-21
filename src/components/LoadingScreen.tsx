@@ -198,7 +198,7 @@ export function LoadingScreen({
           <>
             {/* Ambient full-bleed wide fill for desktop/tablet wings so edges stay rich & luminous */}
             <img
-              src="/assets/clean/loading_backdrop.jpg"
+              src="./assets/clean/loading_backdrop.jpg"
               alt=""
               referrerPolicy="no-referrer"
               onError={() => setArtFailed(true)}
@@ -209,7 +209,7 @@ export function LoadingScreen({
             <div className="absolute inset-0 flex items-stretch justify-center overflow-hidden">
               <div className="relative w-full sm:w-auto sm:min-w-[540px] sm:max-w-[680px] h-full overflow-hidden sm:[mask-image:linear-gradient(to_right,transparent_0%,black_12%,black_88%,transparent_100%)] sm:[-webkit-mask-image:linear-gradient(to_right,transparent_0%,black_12%,black_88%,transparent_100%)]">
                 <img
-                  src="/assets/clean/loading_backdrop.jpg"
+                  src="./assets/clean/loading_backdrop.jpg"
                   alt="RGM Runner Ground Mobile Loading"
                   referrerPolicy="no-referrer"
                   onError={() => setArtFailed(true)}

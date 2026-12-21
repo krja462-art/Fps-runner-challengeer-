@@ -60,7 +60,17 @@ import {
   type OpenSquadRoomSummary,
   type RunnerStatsProfile,
 } from './firebase/squadMatchService';
-import { initializeAdMob, maybeShowPostMatchInterstitial } from './game/admobService';
+import {
+  cgGameplayStart,
+  cgGameplayStop,
+  cgHappytime,
+  cgLoadingStart,
+  cgLoadingStop,
+  getCrazyGamesSettings,
+  initializeCrazyGames,
+  maybeShowCrazyGamesMidgameAd,
+  setCrazyGamesLifecycleHooks,
+} from './game/crazyGamesService';
 import { soundEngine } from './game/audio';
 import { setGlobalHapticIntensity } from './game/haptics';
 import {
@@ -692,8 +702,12 @@ export default function App() {
       setRunStats(fallbackStats);
       gameStateRef.current = 'gameover';
       setGameState('gameover');
+      cgGameplayStop();
+      if (userWon) {
+        cgHappytime();
+      }
       scheduleCloudSave(afterSquadSave);
-      void maybeShowPostMatchInterstitial();
+      void maybeShowCrazyGamesMidgameAd();
     },
     [clearDuelCountdownTimers, scheduleCloudSave, updateSave],
   );
@@ -1593,6 +1607,10 @@ export default function App() {
   );
 
   const handleSendChatMessage = useCallback(async (text: string) => {
+    if (getCrazyGamesSettings().disableChat) {
+      setChatError('Chat is disabled by platform settings.');
+      return;
+    }
     const cleanText = sanitizeChatText(text);
     if (!cleanText) return;
     setChatError(null);
@@ -2459,9 +2477,76 @@ export default function App() {
     }
   }, [gameState]);
 
+  // Sync CrazyGames HTML5 SDK v3 lifecycle signals (loadingStart/Stop & gameplayStart/Stop)
   useEffect(() => {
-    void initializeAdMob();
+    if (gameState === 'loading') {
+      cgLoadingStart();
+    } else {
+      cgLoadingStop();
+    }
+    if (gameState === 'playing') {
+      cgGameplayStart();
+    } else {
+      cgGameplayStop();
+    }
+  }, [gameState]);
+
+  useEffect(() => {
+    setCrazyGamesLifecycleHooks({
+      onPlatformMuteChange: (platformMuted) => {
+        soundEngine.setPlatformMuted(platformMuted);
+      },
+      onAdPause: (pausedForAd) => {
+        if (pausedForAd) {
+          engineRef.current?.setPaused(true);
+        } else if (gameStateRef.current === 'playing') {
+          engineRef.current?.setPaused(false);
+        }
+      },
+      onDisableChatChange: (disabled) => {
+        if (disabled) {
+          setChatError('Chat is disabled by platform settings.');
+        } else {
+          setChatError((prev) => (prev === 'Chat is disabled by platform settings.' ? null : prev));
+        }
+      },
+    });
+    void initializeCrazyGames();
+
+    // CrazyGames iframe compliance: prevent arrow/space scroll jumps & suppress right-click menu on canvas
+    const handleIframeKeyGuard = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isEditable =
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable);
+      if (isEditable) return;
+      if (
+        e.key === 'ArrowUp' ||
+        e.key === 'ArrowDown' ||
+        e.key === 'ArrowLeft' ||
+        e.key === 'ArrowRight' ||
+        e.key === ' '
+      ) {
+        e.preventDefault();
+      }
+    };
+    const handleContextMenuGuard = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && target.tagName === 'CANVAS') {
+        e.preventDefault();
+      }
+    };
+    window.addEventListener('keydown', handleIframeKeyGuard, { passive: false });
+    window.addEventListener('contextmenu', handleContextMenuGuard);
+
     return () => {
+      window.removeEventListener('keydown', handleIframeKeyGuard);
+      window.removeEventListener('contextmenu', handleContextMenuGuard);
+      cgLoadingStop();
+      cgGameplayStop();
+      soundEngine.setPlatformMuted(false);
       soundEngine.stopLobbyMusic();
     };
   }, []);

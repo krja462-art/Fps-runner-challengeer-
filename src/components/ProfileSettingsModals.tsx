@@ -183,7 +183,7 @@ export function ProfileModal({
     >
       {/* Cyber-City Backdrop */}
       <img
-        src="/assets/aistudio/Gemini_Generated_Image_argaqdargaqdarga_764fcfeb.png"
+        src="./assets/aistudio/Gemini_Generated_Image_argaqdargaqdarga_764fcfeb.png"
         alt=""
         aria-hidden="true"
         referrerPolicy="no-referrer"
@@ -972,7 +972,7 @@ export function SettingsModal({
     >
       {/* Cyber-City Backdrop */}
       <img
-        src="/assets/aistudio/Gemini_Generated_Image_argaqdargaqdarga_764fcfeb.png"
+        src="./assets/aistudio/Gemini_Generated_Image_argaqdargaqdarga_764fcfeb.png"
         alt=""
         aria-hidden="true"
         referrerPolicy="no-referrer"
