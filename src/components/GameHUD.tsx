@@ -8,8 +8,10 @@ import {
   Flame,
   HeartHandshake,
   Magnet,
+  Maximize2,
   Mic,
   MicOff,
+  Minimize2,
   Moon,
   Orbit,
   Pause,
@@ -72,6 +74,8 @@ interface GameHUDProps {
   onPause: () => void;
   onReviveInMatch: () => void;
   onFastForwardMatch: () => void;
+  isFullscreen?: boolean;
+  onToggleFullscreen?: () => void;
 }
 
 function SquadMemberCard({
@@ -223,6 +227,8 @@ export const GameHUD = React.memo(function GameHUD({
   onPause,
   onReviveInMatch,
   onFastForwardMatch,
+  isFullscreen = false,
+  onToggleFullscreen,
 }: GameHUDProps) {
   const trail = getTrailConfig(equippedTrail);
   const yourSummary = computeTeamSummary(squadMatch.runners, squadMatch.userTeam);
@@ -794,6 +800,28 @@ export const GameHUD = React.memo(function GameHUD({
                     Pause
                   </span>
                 </button>
+
+                {onToggleFullscreen && (
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      e.currentTarget.blur();
+                      onToggleFullscreen();
+                    }}
+                    aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+                    title={isFullscreen ? 'Exit Fullscreen (F)' : 'Enter Fullscreen (F)'}
+                    data-testid="hud-fullscreen-btn"
+                    className="hidden sm:flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#07132b]/94 hover:bg-[#13254c]/95 border border-cyan-300/65 hover:border-amber-300 text-cyan-200 cursor-pointer shadow-[0_6px_18px_rgba(0,0,0,0.75)] transition-colors"
+                  >
+                    {isFullscreen ? (
+                      <Minimize2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                    ) : (
+                      <Maximize2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                    )}
+                  </button>
+                )}
 
                 {/* Right of Pause: Opponent Voice Speaker Toggle — active ONLY when matched with a live human opponent */}
                 {hasLiveHumanOpponent && (

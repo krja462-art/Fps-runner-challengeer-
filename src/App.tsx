@@ -75,6 +75,12 @@ import {
   maybeShowCrazyGamesMidgameAd,
   setCrazyGamesLifecycleHooks,
 } from './game/crazyGamesService';
+import {
+  isFullscreenActive,
+  isFullscreenSupported,
+  subscribeFullscreenChange,
+  toggleFullscreen,
+} from './game/fullscreen';
 import { soundEngine } from './game/audio';
 import { setGlobalHapticIntensity } from './game/haptics';
 import {
@@ -2501,6 +2507,39 @@ export default function App() {
     }
   }, [gameState]);
 
+  const [isFullscreen, setIsFullscreen] = useState<boolean>(() => isFullscreenActive());
+  const canUseFullscreen = isFullscreenSupported();
+  const handleToggleFullscreen = useCallback(() => {
+    void toggleFullscreen().then((active) => setIsFullscreen(active));
+  }, []);
+
+  useEffect(() => {
+    const unsubscribe = subscribeFullscreenChange((active) => {
+      setIsFullscreen(active);
+    });
+    const onFullscreenKey = (e: KeyboardEvent) => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.code === 'KeyF') {
+        e.preventDefault();
+        void toggleFullscreen().then((active) => setIsFullscreen(active));
+      }
+    };
+    window.addEventListener('keydown', onFullscreenKey);
+    return () => {
+      unsubscribe();
+      window.removeEventListener('keydown', onFullscreenKey);
+    };
+  }, []);
+
   const createInviteRef = useRef(handleCreate1v1Invite);
   createInviteRef.current = handleCreate1v1Invite;
 
@@ -3007,7 +3046,7 @@ export default function App() {
     squadMatch.winningTeam === null;
 
   return (
-    <main className="relative w-screen h-screen overflow-hidden bg-[#060913]">
+    <main className="relative w-screen h-dvh overflow-hidden bg-[#060913]">
       <NetworkStatusBanner isPlaying={gameState === 'playing'} />
       {/* Isolated WebGL Mount Container (hidden behind intro/splash/loading to prevent home-scene flash before lobby) */}
       <div
@@ -3099,6 +3138,8 @@ export default function App() {
           onRemoveFriend={handleRemoveFriend}
           onChallengeFriend={handleChallengeFriend}
           onDismissNotification={handleDismissNotification}
+          isFullscreen={isFullscreen}
+          onToggleFullscreen={canUseFullscreen ? handleToggleFullscreen : undefined}
         />
       )}
 
@@ -3152,6 +3193,8 @@ export default function App() {
           onPause={handlePause}
           onReviveInMatch={handleReviveInMatch}
           onFastForwardMatch={handleFastForwardMatch}
+          isFullscreen={isFullscreen}
+          onToggleFullscreen={canUseFullscreen ? handleToggleFullscreen : undefined}
         />
       )}
 
@@ -3217,6 +3260,8 @@ export default function App() {
           onRestart={handleLaunchSquadMatch}
           onToggleMute={handleToggleMute}
           onRequestExit={() => setShowExitConfirm(true)}
+          isFullscreen={isFullscreen}
+          onToggleFullscreen={canUseFullscreen ? handleToggleFullscreen : undefined}
         />
       )}
 

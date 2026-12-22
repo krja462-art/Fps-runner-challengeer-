@@ -18,7 +18,10 @@ import {
 import {
   computeAfterburnerIntensity,
   computeCameraMotionBlurParams,
+  computeDesktopBaseFov,
+  computeFirstPersonArmsFraming,
   computeMotionBlurStrength,
+  computePointerParallax,
   computeRoadDifficultyIntensity,
   computeScreenShakeIntensity,
   computeTargetSpeedForDistance,
@@ -1335,6 +1338,28 @@ test('jump takeoff delivers upward plantar push-off and hip-slide applies realis
   const slideCam = getSprintCameraMotion(world.player, 1.0, 0);
   assert.ok(slideCam.pitchOffset > 0.06, `slide should keep forward horizon pitch (${slideCam.pitchOffset})`);
   assert.ok(Math.abs(slideCam.rollOffset) > 0.08, `hip slide should tilt camera roll (${slideCam.rollOffset})`);
+});
+
+test('desktop arms framing, widescreen FOV, and pointer parallax scale cleanly across viewports', () => {
+  const mobile = computeFirstPersonArmsFraming(390 / 844);
+  const desktop = computeFirstPersonArmsFraming(16 / 9);
+  const ultrawide = computeFirstPersonArmsFraming(21 / 9);
+  assert.ok(mobile.shoulderX < desktop.shoulderX);
+  assert.ok(desktop.shoulderX < ultrawide.shoulderX);
+  assert.ok(desktop.shoulderY > mobile.shoulderY, 'desktop arms should sit slightly higher for widescreen visibility');
+  assert.ok(desktop.armScale >= 0.94 && ultrawide.armScale <= 1.0);
+
+  assert.equal(computeDesktopBaseFov(9 / 16), 58);
+  assert.equal(computeDesktopBaseFov(16 / 9), 64);
+  assert.equal(computeDesktopBaseFov(21 / 9), 66);
+
+  const idle = computePointerParallax(0.8, -0.5, false);
+  assert.equal(idle.lookX, 0);
+  assert.equal(idle.handShiftX, 0);
+
+  const rightLook = computePointerParallax(5, -5, true);
+  assert.ok(rightLook.lookX > 0 && rightLook.lookX <= 0.3, 'pointer lookX must be clamped');
+  assert.ok(rightLook.handShiftX < 0, 'hands should subtly counter-shift for depth feel');
 });
 
 

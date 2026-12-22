@@ -1,10 +1,12 @@
 import React from 'react';
-import { Keyboard, LogOut, Music, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import { Keyboard, LogOut, Maximize2, Minimize2, Music, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
 
 interface PauseModalProps {
   muted: boolean;
   musicVolume?: number;
   sfxVolume?: number;
+  isFullscreen?: boolean;
+  onToggleFullscreen?: () => void;
   onChangeMusicVolume?: (value: number) => void;
   onChangeSfxVolume?: (value: number) => void;
   onResume: () => void;
@@ -19,12 +21,15 @@ const KEY_HINTS = [
   { keys: 'S · ↓', label: 'Slide' },
   { keys: 'Space', label: 'Hoverboard' },
   { keys: 'P', label: 'Pause / Resume' },
+  { keys: 'F', label: 'Fullscreen' },
 ] as const;
 
 export function PauseModal({
   muted,
   musicVolume = 0.78,
   sfxVolume = 0.85,
+  isFullscreen = false,
+  onToggleFullscreen,
   onChangeMusicVolume,
   onChangeSfxVolume,
   onResume,
@@ -47,14 +52,27 @@ export function PauseModal({
               Run Paused
             </h2>
           </div>
-          <button
-            type="button"
-            onClick={onToggleMute}
-            aria-label={muted ? 'Unmute Audio' : 'Mute Audio'}
-            className="flex items-center justify-center w-10 h-10 rounded-xl bg-slate-900 border border-slate-700 text-slate-200 hover:border-cyan-400 cursor-pointer"
-          >
-            {muted ? <VolumeX className="w-4 h-4 text-rose-400" /> : <Volume2 className="w-4 h-4 text-cyan-400" />}
-          </button>
+          <div className="flex items-center gap-2">
+            {onToggleFullscreen && (
+              <button
+                type="button"
+                onClick={onToggleFullscreen}
+                data-testid="pause-fullscreen-btn"
+                aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+                className="flex items-center justify-center w-10 h-10 rounded-xl bg-slate-900 border border-slate-700 text-slate-200 hover:border-cyan-400 cursor-pointer"
+              >
+                {isFullscreen ? <Minimize2 className="w-4 h-4 text-cyan-300" /> : <Maximize2 className="w-4 h-4 text-slate-200" />}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onToggleMute}
+              aria-label={muted ? 'Unmute Audio' : 'Mute Audio'}
+              className="flex items-center justify-center w-10 h-10 rounded-xl bg-slate-900 border border-slate-700 text-slate-200 hover:border-cyan-400 cursor-pointer"
+            >
+              {muted ? <VolumeX className="w-4 h-4 text-rose-400" /> : <Volume2 className="w-4 h-4 text-cyan-400" />}
+            </button>
+          </div>
         </div>
 
         {/* Live Music & SFX Volume Sliders */}

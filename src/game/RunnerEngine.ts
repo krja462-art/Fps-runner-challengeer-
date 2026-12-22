@@ -72,6 +72,9 @@ import {
 import {
   computeAfterburnerIntensity,
   computeCameraMotionBlurParams,
+  computeDesktopBaseFov,
+  computeFirstPersonArmsFraming,
+  computePointerParallax,
   computeScreenShakeIntensity,
   computeStuntComboBonusPoints,
   createRunnerWorld,
@@ -621,6 +624,13 @@ export class RunnerEngine {
   private camSmoothLookY = 1.48;
   private camSmoothRoll = 0;
   private hoverboardCamPullback = 0;
+  private pointerTargetX = 0;
+  private pointerTargetY = 0;
+  private pointerSmoothX = 0;
+  private pointerSmoothY = 0;
+  private pointerIdleSec = 99;
+  private armSmoothPitchX = 0;
+  private armSmoothPosX = 0;
 
   private frameId = 0;
   private lastTime = 0;
@@ -754,9 +764,9 @@ export class RunnerEngine {
     _sunVec.setFromSphericalCoords(1, phi, theta);
     this.skyDome.uniforms.uSunDir.value.copy(_sunVec);
 
-    // Cinema 35mm HD first-person camera framing (58° portrait / 62° landscape + 0.22 near plane for razor-sharp depth precision)
-    const initialFov = width < height ? 58 : 62;
-    this.camera = new THREE.PerspectiveCamera(initialFov, width / height, 0.25, this.isMobileDevice ? 380 : 460);
+    // Cinema 35mm HD first-person camera framing (aspect-aware FOV + 0.22 near plane for crisp depth & hands precision)
+    const initialFov = computeDesktopBaseFov(width / height);
+    this.camera = new THREE.PerspectiveCamera(initialFov, width / height, 0.22, this.isMobileDevice ? 380 : 460);
     this.camera.position.set(0, 2.2, 0);
     this.scene.add(this.camera);
 
@@ -1510,8 +1520,13 @@ export class RunnerEngine {
     const rtWidth = Math.max(1, Math.floor(width * this.composerDpr));
     const rtHeight = Math.max(1, Math.floor(height * this.composerDpr));
 
+    const gl = this.renderer.getContext() as WebGL2RenderingContext;
+    const isWebGL2 = this.renderer.capabilities.isWebGL2 && typeof gl?.getParameter === 'function';
+    const maxSamples = isWebGL2 ? Number(gl.getParameter(gl.MAX_SAMPLES) || 0) : 0;
+    const targetSamples = maxSamples >= 4 ? 4 : 0;
+
     this.composerTarget = new THREE.WebGLRenderTarget(rtWidth, rtHeight, {
-      samples: 0,
+      samples: targetSamples,
       type: THREE.HalfFloatType,
     });
     this.composer = new EffectComposer(this.renderer, this.composerTarget);
@@ -1857,25 +1872,20 @@ export class RunnerEngine {
 
   private updateArmsFraming(): void {
     if (!this.camera) return;
-    const isNarrow = this.camera.aspect < 0.85;
-    const shoulderX = isNarrow ? 0.22 : 0.3;
-    const shoulderY = isNarrow ? -0.34 : -0.32;
-    const shoulderZ = isNarrow ? -0.08 : -0.06;
-    const inwardYaw = isNarrow ? 0.24 : 0.22;
+    const framing = computeFirstPersonArmsFraming(this.camera.aspect);
 
     if (this.robotArms) {
-      this.robotArms.leftShoulder.position.set(-shoulderX, shoulderY, shoulderZ);
-      this.robotArms.rightShoulder.position.set(shoulderX, shoulderY, shoulderZ);
-      this.robotArms.leftShoulder.rotation.y = -inwardYaw;
-      this.robotArms.rightShoulder.rotation.y = inwardYaw;
+      this.robotArms.leftShoulder.position.set(-framing.shoulderX, framing.shoulderY, framing.shoulderZ);
+      this.robotArms.rightShoulder.position.set(framing.shoulderX, framing.shoulderY, framing.shoulderZ);
+      this.robotArms.leftShoulder.rotation.y = -framing.inwardYaw;
+      this.robotArms.rightShoulder.rotation.y = framing.inwardYaw;
+      this.robotArms.leftShoulder.scale.setScalar(framing.armScale);
+      this.robotArms.rightShoulder.scale.setScalar(framing.armScale);
     }
 
-    const hipX = isNarrow ? 0.12 : 0.15;
-    const hipY = isNarrow ? -0.49 : -0.46;
-    const hipZ = isNarrow ? -0.18 : -0.17;
     if (this.robotLegs) {
-      this.robotLegs.leftHip.position.set(-hipX, hipY, hipZ);
-      this.robotLegs.rightHip.position.set(hipX, hipY, hipZ);
+      this.robotLegs.leftHip.position.set(-framing.hipX, framing.hipY, framing.hipZ);
+      this.robotLegs.rightHip.position.set(framing.hipX, framing.hipY, framing.hipZ);
     }
   }
 
@@ -4622,18 +4632,49 @@ export class RunnerEngine {
           let targetRForearmX = 0.72;
           let targetLHandX = 0;
           let targetRHandX = 0;
+          let targetLHandY = 0;
+          let targetRHandY = 0;
           let targetLHandZ = 0.56;
           let targetRHandZ = -0.56;
           let targetArmGroupZ = 0;
           let targetArmGroupY = 0;
+          let targetArmGroupPitchX = 0;
+          const laneCutVec = THREE.MathUtils.clamp((laneToX(p.targetLane) - p.x) * 0.28, -0.38, 0.38);
+
+          // Update smooth desktop pointer parallax (gently recenters when idle or on mobile)
+          this.pointerIdleSec += dt;
+          const pointerActive = !this.isMobileDevice && this.pointerIdleSec < 3.5;
+          const pxTarget = pointerActive ? this.pointerTargetX : 0;
+          const pyTarget = pointerActive ? this.pointerTargetY : 0;
+          const ptrAlpha = 1 - Math.exp(-6.5 * dt);
+          this.pointerSmoothX += (pxTarget - this.pointerSmoothX) * ptrAlpha;
+          this.pointerSmoothY += (pyTarget - this.pointerSmoothY) * ptrAlpha;
+          const ptrParallax = computePointerParallax(
+            this.pointerSmoothX,
+            this.pointerSmoothY,
+            !this.isMobileDevice,
+          );
 
           if (p.hoverboardTimer > 0) {
-            targetLShoulderX = 0.08 + p.cameraRoll * 0.5;
-            targetRShoulderX = 0.08 - p.cameraRoll * 0.5;
-            targetLShoulderZ = 0.34;
-            targetRShoulderZ = -0.34;
-            targetLForearmX = 0.35;
-            targetRForearmX = 0.35;
+            // Dynamic aerodynamic hover-surfing balance arms reacting to carve lean, wind & float buoyancy
+            const surfWave = Math.sin(timeSec * 3.4);
+            const carveMicro = Math.cos(timeSec * 2.1) * 0.04;
+            const windLift = Math.sin(timeSec * 6.8) * 0.015;
+            targetLShoulderX = 0.14 + p.cameraRoll * 0.62 + surfWave * 0.055 + windLift;
+            targetRShoulderX = 0.14 - p.cameraRoll * 0.62 - surfWave * 0.055 - windLift;
+            targetLShoulderZ = 0.36 + carveMicro - Math.max(0, -laneCutVec) * 0.20;
+            targetRShoulderZ = -0.36 + carveMicro + Math.max(0, laneCutVec) * 0.20;
+            targetLForearmX = 0.40 - p.cameraRoll * 0.25 + surfWave * 0.04;
+            targetRForearmX = 0.40 + p.cameraRoll * 0.25 - surfWave * 0.04;
+            targetLHandX = -0.08 + surfWave * 0.06;
+            targetRHandX = -0.08 - surfWave * 0.06;
+            targetLHandY = 0.08 + laneCutVec * 0.22;
+            targetRHandY = -0.08 + laneCutVec * 0.22;
+            targetLHandZ = 0.42 + p.cameraRoll * 0.2;
+            targetRHandZ = -0.42 + p.cameraRoll * 0.2;
+            targetArmGroupY = Math.sin(timeSec * 5.2) * 0.012 - Math.abs(laneCutVec) * 0.025;
+            targetArmGroupZ = -0.065;
+            targetArmGroupPitchX = 0.045;
           } else if (isVaulting) {
             // Real-life parkour barrier hand-grab vault: reach forward -> palm-flat grab top rail -> crisp push-off
             const vaultProg = THREE.MathUtils.clamp(
@@ -4806,12 +4847,16 @@ export class RunnerEngine {
             targetRForearmX =
               0.52 + Math.max(0, rDrive) * (0.50 + driveRatio * 0.16) - Math.max(0, -rDrive) * 0.10 - landBrace * 0.12 + slidePush * 0.16;
             // Phase-lagged wrist follow-through & pronation roll so hands feel soft, weighty & human
-            targetLHandX = Math.max(0, wristLag) * 0.18 - Math.max(0, -wristLag) * 0.07;
-            targetRHandX = Math.max(0, -wristLag) * 0.18 - Math.max(0, wristLag) * 0.07;
-            targetLHandZ = -Math.max(0, lDrive) * 0.11 + laneCutDelta * 0.08;
-            targetRHandZ = Math.max(0, rDrive) * 0.11 + laneCutDelta * 0.08;
+            targetLHandX = Math.max(0, wristLag) * 0.19 - Math.max(0, -wristLag) * 0.08;
+            targetRHandX = Math.max(0, -wristLag) * 0.19 - Math.max(0, wristLag) * 0.08;
+            targetLHandY = lDrive * 0.095 + laneCutDelta * 0.20;
+            targetRHandY = -rDrive * 0.095 + laneCutDelta * 0.20;
+            targetLHandZ = -Math.max(0, lDrive) * 0.12 + laneCutDelta * 0.10;
+            targetRHandZ = Math.max(0, rDrive) * 0.12 + laneCutDelta * 0.10;
             targetArmGroupY = -footStrikeDip - landBrace * 0.064 - slidePush * 0.036 + driveRatio * 0.012;
-            targetArmGroupZ = -0.028 * driveRatio - nitroBlend * 0.062;
+            targetArmGroupZ = -0.032 * driveRatio - nitroBlend * 0.066;
+            targetArmGroupPitchX =
+              -0.024 * driveRatio - nitroBlend * 0.042 + landBrace * 0.065 - slidePush * 0.045;
           }
 
           const armRig = this.playerArms;
@@ -4823,19 +4868,33 @@ export class RunnerEngine {
           armRig.rightForearm.rotation.x += (targetRForearmX - armRig.rightForearm.rotation.x) * armBlend;
           if (armRig.leftHand) {
             armRig.leftHand.rotation.x += (targetLHandX - armRig.leftHand.rotation.x) * armBlend;
+            armRig.leftHand.rotation.y += (targetLHandY - armRig.leftHand.rotation.y) * armBlend;
             armRig.leftHand.rotation.z += (targetLHandZ - armRig.leftHand.rotation.z) * armBlend;
           }
           if (armRig.rightHand) {
             armRig.rightHand.rotation.x += (targetRHandX - armRig.rightHand.rotation.x) * armBlend;
+            armRig.rightHand.rotation.y += (targetRHandY - armRig.rightHand.rotation.y) * armBlend;
             armRig.rightHand.rotation.z += (targetRHandZ - armRig.rightHand.rotation.z) * armBlend;
           }
-          armRig.group.position.y = camMotion.offsetY * 0.42 + targetArmGroupY;
+          const swayBlend = 1 - Math.exp(-11 * dt);
+          const strideCounterX =
+            p.isGrounded && !p.isSliding && !isVaulting && p.hoverboardTimer <= 0
+              ? Math.sin(p.bobPhase * 0.5) * 0.011
+              : 0;
+          const targetArmPosX = -laneCutVec * 0.072 + strideCounterX + ptrParallax.handShiftX;
+          this.armSmoothPosX += (targetArmPosX - this.armSmoothPosX) * swayBlend;
+          this.armSmoothPitchX += (targetArmGroupPitchX - this.armSmoothPitchX) * swayBlend;
+
+          armRig.group.position.x = this.armSmoothPosX;
+          armRig.group.position.y =
+            camMotion.offsetY * 0.42 + targetArmGroupY + ptrParallax.handShiftY;
           armRig.group.position.z += (targetArmGroupZ - armRig.group.position.z) * armBlend;
-          armRig.group.rotation.z = p.cameraRoll * 0.48 + camMotion.rollOffset * 0.72;
+          armRig.group.rotation.x = this.armSmoothPitchX + camMotion.pitchOffset * 0.28;
+          armRig.group.rotation.z = p.cameraRoll * 0.54 + camMotion.rollOffset * 0.72;
           const isSprintArmCycle = p.isGrounded && !p.isSliding && !isVaulting && p.hoverboardTimer <= 0;
           const targetTorsoTwistY = isSprintArmCycle
-            ? Math.sin(p.bobPhase * 0.5) * 0.032
-            : 0;
+            ? Math.sin(p.bobPhase * 0.5) * 0.036 + laneCutVec * 0.055
+            : laneCutVec * 0.065;
           armRig.group.rotation.y += (targetTorsoTwistY - armRig.group.rotation.y) * armBlend;
 
           // Dynamic Glowing LED Status Strips on First-Person Cybernetic Arm (blazing nitro orange -> Zone Event -> overdrive -> cyan)
@@ -4947,21 +5006,34 @@ export class RunnerEngine {
         const speedRatio = Math.max(0, (p.speed - p.baseSpeed) / speedRange);
         const activeEventCfg = getZoneEventConfig(p.activeZoneEvent);
 
-        // Realistic Head-Stabilized Running Sightline with subtle natural stride yaw & lane-cut anticipation
+        // Realistic Head-Stabilized Running Sightline with calmer widescreen horizon & subtle desktop mouse parallax
         const lookAlphaX = 1 - Math.exp(-15.5 * dt);
         const lookAlphaY = 1 - Math.exp(-13.0 * dt);
         const rollAlpha = 1 - Math.exp(-13.5 * dt);
         const isSprintingGround = p.alive && p.isGrounded && !p.isSliding && p.hoverboardTimer <= 0;
+        const isDesktopWide = !this.isMobileDevice && this.camera.aspect >= 1.25;
         const strideYawLook = isSprintingGround
-          ? Math.cos(p.bobPhase * 0.5) * (0.14 + Math.min(1, speedRatio) * 0.11)
+          ? Math.cos(p.bobPhase * 0.5) *
+            ((isDesktopWide ? 0.095 : 0.14) + Math.min(1, speedRatio) * (isDesktopWide ? 0.07 : 0.11))
           : 0;
+        const camPtrParallax = computePointerParallax(
+          this.pointerSmoothX,
+          this.pointerSmoothY,
+          isDesktopWide,
+        );
         const targetLookX =
           p.x * 0.94 +
-          camMotion.offsetX * 0.28 +
+          camMotion.offsetX * (isDesktopWide ? 0.22 : 0.28) +
           strideYawLook +
-          (laneToX(p.targetLane) - p.x) * 0.16;
+          camPtrParallax.lookX +
+          (laneToX(p.targetLane) - p.x) * 0.18;
         const speedHorizonDip = speedRatio * 0.105;
-        const targetLookY = eyeY * 0.97 - 0.012 - speedHorizonDip + camMotion.pitchOffset * 6.4;
+        const targetLookY =
+          eyeY * 0.97 -
+          0.012 -
+          speedHorizonDip +
+          camPtrParallax.lookY +
+          camMotion.pitchOffset * (isDesktopWide ? 5.6 : 6.4);
         const targetRoll = p.cameraRoll + camMotion.rollOffset + camMotion.shakeRoll;
 
         this.camSmoothLookX += (targetLookX - this.camSmoothLookX) * lookAlphaX;
@@ -4993,9 +5065,9 @@ export class RunnerEngine {
         );
         this.camera.rotation.z += this.camSmoothRoll + impactRoll + buffetRoll;
 
-        // Cinema 35mm Optical Field of View: expansive speed rush + crisp framing + physical jump/slide breath
+        // Cinema 35mm Optical Field of View: expansive speed rush + crisp widescreen framing + physical jump/slide breath
         const isPortraitView = this.camera.aspect < 1;
-        const baseFov = isPortraitView ? 58 : 62;
+        const baseFov = computeDesktopBaseFov(this.camera.aspect);
         const fovHighSpeedRatio = THREE.MathUtils.clamp((speedKmh - 70) / 118, 0, 1);
         const zoneEventFovKick = (activeEventCfg?.fovBoostDeg ?? 0) * p.zoneSpeedBlend * 0.72;
         const nitroFovKick = (p.nitroSpeedBlend || 0) * (isPortraitView ? 11.0 : 12.8);
@@ -5252,11 +5324,9 @@ export class RunnerEngine {
           }
           if (this.motionBlurPass) {
             const pNow = this.world.player;
-            const liveSpeedKmh = pNow.speed * 3.6;
-            const highSpeedBlurActive =
-              this.gameState === 'playing' && pNow.alive && liveSpeedKmh >= 86;
+            // Keep HD Contrast-Adaptive Sharpening active across every gameplay speed so visuals never pop at 86 km/h
             this.motionBlurPass.enabled =
-              this.deathChromaticTimer > 0.005 || highSpeedBlurActive;
+              this.deathChromaticTimer > 0.005 || (this.gameState === 'playing' && pNow.alive);
           }
           postComposer.render();
         } else {
@@ -5403,7 +5473,8 @@ export class RunnerEngine {
     this.renderer.setSize(width, height);
     this.renderer.setPixelRatio(dpr);
     if (this.composer) {
-      this.composerDpr = Math.min(dpr, 1.5);
+      // Preserve crisp HiDPI resolution up to 2.0x when entering PC fullscreen or resizing viewport
+      this.composerDpr = Math.min(dpr, 2.0);
       this.composer.setPixelRatio(this.composerDpr);
       this.composer.setSize(width, height);
       if (this.bloomPass) {
@@ -5484,9 +5555,25 @@ export class RunnerEngine {
     }
   };
 
+  private handlePointerMove = (e: PointerEvent): void => {
+    if (this.isMobileDevice || e.pointerType === 'touch') return;
+    const w = Math.max(1, window.innerWidth);
+    const h = Math.max(1, window.innerHeight);
+    this.pointerTargetX = THREE.MathUtils.clamp((e.clientX / w) * 2 - 1, -1, 1);
+    this.pointerTargetY = THREE.MathUtils.clamp((e.clientY / h) * 2 - 1, -1, 1);
+    this.pointerIdleSec = 0;
+  };
+
+  private handlePointerLeave = (): void => {
+    this.pointerTargetX = 0;
+    this.pointerTargetY = 0;
+  };
+
   private bindInputs(): void {
     window.addEventListener('resize', this.handleResize);
     window.addEventListener('keydown', this.handleKeyDown, { passive: false });
+    window.addEventListener('pointermove', this.handlePointerMove, { passive: true });
+    document.addEventListener('pointerleave', this.handlePointerLeave);
     this.renderer.domElement.addEventListener('touchstart', this.handleTouchStart, { passive: true });
     this.renderer.domElement.addEventListener('touchmove', this.handleTouchMove, { passive: true });
     this.renderer.domElement.addEventListener('touchend', this.handleTouchEnd, { passive: true });
@@ -5745,6 +5832,8 @@ export class RunnerEngine {
 
     window.removeEventListener('resize', this.handleResize);
     window.removeEventListener('keydown', this.handleKeyDown);
+    window.removeEventListener('pointermove', this.handlePointerMove);
+    document.removeEventListener('pointerleave', this.handlePointerLeave);
     this.renderer.domElement.removeEventListener('touchstart', this.handleTouchStart);
     this.renderer.domElement.removeEventListener('touchmove', this.handleTouchMove);
     this.renderer.domElement.removeEventListener('touchend', this.handleTouchEnd);

@@ -4,7 +4,9 @@ import {
   Award,
   Bell,
   Gift,
+  Maximize2,
   MessageSquare,
+  Minimize2,
   Pencil,
   Settings,
   ShoppingBag,
@@ -86,6 +88,8 @@ interface TitleScreenProps {
   onRemoveFriend?: (friendUid: string) => void;
   onChallengeFriend?: (friend: FriendEntry) => void;
   onDismissNotification?: (id: string) => void;
+  isFullscreen?: boolean;
+  onToggleFullscreen?: () => void;
 }
 
 type ActivePanel = 'profile' | 'settings' | 'leaderboard' | 'chat' | 'friends' | 'notifications' | null;
@@ -125,6 +129,8 @@ export function TitleScreen({
   onRemoveFriend,
   onChallengeFriend,
   onDismissNotification,
+  isFullscreen = false,
+  onToggleFullscreen,
 }: TitleScreenProps) {
   const activeDifficultyMode: DifficultyMode = save.difficultyMode ?? 'auto';
   const effectiveDifficulty = resolveEffectiveDifficulty(save);
@@ -392,6 +398,26 @@ export function TitleScreen({
             >
               <Settings className="w-4 h-4 sm:w-5 sm:h-5 text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)]" />
             </button>
+
+            {onToggleFullscreen && (
+              <button
+                type="button"
+                data-testid="lobby-fullscreen-btn"
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onToggleFullscreen();
+                }}
+                aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
+                title={isFullscreen ? 'Exit Fullscreen (F)' : 'Enter Fullscreen (F)'}
+                className="flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-white/15 hover:bg-white/25 border border-white/40 hover:border-white/75 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_8px_24px_rgba(0,0,0,0.52)] transition-colors cursor-pointer"
+              >
+                {isFullscreen ? (
+                  <Minimize2 className="w-4 h-4 sm:w-5 sm:h-5 text-cyan-200 drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]" />
+                ) : (
+                  <Maximize2 className="w-4 h-4 sm:w-5 sm:h-5 text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]" />
+                )}
+              </button>
+            )}
 
             <button
               type="button"

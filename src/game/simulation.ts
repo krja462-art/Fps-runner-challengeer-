@@ -1888,6 +1888,111 @@ export function getPlayerEyeHeight(p: PlayerSimState): number {
   return p.y + baseHeight + hoverLift;
 }
 
+export interface FirstPersonArmsFraming {
+  shoulderX: number;
+  shoulderY: number;
+  shoulderZ: number;
+  inwardYaw: number;
+  armScale: number;
+  hipX: number;
+  hipY: number;
+  hipZ: number;
+}
+
+/**
+ * Aspect-aware first-person arms & legs framing so hands read naturally and
+ * never clip off-screen on portrait mobile, standard 16:9 desktop, or ultrawide monitors.
+ */
+export function computeFirstPersonArmsFraming(aspect: number): FirstPersonArmsFraming {
+  const safeAspect = Number.isFinite(aspect) && aspect > 0.2 ? aspect : 16 / 9;
+  if (safeAspect < 0.85) {
+    return {
+      shoulderX: 0.22,
+      shoulderY: -0.34,
+      shoulderZ: -0.08,
+      inwardYaw: 0.24,
+      armScale: 0.90,
+      hipX: 0.12,
+      hipY: -0.49,
+      hipZ: -0.18,
+    };
+  }
+  if (safeAspect >= 1.95) {
+    return {
+      shoulderX: 0.365,
+      shoulderY: -0.285,
+      shoulderZ: -0.095,
+      inwardYaw: 0.27,
+      armScale: 0.98,
+      hipX: 0.16,
+      hipY: -0.45,
+      hipZ: -0.175,
+    };
+  }
+  if (safeAspect >= 1.25) {
+    return {
+      shoulderX: 0.335,
+      shoulderY: -0.292,
+      shoulderZ: -0.092,
+      inwardYaw: 0.26,
+      armScale: 0.96,
+      hipX: 0.155,
+      hipY: -0.455,
+      hipZ: -0.172,
+    };
+  }
+  return {
+    shoulderX: 0.30,
+    shoulderY: -0.315,
+    shoulderZ: -0.072,
+    inwardYaw: 0.23,
+    armScale: 0.92,
+    hipX: 0.145,
+    hipY: -0.465,
+    hipZ: -0.17,
+  };
+}
+
+/**
+ * Cinema optical base vertical FOV tailored for portrait mobile, square embeds, and widescreen PC.
+ */
+export function computeDesktopBaseFov(aspect: number): number {
+  const safeAspect = Number.isFinite(aspect) && aspect > 0.2 ? aspect : 16 / 9;
+  if (safeAspect < 1) return 58;
+  if (safeAspect >= 1.95) return 66;
+  if (safeAspect >= 1.25) return 64;
+  return 62;
+}
+
+export interface PointerParallaxTarget {
+  lookX: number;
+  lookY: number;
+  handShiftX: number;
+  handShiftY: number;
+}
+
+/**
+ * Computes subtle bounded head & hand parallax offsets for desktop mouse movement
+ * so the first-person PC camera feels alive without shifting lane perception.
+ */
+export function computePointerParallax(
+  normX: number,
+  normY: number,
+  active: boolean,
+): PointerParallaxTarget {
+  if (!active || !Number.isFinite(normX) || !Number.isFinite(normY)) {
+    return { lookX: 0, lookY: 0, handShiftX: 0, handShiftY: 0 };
+  }
+  const cx = Math.max(-1, Math.min(1, normX));
+  const cy = Math.max(-1, Math.min(1, normY));
+  return {
+    lookX: cx * 0.26,
+    lookY: -cy * 0.14,
+    handShiftX: -cx * 0.022,
+    handShiftY: cy * 0.014,
+  };
+}
+
 export const STUNT_COMBO_DECAY_SEC = 5.5;
 
 export type StuntComboReason = '' | 'NEAR MISS' | 'OBSTACLE JUMP';
