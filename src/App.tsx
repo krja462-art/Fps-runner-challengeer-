@@ -67,7 +67,7 @@ import {
   cgHappytime,
   cgLoadingStart,
   cgLoadingStop,
-  getCrazyGamesInviteParam,
+  getCrazyGamesInviteRoomCode,
   getCrazyGamesSettings,
   hideCrazyGamesInviteButton,
   initializeCrazyGames,
@@ -2588,7 +2588,7 @@ export default function App() {
         }
       };
 
-      const urlOrSdkRoomId = getCrazyGamesInviteParam('roomId');
+      const urlOrSdkRoomId = getCrazyGamesInviteRoomCode();
       if (urlOrSdkRoomId) {
         launchInviteRoom(urlOrSdkRoomId);
       } else if (isCrazyGamesInstantMultiplayer()) {
@@ -2599,8 +2599,9 @@ export default function App() {
       }
 
       removeJoinRoomListener = addCrazyGamesJoinRoomListener((params) => {
-        if (params?.roomId) {
-          launchInviteRoom(params.roomId);
+        const joinedCode = getCrazyGamesInviteRoomCode(params);
+        if (joinedCode) {
+          launchInviteRoom(joinedCode);
         }
       });
     });
@@ -3140,6 +3141,17 @@ export default function App() {
           onDismissNotification={handleDismissNotification}
           isFullscreen={isFullscreen}
           onToggleFullscreen={canUseFullscreen ? handleToggleFullscreen : undefined}
+          onCreateRoomFromLobby={() => {
+            setPrivateLobbyAutoOpen(true);
+            setGameState('matchmaking');
+            void handleCreate1v1Invite('world');
+          }}
+          onJoinRoomFromLobby={(roomCode) => {
+            setPendingInviteRoomCode(roomCode);
+            setPrivateLobbyAutoOpen(true);
+            setGameState('matchmaking');
+            void handleJoin1v1Room(roomCode);
+          }}
         />
       )}
 

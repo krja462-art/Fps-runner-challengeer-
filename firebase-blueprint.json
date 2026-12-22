@@ -710,6 +710,69 @@
         "saveJson",
         "updatedAt"
       ]
+    },
+    "PublicPlayerId": {
+      "title": "PublicPlayerId",
+      "description": "PII-free public lookup card keyed by unique RGM-XXXXXX Player ID so signed-in users can find and add real friends by Player ID without exposing /users/{uid}.",
+      "type": "object",
+      "properties": {
+        "playerId": {
+          "type": "string",
+          "maxLength": 10,
+          "pattern": "^RGM-[A-Z0-9]{6}$"
+        },
+        "uid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "playerName": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "avatarId": {
+          "type": "string",
+          "enum": ["human", "robot"]
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "avatarSource": {
+          "type": "string",
+          "enum": ["google", "preset"]
+        },
+        "equippedAvatarId": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "equippedAvatarFrameId": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "level": {
+          "type": "number"
+        },
+        "bestDistance": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "playerId",
+        "uid",
+        "playerName",
+        "avatarId",
+        "photoUrl",
+        "avatarSource",
+        "level",
+        "bestDistance",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -752,6 +815,10 @@
     "/rooms/{roomCode}": {
       "schema": { "$ref": "#/entities/DuelInviteRoom" },
       "description": "Real-time 1v1 Friend Invite rooms keyed by 6-character code (e.g. RGM492) for chat challenge cards and manual code join."
+    },
+    "/playerIds/{playerId}": {
+      "schema": { "$ref": "#/entities/PublicPlayerId" },
+      "description": "PII-free public lookup records keyed by RGM-XXXXXX Player ID for adding real friends."
     }
   }
 }

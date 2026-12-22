@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
-import { Check, Copy, Globe2, KeyRound, Link2, RefreshCw, Swords, Users, Wifi, X } from 'lucide-react';
+import { Check, Copy, Link2, RefreshCw, Wifi, X } from 'lucide-react';
+import matchmakingArenaBgImg from '../assets/images/matchmaking_arena_bg_1797923130603.jpg';
 import type { OpenSquadRoomSummary } from '../firebase/squadMatchService';
 import { soundEngine } from '../game/audio';
 import {
@@ -89,9 +90,9 @@ function RunnerPortrait({
     const googlePhotoUrl = sanitizePhotoUrl(save.photoUrl || authUser?.photoURL);
     const livePhotoUrl = save.avatarSource === 'google' ? googlePhotoUrl : '';
     return (
-      <div className="relative w-11 h-11 sm:w-14 sm:h-14 shrink-0">
+      <div className="relative w-12 h-12 sm:w-16 sm:h-16 shrink-0">
         <PlayerAvatarSvg
-          className="w-full h-full rounded-lg"
+          className="w-full h-full rounded-xl"
           avatarStyle={save.avatarStyle}
           avatarId={save.equippedAvatarId}
           frameId={save.equippedAvatarFrameId}
@@ -107,9 +108,9 @@ function RunnerPortrait({
   const resolvedFrameId = member.equippedAvatarFrameId || member.aiFrameId || undefined;
 
   return (
-    <div className="relative w-11 h-11 sm:w-14 sm:h-14 shrink-0">
+    <div className="relative w-12 h-12 sm:w-16 sm:h-16 shrink-0">
       <PlayerAvatarSvg
-        className="w-full h-full rounded-lg"
+        className="w-full h-full rounded-xl"
         avatarStyle={member.avatarId}
         avatarId={resolvedAvatarId}
         frameId={resolvedFrameId}
@@ -125,9 +126,7 @@ export function SquadMatchModal({
   authUser,
   connectingRoom,
   difficulty,
-  openRooms = [],
   hostedPrivateCode = null,
-  privateBusy = false,
   privateFeedback = null,
   roomError = null,
   onSelectTeamSlot,
@@ -135,12 +134,7 @@ export function SquadMatchModal({
   onCancel,
   onSignIn,
   onRefreshSearch,
-  onJoinOpenRoom,
-  onCreatePrivateCode,
-  onJoinPrivateCode,
   onCancelPrivateCode,
-  initialTab = 'quick',
-  initialPrivateCode = null,
 }: SquadMatchModalProps) {
   const userSummary = computeTeamSummary(roster.runners, roster.userTeam);
   const oppTeamId: SquadTeamId = roster.userTeam === 'alpha' ? 'bravo' : 'alpha';
@@ -150,8 +144,6 @@ export function SquadMatchModal({
   const hasRealOpponent = oppSummary.totalCount >= 1;
   const totalRealPlayers = roster.runners.length;
 
-  const [activeTab, setActiveTab] = useState<OnlineHubTab>(initialTab);
-  const [privateCodeInput, setPrivateCodeInput] = useState(initialPrivateCode ?? '');
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedInviteLink, setCopiedInviteLink] = useState(false);
   const [countdownSec, setCountdownSec] = useState(COUNTDOWN_START_SEC);
@@ -160,20 +152,7 @@ export function SquadMatchModal({
   const launchFnRef = useRef(onLaunchMatch);
   launchFnRef.current = onLaunchMatch;
 
-  useEffect(() => {
-    if (initialTab === 'private') {
-      setActiveTab('private');
-    }
-  }, [initialTab]);
-
-  useEffect(() => {
-    if (initialPrivateCode) {
-      setPrivateCodeInput(initialPrivateCode.toUpperCase());
-      setActiveTab('private');
-    }
-  }, [initialPrivateCode]);
-
-  // Show native CrazyGames Invite button whenever a private room code is hosted (works for guests & signed-in players)
+  // Report multiplayer room joinability via CrazyGames SDK v3 (`updateRoom` + invite button fallback)
   useEffect(() => {
     if (!hostedPrivateCode) {
       hideCrazyGamesInviteButton();
@@ -185,12 +164,10 @@ export function SquadMatchModal({
     };
   }, [hostedPrivateCode]);
 
-  // Play matchmaking arena entry SFX when modal opens
   useEffect(() => {
     soundEngine.playMatchmakingOpen();
   }, []);
 
-  // Periodic subtle radar ping while actively searching for a real online 1v1 opponent
   useEffect(() => {
     if (!isVerifiedOnline || hasRealOpponent || connectingRoom) return undefined;
     const radarTimer = window.setInterval(() => {
@@ -199,11 +176,9 @@ export function SquadMatchModal({
     return () => window.clearInterval(radarTimer);
   }, [isVerifiedOnline, hasRealOpponent, connectingRoom]);
 
-  // Play opponent-found chime when a real rival joins the match and auto-switch back to VS tab
   useEffect(() => {
     if (hasRealOpponent && !prevHasOpponentRef.current) {
       soundEngine.playOpponentFound();
-      setActiveTab('quick');
     }
     prevHasOpponentRef.current = hasRealOpponent;
   }, [hasRealOpponent]);
@@ -213,7 +188,6 @@ export function SquadMatchModal({
     setCountdownSec(COUNTDOWN_START_SEC);
   }, [roster.matchId]);
 
-  // Countdown starts ONLY once at least one real online opponent joins the opposite team
   useEffect(() => {
     if (!hasRealOpponent || connectingRoom) {
       setCountdownSec(COUNTDOWN_START_SEC);
@@ -244,25 +218,14 @@ export function SquadMatchModal({
     launchFnRef.current();
   };
 
-  const handleCancelClick = () => {
-    soundEngine.playUiBack();
-    onCancel();
-  };
-
-  const handleRefreshClick = () => {
-    soundEngine.playUiClick();
-    onRefreshSearch();
-  };
-
-  const handleSignInClick = () => {
-    soundEngine.playUiClick();
-    onSignIn();
-  };
-
   const handleCopyCode = (code: string) => {
     soundEngine.playUiClick();
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      void navigator.clipboard.writeText(code).catch(() => {});
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard) {
+        void navigator.clipboard.writeText(code).catch(() => {});
+      }
+    } catch {
+      // Clipboard optional inside sandboxed iframe
     }
     setCopiedCode(true);
     window.setTimeout(() => setCopiedCode(false), 1800);
@@ -272,8 +235,12 @@ export function SquadMatchModal({
     soundEngine.playUiClick();
     const inviteUrl = createCrazyGamesInviteLink({ roomId: code });
     const textToCopy = inviteUrl || code;
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      void navigator.clipboard.writeText(textToCopy).catch(() => {});
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard) {
+        void navigator.clipboard.writeText(textToCopy).catch(() => {});
+      }
+    } catch {
+      // Clipboard optional inside sandboxed iframe
     }
     setCopiedInviteLink(true);
     window.setTimeout(() => setCopiedInviteLink(false), 2000);
@@ -283,9 +250,7 @@ export function SquadMatchModal({
     ? Math.round(((COUNTDOWN_START_SEC - countdownSec) / COUNTDOWN_START_SEC) * 60 + 40)
     : isVerifiedOnline
       ? Math.max(25, Math.round((totalRealPlayers / 2) * 45))
-      : 15;
-
-  const joinableRooms = openRooms.filter((r) => r.matchId !== roster.matchId);
+      : 30;
 
   const renderUserCard = (member: SquadRunner) => {
     const isGoldCard = member.isLocalPlayer;
@@ -301,14 +266,14 @@ export function SquadMatchModal({
             soundEngine.playUiClick();
             onSelectTeamSlot(member.team, member.slot);
           }}
-          className={`relative w-full flex items-center gap-2 sm:gap-2.5 px-2 pt-1.5 sm:px-2.5 sm:pt-2 rounded-xl border text-left transition-colors ${
+          className={`relative w-full flex items-center gap-2.5 sm:gap-3.5 px-2.5 pt-2.5 sm:px-3.5 sm:pt-3 pb-3.5 sm:pb-4 rounded-2xl border backdrop-blur-md text-left transition-all ${
             isGoldCard
-              ? 'pb-3 sm:pb-3.5 bg-[#121933]/96 border-amber-400 shadow-[0_0_18px_rgba(251,191,36,0.42)]'
-              : 'pb-1.5 sm:pb-2 bg-[#0b132b]/95 border-cyan-400/75 shadow-[0_0_12px_rgba(34,211,238,0.22)]'
+              ? 'bg-[#091529]/82 border-cyan-300/90 shadow-[0_14px_40px_rgba(0,0,0,0.72),0_0_24px_rgba(34,211,238,0.34)]'
+              : 'bg-[#0b132b]/82 border-cyan-400/65 shadow-[0_10px_28px_rgba(0,0,0,0.65)]'
           } ${occupiedByOtherHuman ? 'cursor-default' : 'cursor-pointer'}`}
         >
           <span
-            className={`absolute -top-1.5 -left-1.5 px-1.5 py-0.5 rounded text-[9px] sm:text-[10px] font-black leading-none tabular-nums shadow ${
+            className={`absolute -top-2 -left-1.5 px-2 py-0.5 rounded-md text-[9px] sm:text-[10px] font-black leading-none tabular-nums shadow ${
               isGoldCard ? 'bg-amber-400 text-slate-950' : 'bg-[#0e203d] border border-cyan-400/70 text-cyan-200'
             }`}
           >
@@ -318,21 +283,21 @@ export function SquadMatchModal({
           <RunnerPortrait member={member} save={save} authUser={authUser} />
 
           <div className="flex-1 min-w-0 flex flex-col justify-center leading-tight">
-            <span className="text-[11px] sm:text-sm font-black uppercase tracking-wide text-white truncate pr-2">
+            <span className="text-xs sm:text-base font-black uppercase tracking-wide text-white truncate pr-2 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
               {member.playerName}
             </span>
             <span className="text-[10px] sm:text-xs font-extrabold text-cyan-300 tabular-nums mt-0.5">
               LVL. {member.level} · {member.title}
             </span>
 
-            <div className="w-full h-1.5 rounded-full bg-[#061126] overflow-hidden mt-1 border border-cyan-400/20">
+            <div className="w-full h-1.5 rounded-full bg-[#061126] overflow-hidden mt-1.5 border border-cyan-400/25">
               <div
                 className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-sky-300"
                 style={{ width: `${Math.round(member.powerRatio * 100)}%` }}
               />
             </div>
 
-            <div className="mt-1 flex items-center justify-between gap-1.5">
+            <div className="mt-1.5 flex items-center justify-between gap-1.5">
               <span
                 className={`text-[9px] sm:text-[11px] font-black uppercase tracking-wider truncate ${
                   isGoldCard ? 'text-amber-300' : 'text-emerald-300'
@@ -361,7 +326,7 @@ export function SquadMatchModal({
         </button>
 
         {isGoldCard && (
-          <span className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[9px] sm:text-[10px] font-black uppercase tracking-widest shadow">
+          <span className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[9px] sm:text-[10px] font-black uppercase tracking-widest shadow-[0_4px_12px_rgba(0,0,0,0.65)]">
             YOU
           </span>
         )}
@@ -369,451 +334,254 @@ export function SquadMatchModal({
     );
   };
 
-  const renderOpponentCard = (member: SquadRunner) => {
-    const isLeader = member.slot === 1;
+  const renderOpponentCard = (member: SquadRunner) => (
+    <div key={`${member.team}_${member.slot}`} className="relative">
+      <div
+        data-testid={`slot-${member.team}-${member.slot}`}
+        className="relative w-full flex items-center justify-end gap-2.5 sm:gap-3.5 px-2.5 pt-2.5 sm:px-3.5 sm:pt-3 pb-3.5 sm:pb-4 rounded-2xl border backdrop-blur-md text-right bg-[#1d0a1c]/82 border-rose-500/85 shadow-[0_14px_40px_rgba(0,0,0,0.72),0_0_24px_rgba(244,63,94,0.34)]"
+      >
+        <span className="absolute -top-2 -right-1.5 px-2 py-0.5 rounded-md text-[9px] sm:text-[10px] font-black leading-none tabular-nums shadow bg-rose-500 text-white">
+          #{member.slot}
+        </span>
 
-    return (
-      <div key={`${member.team}_${member.slot}`} className="relative">
-        <div
-          data-testid={`slot-${member.team}-${member.slot}`}
-          className={`relative w-full flex items-center justify-end gap-2 sm:gap-2.5 px-2 pt-1.5 sm:px-2.5 sm:pt-2 rounded-xl border text-right bg-[#150c21]/95 border-rose-500/80 shadow-[0_0_14px_rgba(244,63,94,0.28)] ${
-            isLeader ? 'pb-3 sm:pb-3.5' : 'pb-1.5 sm:pb-2'
-          }`}
-        >
-          <span
-            className={`absolute -top-1.5 -right-1.5 px-1.5 py-0.5 rounded text-[9px] sm:text-[10px] font-black leading-none tabular-nums shadow ${
-              isLeader
-                ? 'bg-rose-500 text-white'
-                : 'bg-[#2a0e1d] border border-rose-400/70 text-rose-200'
-            }`}
-          >
-            #{member.slot}
+        <div className="flex-1 min-w-0 flex flex-col items-end justify-center leading-tight">
+          <span className="text-xs sm:text-base font-black uppercase tracking-wide text-white truncate max-w-full pl-2 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
+            {member.playerName}
+          </span>
+          <span className="text-[10px] sm:text-xs font-extrabold text-amber-300 tabular-nums mt-0.5">
+            LVL. {member.level} · {member.title}
           </span>
 
-          <div className="flex-1 min-w-0 flex flex-col items-end justify-center leading-tight">
-            <span className="text-[11px] sm:text-sm font-black uppercase tracking-wide text-white truncate max-w-full pl-2">
-              {member.playerName}
-            </span>
-            <span className="text-[10px] sm:text-xs font-extrabold text-amber-300 tabular-nums mt-0.5">
-              LVL. {member.level} · {member.title}
-            </span>
-
-            <div className="w-full h-1.5 rounded-full bg-[#240a16] overflow-hidden mt-1 border border-rose-400/20 flex justify-end">
-              <div
-                className="h-full rounded-full bg-gradient-to-l from-rose-500 to-orange-400"
-                style={{ width: `${Math.round(member.powerRatio * 100)}%` }}
-              />
-            </div>
-
-            <div className="mt-1 flex items-center justify-end gap-1.5">
-              <HardAchievementBadgeStrip
-                metrics={{
-                  level: member.level,
-                  bestDistance: Math.max(member.distance, member.level * 220),
-                }}
-                size="xs"
-              />
-              <span className="text-[9px] sm:text-[11px] font-black uppercase tracking-wider truncate text-emerald-300">
-                ONLINE RIVAL
-              </span>
-            </div>
+          <div className="w-full h-1.5 rounded-full bg-[#240a16] overflow-hidden mt-1.5 border border-rose-400/25 flex justify-end">
+            <div
+              className="h-full rounded-full bg-gradient-to-l from-rose-500 to-orange-400"
+              style={{ width: `${Math.round(member.powerRatio * 100)}%` }}
+            />
           </div>
 
-          <RunnerPortrait member={member} save={save} authUser={authUser} />
+          <div className="mt-1.5 flex items-center justify-end gap-1.5">
+            <HardAchievementBadgeStrip
+              metrics={{
+                level: member.level,
+                bestDistance: Math.max(member.distance, member.level * 220),
+              }}
+              size="xs"
+            />
+            <span className="text-[9px] sm:text-[11px] font-black uppercase tracking-wider truncate text-emerald-300">
+              ONLINE RIVAL
+            </span>
+          </div>
         </div>
 
-        <span className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded bg-rose-500 text-white text-[9px] sm:text-[10px] font-black uppercase tracking-widest shadow">
-          RIVAL
-        </span>
+        <RunnerPortrait member={member} save={save} authUser={authUser} />
       </div>
-    );
-  };
+
+      <span className="absolute -bottom-2.5 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-full bg-rose-500 text-white text-[9px] sm:text-[10px] font-black uppercase tracking-widest shadow-[0_4px_12px_rgba(0,0,0,0.65)]">
+        RIVAL
+      </span>
+    </div>
+  );
 
   const formattedClock = formatCountdownClock(countdownSec);
 
   return (
     <div
-      className="fixed inset-0 z-30 flex flex-col justify-between bg-[#050816]/90 px-2.5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(3rem,calc(env(safe-area-inset-bottom)+1.5rem))] sm:px-6 sm:py-4 overflow-y-auto"
+      data-testid="matchmaking-modal"
+      className="fixed inset-0 z-30 flex flex-col justify-between bg-[#03060f] px-3 pt-[max(0.9rem,env(safe-area-inset-top))] pb-[max(2.5rem,calc(env(safe-area-inset-bottom)+1.25rem))] sm:px-8 sm:py-6 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="squad-match-title"
     >
-      <div className="w-full max-w-2xl mx-auto flex-1 flex flex-col justify-between gap-2 sm:gap-3">
-        {/* Top Row: Crest + Header + Live Status Timer & Cancel */}
-        <div className="flex flex-col gap-1.5">
+      {/* Full-Bleed AAA Cyberpunk 1v1 Esports Arena Backdrop */}
+      <div aria-hidden="true" className="fixed inset-0 z-0 pointer-events-none overflow-hidden">
+        <img
+          src={matchmakingArenaBgImg}
+          alt=""
+          className="w-full h-full object-cover object-center scale-[1.02] select-none pointer-events-none"
+        />
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'linear-gradient(to bottom, rgba(3,6,16,0.78) 0%, rgba(3,6,16,0.28) 38%, rgba(3,6,16,0.34) 64%, rgba(3,6,16,0.88) 100%)',
+          }}
+        />
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(ellipse 72% 65% at 50% 48%, transparent 32%, rgba(2,5,14,0.72) 100%)',
+          }}
+        />
+      </div>
+
+      <div className="relative z-10 w-full max-w-3xl mx-auto flex-1 flex flex-col justify-between gap-4">
+        {/* Top Header */}
+        <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between gap-2">
-            <RgShieldCrestSvg className="w-9 h-9 sm:w-11 sm:h-11 shrink-0 drop-shadow-[0_2px_10px_rgba(34,211,238,0.3)]" />
+            <div className="flex items-center gap-2.5">
+              <RgShieldCrestSvg className="w-9 h-9 sm:w-11 sm:h-11 shrink-0 drop-shadow-[0_2px_12px_rgba(34,211,238,0.45)]" />
+              <div className="leading-tight">
+                <h2
+                  id="squad-match-title"
+                  className="font-black uppercase tracking-[0.12em] text-sm sm:text-xl text-white [text-shadow:0_2px_14px_rgba(0,0,0,0.95)]"
+                >
+                  RGM · 1V1 ARENA
+                </h2>
+                <p className="inline-flex items-center gap-1.5 text-[10px] sm:text-xs font-bold uppercase tracking-[0.16em] text-cyan-200/90 [text-shadow:0_1px_8px_rgba(0,0,0,0.95)]">
+                  <Wifi className="w-3 h-3 text-emerald-300" />
+                  {hostedPrivateCode
+                    ? `PRIVATE ROOM ${hostedPrivateCode}`
+                    : isVerifiedOnline
+                      ? roster.matchId
+                        ? `ROOM ${roster.matchId.slice(-6).toUpperCase()} · ${totalRealPlayers}/2`
+                        : 'LIVE MATCHMAKING'
+                      : `LVL ${computeRunnerLevel(save.totalDistance)} · ${difficulty.toUpperCase()}`}
+                </p>
+              </div>
+            </div>
 
-            <h2
-              id="squad-match-title"
-              className="text-center font-black uppercase tracking-wider text-sm sm:text-2xl text-slate-100 drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)] leading-tight"
-            >
-              RGM - ONLINE ARENA
-            </h2>
-
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-2 shrink-0">
               <div
                 data-testid="matchmaking-top-timer"
-                className="px-2.5 py-1 rounded-lg bg-[#08132b] border border-cyan-400/65 text-cyan-200 font-black text-xs sm:text-base tracking-widest tabular-nums shadow-[0_0_12px_rgba(34,211,238,0.28)]"
+                className="px-3 py-1.5 rounded-xl bg-slate-950/75 backdrop-blur-md border border-cyan-300/65 text-cyan-200 font-black text-xs sm:text-sm tracking-[0.18em] tabular-nums shadow-[0_0_16px_rgba(34,211,238,0.28)]"
               >
-                {hasRealOpponent ? formattedClock : isVerifiedOnline ? 'LIVE' : 'GUEST'}
+                {hasRealOpponent ? formattedClock : hostedPrivateCode ? 'ROOM' : isVerifiedOnline ? 'LIVE' : 'READY'}
               </div>
               <button
                 type="button"
                 data-testid="cancel-matchmaking-btn"
-                onClick={handleCancelClick}
+                onClick={() => {
+                  soundEngine.playUiBack();
+                  onCancel();
+                }}
                 aria-label="Cancel Matchmaking"
-                className="w-8 h-8 rounded-lg bg-slate-800/95 hover:bg-slate-700 border border-slate-600/70 text-slate-200 flex items-center justify-center cursor-pointer shrink-0"
+                className="w-9 h-9 rounded-xl bg-slate-950/80 hover:bg-slate-800 backdrop-blur-md border border-white/25 hover:border-white/60 text-white flex items-center justify-center cursor-pointer shrink-0 transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
           </div>
 
-          <div className="text-center">
-            <p className="font-black uppercase tracking-wider text-sm sm:text-xl text-white drop-shadow-[0_3px_10px_rgba(0,0,0,0.9)] leading-none">
-              CYBER DOWNTOWN · 1V1 LIVE MULTIPLAYER
-            </p>
-            <div className="mt-1 flex items-center justify-between gap-2 px-1">
-              <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-emerald-300">
-                <Wifi className="w-3 h-3" />
-                {isVerifiedOnline
-                  ? roster.matchId
-                    ? `ROOM ${roster.matchId.slice(-6).toUpperCase()} · ${totalRealPlayers}/2`
-                    : 'CONNECTING ARENA...'
-                  : 'SIGN IN FOR LIVE 1V1 OR PLAY SOLO PRACTICE'}
-              </span>
-              <span className="text-[10px] sm:text-xs font-extrabold uppercase tracking-widest text-slate-300">
-                LVL {computeRunnerLevel(save.totalDistance)} · {difficulty.toUpperCase()}
-              </span>
+          {/* Compact Private Room Share Strip (only shown when player created a room from the lobby) */}
+          {hostedPrivateCode && (
+            <div
+              data-testid="matchmaking-room-share-bar"
+              className="mx-auto w-full max-w-md flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-950/78 backdrop-blur-md border border-amber-300/55 shadow-[0_10px_28px_rgba(0,0,0,0.65)]"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-[10px] font-black uppercase tracking-[0.16em] text-amber-300">
+                  CODE
+                </span>
+                <span className="text-sm sm:text-base font-black tracking-[0.22em] text-white tabular-nums">
+                  {hostedPrivateCode}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  data-testid="copy-invite-link-btn"
+                  onClick={() => handleCopyInviteLink(hostedPrivateCode)}
+                  className="px-2.5 py-1 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-[10px] uppercase tracking-wider inline-flex items-center gap-1 cursor-pointer"
+                >
+                  {copiedInviteLink ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
+                  <span>{copiedInviteLink ? 'Copied' : 'Invite'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleCopyCode(hostedPrivateCode)}
+                  className="px-2.5 py-1 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-black text-[10px] uppercase tracking-wider inline-flex items-center gap-1 cursor-pointer"
+                >
+                  {copiedCode ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  <span>{copiedCode ? 'Copied' : 'Copy'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onCancelPrivateCode?.(hostedPrivateCode)}
+                  className="px-2 py-1 rounded-lg bg-rose-500/25 hover:bg-rose-500/45 border border-rose-400/55 text-rose-100 font-black text-[10px] uppercase cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
             </div>
+          )}
+        </div>
+
+        {/* Center Hero 1v1 VERSUS Showcase */}
+        <div className="flex-1 flex flex-col justify-center py-2">
+          <div className="grid grid-cols-2 gap-6 sm:gap-14 mb-2.5 px-1">
+            <span className="text-left text-[11px] sm:text-sm font-black uppercase tracking-[0.2em] text-cyan-300 [text-shadow:0_0_12px_rgba(34,211,238,0.85)]">
+              YOU ({userSummary.totalCount}/1)
+            </span>
+            <span className="text-right text-[11px] sm:text-sm font-black uppercase tracking-[0.2em] text-rose-400 [text-shadow:0_0_12px_rgba(244,63,94,0.85)]">
+              OPPONENT ({oppSummary.totalCount}/1)
+            </span>
           </div>
 
-          {/* Unified 3-Mode Online Arena Tabs */}
-          <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#081024] border border-cyan-400/25">
-            <button
-              type="button"
-              data-testid="online-tab-quick"
-              onClick={() => {
-                soundEngine.playUiClick();
-                setActiveTab('quick');
-              }}
-              className={`py-1.5 px-2 rounded-lg text-[10px] sm:text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
-                activeTab === 'quick'
-                  ? 'bg-cyan-400 text-slate-950 shadow-[0_0_12px_rgba(34,211,238,0.38)]'
-                  : 'text-slate-300 hover:text-white hover:bg-white/5'
-              }`}
+          <div className="relative grid grid-cols-2 gap-6 sm:gap-14 items-stretch">
+            {/* Glowing Center VS Divider */}
+            <div
+              className="pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 flex flex-col items-center justify-center z-10"
+              aria-hidden="true"
             >
-              <Swords className="w-3.5 h-3.5 shrink-0" />
-              <span>Quick 1v1</span>
-            </button>
-            <button
-              type="button"
-              data-testid="online-tab-rooms"
-              onClick={() => {
-                soundEngine.playUiClick();
-                setActiveTab('rooms');
-              }}
-              className={`py-1.5 px-2 rounded-lg text-[10px] sm:text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
-                activeTab === 'rooms'
-                  ? 'bg-cyan-400 text-slate-950 shadow-[0_0_12px_rgba(34,211,238,0.38)]'
-                  : 'text-slate-300 hover:text-white hover:bg-white/5'
-              }`}
-            >
-              <Globe2 className="w-3.5 h-3.5 shrink-0" />
-              <span>Open Rooms ({joinableRooms.length})</span>
-            </button>
-            <button
-              type="button"
-              data-testid="online-tab-private"
-              onClick={() => {
-                soundEngine.playUiClick();
-                setActiveTab('private');
-              }}
-              className={`py-1.5 px-2 rounded-lg text-[10px] sm:text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
-                activeTab === 'private'
-                  ? 'bg-cyan-400 text-slate-950 shadow-[0_0_12px_rgba(34,211,238,0.38)]'
-                  : 'text-slate-300 hover:text-white hover:bg-white/5'
-              }`}
-            >
-              <KeyRound className="w-3.5 h-3.5 shrink-0" />
-              <span>Room Code</span>
-            </button>
+              <div className="w-[2px] flex-1 bg-gradient-to-b from-cyan-400/20 via-cyan-300 to-white shadow-[0_0_14px_rgba(34,211,238,0.9)]" />
+              <div className="my-1.5 px-2.5 py-1.5 rounded-2xl bg-[#050a18]/90 backdrop-blur-md border border-white/25 shadow-[0_0_28px_rgba(56,189,248,0.55)] flex items-center select-none">
+                <span className="text-2xl sm:text-5xl font-black italic tracking-tighter text-cyan-300 drop-shadow-[0_0_14px_rgba(34,211,238,0.95)]">
+                  V
+                </span>
+                <span className="text-2xl sm:text-5xl font-black italic tracking-tighter text-rose-400 drop-shadow-[0_0_14px_rgba(244,63,94,0.95)] -ml-1">
+                  S
+                </span>
+              </div>
+              <div className="w-[2px] flex-1 bg-gradient-to-t from-rose-500/20 via-rose-400 to-white shadow-[0_0_14px_rgba(244,63,94,0.9)]" />
+            </div>
+
+            <div className="flex flex-col gap-3 justify-center min-h-[124px]">
+              {userSummary.members.map((member) => renderUserCard(member))}
+            </div>
+
+            <div className="flex flex-col gap-3 justify-center min-h-[124px]">
+              {oppSummary.members.length > 0 ? (
+                oppSummary.members.map((member) => renderOpponentCard(member))
+              ) : (
+                <div
+                  data-testid="matchmaking-searching-opponents"
+                  className="w-full px-3.5 py-5 rounded-2xl border border-rose-400/45 bg-[#160819]/78 backdrop-blur-md shadow-[0_14px_38px_rgba(0,0,0,0.72)] flex flex-col items-center justify-center text-center gap-2"
+                >
+                  <RefreshCw className="w-5 h-5 text-rose-300 animate-spin" />
+                  <span className="text-[11px] sm:text-sm font-black uppercase tracking-[0.14em] text-white">
+                    {hostedPrivateCode
+                      ? 'WAITING FOR FRIEND'
+                      : isVerifiedOnline
+                        ? 'FINDING RIVAL...'
+                        : 'ARENA READY'}
+                  </span>
+                  <span className="text-[10px] sm:text-xs font-semibold text-rose-100/80">
+                    {hostedPrivateCode
+                      ? 'Share your room code or start a duel now'
+                      : isVerifiedOnline
+                        ? 'Auto-launches when an online player joins'
+                        : 'Tap Start 1v1 Duel below'}
+                  </span>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
-        {/* Active Online Tab Content */}
-        {activeTab === 'quick' && (
-          <div className="flex-1 flex flex-col justify-center">
-            <div className="grid grid-cols-2 gap-6 sm:gap-10 mb-2 px-1">
-              <span className="text-left text-xs sm:text-base font-black uppercase tracking-wider text-cyan-300 drop-shadow-[0_0_8px_rgba(34,211,238,0.5)]">
-                YOU ({userSummary.totalCount}/1)
-              </span>
-              <span className="text-right text-xs sm:text-base font-black uppercase tracking-wider text-rose-400 drop-shadow-[0_0_8px_rgba(244,63,94,0.5)]">
-                OPPONENT ({oppSummary.totalCount}/1)
-              </span>
-            </div>
-
-            <div className="relative grid grid-cols-2 gap-6 sm:gap-10 items-stretch">
-              <div
-                className="pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 flex flex-col items-center justify-center z-10"
-                aria-hidden="true"
-              >
-                <div className="w-[3px] flex-1 bg-gradient-to-b from-cyan-400/15 via-cyan-300 to-white shadow-[0_0_14px_rgba(34,211,238,0.85)]" />
-                <div className="relative my-1 flex items-center justify-center">
-                  <div className="px-2 py-1 rounded-xl bg-[#070d20]/95 border border-slate-500/40 shadow-[0_0_24px_rgba(56,189,248,0.5)] flex items-center select-none">
-                    <span className="text-2xl sm:text-4xl font-black italic tracking-tighter text-cyan-300 drop-shadow-[0_0_12px_rgba(34,211,238,0.9)]">
-                      V
-                    </span>
-                    <span className="text-2xl sm:text-4xl font-black italic tracking-tighter text-rose-400 drop-shadow-[0_0_12px_rgba(244,63,94,0.9)] -ml-1">
-                      S
-                    </span>
-                  </div>
-                </div>
-                <div className="w-[3px] flex-1 bg-gradient-to-t from-rose-500/15 via-rose-400 to-white shadow-[0_0_14px_rgba(244,63,94,0.85)]" />
-              </div>
-
-              <div className="flex flex-col gap-3 sm:gap-3.5 justify-center min-h-[112px]">
-                {userSummary.members.map((member) => renderUserCard(member))}
-              </div>
-
-              <div className="flex flex-col gap-3 sm:gap-3.5 justify-center min-h-[112px]">
-                {oppSummary.members.length > 0 ? (
-                  oppSummary.members.map((member) => renderOpponentCard(member))
-                ) : (
-                  <div
-                    data-testid="matchmaking-searching-opponents"
-                    className="w-full px-3 py-4 rounded-xl border border-rose-400/35 bg-[#140a1d]/75 flex flex-col items-center justify-center text-center gap-1.5"
-                  >
-                    <RefreshCw className="w-5 h-5 text-rose-300 animate-spin" />
-                    <span className="text-[11px] sm:text-xs font-black uppercase tracking-wider text-white">
-                      {isVerifiedOnline ? 'FINDING OPPONENT...' : 'ONLINE ARENA READY'}
-                    </span>
-                    <span className="text-[9px] sm:text-[11px] font-semibold text-rose-200/80">
-                      {isVerifiedOnline
-                        ? 'Auto-matches any online runner or invite via Room Code'
-                        : 'Sign in with Google for live PvP or start Solo Practice below'}
-                    </span>
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {activeTab === 'rooms' && (
-          <div
-            data-testid="online-open-rooms-panel"
-            className="flex-1 flex flex-col gap-2 rounded-2xl bg-[#081024]/95 border border-cyan-400/30 p-3 min-h-[190px] max-h-[260px] overflow-y-auto"
-          >
-            <div className="flex items-center justify-between gap-2 pb-1 border-b border-white/10">
-              <div className="flex items-center gap-1.5">
-                <Users className="w-4 h-4 text-cyan-300" />
-                <span className="text-xs font-black uppercase tracking-wider text-white">
-                  LIVE WAITING 1V1 ROOMS
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={handleRefreshClick}
-                className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[10px] font-black uppercase tracking-wider text-cyan-200 flex items-center gap-1 cursor-pointer"
-              >
-                <RefreshCw className="w-3 h-3" />
-                <span>Refresh</span>
-              </button>
-            </div>
-
-            {!isVerifiedOnline ? (
-              <div className="flex-1 flex flex-col items-center justify-center text-center gap-2 py-4">
-                <span className="text-xs font-black uppercase tracking-wider text-amber-300">
-                  Google Sign-In required to browse and join live rooms
-                </span>
-                <button
-                  type="button"
-                  onClick={handleSignInClick}
-                  className="px-4 py-2 rounded-xl bg-white hover:bg-cyan-50 text-slate-950 font-black text-xs uppercase tracking-wider flex items-center gap-1.5 cursor-pointer"
-                >
-                  <GoogleMarkSvg className="w-4 h-4" />
-                  <span>Sign In Now</span>
-                </button>
-              </div>
-            ) : joinableRooms.length === 0 ? (
-              <div className="flex-1 flex flex-col items-center justify-center text-center gap-1.5 py-4">
-                <span className="text-xs font-black uppercase tracking-wider text-slate-200">
-                  No other waiting rooms right now
-                </span>
-                <span className="text-[11px] text-slate-400">
-                  Your Quick 1v1 room is live and waiting — or create a Private Code to challenge a friend directly.
-                </span>
-              </div>
-            ) : (
-              <div className="flex flex-col gap-1.5">
-                {joinableRooms.map((room) => (
-                  <div
-                    key={room.matchId}
-                    className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#0d1935] border border-cyan-400/35"
-                  >
-                    <div className="flex flex-col min-w-0">
-                      <span className="text-xs font-black uppercase tracking-wider text-white truncate">
-                        DUEL #{room.matchId.slice(-6).toUpperCase()}
-                      </span>
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-300">
-                        {room.difficulty.toUpperCase()} · {room.playerCount}/2 PLAYERS
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={connectingRoom}
-                      onClick={() => {
-                        soundEngine.playUiClick();
-                        onJoinOpenRoom?.(room.matchId);
-                      }}
-                      className="px-3 py-1.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 disabled:opacity-50 text-slate-950 font-black text-[11px] uppercase tracking-wider cursor-pointer shrink-0"
-                    >
-                      JOIN 1V1
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
-
-        {activeTab === 'private' && (
-          <div
-            data-testid="online-private-code-panel"
-            className="flex-1 flex flex-col justify-center gap-4 rounded-2xl bg-[#081024]/95 border border-cyan-400/30 p-4 min-h-[190px]"
-          >
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 p-2.5 rounded-xl bg-[#0d1935] border border-amber-300/35">
-              <div className="flex flex-col">
-                <span className="text-xs font-black uppercase tracking-wider text-amber-300">
-                  HOST PRIVATE 1V1 ROOM
-                </span>
-                <span className="text-[10px] text-slate-300">
-                  {hostedPrivateCode
-                    ? `Share code ${hostedPrivateCode} — duel launches 3-2-1 when friend joins!`
-                    : 'Generate a 6-character code and share with any friend'}
-                </span>
-              </div>
-
-              {hostedPrivateCode ? (
-                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                  <div className="px-3 py-1.5 rounded-lg bg-[#050a18] border border-amber-300 text-amber-300 font-black text-sm tracking-[0.2em]">
-                    {hostedPrivateCode}
-                  </div>
-                  <button
-                    type="button"
-                    data-testid="copy-invite-link-btn"
-                    onClick={() => handleCopyInviteLink(hostedPrivateCode)}
-                    className="px-2.5 py-1.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-[10px] uppercase tracking-wider flex items-center gap-1 cursor-pointer"
-                  >
-                    {copiedInviteLink ? <Check className="w-3.5 h-3.5" /> : <Link2 className="w-3.5 h-3.5" />}
-                    <span>{copiedInviteLink ? 'Link Copied' : 'Invite Link'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleCopyCode(hostedPrivateCode)}
-                    className="px-2.5 py-1.5 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-black text-[10px] uppercase tracking-wider flex items-center gap-1 cursor-pointer"
-                  >
-                    {copiedCode ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>{copiedCode ? 'Copied' : 'Code'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onCancelPrivateCode?.(hostedPrivateCode)}
-                    className="px-2 py-1.5 rounded-lg bg-rose-500/25 hover:bg-rose-500/40 border border-rose-400/50 text-rose-200 font-black text-[10px] uppercase cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  data-testid="create-private-code-btn"
-                  disabled={privateBusy}
-                  onClick={() => {
-                    soundEngine.playUiClick();
-                    onCreatePrivateCode?.();
-                  }}
-                  className="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-50 text-slate-950 font-black text-xs uppercase tracking-wider cursor-pointer shrink-0"
-                >
-                  {privateBusy ? 'Creating...' : 'Create Code'}
-                </button>
-              )}
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <label
-                htmlFor="private-room-code-input"
-                className="text-[11px] font-black uppercase tracking-wider text-cyan-200"
-              >
-                ENTER FRIEND'S 6-CHAR ROOM CODE
-              </label>
-              <div className="flex items-center gap-2">
-                <input
-                  id="private-room-code-input"
-                  data-testid="private-room-code-input"
-                  type="text"
-                  maxLength={6}
-                  value={privateCodeInput}
-                  onChange={(e) => setPrivateCodeInput(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
-                  placeholder="E.G. RGM492"
-                  className="flex-1 px-3 py-2 rounded-xl bg-[#040914] border border-cyan-400/45 focus:border-cyan-300 outline-none text-white font-black text-sm tracking-[0.22em] uppercase placeholder:tracking-normal placeholder:text-slate-500"
-                />
-                <button
-                  type="button"
-                  data-testid="join-private-code-btn"
-                  disabled={privateBusy || privateCodeInput.trim().length < 6}
-                  onClick={() => {
-                    soundEngine.playUiClick();
-                    onJoinPrivateCode?.(privateCodeInput.trim());
-                  }}
-                  className="px-4 py-2 rounded-xl bg-emerald-400 hover:bg-emerald-300 disabled:opacity-45 text-slate-950 font-black text-xs uppercase tracking-wider cursor-pointer shrink-0"
-                >
-                  {privateBusy ? 'Joining...' : 'Join Duel'}
-                </button>
-              </div>
-              {!isVerifiedOnline && (
-                <p className="text-[10px] font-bold text-cyan-200/90">
-                  Guest private lobby active — invite link &amp; instant duel work now. Sign in with Google for live cross-device PvP.
-                </p>
-              )}
-              {(privateFeedback || roomError) && (
-                <p
-                  className={`text-[11px] font-bold ${
-                    roomError ? 'text-rose-300' : 'text-emerald-300'
-                  }`}
-                >
-                  {roomError || privateFeedback}
-                </p>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* Bottom Online Status & Launch Actions */}
-        <div className="flex flex-col items-center gap-2 pb-1">
-          {roomError && activeTab !== 'private' && (
-            <p className="text-[11px] font-bold text-rose-300 text-center">{roomError}</p>
+        {/* Bottom Action Footer */}
+        <div className="flex flex-col items-center gap-2.5">
+          {(roomError || privateFeedback) && (
+            <p
+              className={`text-[11px] font-bold text-center px-3 py-1 rounded-lg bg-slate-950/75 border ${
+                roomError
+                  ? 'text-rose-200 border-rose-400/35'
+                  : 'text-emerald-200 border-emerald-400/30'
+              }`}
+            >
+              {roomError || privateFeedback}
+            </p>
           )}
-          <div className="text-center leading-tight">
-            <p className="text-xs sm:text-base font-black uppercase tracking-wider text-amber-300 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]">
-              {hasRealOpponent
-                ? '1V1 OPPONENT MATCHED · STARTING IN...'
-                : isVerifiedOnline
-                  ? 'SEARCHING FOR LIVE 1V1 OPPONENT...'
-                  : hostedPrivateCode
-                    ? `PRIVATE LOBBY ${hostedPrivateCode} READY · INVITE LINK ACTIVE`
-                    : 'INSTANT 1V1 DUEL OR CREATE PRIVATE ROOM'}
-            </p>
-            <p className="text-[11px] sm:text-sm font-extrabold uppercase tracking-wider text-slate-200">
-              {hasRealOpponent
-                ? '1V1 HEAD-TO-HEAD DUEL READY'
-                : isVerifiedOnline
-                  ? 'MATCH LAUNCHES AUTOMATICALLY WHEN RIVAL JOINS'
-                  : 'PLAY INSTANT 1V1 DUEL (AI RIVAL) OR SIGN IN FOR CROSS-DEVICE PVP'}
-            </p>
-          </div>
 
           {hasRealOpponent ? (
             <button
@@ -821,20 +589,23 @@ export function SquadMatchModal({
               data-testid="launch-squad-match-btn"
               data-start="true"
               onClick={triggerLaunch}
-              className="w-full max-w-md py-2 sm:py-2.5 rounded-2xl bg-gradient-to-b from-[#ffe566] via-[#facc15] to-[#eab308] hover:from-[#fef08a] hover:via-[#fde047] hover:to-[#f59e0b] active:scale-[0.99] border-2 border-[#fef9c3] shadow-[0_0_24px_rgba(251,191,36,0.48)] flex items-center justify-center gap-3 cursor-pointer transition-transform"
+              className="w-full max-w-md py-3 sm:py-3.5 rounded-2xl bg-gradient-to-b from-[#ffe566] via-[#facc15] to-[#eab308] hover:from-[#fef08a] hover:via-[#fde047] hover:to-[#f59e0b] active:scale-[0.98] border-2 border-[#fef9c3] shadow-[0_0_28px_rgba(251,191,36,0.55),0_12px_28px_rgba(0,0,0,0.72)] flex items-center justify-center gap-3 cursor-pointer transition-all"
             >
-              <span className="text-xl sm:text-2xl font-black tracking-widest text-slate-950 tabular-nums">
+              <span className="text-lg sm:text-2xl font-black tracking-[0.16em] text-slate-950 tabular-nums">
                 START 1V1 · {formattedClock}
               </span>
             </button>
           ) : isVerifiedOnline ? (
-            <div className="w-full max-w-md grid grid-cols-2 gap-2">
+            <div className="w-full max-w-md grid grid-cols-2 gap-2.5">
               <button
                 type="button"
                 data-testid="refresh-matchmaking-btn"
                 disabled={connectingRoom}
-                onClick={handleRefreshClick}
-                className="py-2.5 px-3 rounded-xl bg-[#0e203d] hover:bg-[#152d54] disabled:opacity-60 border border-cyan-400/60 text-cyan-200 font-black text-xs sm:text-sm uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer"
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  onRefreshSearch();
+                }}
+                className="py-3 px-3 rounded-xl bg-slate-950/80 hover:bg-slate-900 backdrop-blur-md disabled:opacity-60 border border-cyan-300/65 text-cyan-100 font-black text-xs sm:text-sm uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <RefreshCw className={`w-4 h-4 ${connectingRoom ? 'animate-spin' : ''}`} />
                 <span>{connectingRoom ? 'Scanning...' : 'Scan Match'}</span>
@@ -844,44 +615,43 @@ export function SquadMatchModal({
                 data-testid="launch-squad-match-btn"
                 data-start="true"
                 onClick={triggerLaunch}
-                className="py-2.5 px-3 rounded-xl bg-gradient-to-b from-[#ffe566] via-[#facc15] to-[#eab308] hover:from-[#fef08a] hover:via-[#fde047] hover:to-[#f59e0b] border-2 border-[#fef9c3] text-slate-950 font-black text-xs sm:text-sm uppercase tracking-wider cursor-pointer"
+                className="py-3 px-3 rounded-xl bg-gradient-to-b from-[#ffe566] via-[#facc15] to-[#eab308] hover:from-[#fef08a] hover:via-[#fde047] hover:to-[#f59e0b] active:scale-[0.98] border-2 border-[#fef9c3] shadow-[0_0_22px_rgba(250,204,21,0.42)] text-slate-950 font-black text-xs sm:text-sm uppercase tracking-wider cursor-pointer"
               >
-                Solo Practice
+                Start Duel
               </button>
             </div>
           ) : (
-            <div className="w-full max-w-md grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                data-testid="matchmaking-google-btn"
-                onClick={handleSignInClick}
-                className="py-2.5 px-3 rounded-xl bg-white hover:bg-cyan-50 text-slate-950 font-black text-xs sm:text-sm uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <GoogleMarkSvg className="w-4 h-4 shrink-0" />
-                <span>Live PvP Login</span>
-              </button>
+            <div className="w-full max-w-md flex items-center gap-2.5">
               <button
                 type="button"
                 data-testid="launch-squad-match-btn"
                 data-start="true"
                 onClick={triggerLaunch}
-                className="py-2.5 px-3 rounded-xl bg-gradient-to-b from-[#ffe566] via-[#facc15] to-[#eab308] hover:from-[#fef08a] hover:via-[#fde047] hover:to-[#f59e0b] border-2 border-[#fef9c3] text-slate-950 font-black text-xs sm:text-sm uppercase tracking-wider cursor-pointer"
+                className="flex-1 py-3 px-4 rounded-2xl bg-gradient-to-b from-[#ffe566] via-[#facc15] to-[#eab308] hover:from-[#fef08a] hover:via-[#fde047] hover:to-[#f59e0b] active:scale-[0.98] border-2 border-[#fef9c3] shadow-[0_0_28px_rgba(250,204,21,0.52),0_12px_28px_rgba(0,0,0,0.72)] text-slate-950 font-black text-sm sm:text-base uppercase tracking-[0.16em] cursor-pointer"
               >
                 Start 1v1 Duel
+              </button>
+              <button
+                type="button"
+                data-testid="matchmaking-google-btn"
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  onSignIn();
+                }}
+                title="Sign in with Google for online PvP"
+                className="px-3.5 py-3 rounded-2xl bg-white/95 hover:bg-white text-slate-950 font-black text-xs uppercase tracking-wider inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 shadow-[0_8px_22px_rgba(0,0,0,0.65)]"
+              >
+                <GoogleMarkSvg className="w-4 h-4 shrink-0" />
+                <span className="hidden sm:inline">PvP Login</span>
               </button>
             </div>
           )}
 
-          <div className="w-full max-w-xs flex flex-col items-center gap-1">
-            <div className="w-full h-1 rounded-full bg-slate-800/90 overflow-hidden">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-cyan-400 via-sky-300 to-amber-300 transition-all duration-300"
-                style={{ width: `${progressPct}%` }}
-              />
-            </div>
-            <span className="text-[9px] sm:text-[10px] font-semibold tracking-wider text-slate-400">
-              LIVE 1V1 ONLINE ARENA · CLOUD SYNCED
-            </span>
+          <div className="w-full max-w-xs h-1 rounded-full bg-white/15 overflow-hidden">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-cyan-400 via-sky-300 to-rose-400 transition-all duration-300"
+              style={{ width: `${progressPct}%` }}
+            />
           </div>
         </div>
       </div>

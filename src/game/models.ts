@@ -5885,12 +5885,190 @@ export function buildPlayerHoverboardGroup(trail: HoverboardTrailConfig): {
   noseFlareR.position.set(0.24, -0.03, -0.96);
   group.add(noseFlareL, noseFlareR);
 
+  // 8. Articulated Standing Rider Boots & Legs Locked Flush onto the Footpads
+  // (Front lead boot at z=-0.36, rear stability boot at z=+0.34 — snowboard carving stance)
+  const riderSuitMat = new THREE.MeshStandardMaterial({
+    color: 0x161f31,
+    roughness: 0.62,
+    metalness: 0.28,
+  });
+  const riderArmorMat = new THREE.MeshStandardMaterial({
+    color: 0xc8d3e3,
+    roughness: 0.28,
+    metalness: 0.82,
+  });
+  const riderAccentMat = new THREE.MeshStandardMaterial({
+    color: trail.primaryHex,
+    emissive: trail.primaryHex,
+    emissiveIntensity: 1.45,
+    roughness: 0.22,
+    metalness: 0.3,
+  });
+
+  const riderStanceGroup = new THREE.Group();
+  const riderDarkCarbonMat = new THREE.MeshStandardMaterial({
+    color: 0x162033,
+    roughness: 0.42,
+    metalness: 0.58,
+  });
+
+  const makeSegment = (
+    from: THREE.Vector3,
+    to: THREE.Vector3,
+    rTop: number,
+    rBot: number,
+    withArmor: boolean,
+    withLed: boolean,
+  ) => {
+    const segGroup = new THREE.Group();
+    const dir = new THREE.Vector3().subVectors(to, from);
+    const len = dir.length();
+    const mid = new THREE.Vector3().addVectors(from, to).multiplyScalar(0.5);
+    segGroup.position.copy(mid);
+    segGroup.quaternion.setFromUnitVectors(
+      new THREE.Vector3(0, 1, 0),
+      dir.clone().normalize(),
+    );
+
+    const core = new THREE.Mesh(
+      new THREE.CylinderGeometry(rTop, rBot, len, 14),
+      riderSuitMat,
+    );
+    segGroup.add(core);
+
+    if (withArmor) {
+      const armor = new THREE.Mesh(
+        new THREE.BoxGeometry(rTop * 1.75, len * 0.72, rTop * 0.9),
+        riderArmorMat,
+      );
+      armor.position.set(0, 0, -rTop * 0.72);
+      segGroup.add(armor);
+    }
+    if (withLed) {
+      const led = new THREE.Mesh(
+        new THREE.BoxGeometry(0.018, len * 0.58, 0.012),
+        riderAccentMat,
+      );
+      led.position.set(0, 0, -rTop * 1.18);
+      segGroup.add(led);
+    }
+    return segGroup;
+  };
+
+  const buildExactBootAndLeg = (
+    anklePos: THREE.Vector3,
+    kneePos: THREE.Vector3,
+    hipPos: THREE.Vector3,
+    footYaw: number,
+  ) => {
+    const legRoot = new THREE.Group();
+
+    // Sculpted armored boot planted solidly onto the deck grip pad (y=0.068)
+    const bootGroup = new THREE.Group();
+    bootGroup.position.set(anklePos.x, 0.068, anklePos.z);
+    bootGroup.rotation.y = footYaw;
+
+    const sole = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.036, 0.295), riderDarkCarbonMat);
+    sole.position.set(0, 0.018, -0.025);
+    const bootUpper = new THREE.Mesh(new THREE.BoxGeometry(0.132, 0.088, 0.235), riderArmorMat);
+    bootUpper.position.set(0, 0.072, -0.012);
+    const toeCap = new THREE.Mesh(new THREE.SphereGeometry(0.066, 12, 10), chromeMat);
+    toeCap.scale.set(1.0, 0.65, 1.16);
+    toeCap.position.set(0, 0.052, -0.12);
+    const heelCup = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 10), riderDarkCarbonMat);
+    heelCup.scale.set(1.0, 0.72, 0.88);
+    heelCup.position.set(0, 0.062, 0.09);
+    const bootLed = new THREE.Mesh(new THREE.BoxGeometry(0.138, 0.016, 0.048), riderAccentMat);
+    bootLed.position.set(0, 0.052, -0.065);
+    bootGroup.add(sole, bootUpper, toeCap, heelCup, bootLed);
+
+    const ankleJoint = new THREE.Mesh(new THREE.SphereGeometry(0.058, 12, 10), riderDarkCarbonMat);
+    ankleJoint.position.copy(anklePos);
+
+    const shinSeg = makeSegment(anklePos, kneePos, 0.058, 0.05, true, true);
+    const kneeJoint = new THREE.Mesh(new THREE.SphereGeometry(0.068, 14, 12), chromeMat);
+    kneeJoint.position.copy(kneePos);
+    const kneePad = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.088, 0.048), riderArmorMat);
+    kneePad.position.set(kneePos.x, kneePos.y, kneePos.z - 0.052);
+
+    const thighSeg = makeSegment(kneePos, hipPos, 0.074, 0.062, true, false);
+    const hipBall = new THREE.Mesh(new THREE.SphereGeometry(0.078, 14, 12), riderDarkCarbonMat);
+    hipBall.position.copy(hipPos);
+
+    legRoot.add(bootGroup, ankleJoint, shinSeg, kneeJoint, kneePad, thighSeg, hipBall);
+    return { legRoot, shinPivot: shinSeg, thighPivot: thighSeg };
+  };
+
+  const frontLeg = buildExactBootAndLeg(
+    new THREE.Vector3(-0.125, 0.16, -0.34),
+    new THREE.Vector3(-0.155, 0.44, -0.22),
+    new THREE.Vector3(-0.11, 0.68, -0.04),
+    -0.22,
+  );
+  const rearLeg = buildExactBootAndLeg(
+    new THREE.Vector3(0.125, 0.16, 0.30),
+    new THREE.Vector3(0.155, 0.44, 0.20),
+    new THREE.Vector3(0.11, 0.68, 0.04),
+    0.22,
+  );
+
+  // Sleek dark carbon-fiber lower waist & tactical hip armor wrapping BOTH hip balls flush
+  const pelvisShell = new THREE.Mesh(
+    new THREE.SphereGeometry(0.165, 18, 14),
+    riderDarkCarbonMat,
+  );
+  pelvisShell.scale.set(1.18, 0.62, 1.05);
+  pelvisShell.position.set(0, 0.695, 0.0);
+
+  const beltRing = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.178, 0.19, 0.058, 22),
+    riderArmorMat,
+  );
+  beltRing.scale.set(1.12, 1, 0.94);
+  beltRing.position.set(0, 0.725, 0.0);
+
+  const beltTrim = new THREE.Mesh(
+    new THREE.TorusGeometry(0.184, 0.011, 8, 28),
+    riderAccentMat,
+  );
+  beltTrim.rotation.x = Math.PI / 2;
+  beltTrim.scale.set(1.12, 0.94, 1);
+  beltTrim.position.set(0, 0.725, 0.0);
+
+  const waistCap = new THREE.Mesh(
+    new THREE.SphereGeometry(0.168, 16, 12),
+    riderDarkCarbonMat,
+  );
+  waistCap.scale.set(1.06, 0.28, 0.88);
+  waistCap.position.set(0, 0.742, 0.0);
+
+  riderStanceGroup.add(
+    frontLeg.legRoot,
+    rearLeg.legRoot,
+    pelvisShell,
+    beltRing,
+    beltTrim,
+    waistCap,
+  );
+  // Mount rider legs structurally on top of the hoverboard on layer 2 so the FPS camera (layer 0) never sees them
+  riderStanceGroup.traverse((obj) => {
+    obj.layers.set(2);
+  });
+  group.add(riderStanceGroup);
+
   group.userData.thrusterFlames = thrusterFlames;
   group.userData.activeAuraRing = activeAuraRing;
   group.userData.groundCushion = groundCushion;
   group.userData.activeAuraMat = activeAuraMat;
   group.userData.groundCushionMat = groundCushionMat;
   group.userData.noseFlareMat = noseFlareMat;
+  group.userData.riderLegRig = {
+    group: riderStanceGroup,
+    frontShin: frontLeg.shinPivot,
+    frontThigh: frontLeg.thighPivot,
+    rearShin: rearLeg.shinPivot,
+    rearThigh: rearLeg.thighPivot,
+  };
   group.userData.boardSkinBindings = {
     deckMat: woodCoreMat,
     gripMat: gripTapeMat,

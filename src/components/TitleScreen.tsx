@@ -3,11 +3,16 @@ import type { User } from 'firebase/auth';
 import {
   Award,
   Bell,
+  Check,
+  Copy,
   Gift,
+  KeyRound,
+  Link2,
   Maximize2,
   MessageSquare,
   Minimize2,
   Pencil,
+  Plus,
   Settings,
   ShoppingBag,
   Trophy,
@@ -17,12 +22,11 @@ import {
 } from 'lucide-react';
 import { getAvatarFrameConfig, getAvatarItemConfig } from '../game/avatarCatalog';
 import { computeLevelProgress } from '../game/squadMatch';
+import { createCrazyGamesInviteLink } from '../game/crazyGamesService';
 import type { DailyLeaderboardRow, LobbyChatMessage } from '../game/community';
 import {
   canClaimDailyAdReward,
   computeRunnerAchievements,
-  DIFFICULTY_MODE_OPTIONS,
-  resolveEffectiveDifficulty,
   sanitizePhotoUrl,
 } from '../game/economy';
 import { filterVisibleChatMessages, type InviteRoomRecord } from '../game/inviteRooms';
@@ -90,6 +94,8 @@ interface TitleScreenProps {
   onDismissNotification?: (id: string) => void;
   isFullscreen?: boolean;
   onToggleFullscreen?: () => void;
+  onCreateRoomFromLobby?: () => void;
+  onJoinRoomFromLobby?: (roomCode: string) => void;
 }
 
 type ActivePanel = 'profile' | 'settings' | 'leaderboard' | 'chat' | 'friends' | 'notifications' | null;
@@ -119,7 +125,7 @@ export function TitleScreen({
   onToggleMute,
   onApplySettings,
   onResetSettings,
-  onChangeDifficultyMode,
+  onChangeDifficultyMode: _onChangeDifficultyMode,
   onUpdateProfile,
   onSendChatMessage,
   onCreate1v1Invite,
@@ -131,14 +137,18 @@ export function TitleScreen({
   onDismissNotification,
   isFullscreen = false,
   onToggleFullscreen,
+  onCreateRoomFromLobby,
+  onJoinRoomFromLobby,
 }: TitleScreenProps) {
-  const activeDifficultyMode: DifficultyMode = save.difficultyMode ?? 'auto';
-  const effectiveDifficulty = resolveEffectiveDifficulty(save);
   const [activePanel, setActivePanel] = useState<ActivePanel>(null);
   const [profileInitialTab, setProfileInitialTab] = useState<ProfileTab>('stats');
   const [seenMsgCount, setSeenMsgCount] = useState(chatMessages.length);
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [lobbyLevelUpActive, setLobbyLevelUpActive] = useState(false);
+  const [showJoinRoomInput, setShowJoinRoomInput] = useState(false);
+  const [lobbyRoomCodeInput, setLobbyRoomCodeInput] = useState('');
+  const [copiedLobbyCode, setCopiedLobbyCode] = useState(false);
+  const [copiedLobbyLink, setCopiedLobbyLink] = useState(false);
 
   const googlePhotoUrl = sanitizePhotoUrl(save.photoUrl || authUser?.photoURL);
   const displayAvatarPhoto = save.avatarSource === 'google' ? googlePhotoUrl : '';
@@ -198,13 +208,13 @@ export function TitleScreen({
         <img
           src={lobbyMetroBackdropImg}
           alt=""
-          className="w-full h-full object-cover object-center opacity-65 scale-[1.02] select-none pointer-events-none"
+          className="w-full h-full object-cover object-center opacity-78 scale-[1.03] contrast-[1.06] saturate-[1.08] select-none pointer-events-none"
         />
         {/* Studio Spotlight & Equipped-Avatar Accent Atmosphere */}
         <div
           className="absolute inset-0 pointer-events-none"
           style={{
-            background: `radial-gradient(ellipse 68% 58% at 50% 45%, ${equippedAvatar.accentHex}34 0%, rgba(10,18,38,0.68) 48%, rgba(4,8,18,0.92) 86%, rgba(2,5,12,0.98) 100%)`,
+            background: `radial-gradient(ellipse 68% 58% at 50% 42%, ${equippedAvatar.accentHex}3b 0%, rgba(10,18,38,0.54) 48%, rgba(4,8,18,0.88) 86%, rgba(2,5,12,0.96) 100%)`,
           }}
         />
         {/* Crisp Top & Bottom Readability Scrims */}
@@ -531,49 +541,145 @@ export function TitleScreen({
 
       {/* Professional Frosted Action Dock Layered Cleanly Above the Live Video Background */}
       <div className="relative z-10 w-full max-w-5xl mx-auto flex flex-col items-center gap-2 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:items-end sm:gap-5">
-        {/* Center Column: Difficulty Mode Selector + Hero START 1V1 MATCH / PLAY Button */}
-        <div className="order-1 sm:order-2 pointer-events-auto w-full max-w-[340px] sm:w-auto sm:max-w-none flex flex-col items-center gap-2">
+        {/* Center Column: Professional Create / Join Private Room Bar + Hero START 1V1 MATCH / PLAY Button */}
+        <div className="order-1 sm:order-2 pointer-events-auto w-full max-w-[340px] sm:w-auto sm:min-w-[290px] sm:max-w-none flex flex-col items-center gap-2">
           <div
-            data-testid="lobby-difficulty-selector"
-            className="flex flex-col items-center gap-1 w-full"
+            data-testid="lobby-room-controls"
+            className="w-full flex flex-col items-center gap-1.5"
           >
-            <div className="flex items-center justify-center gap-1 p-1 rounded-xl bg-slate-950/80 border border-white/20 shadow-[0_6px_18px_rgba(0,0,0,0.65)]">
-              {DIFFICULTY_MODE_OPTIONS.map((opt) => {
-                const selected = activeDifficultyMode === opt.id;
-                return (
+            {hostedRoomCode ? (
+              <div className="w-full flex items-center justify-between gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-950/88 border border-amber-300/65 shadow-[0_8px_24px_rgba(0,0,0,0.72),0_0_18px_rgba(250,204,21,0.18)]">
+                <div className="flex flex-col leading-none min-w-0">
+                  <span className="text-[8px] font-black uppercase tracking-[0.18em] text-amber-300/90">
+                    Room Live
+                  </span>
+                  <span
+                    data-testid="lobby-hosted-room-code"
+                    className="mt-0.5 text-sm font-black tracking-[0.18em] text-white tabular-nums"
+                  >
+                    {hostedRoomCode}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
                   <button
-                    key={opt.id}
                     type="button"
-                    data-testid={`difficulty-btn-${opt.id}`}
-                    aria-pressed={selected}
+                    aria-label="Copy room code"
                     onClick={(e) => {
                       e.currentTarget.blur();
-                      onChangeDifficultyMode(opt.id);
+                      try {
+                        if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                          void navigator.clipboard.writeText(hostedRoomCode).catch(() => {});
+                        }
+                      } catch {
+                        // Optional
+                      }
+                      setCopiedLobbyCode(true);
+                      window.setTimeout(() => setCopiedLobbyCode(false), 1800);
                     }}
-                    className={`px-2 py-1 sm:px-2.5 sm:py-1 rounded-lg text-[9px] sm:text-[10px] font-black uppercase tracking-wider whitespace-nowrap transition-all cursor-pointer ${
-                      selected
-                        ? 'text-slate-950 shadow-[0_0_12px_rgba(255,255,255,0.28)]'
-                        : 'text-slate-200/85 hover:text-white hover:bg-white/10'
-                    }`}
-                    style={
-                      selected
-                        ? { backgroundColor: opt.cssAccent }
-                        : undefined
-                    }
+                    className="px-2 py-1 rounded-lg bg-cyan-400/20 hover:bg-cyan-400/35 border border-cyan-300/50 text-cyan-100 text-[9px] font-black uppercase inline-flex items-center gap-1 cursor-pointer"
                   >
-                    {opt.label}
+                    {copiedLobbyCode ? <Check className="w-3 h-3 text-emerald-300" /> : <Copy className="w-3 h-3" />}
+                    <span>{copiedLobbyCode ? 'Copied' : 'Code'}</span>
                   </button>
-                );
-              })}
-            </div>
-            <span
-              data-testid="lobby-difficulty-caption"
-              className="text-[9px] sm:text-[10px] font-bold uppercase tracking-[0.16em] text-slate-200/90 [text-shadow:0_1px_6px_rgba(0,0,0,0.95)] whitespace-nowrap"
-            >
-              {activeDifficultyMode === 'auto'
-                ? `AUTO · ${effectiveDifficulty.label.toUpperCase()} (${effectiveDifficulty.tagline})`
-                : `${effectiveDifficulty.label.toUpperCase()} · ${effectiveDifficulty.tagline}`}
-            </span>
+                  <button
+                    type="button"
+                    aria-label="Copy invite link"
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      const link = createCrazyGamesInviteLink({ roomId: hostedRoomCode }) || hostedRoomCode;
+                      try {
+                        if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                          void navigator.clipboard.writeText(link).catch(() => {});
+                        }
+                      } catch {
+                        // Optional
+                      }
+                      setCopiedLobbyLink(true);
+                      window.setTimeout(() => setCopiedLobbyLink(false), 1800);
+                    }}
+                    className="px-2 py-1 rounded-lg bg-emerald-400/20 hover:bg-emerald-400/35 border border-emerald-300/55 text-emerald-100 text-[9px] font-black uppercase inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    {copiedLobbyLink ? <Check className="w-3 h-3" /> : <Link2 className="w-3 h-3" />}
+                    <span>{copiedLobbyLink ? 'Link!' : 'Link'}</span>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="w-full grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  data-testid="lobby-create-room-btn"
+                  disabled={inviteBusy}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    if (onCreateRoomFromLobby) {
+                      onCreateRoomFromLobby();
+                    } else {
+                      void onCreate1v1Invite('world');
+                    }
+                  }}
+                  className="px-3 py-2 rounded-xl bg-gradient-to-b from-cyan-500/30 to-blue-700/40 hover:from-cyan-400/42 hover:to-blue-600/50 disabled:opacity-50 border border-cyan-300/70 hover:border-cyan-200 text-white font-black uppercase tracking-[0.12em] text-[10px] sm:text-[11px] shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_20px_rgba(0,0,0,0.58)] flex items-center justify-center gap-1.5 whitespace-nowrap transition-all cursor-pointer active:scale-[0.98]"
+                >
+                  <Plus className="w-3.5 h-3.5 text-cyan-200 shrink-0" />
+                  <span>{inviteBusy ? 'Creating...' : 'Create Room'}</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="lobby-join-room-toggle-btn"
+                  aria-expanded={showJoinRoomInput}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    setShowJoinRoomInput((prev) => !prev);
+                  }}
+                  className={`px-3 py-2 rounded-xl border font-black uppercase tracking-[0.12em] text-[10px] sm:text-[11px] shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_8px_20px_rgba(0,0,0,0.58)] flex items-center justify-center gap-1.5 whitespace-nowrap transition-all cursor-pointer active:scale-[0.98] ${
+                    showJoinRoomInput
+                      ? 'bg-emerald-500/30 border-emerald-300 text-white'
+                      : 'bg-slate-950/78 hover:bg-slate-900/90 border-white/35 hover:border-emerald-300/70 text-slate-100'
+                  }`}
+                >
+                  <KeyRound className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                  <span>Join Room</span>
+                </button>
+              </div>
+            )}
+
+            {showJoinRoomInput && !hostedRoomCode && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const clean = lobbyRoomCodeInput.trim().toUpperCase();
+                  if (clean.length < 6) return;
+                  if (onJoinRoomFromLobby) {
+                    onJoinRoomFromLobby(clean);
+                  } else {
+                    void onJoin1v1Room(clean);
+                  }
+                }}
+                data-testid="lobby-join-room-form"
+                className="w-full flex items-center gap-1.5 p-1 rounded-xl bg-slate-950/92 border border-emerald-300/55 shadow-[0_8px_22px_rgba(0,0,0,0.7)]"
+              >
+                <input
+                  type="text"
+                  data-testid="lobby-join-room-input"
+                  maxLength={6}
+                  value={lobbyRoomCodeInput}
+                  onChange={(e) =>
+                    setLobbyRoomCodeInput(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))
+                  }
+                  placeholder="ROOM CODE (RGM492)"
+                  aria-label="Enter 6-character room code"
+                  className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[#050c1b] border border-white/15 focus:border-emerald-300 outline-none text-white text-[11px] font-black tracking-[0.18em] uppercase placeholder:tracking-normal placeholder:font-semibold placeholder:text-slate-500"
+                />
+                <button
+                  type="submit"
+                  data-testid="lobby-join-room-submit-btn"
+                  disabled={inviteBusy || lobbyRoomCodeInput.trim().length < 6}
+                  className="px-3 py-1.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 disabled:opacity-45 text-slate-950 text-[10px] font-black uppercase tracking-wider cursor-pointer shrink-0"
+                >
+                  Join
+                </button>
+              </form>
+            )}
           </div>
 
           <button
@@ -583,7 +689,7 @@ export function TitleScreen({
               e.currentTarget.blur();
               onStart();
             }}
-            className="w-full max-w-[270px] sm:w-auto sm:min-w-[244px] sm:max-w-none px-6 py-3 sm:px-10 sm:py-4 rounded-2xl bg-gradient-to-b from-[#ffe566] via-[#facc15] to-[#eab308] hover:from-[#fef08a] hover:via-[#fde047] hover:to-[#f59e0b] active:scale-[0.98] border-2 border-[#fef9c3] shadow-[inset_0_2px_0_rgba(255,255,255,0.85),inset_0_-3px_0_rgba(161,98,7,0.55),0_0_28px_rgba(250,204,21,0.55),0_10px_28px_rgba(0,0,0,0.68)] flex flex-col items-center justify-center leading-none transition-all cursor-pointer"
+            className="w-full max-w-[290px] sm:w-full sm:min-w-[276px] sm:max-w-none px-6 py-3 sm:px-10 sm:py-4 rounded-2xl bg-gradient-to-b from-[#ffe566] via-[#facc15] to-[#eab308] hover:from-[#fef08a] hover:via-[#fde047] hover:to-[#f59e0b] active:scale-[0.98] border-2 border-[#fef9c3] shadow-[inset_0_2px_0_rgba(255,255,255,0.85),inset_0_-3px_0_rgba(161,98,7,0.55),0_0_28px_rgba(250,204,21,0.55),0_10px_28px_rgba(0,0,0,0.68)] flex flex-col items-center justify-center leading-none transition-all cursor-pointer"
           >
             <span className="text-[10px] sm:text-xs font-black tracking-[0.18em] uppercase text-amber-950/90 whitespace-nowrap">
               START 1V1 MATCH

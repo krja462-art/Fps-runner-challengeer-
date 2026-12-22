@@ -2,21 +2,26 @@ import React, { useMemo, useState } from 'react';
 import {
   Bell,
   Check,
+  Copy,
   Gift,
+  Loader2,
   Swords,
   Trash2,
   UserPlus,
   Users,
   X,
 } from 'lucide-react';
+import { lookupPlayerByPlayerId } from '../firebase/squadMatchService';
 import type { DailyLeaderboardRow, LobbyChatMessage } from '../game/community';
 import { formatChatTimestamp } from '../game/community';
 import {
+  generatePlayerIdFromUid,
   isFriendInList,
+  isValidPlayerId,
+  normalizePlayerId,
   type FriendEntry,
   type LobbyNotificationItem,
 } from '../game/friends';
-import { computeLevelProgress } from '../game/squadMatch';
 import type { PersistentSaveData } from '../game/types';
 import { PlayerAvatarSvg } from './GameIcons';
 
@@ -196,8 +201,26 @@ export function FriendsListModal({
   onChallengeFriend,
   onClose,
 }: FriendsListModalProps) {
-  const [nameInput, setNameInput] = useState('');
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [idInput, setIdInput] = useState('');
+  const [searching, setSearching] = useState(false);
+  const [copiedId, setCopiedId] = useState(false);
+  const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+
+  const isSignedInReal = Boolean(selfUid && selfUid !== 'local_guest');
+  const myPlayerId = isSignedInReal ? generatePlayerIdFromUid(selfUid) : '';
+
+  const handleCopyMyId = () => {
+    if (!myPlayerId) return;
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard) {
+        void navigator.clipboard.writeText(myPlayerId).catch(() => {});
+      }
+    } catch {
+      // Clipboard optional inside sandboxed iframe
+    }
+    setCopiedId(true);
+    window.setTimeout(() => setCopiedId(false), 1800);
+  };
 
   // Pull live avatar/frame updates from leaderboard for existing friends
   const liveByUid = useMemo(() => {
@@ -253,25 +276,80 @@ export function FriendsListModal({
     return result;
   }, [chatMessages, friends, leaderboardEntries, selfUid]);
 
-  const handleManualAdd = (e: React.FormEvent) => {
+  const handleAddByPlayerId = async (e: React.FormEvent) => {
     e.preventDefault();
-    const cleaned = nameInput.trim();
-    if (!cleaned) return;
-    if (cleaned.toLowerCase() === save.playerName.trim().toLowerCase()) {
-      setFeedback('Enter another player name or ID.');
+    const raw = idInput.trim();
+    if (!raw || searching) return;
+
+    const normalizedId = normalizePlayerId(raw);
+    if (!isSignedInReal) {
+      setFeedback({
+        kind: 'err',
+        text: 'Sign in with Google first to search and add real friends by Player ID.',
+      });
       return;
     }
-    if (isFriendInList(friends, cleaned)) {
-      setFeedback(`${cleaned} is already in your friends list.`);
+    if (!isValidPlayerId(normalizedId)) {
+      setFeedback({
+        kind: 'err',
+        text: 'Enter a valid Player ID (example: RGM-7K4M2P).',
+      });
       return;
     }
-    onAddFriend({
-      friendName: cleaned,
-      avatarId: 'human',
-      level: computeLevelProgress(save.totalDistance).level,
-    });
-    setNameInput('');
-    setFeedback(`Added ${cleaned} to friends.`);
+    if (normalizedId === myPlayerId) {
+      setFeedback({
+        kind: 'err',
+        text: 'That is your own Player ID. Share it with a friend!',
+      });
+      return;
+    }
+    if (isFriendInList(friends, normalizedId)) {
+      setFeedback({
+        kind: 'err',
+        text: `${normalizedId} is already in your friends list.`,
+      });
+      return;
+    }
+
+    setSearching(true);
+    setFeedback(null);
+    try {
+      const found = await lookupPlayerByPlayerId(normalizedId);
+      if (!found) {
+        setFeedback({
+          kind: 'err',
+          text: `No player found with ID ${normalizedId}. Check the ID and try again.`,
+        });
+        return;
+      }
+      if (found.friendUid === selfUid) {
+        setFeedback({
+          kind: 'err',
+          text: 'That Player ID belongs to your own account.',
+        });
+        return;
+      }
+      if (isFriendInList(friends, found.friendUid)) {
+        setFeedback({
+          kind: 'err',
+          text: `${found.friendName} is already in your friends list.`,
+        });
+        return;
+      }
+      onAddFriend(found);
+      setIdInput('');
+      setFeedback({
+        kind: 'ok',
+        text: `Added ${found.friendName} (${normalizedId}) to your friends!`,
+      });
+    } catch (err) {
+      setFeedback({
+        kind: 'err',
+        text: err instanceof Error ? err.message : 'Unable to look up Player ID right now.',
+      });
+    } finally {
+      setSearching(false);
+    }
   };
 
   return (
@@ -306,38 +384,75 @@ export function FriendsListModal({
           </button>
         </header>
 
-        {/* Add Friend Input Row */}
+        {/* Your Unique Player ID Bar */}
+        <div className="px-3.5 py-2 border-b border-cyan-400/20 bg-[#061224] flex items-center justify-between gap-2 shrink-0">
+          <div className="min-w-0 flex flex-col leading-tight">
+            <span className="text-[9px] font-black uppercase tracking-[0.16em] text-cyan-300/85">
+              Your Player ID
+            </span>
+            <span
+              data-testid="friends-my-player-id"
+              className="text-xs sm:text-sm font-black tracking-[0.14em] text-white tabular-nums truncate"
+            >
+              {isSignedInReal ? myPlayerId : 'Sign in with Google to get your ID'}
+            </span>
+          </div>
+          {isSignedInReal && (
+            <button
+              type="button"
+              data-testid="friends-copy-my-id-btn"
+              onClick={handleCopyMyId}
+              className="px-2.5 py-1.5 rounded-lg bg-cyan-400/18 hover:bg-cyan-400/30 border border-cyan-300/55 text-cyan-100 text-[10px] font-black uppercase tracking-wider inline-flex items-center gap-1 cursor-pointer shrink-0"
+            >
+              {copiedId ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
+              <span>{copiedId ? 'Copied' : 'Copy ID'}</span>
+            </button>
+          )}
+        </div>
+
+        {/* Add Real Friend by Player ID Input Row */}
         <form
-          onSubmit={handleManualAdd}
+          onSubmit={(e) => void handleAddByPlayerId(e)}
           className="px-3.5 py-2.5 border-b border-white/10 bg-[#071122] flex items-center gap-2 shrink-0"
         >
           <input
             type="text"
             data-testid="friends-add-input"
-            value={nameInput}
-            maxLength={24}
+            value={idInput}
+            maxLength={12}
             onChange={(e) => {
-              setNameInput(e.target.value);
+              setIdInput(e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, ''));
               if (feedback) setFeedback(null);
             }}
-            placeholder="Add friend by name..."
-            aria-label="Friend player name"
-            className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-[#040c1d] border border-cyan-500/40 focus:border-cyan-300 text-xs font-bold text-white placeholder:text-slate-500 focus:outline-none"
+            placeholder="Enter Player ID (e.g. RGM-7K4M2P)"
+            aria-label="Friend Player ID"
+            className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-[#040c1d] border border-cyan-500/40 focus:border-cyan-300 text-xs font-black tracking-[0.12em] uppercase text-white placeholder:tracking-normal placeholder:font-semibold placeholder:text-slate-500 focus:outline-none"
           />
           <button
             type="submit"
             data-testid="friends-add-submit-btn"
-            disabled={!nameInput.trim()}
+            disabled={!idInput.trim() || searching}
             className="px-3 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 disabled:opacity-45 text-slate-950 text-[11px] font-black uppercase tracking-wider inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer shrink-0"
           >
-            <UserPlus className="w-3.5 h-3.5" />
-            <span>Add</span>
+            {searching ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <UserPlus className="w-3.5 h-3.5" />
+            )}
+            <span>{searching ? 'Finding' : 'Add ID'}</span>
           </button>
         </form>
 
         {feedback && (
-          <p className="px-4 py-1.5 text-[11px] font-bold text-emerald-300 bg-emerald-950/40 border-b border-emerald-400/20 shrink-0">
-            {feedback}
+          <p
+            data-testid="friends-feedback-msg"
+            className={`px-4 py-1.5 text-[11px] font-bold border-b shrink-0 ${
+              feedback.kind === 'ok'
+                ? 'text-emerald-300 bg-emerald-950/40 border-emerald-400/20'
+                : 'text-rose-200 bg-rose-950/45 border-rose-400/25'
+            }`}
+          >
+            {feedback.text}
           </p>
         )}
 
@@ -355,7 +470,7 @@ export function FriendsListModal({
                   No Friends Added Yet
                 </p>
                 <p className="text-[11px] text-slate-400 max-w-xs">
-                  Add players from Chat, Match Result cards, or enter a name above to invite them for a 1v1 duel.
+                  Add players from Chat, Match Result cards, or enter a Player ID above to invite them for a 1v1 duel.
                 </p>
               </div>
             ) : (
@@ -387,6 +502,7 @@ export function FriendsListModal({
                       </p>
                       <p className="text-[10px] font-bold uppercase tracking-wider text-cyan-200/80 tabular-nums">
                         LVL {friend.level}
+                        {friend.playerId ? ` · ${friend.playerId}` : ''}
                       </p>
                     </div>
                     <button
@@ -446,7 +562,7 @@ export function FriendsListModal({
                       disabled={alreadyAdded}
                       onClick={() => {
                         onAddFriend(runner);
-                        setFeedback(`Added ${runner.friendName} to friends.`);
+                        setFeedback({ kind: 'ok', text: `Added ${runner.friendName} to friends.` });
                       }}
                       className={`px-2.5 py-1 rounded-lg border text-[10px] font-black uppercase tracking-wider inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
                         alreadyAdded

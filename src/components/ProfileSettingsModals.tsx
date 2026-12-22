@@ -3,6 +3,7 @@ import type { User } from 'firebase/auth';
 import {
   Award,
   Check,
+  Copy,
   Crown,
   Gauge,
   HelpCircle,
@@ -24,6 +25,7 @@ import {
   sanitizePhotoUrl,
   type AchievementRarity,
 } from '../game/economy';
+import { generatePlayerIdFromUid } from '../game/friends';
 import { triggerPreviewHaptic } from '../game/haptics';
 import { computeLevelProgress, getRunnerRankTitle } from '../game/squadMatch';
 import { resolveRealTimeTimeOfDay } from '../game/zones';
@@ -127,7 +129,9 @@ export function ProfileModal({
   const [draftAvatar, setDraftAvatar] = useState<AvatarStyle>(save.avatarStyle);
   const [draftSource, setDraftSource] = useState<AvatarSource>(save.avatarSource);
   const [copiedShare, setCopiedShare] = useState(false);
+  const [copiedPlayerId, setCopiedPlayerId] = useState(false);
 
+  const playerId = authUser?.uid ? generatePlayerIdFromUid(authUser.uid) : '';
   const googlePhotoUrl = sanitizePhotoUrl(save.photoUrl || authUser?.photoURL);
   const displayAvatarPhoto = save.avatarSource === 'google' ? googlePhotoUrl : '';
   const levelProgress = computeLevelProgress(save.totalDistance);
@@ -307,6 +311,31 @@ export function ProfileModal({
                         size="xs"
                       />
                     </div>
+                    {playerId && (
+                      <button
+                        type="button"
+                        data-testid="profile-copy-player-id-btn"
+                        onClick={() => {
+                          try {
+                            if (typeof navigator !== 'undefined' && navigator.clipboard) {
+                              void navigator.clipboard.writeText(playerId).catch(() => {});
+                            }
+                          } catch {
+                            // Clipboard optional inside sandboxed iframe
+                          }
+                          setCopiedPlayerId(true);
+                          window.setTimeout(() => setCopiedPlayerId(false), 1800);
+                        }}
+                        className="mt-1.5 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-cyan-500/15 hover:bg-cyan-500/28 border border-cyan-300/45 text-[10px] font-black tracking-[0.12em] text-cyan-100 cursor-pointer transition-colors"
+                      >
+                        <span>ID: {playerId}</span>
+                        {copiedPlayerId ? (
+                          <Check className="w-3 h-3 text-emerald-300 shrink-0" />
+                        ) : (
+                          <Copy className="w-3 h-3 text-cyan-300 shrink-0" />
+                        )}
+                      </button>
+                    )}
                   </div>
 
                   {/* Stacked Settings Gear & Edit Pencil Action Buttons */}

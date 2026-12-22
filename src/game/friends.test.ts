@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  generatePlayerIdFromUid,
   isFriendInList,
+  isValidPlayerId,
   makeSafeFriendUid,
   normalizeFriendsList,
+  normalizePlayerId,
   removeFriendFromList,
   sanitizeFriendEntry,
   upsertFriendInList,
@@ -15,10 +18,27 @@ test('makeSafeFriendUid preserves safe IDs and slugs arbitrary display names', (
   assert.equal(makeSafeFriendUid(undefined, '   '), 'runner_friend');
 });
 
+test('Player ID generator produces stable valid RGM-XXXXXX codes and normalizes inputs', () => {
+  const idA1 = generatePlayerIdFromUid('uid_alpha_123');
+  const idA2 = generatePlayerIdFromUid('uid_alpha_123');
+  const idB = generatePlayerIdFromUid('uid_beta_456');
+
+  assert.equal(idA1, idA2);
+  assert.notEqual(idA1, idB);
+  assert.equal(isValidPlayerId(idA1), true);
+  assert.equal(isValidPlayerId(idB), true);
+  assert.equal(isValidPlayerId('INVALID'), false);
+
+  assert.equal(normalizePlayerId(' rgm7k4m2p '), 'RGM-7K4M2P');
+  assert.equal(normalizePlayerId('7k4m2p'), 'RGM-7K4M2P');
+  assert.equal(normalizePlayerId('RGM-7K4M2P'), 'RGM-7K4M2P');
+});
+
 test('sanitizeFriendEntry, upsertFriendInList, isFriendInList, and removeFriendFromList work deterministically', () => {
   const clean = sanitizeFriendEntry({
     friendUid: 'u_nova',
     friendName: '  Nova   X  ',
+    playerId: 'RGM-7K4M2P',
     avatarId: 'robot',
     level: 145,
     avatarSource: 'preset',
@@ -29,6 +49,7 @@ test('sanitizeFriendEntry, upsertFriendInList, isFriendInList, and removeFriendF
   });
   assert.ok(clean);
   assert.equal(clean.friendName, 'Nova X');
+  assert.equal(clean.playerId, 'RGM-7K4M2P');
   assert.equal(clean.level, 100);
   assert.equal(clean.photoUrl, '');
   assert.equal(clean.equippedAvatarId, 'nova_vanguard');
@@ -38,6 +59,7 @@ test('sanitizeFriendEntry, upsertFriendInList, isFriendInList, and removeFriendF
   const first = upsertFriendInList([], {
     friendUid: 'u_nova',
     friendName: 'Nova X',
+    playerId: 'RGM-7K4M2P',
     avatarId: 'robot',
     level: 12,
     addedAtMs: 1000,
@@ -45,6 +67,7 @@ test('sanitizeFriendEntry, upsertFriendInList, isFriendInList, and removeFriendF
   assert.equal(first.list.length, 1);
   assert.equal(isFriendInList(first.list, 'u_nova'), true);
   assert.equal(isFriendInList(first.list, 'nova x'), true);
+  assert.equal(isFriendInList(first.list, 'rgm-7k4m2p'), true);
   assert.equal(isFriendInList(first.list, 'unknown'), false);
 
   const updated = upsertFriendInList(first.list, {

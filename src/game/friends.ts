@@ -4,6 +4,7 @@ import type { AvatarSource, AvatarStyle } from './types';
 export interface FriendEntry {
   friendUid: string;
   friendName: string;
+  playerId?: string;
   avatarId: AvatarStyle;
   photoUrl: string;
   avatarSource?: AvatarSource;
@@ -16,6 +17,48 @@ export interface FriendEntry {
 
 export const MAX_FRIENDS_LIST = 60;
 const FRIEND_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
+export const PLAYER_ID_RE = /^RGM-[A-Z0-9]{6}$/;
+const PLAYER_ID_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+/**
+ * Generates a deterministic, human-readable Player ID (e.g. `RGM-7K4M2P`) from a Firebase UID.
+ */
+export function generatePlayerIdFromUid(uid: string): string {
+  const clean = (uid ?? '').trim();
+  if (!clean) return 'RGM-GUEST0';
+  let h1 = 2166136261 >>> 0;
+  let h2 = 3735928559 >>> 0;
+  for (let i = 0; i < clean.length; i++) {
+    const ch = clean.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 16777619) >>> 0;
+    h2 = Math.imul(h2 ^ (ch + i * 31), 2246822507) >>> 0;
+  }
+  let code = '';
+  for (let i = 0; i < 6; i++) {
+    const mix = i < 3 ? (h1 >>> (i * 8)) : (h2 >>> ((i - 3) * 8));
+    code += PLAYER_ID_ALPHABET[(mix + i * 7) % PLAYER_ID_ALPHABET.length];
+  }
+  return `RGM-${code}`;
+}
+
+export function normalizePlayerId(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const cleaned = raw.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
+  if (PLAYER_ID_RE.test(cleaned)) return cleaned;
+  const alnum = cleaned.replace(/-/g, '');
+  if (alnum.length === 9 && alnum.startsWith('RGM')) {
+    return `RGM-${alnum.slice(3)}`;
+  }
+  if (/^[A-Z0-9]{6}$/.test(alnum)) {
+    return `RGM-${alnum}`;
+  }
+  return cleaned;
+}
+
+export function isValidPlayerId(raw: unknown): boolean {
+  if (typeof raw !== 'string') return false;
+  return PLAYER_ID_RE.test(raw.trim().toUpperCase());
+}
 
 export function makeSafeFriendUid(rawUid: string | undefined, fallbackName: string): string {
   const candidate = (rawUid ?? '').trim();
@@ -56,9 +99,12 @@ export function sanitizeFriendEntry(raw: Partial<FriendEntry> & { friendName?: s
       ? Math.round(raw.addedAtMs)
       : Date.now();
 
+  const playerId = isValidPlayerId(raw.playerId) ? normalizePlayerId(raw.playerId) : undefined;
+
   return {
     friendUid,
     friendName,
+    ...(playerId ? { playerId } : {}),
     avatarId,
     photoUrl,
     ...(avatarSource ? { avatarSource } : {}),
@@ -91,7 +137,10 @@ export function isFriendInList(
   if (!uidOrName) return false;
   const needle = uidOrName.trim().toLowerCase();
   return friends.some(
-    (f) => f.friendUid.toLowerCase() === needle || f.friendName.toLowerCase() === needle,
+    (f) =>
+      f.friendUid.toLowerCase() === needle ||
+      f.friendName.toLowerCase() === needle ||
+      (typeof f.playerId === 'string' && f.playerId.toLowerCase() === needle),
   );
 }
 

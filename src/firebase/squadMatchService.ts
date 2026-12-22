@@ -46,6 +46,9 @@ import {
   type WeeklyLeaderboardRow,
 } from '../game/community';
 import {
+  generatePlayerIdFromUid,
+  isValidPlayerId,
+  normalizePlayerId,
   sanitizeFriendEntry,
   type FriendEntry,
 } from '../game/friends';
@@ -59,6 +62,7 @@ import {
   type InviteRoomStatus,
 } from '../game/inviteRooms';
 import {
+  computeRunnerLevel,
   getRunnerRankTitle,
   pickBalancedTeamSlot,
   type RemoteSquadMember,
@@ -407,6 +411,16 @@ export async function ensureRunnerProfile(
         bestDistance: 0,
         updatedAt: serverTimestamp(),
       });
+      void syncPublicPlayerIdCard({
+        playerName: cleanName,
+        avatarId,
+        photoUrl: cleanPhoto,
+        avatarSource: resolvedSource,
+        equippedAvatarId: cleanEquippedAvatar,
+        equippedAvatarFrameId: cleanEquippedFrame,
+        level: 1,
+        bestDistance: 0,
+      }).catch(() => {});
       return {
         uid: user.uid,
         playerName: cleanName,
@@ -459,6 +473,17 @@ export async function ensureRunnerProfile(
         updatedAt: serverTimestamp(),
       });
     }
+
+    void syncPublicPlayerIdCard({
+      playerName: existingName,
+      avatarId: existingAvatar,
+      photoUrl: existingPhoto,
+      avatarSource: existingSource,
+      equippedAvatarId: existingEquippedAvatar,
+      equippedAvatarFrameId: existingEquippedFrame,
+      level: computeRunnerLevel(bestDistance * 2),
+      bestDistance,
+    }).catch(() => {});
 
     return {
       uid: user.uid,
@@ -543,6 +568,17 @@ export async function updateRunnerCloudProfile(params: {
       bestDistance: params.bestDistance,
       matchesWon: params.matchesWon ?? 0,
     });
+
+    void syncPublicPlayerIdCard({
+      playerName: cleanName,
+      avatarId: params.avatarId,
+      photoUrl: resolvedSource === 'google' ? cleanPhoto : '',
+      avatarSource: resolvedSource,
+      equippedAvatarId: cleanEquippedAvatar,
+      equippedAvatarFrameId: cleanEquippedFrame,
+      level: computeRunnerLevel(Math.max(0, Math.round(params.bestDistance)) * 2),
+      bestDistance: Math.max(0, Math.round(params.bestDistance)),
+    }).catch(() => {});
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `users/${user.uid}`);
   }
@@ -1028,6 +1064,88 @@ export async function removeFriendInFirestore(friendUid: string): Promise<void> 
     await deleteDoc(ref);
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `users/${user.uid}/friends/${safeId}`);
+  }
+}
+
+export async function syncPublicPlayerIdCard(params: {
+  playerName: string;
+  avatarId: AvatarStyle;
+  photoUrl: string;
+  avatarSource: AvatarSource;
+  equippedAvatarId?: string;
+  equippedAvatarFrameId?: string;
+  level: number;
+  bestDistance: number;
+}): Promise<string | null> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) return null;
+  const playerId = generatePlayerIdFromUid(user.uid);
+  const cleanName = sanitizePlayerName(params.playerName);
+  const cleanPhoto =
+    params.avatarSource === 'preset' ? '' : sanitizePhotoUrl(params.photoUrl || user.photoURL);
+  const resolvedSource: AvatarSource =
+    params.avatarSource === 'google' && cleanPhoto ? 'google' : 'preset';
+  const cleanEquippedAvatar = sanitizeCatalogField(params.equippedAvatarId);
+  const cleanEquippedFrame = sanitizeCatalogField(params.equippedAvatarFrameId);
+  const cleanLevel = Math.max(1, Math.min(200, Math.round(params.level || 1)));
+  const cleanBest = Math.max(0, Math.min(5_000_000, Math.round(params.bestDistance || 0)));
+  const ref = doc(db, 'playerIds', playerId);
+
+  try {
+    await setDoc(ref, {
+      playerId,
+      uid: user.uid,
+      playerName: cleanName,
+      avatarId: params.avatarId,
+      photoUrl: resolvedSource === 'google' ? cleanPhoto : '',
+      avatarSource: resolvedSource,
+      equippedAvatarId: cleanEquippedAvatar,
+      equippedAvatarFrameId: cleanEquippedFrame,
+      level: cleanLevel,
+      bestDistance: cleanBest,
+      updatedAt: serverTimestamp(),
+    });
+    return playerId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `playerIds/${playerId}`);
+  }
+}
+
+/**
+ * Looks up a real verified runner by their unique `RGM-XXXXXX` Player ID in Firestore.
+ * Returns null if not found or if caller is not signed in.
+ */
+export async function lookupPlayerByPlayerId(rawPlayerId: string): Promise<FriendEntry | null> {
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error('Sign in with Google first to search real players by Player ID.');
+  }
+  const normalized = normalizePlayerId(rawPlayerId);
+  if (!isValidPlayerId(normalized)) {
+    throw new Error('Enter a valid Player ID like RGM-7K4M2P.');
+  }
+  const path = `playerIds/${normalized}`;
+  try {
+    const snap = await getDoc(doc(db, 'playerIds', normalized));
+    if (!snap.exists()) return null;
+    const d = snap.data();
+    const uid = typeof d.uid === 'string' ? d.uid : '';
+    if (!uid) return null;
+    return sanitizeFriendEntry({
+      friendUid: uid,
+      playerId: normalized,
+      friendName: typeof d.playerName === 'string' ? d.playerName : 'RUNNER',
+      avatarId: normalizeAvatar(d.avatarId),
+      photoUrl: typeof d.photoUrl === 'string' ? d.photoUrl : '',
+      avatarSource:
+        d.avatarSource === 'google' || d.avatarSource === 'preset' ? d.avatarSource : 'preset',
+      equippedAvatarId: sanitizeCatalogField(d.equippedAvatarId) || undefined,
+      equippedAvatarFrameId: sanitizeCatalogField(d.equippedAvatarFrameId) || undefined,
+      level: typeof d.level === 'number' ? d.level : 1,
+      addedAtMs: Date.now(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
   }
 }
 

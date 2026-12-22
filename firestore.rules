@@ -36,6 +36,10 @@ service cloud.firestore {
       return code is string && code.size() == 6 && code.matches('^[A-Z0-9]{6}$');
     }
 
+    function isValidPlayerIdKey(playerId) {
+      return playerId is string && playerId.size() == 10 && playerId.matches('^RGM-[A-Z0-9]{6}$');
+    }
+
     function isValidDateKey(dayKey) {
       return dayKey is string && dayKey.size() == 10 && dayKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
     }
@@ -120,6 +124,45 @@ service cloud.firestore {
         && data.todayDistance is number && data.todayDistance >= 0 && data.todayDistance <= 5000000
         && data.matchesPlayed is number && data.matchesPlayed >= 0 && data.matchesPlayed <= 1000000
         && data.matchesWon is number && data.matchesWon >= 0 && data.matchesWon <= 1000000
+        && data.bestDistance is number && data.bestDistance >= 0 && data.bestDistance <= 5000000
+        && data.updatedAt == request.time;
+    }
+
+    function isValidPublicPlayerId(data, playerId) {
+      return data.keys().hasAll([
+          'playerId',
+          'uid',
+          'playerName',
+          'avatarId',
+          'photoUrl',
+          'avatarSource',
+          'level',
+          'bestDistance',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'playerId',
+          'uid',
+          'playerName',
+          'avatarId',
+          'photoUrl',
+          'avatarSource',
+          'equippedAvatarId',
+          'equippedAvatarFrameId',
+          'level',
+          'bestDistance',
+          'updatedAt'
+        ])
+        && isValidPlayerIdKey(playerId)
+        && data.playerId == playerId
+        && data.uid is string && isValidId(data.uid) && data.uid == request.auth.uid
+        && data.playerName is string && data.playerName.size() >= 1 && data.playerName.size() <= 24
+        && isValidAvatar(data.avatarId)
+        && isValidPhotoUrl(data.photoUrl)
+        && isValidAvatarSource(data.avatarSource)
+        && (!('equippedAvatarId' in data) || isValidCatalogId(data.equippedAvatarId))
+        && (!('equippedAvatarFrameId' in data) || isValidCatalogId(data.equippedAvatarFrameId))
+        && data.level is number && data.level >= 1 && data.level <= 200
         && data.bestDistance is number && data.bestDistance >= 0 && data.bestDistance <= 5000000
         && data.updatedAt == request.time;
     }
@@ -901,6 +944,35 @@ service cloud.firestore {
           && isValidId(signalId)
           && (existing().senderUid == request.auth.uid || existing().targetUid == request.auth.uid);
       }
+    }
+
+    match /playerIds/{playerId} {
+      allow get: if isSignedIn() && isValidPlayerIdKey(playerId);
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidPlayerIdKey(playerId)
+        && isValidPublicPlayerId(incoming(), playerId);
+
+      allow update: if isVerifiedUser()
+        && isValidPlayerIdKey(playerId)
+        && isValidPublicPlayerId(incoming(), playerId)
+        && existing().uid == request.auth.uid
+        && incoming().uid == existing().uid
+        && incoming().playerId == existing().playerId
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'playerName',
+          'avatarId',
+          'photoUrl',
+          'avatarSource',
+          'equippedAvatarId',
+          'equippedAvatarFrameId',
+          'level',
+          'bestDistance',
+          'updatedAt'
+        ]);
+
+      allow delete: if false;
     }
   }
 }

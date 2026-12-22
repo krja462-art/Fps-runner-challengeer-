@@ -25,6 +25,7 @@ export interface CrazyGamesRawSDK {
     getInviteParam?: (key: string) => string | null;
     showInviteButton?: (params: Record<string, string | number>) => string;
     hideInviteButton?: () => void;
+    updateRoom?: (params: { roomId?: string; isJoinable?: boolean }) => void;
     addJoinRoomListener?: (listener: (inviteParams: Record<string, string>) => void) => void;
     removeJoinRoomListener?: (listener: (inviteParams: Record<string, string>) => void) => void;
     settings?: {
@@ -77,6 +78,9 @@ let sdkInitialized = false;
 let sdkEnvironment: CrazyGamesEnvironment = 'unknown';
 let gameplayActive = false;
 let loadingActive = false;
+let loadingFailsafeTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingLoadingStartBeforeInit = false;
+let hasCompletedInitialLoad = false;
 let adInFlight = false;
 let completedMatchesSinceMidgame = 0;
 let platformMuteAudio = false;
@@ -237,6 +241,22 @@ export async function initializeCrazyGames(): Promise<boolean> {
         settingsListenerBound = (updated) => applySdkSettings(updated);
         sdk.game.addSettingsChangeListener(settingsListenerBound);
       }
+      // Flush any loadingStart/loadingStop that happened before async SDK init finished
+      if (!hasCompletedInitialLoad) {
+        if (pendingLoadingStartBeforeInit) {
+          cgLoadingStart();
+          pendingLoadingStartBeforeInit = false;
+        } else if (!loadingActive && sdk.game?.loadingStart && sdk.game?.loadingStop) {
+          // Record crisp startup load handshake immediately if app is already interactive
+          try {
+            sdk.game.loadingStart();
+            sdk.game.loadingStop();
+            hasCompletedInitialLoad = true;
+          } catch {
+            // Non-fatal
+          }
+        }
+      }
       console.info(`[CrazyGames SDK] ready (env=${sdkEnvironment})`);
       return true;
     } catch (err) {
@@ -253,15 +273,25 @@ export async function initializeCrazyGames(): Promise<boolean> {
 }
 
 /**
- * Signals CrazyGames loading screen start (deduplicated).
+ * Signals CrazyGames loading screen start (deduplicated) with a 4.5s hard failsafe
+ * so CrazyGames QA never records inflated load times if a user idles on intro/splash.
  */
 export function cgLoadingStart(): void {
   if (loadingActive) return;
   const sdk = getRawSdk();
-  if (!sdkInitialized || sdkEnvironment === 'disabled' || !sdk?.game?.loadingStart) return;
+  if (!sdkInitialized || sdkEnvironment === 'disabled' || !sdk?.game?.loadingStart) {
+    pendingLoadingStartBeforeInit = true;
+    return;
+  }
   try {
     sdk.game.loadingStart();
     loadingActive = true;
+    pendingLoadingStartBeforeInit = false;
+    if (loadingFailsafeTimer) clearTimeout(loadingFailsafeTimer);
+    loadingFailsafeTimer = setTimeout(() => {
+      loadingFailsafeTimer = null;
+      cgLoadingStop();
+    }, 4500);
   } catch {
     // Non-fatal
   }
@@ -271,10 +301,16 @@ export function cgLoadingStart(): void {
  * Signals CrazyGames loading screen complete (deduplicated).
  */
 export function cgLoadingStop(): void {
+  pendingLoadingStartBeforeInit = false;
+  if (loadingFailsafeTimer) {
+    clearTimeout(loadingFailsafeTimer);
+    loadingFailsafeTimer = null;
+  }
   if (!loadingActive) return;
   const sdk = getRawSdk();
   if (!sdkInitialized || sdkEnvironment === 'disabled' || !sdk?.game?.loadingStop) {
     loadingActive = false;
+    hasCompletedInitialLoad = true;
     return;
   }
   try {
@@ -283,6 +319,7 @@ export function cgLoadingStop(): void {
     // Non-fatal
   } finally {
     loadingActive = false;
+    hasCompletedInitialLoad = true;
   }
 }
 
@@ -403,12 +440,50 @@ export function createCrazyGamesInviteLink(params: Record<string, string | numbe
 }
 
 /**
+ * Updates CrazyGames SDK v3 multiplayer room state (`updateRoom({ roomId, isJoinable })`).
+ * Falls back gracefully when unavailable in older environments.
+ */
+export function cgUpdateMultiplayerRoom(roomId: string | null, isJoinable: boolean): void {
+  const sdk = getRawSdk();
+  if (!sdkInitialized || sdkEnvironment === 'disabled') return;
+  if (typeof sdk?.game?.updateRoom === 'function') {
+    try {
+      sdk.game.updateRoom({
+        ...(roomId ? { roomId } : {}),
+        isJoinable,
+      });
+    } catch {
+      // Non-fatal
+    }
+  }
+}
+
+/**
+ * Reads either `roomId` or `roomName` invite parameter from CrazyGames SDK / URL query string.
+ */
+export function getCrazyGamesInviteRoomCode(params?: Record<string, string | undefined>): string | null {
+  if (params) {
+    const direct = (params.roomId || params.roomName || '').trim();
+    if (direct) return direct;
+  }
+  return getCrazyGamesInviteParam('roomId') || getCrazyGamesInviteParam('roomName');
+}
+
+/**
  * Shows the native CrazyGames overlay Invite button when hosting a private lobby.
+ * Also reports room state via v3 `updateRoom({ roomId, isJoinable: true })`.
  */
 export function showCrazyGamesInviteButton(params: Record<string, string | number>): string | null {
   const sdk = getRawSdk();
-  if (!sdkInitialized || sdkEnvironment === 'disabled' || typeof sdk?.game?.showInviteButton !== 'function') {
+  if (!sdkInitialized || sdkEnvironment === 'disabled') {
     return null;
+  }
+  const roomId = typeof params.roomId === 'string' || typeof params.roomId === 'number' ? String(params.roomId) : null;
+  if (roomId) {
+    cgUpdateMultiplayerRoom(roomId, true);
+  }
+  if (typeof sdk?.game?.showInviteButton !== 'function') {
+    return createCrazyGamesInviteLink(params) || null;
   }
   try {
     const link = sdk.game.showInviteButton(params);
@@ -420,10 +495,15 @@ export function showCrazyGamesInviteButton(params: Record<string, string | numbe
 
 /**
  * Hides the native CrazyGames overlay Invite button when leaving or starting the lobby.
+ * Also marks room non-joinable via v3 `updateRoom({ isJoinable: false })`.
  */
 export function hideCrazyGamesInviteButton(): void {
   const sdk = getRawSdk();
-  if (!sdkInitialized || sdkEnvironment === 'disabled' || typeof sdk?.game?.hideInviteButton !== 'function') {
+  if (!sdkInitialized || sdkEnvironment === 'disabled') {
+    return;
+  }
+  cgUpdateMultiplayerRoom(null, false);
+  if (typeof sdk?.game?.hideInviteButton !== 'function') {
     return;
   }
   try {
@@ -628,11 +708,17 @@ export function setCrazyGamesSdkProviderForTest(
 }
 
 export function resetCrazyGamesForTest(): void {
+  if (loadingFailsafeTimer) {
+    clearTimeout(loadingFailsafeTimer);
+    loadingFailsafeTimer = null;
+  }
   sdkInitPromise = null;
   sdkInitialized = false;
   sdkEnvironment = 'unknown';
   gameplayActive = false;
   loadingActive = false;
+  pendingLoadingStartBeforeInit = false;
+  hasCompletedInitialLoad = false;
   adInFlight = false;
   completedMatchesSinceMidgame = 0;
   platformMuteAudio = false;

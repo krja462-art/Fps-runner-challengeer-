@@ -11,9 +11,11 @@ import {
   cgHappytime,
   cgLoadingStart,
   cgLoadingStop,
+  cgUpdateMultiplayerRoom,
   createCrazyGamesInviteLink,
   getCrazyGamesEnvironment,
   getCrazyGamesInviteParam,
+  getCrazyGamesInviteRoomCode,
   getCrazyGamesSettings,
   hideCrazyGamesInviteButton,
   initializeCrazyGames,
@@ -92,7 +94,8 @@ test('CrazyGames SDK deduplicates lifecycle calls and enforces muteAudio/disable
   assert.equal(muteHistory.at(-1), false);
   assert.equal(chatHistory.at(-1), true);
 
-  // Deduplicated lifecycle events
+  // Deduplicated lifecycle events (init auto-completed initial load handshake cleanly)
+  assert.ok(events.includes('init'));
   cgLoadingStart();
   cgLoadingStart();
   cgLoadingStop();
@@ -105,6 +108,8 @@ test('CrazyGames SDK deduplicates lifecycle calls and enforces muteAudio/disable
 
   assert.deepEqual(events, [
     'init',
+    'loadingStart',
+    'loadingStop',
     'loadingStart',
     'loadingStop',
     'gameplayStart',
@@ -199,6 +204,9 @@ test('CrazyGames multiplayer invite APIs support instant multiplayer, invite lin
       hideInviteButton: () => {
         calls.push('hideInviteButton');
       },
+      updateRoom: (params) => {
+        calls.push(`updateRoom:${params.roomId ?? 'none'}:${String(params.isJoinable)}`);
+      },
       addJoinRoomListener: (cb) => {
         joinListeners.push(cb);
       },
@@ -214,6 +222,7 @@ test('CrazyGames multiplayer invite APIs support instant multiplayer, invite lin
 
   assert.equal(isCrazyGamesInstantMultiplayer(), true);
   assert.equal(getCrazyGamesInviteParam('roomId'), 'RGM777');
+  assert.equal(getCrazyGamesInviteRoomCode({ roomName: 'RGM555' }), 'RGM555');
   assert.equal(
     createCrazyGamesInviteLink({ roomId: 'RGM492' }),
     'https://www.crazygames.com/game/rgm?roomId=RGM492',
@@ -222,6 +231,7 @@ test('CrazyGames multiplayer invite APIs support instant multiplayer, invite lin
     showCrazyGamesInviteButton({ roomId: 'RGM492' }),
     'https://www.crazygames.com/game/rgm?roomId=RGM492',
   );
+  cgUpdateMultiplayerRoom('RGM492', false);
   hideCrazyGamesInviteButton();
 
   const received: string[] = [];
@@ -235,7 +245,10 @@ test('CrazyGames multiplayer invite APIs support instant multiplayer, invite lin
   assert.deepEqual(received, ['RGM888']);
   assert.deepEqual(calls, [
     'inviteLink:RGM492',
+    'updateRoom:RGM492:true',
     'showInviteButton:RGM492',
+    'updateRoom:RGM492:false',
+    'updateRoom:none:false',
     'hideInviteButton',
   ]);
 });

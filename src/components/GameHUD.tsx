@@ -1180,7 +1180,7 @@ export const GameHUD = React.memo(function GameHUD({
       </div>
 
       {/* Live in-run mini-tutorial prompt strip (first ~15s / 180m, fades away automatically) */}
-      {!localEliminatedWhileTeamAlive && hud.distance < 180 && (
+      {!localEliminatedWhileTeamAlive && hud.distance < 180 && !hud.hoverboardActive && (
         <div
           data-testid="hud-mini-tutorial"
           className={`pointer-events-none fixed left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 sm:gap-2 px-3 py-1.5 rounded-xl bg-[#061126]/82 border border-cyan-400/45 text-[10px] font-black uppercase tracking-wider text-slate-100 shadow-[0_8px_24px_rgba(0,0,0,0.65)] transition-all duration-300 ${
