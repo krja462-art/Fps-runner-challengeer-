@@ -17,14 +17,18 @@ import { ShopModal } from './components/ShopModal';
 import { SplashScreen } from './components/SplashScreen';
 import { SquadMatchModal } from './components/SquadMatchModal';
 import { TitleScreen } from './components/TitleScreen';
+import { IncomingGameInviteCard, OutgoingGameInviteBanner } from './components/GameInviteCard';
 import type { ChatChannelTab } from './components/LobbyCommunityDrawer';
 import {
   addFriendInFirestore,
   auth,
+  cancelDirectGameInvite,
+  cancelDuelInviteRoom,
   clearAuthRedirectPending,
   completeGoogleRedirectSignIn,
   createDuelInviteRoom,
   ensureRunnerProfile,
+  expireDirectGameInvite,
   expireDuelInviteRoom,
   finalizeSquadMatchInFirestore,
   findOrJoinOpenSquadRoom,
@@ -36,7 +40,9 @@ import {
   loadRunnerCloudSave,
   markDuelInviteRoomStarted,
   removeFriendInFirestore,
+  respondToDirectGameInvite,
   saveRunnerCloudSave,
+  sendDirectGameInvite,
   sendLobbyChatMessage,
   signInWithGoogle,
   signOutUser,
@@ -44,10 +50,13 @@ import {
   subscribeActiveInviteRooms,
   subscribeAuth,
   subscribeDailyLeaderboard,
+  subscribeFriendPresences,
   subscribeFriendsList,
+  subscribeIncomingGameInvites,
   subscribeInviteRoom,
   subscribeLobbyChat,
   subscribeOpenSquadMatches,
+  subscribeOutgoingGameInvites,
   subscribeSquadRoom,
   subscribeWeeklyLeaderboard,
   switchTeamSlotInRoom,
@@ -56,6 +65,7 @@ import {
   syncLiveMemberProgress,
   syncWeeklyLeaderboardEntry,
   testFirestoreConnection,
+  updateMyPresence,
   updateRunnerCloudProfile,
   type OpenSquadRoomSummary,
   type RunnerStatsProfile,
@@ -93,11 +103,15 @@ import {
   type WeeklyLeaderboardRow,
 } from './game/community';
 import {
+  isGameInviteExpired,
   loadLocalFriends,
+  PRESENCE_HEARTBEAT_MS,
   removeFriendFromList,
   saveLocalFriends,
   upsertFriendInList,
   type FriendEntry,
+  type FriendPresenceRecord,
+  type GameInviteRecord,
   type LobbyNotificationItem,
 } from './game/friends';
 import {
@@ -108,6 +122,7 @@ import {
   isInviteRoomExpired,
   isValidInviteRoomCode,
   normalizeRoomCode,
+  validateInviteRoomJoinAttempt,
   type InviteRoomRecord,
 } from './game/inviteRooms';
 import {
@@ -318,6 +333,11 @@ export default function App() {
   const [remoteLeaderboard, setRemoteLeaderboard] = useState<DailyLeaderboardRow[]>([]);
   const [remoteWeeklyLeaderboard, setRemoteWeeklyLeaderboard] = useState<WeeklyLeaderboardRow[]>([]);
   const [friends, setFriends] = useState<FriendEntry[]>(() => loadLocalFriends());
+  const [friendPresences, setFriendPresences] = useState<Record<string, FriendPresenceRecord>>({});
+  const [incomingInvites, setIncomingInvites] = useState<GameInviteRecord[]>([]);
+  const [outgoingInvites, setOutgoingInvites] = useState<GameInviteRecord[]>([]);
+  const [gameInviteBusy, setGameInviteBusy] = useState(false);
+  const handledDeclinedInviteIdsRef = useRef<Set<string>>(new Set());
   const [dismissedNotificationIds, setDismissedNotificationIds] = useState<string[]>([]);
   const [localWeeklyProgress, setLocalWeeklyProgress] = useState<{ weekKey: string; distance: number }>(() => {
     const currentWeek = getCurrentWeekKey();
@@ -917,6 +937,81 @@ export default function App() {
     };
   }, [authUser, save.todayDateKey, suspendLobbyNetworkSync]);
 
+  // Publish real-time online / in-match presence heartbeat for signed-in Google players
+  useEffect(() => {
+    if (!authUser || !authUser.emailVerified) return undefined;
+    const status = gameState === 'playing' ? 'in_match' : 'online';
+    void updateMyPresence({ online: true, status });
+
+    const intervalId = window.setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+        void updateMyPresence({
+          online: true,
+          status: gameStateRef.current === 'playing' ? 'in_match' : 'online',
+        });
+      }
+    }, PRESENCE_HEARTBEAT_MS);
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void updateMyPresence({
+          online: true,
+          status: gameStateRef.current === 'playing' ? 'in_match' : 'online',
+        });
+      } else {
+        void updateMyPresence({ online: false, status: 'offline' });
+      }
+    };
+    const onPageHide = () => {
+      void updateMyPresence({ online: false, status: 'offline' });
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', onPageHide);
+    };
+  }, [authUser, gameState]);
+
+  // Subscribe to online presence for saved friends (only in lobby/matchmaking so gameplay stays zero-jitter)
+  const friendUidsKey = useMemo(
+    () =>
+      friends
+        .map((f) => f.friendUid)
+        .filter((u) => Boolean(u) && u !== 'local_guest')
+        .sort()
+        .join(','),
+    [friends],
+  );
+  useEffect(() => {
+    if (!authUser?.emailVerified || suspendLobbyNetworkSync || !friendUidsKey) {
+      if (!authUser?.emailVerified) setFriendPresences({});
+      return undefined;
+    }
+    const uids = friendUidsKey.split(',').filter(Boolean);
+    return subscribeFriendPresences(uids, (byUid) => {
+      setFriendPresences(byUid);
+    });
+  }, [authUser?.emailVerified, friendUidsKey, suspendLobbyNetworkSync]);
+
+  // Subscribe to direct PUBG-style incoming & outgoing 1v1 game invites
+  useEffect(() => {
+    if (!authUser?.emailVerified || suspendLobbyNetworkSync) {
+      if (!authUser?.emailVerified) {
+        setIncomingInvites([]);
+        setOutgoingInvites([]);
+      }
+      return undefined;
+    }
+    const unsubIn = subscribeIncomingGameInvites(authUser.uid, setIncomingInvites);
+    const unsubOut = subscribeOutgoingGameInvites(authUser.uid, setOutgoingInvites);
+    return () => {
+      unsubIn();
+      unsubOut();
+    };
+  }, [authUser?.emailVerified, authUser?.uid, suspendLobbyNetworkSync]);
+
   // Subscribe to open waiting 1v1 rooms while inside the Online Arena modal
   useEffect(() => {
     if (gameState !== 'matchmaking' || !authUser?.emailVerified) {
@@ -931,7 +1026,7 @@ export default function App() {
 
   // Synchronized 3-2-1-GO transition into 1v1 Duel Gameplay for both Host and Guest
   const launchSynchronizedInviteDuel = useCallback(
-    (room: InviteRoomRecord) => {
+    (room: InviteRoomRecord, options?: { skipMarkStarted?: boolean }) => {
       if (launchedInviteCodesRef.current.has(room.roomCode)) return;
       launchedInviteCodesRef.current.add(room.roomCode);
 
@@ -972,7 +1067,9 @@ export default function App() {
       squadMatchRef.current = duelRoster;
       setSquadMatch(duelRoster);
 
-      engineRef.current?.setArenaBillboardSubtitle(`1V1 DUEL · ROOM ${room.roomCode}`);
+      engineRef.current?.setArenaBillboardSubtitle(
+        options?.skipMarkStarted ? '1V1 FRIEND DUEL' : `1V1 DUEL · ROOM ${room.roomCode}`,
+      );
       const initialCountdown = {
         step: 3,
         roomCode: room.roomCode,
@@ -1016,7 +1113,9 @@ export default function App() {
         });
         soundEngine.playMatchCountdownTick(true);
         engineRef.current?.startNewRun();
-        void markDuelInviteRoomStarted(room.roomCode);
+        if (!options?.skipMarkStarted) {
+          void markDuelInviteRoomStarted(room.roomCode);
+        }
       }, 2550);
       const tClear = window.setTimeout(() => {
         duelCountdownRef.current = null;
@@ -1037,6 +1136,10 @@ export default function App() {
         launchSynchronizedInviteDuel(room);
       } else if (room.status === 'expired') {
         setHostedRoomCode(null);
+        setInviteFeedback(`Room ${hostedRoomCode} expired after 5 minutes.`);
+      } else if (room.status === 'cancelled') {
+        setHostedRoomCode(null);
+        setInviteFeedback(`Room ${hostedRoomCode} was cancelled.`);
       }
     });
     return () => unsub();
@@ -1070,6 +1173,11 @@ export default function App() {
 
     let readyRoster: SquadMatchState;
     let billboardSubtitle: string;
+
+    if (!hasRealOpponent && hostedRoomCode) {
+      // Never auto-fill or launch an AI bot while hosting a private invite room
+      return;
+    }
 
     if (hasRealOpponent) {
       readyRoster = createSquadRoster({
@@ -1128,7 +1236,7 @@ export default function App() {
     gameStateRef.current = 'playing';
     setGameState('playing');
     engineRef.current?.startNewRun();
-  }, [clearDuelCountdownTimers]);
+  }, [clearDuelCountdownTimers, hostedRoomCode]);
 
   const handleLaunchSquadMatch = useCallback(() => {
     launchSquadMatchInternal(false);
@@ -1142,6 +1250,8 @@ export default function App() {
     }
     setShowShop(false);
     setShowExitConfirm(false);
+    setRoomActionError(null);
+    setInviteFeedback(null);
     setRunStats(null);
     setLocalEliminated(false);
     setLocalRevivedOnce(false);
@@ -1671,16 +1781,44 @@ export default function App() {
 
   const handleCreate1v1Invite = useCallback(async (channelTab: ChatChannelTab) => {
     setChatError(null);
+    setRoomActionError(null);
     setInviteFeedback(null);
     setInviteBusy(true);
     const s = saveRef.current;
     const hostLevel = computeRunnerLevel(s.totalDistance);
     const activePhoto = s.avatarSource === 'google' ? s.photoUrl : '';
 
+    // Always reset roster to player-only when creating a private room (zero auto-AI opponent)
+    cleanupRoomListener();
+    if (activeRoomIdRef.current) {
+      void leaveSquadRoom(activeRoomIdRef.current);
+    }
+    setActiveRoomId(null);
+    activeRoomIdRef.current = null;
+    setRemoteMembers([]);
+    remoteMembersRef.current = [];
+    const hostOnlyRoster = createSquadRoster({
+      matchId: null,
+      userUid: auth.currentUser?.uid ?? 'local_guest',
+      userTeam: 'alpha',
+      userSlot: 1,
+      userName: s.playerName,
+      userAvatar: s.avatarStyle,
+      userPhotoUrl: activePhoto,
+      userAvatarSource: s.avatarSource,
+      userEquippedAvatarId: s.equippedAvatarId,
+      userEquippedAvatarFrameId: s.equippedAvatarFrameId,
+      userLevel: hostLevel,
+      userBestDistance: s.bestDistance,
+      remoteMembers: [],
+    });
+    squadMatchRef.current = hostOnlyRoster;
+    setSquadMatch(hostOnlyRoster);
+
     try {
       if (auth.currentUser && auth.currentUser.emailVerified) {
         if (hostedRoomCode) {
-          void expireDuelInviteRoom(hostedRoomCode);
+          void cancelDuelInviteRoom(hostedRoomCode);
         }
         const room = await createDuelInviteRoom({
           hostName: s.playerName,
@@ -1693,9 +1831,19 @@ export default function App() {
           channelTab,
         });
         setHostedRoomCode(room.roomCode);
-        setInviteFeedback(`1v1 Room ${room.roomCode} created! Share code or wait for a rival to tap JOIN MATCH.`);
+        setInviteFeedback(`Room ${room.roomCode} created! Expires in 5 min — waiting for a friend to join.`);
       } else {
-        // Local preview invite card for guest sessions (prompts Google sign-in for live cross-device matchmaking)
+        // Local private room record for guest sessions (no auto-AI opponent)
+        if (hostedRoomCode) {
+          setGuestInviteRooms((prev) => {
+            const existing = prev[hostedRoomCode];
+            if (!existing) return prev;
+            return {
+              ...prev,
+              [hostedRoomCode]: { ...existing, status: 'cancelled', updatedAtMs: Date.now() },
+            };
+          });
+        }
         const roomCode = generateInviteRoomCode();
         const nowMs = Date.now();
         const localRoom: InviteRoomRecord = {
@@ -1737,23 +1885,26 @@ export default function App() {
             hostLevel,
           },
         ]);
-        setInviteFeedback(`Room ${roomCode} posted! Sign in with Google for live friend cross-device invites.`);
+        setInviteFeedback(`Room ${roomCode} created! Expires in 5 min — sign in with Google for live friend invites.`);
       }
     } catch (err) {
       setChatError(err instanceof Error ? err.message : 'Unable to create 1v1 invite room.');
     } finally {
       setInviteBusy(false);
     }
-  }, [hostedRoomCode]);
+  }, [cleanupRoomListener, hostedRoomCode]);
 
   const handleJoin1v1Room = useCallback(
-    async (rawCode: string) => {
+    async (rawCode: string): Promise<boolean> => {
       const code = normalizeRoomCode(rawCode);
       setChatError(null);
+      setRoomActionError(null);
       setInviteFeedback(null);
       if (!isValidInviteRoomCode(code)) {
-        setChatError('Enter a valid 6-character room code (e.g. RGM492).');
-        return;
+        const msg = 'Enter a valid 6-character room code (e.g. RGM492).';
+        setChatError(msg);
+        setRoomActionError(msg);
+        return false;
       }
 
       setInviteBusy(true);
@@ -1774,15 +1925,25 @@ export default function App() {
             guestEquippedAvatarFrameId: s.equippedAvatarFrameId,
           });
           launchSynchronizedInviteDuel(joinedRoom);
+          return true;
         } else {
           const localRoom = guestInviteRooms[code];
           if (!localRoom) {
-            setChatError(`Room ${code} loaded — sign in with Google for live cross-device PvP, or tap Start 1v1 Duel.`);
-            return;
+            const msg = `Room ${code} not found — sign in with Google for live cross-device PvP.`;
+            setChatError(msg);
+            setRoomActionError(msg);
+            return false;
           }
-          if (localRoom.status !== 'waiting' || Date.now() - localRoom.createdAtMs >= INVITE_ROOM_TTL_MS) {
-            setChatError(`Room ${code} has expired or already started.`);
-            return;
+          const validation = validateInviteRoomJoinAttempt({
+            room: localRoom,
+            roomCode: code,
+            selfUid: 'local_guest',
+            nowMs: Date.now(),
+          });
+          if (!validation.ok) {
+            setChatError(validation.message);
+            setRoomActionError(validation.message);
+            return false;
           }
           const readyRoom: InviteRoomRecord = {
             ...localRoom,
@@ -1799,9 +1960,13 @@ export default function App() {
           };
           setGuestInviteRooms((prev) => ({ ...prev, [code]: readyRoom }));
           launchSynchronizedInviteDuel(readyRoom);
+          return true;
         }
       } catch (err) {
-        setChatError(err instanceof Error ? err.message : `Unable to join room ${code}.`);
+        const msg = err instanceof Error ? err.message : `Unable to join room ${code}.`;
+        setChatError(msg);
+        setRoomActionError(msg);
+        return false;
       } finally {
         setInviteBusy(false);
       }
@@ -1812,18 +1977,27 @@ export default function App() {
   const handleCancelHostedRoom = useCallback(async (roomCode: string) => {
     const code = normalizeRoomCode(roomCode);
     setHostedRoomCode(null);
-    setInviteFeedback(`Room ${code} cancelled.`);
+    setChatError(null);
+    setRoomActionError(null);
+    setInviteFeedback(`Room ${code} was cancelled.`);
+    hideCrazyGamesInviteButton();
     if (auth.currentUser && auth.currentUser.emailVerified) {
-      await expireDuelInviteRoom(code);
+      await cancelDuelInviteRoom(code);
     } else {
       setGuestInviteRooms((prev) => {
         const existing = prev[code];
         if (!existing) return prev;
         return {
           ...prev,
-          [code]: { ...existing, status: 'expired', updatedAtMs: Date.now() },
+          [code]: { ...existing, status: 'cancelled', updatedAtMs: Date.now() },
         };
       });
+    }
+    if (gameStateRef.current === 'matchmaking') {
+      setPrivateLobbyAutoOpen(false);
+      setPendingInviteRoomCode(null);
+      gameStateRef.current = 'title';
+      setGameState('title');
     }
   }, []);
 
@@ -1851,12 +2025,154 @@ export default function App() {
     }
   }, []);
 
+  const buildSyntheticDuelRoomFromInvite = useCallback((invite: GameInviteRecord): InviteRoomRecord => {
+    const code = invite.inviteId.replace(/[^a-zA-Z0-9]/g, '').slice(-6).toUpperCase().padEnd(6, 'X');
+    return {
+      roomCode: code,
+      hostUid: invite.fromUid,
+      hostName: invite.fromName,
+      hostAvatarId: invite.fromAvatarId,
+      hostPhotoUrl: invite.fromPhotoUrl,
+      hostAvatarSource: invite.fromAvatarSource,
+      hostEquippedAvatarId: invite.fromEquippedAvatarId,
+      hostEquippedAvatarFrameId: invite.fromEquippedAvatarFrameId,
+      hostLevel: invite.fromLevel,
+      guestUid: invite.toUid,
+      guestName: invite.toName,
+      guestAvatarId: saveRef.current.avatarStyle,
+      guestPhotoUrl: saveRef.current.avatarSource === 'google' ? saveRef.current.photoUrl : '',
+      guestAvatarSource: saveRef.current.avatarSource,
+      guestEquippedAvatarId: saveRef.current.equippedAvatarId,
+      guestEquippedAvatarFrameId: saveRef.current.equippedAvatarFrameId,
+      guestLevel: getRunnerLevelFromSave(saveRef.current),
+      status: 'ready',
+      createdAtMs: invite.createdAtMs,
+      updatedAtMs: Date.now(),
+    };
+  }, []);
+
+  // Watch outgoing direct invites so sender automatically launches on ACCEPT or sees feedback on DECLINE
+  useEffect(() => {
+    if (outgoingInvites.length === 0) return;
+    const now = Date.now();
+    for (const inv of outgoingInvites) {
+      if (inv.status === 'accepted' && gameStateRef.current !== 'playing') {
+        const duelRoom = buildSyntheticDuelRoomFromInvite(inv);
+        if (!launchedInviteCodesRef.current.has(duelRoom.roomCode)) {
+          launchSynchronizedInviteDuel(duelRoom, { skipMarkStarted: true });
+        }
+        break;
+      }
+      if (
+        inv.status === 'declined' &&
+        !handledDeclinedInviteIdsRef.current.has(inv.inviteId) &&
+        now - inv.updatedAtMs < 60_000
+      ) {
+        handledDeclinedInviteIdsRef.current.add(inv.inviteId);
+        setInviteFeedback(`${inv.toName} declined your match invite.`);
+      }
+    }
+  }, [buildSyntheticDuelRoomFromInvite, launchSynchronizedInviteDuel, outgoingInvites]);
+
+  const handleSendDirectInvite = useCallback(async (friend: FriendEntry, message: string) => {
+    const s = saveRef.current;
+    setGameInviteBusy(true);
+    try {
+      const sent = await sendDirectGameInvite({
+        targetUid: friend.friendUid,
+        targetName: friend.friendName,
+        senderName: s.playerName,
+        senderLevel: getRunnerLevelFromSave(s),
+        senderAvatarId: s.avatarStyle,
+        senderPhotoUrl: s.avatarSource === 'google' ? s.photoUrl : '',
+        senderAvatarSource: s.avatarSource,
+        senderEquippedAvatarId: s.equippedAvatarId,
+        senderEquippedAvatarFrameId: s.equippedAvatarFrameId,
+        message,
+      });
+      setOutgoingInvites((prev) => [sent, ...prev.filter((i) => i.inviteId !== sent.inviteId)]);
+      setInviteFeedback(`Match invite sent to ${friend.friendName}.`);
+    } finally {
+      setGameInviteBusy(false);
+    }
+  }, []);
+
+  const handleAcceptDirectInvite = useCallback(
+    async (invite: GameInviteRecord) => {
+      if (gameInviteBusy) return;
+      setGameInviteBusy(true);
+      try {
+        await respondToDirectGameInvite({ inviteId: invite.inviteId, decision: 'accepted' });
+        setIncomingInvites((prev) =>
+          prev.map((i) => (i.inviteId === invite.inviteId ? { ...i, status: 'accepted' } : i)),
+        );
+        const duelRoom = buildSyntheticDuelRoomFromInvite(invite);
+        launchSynchronizedInviteDuel(duelRoom, { skipMarkStarted: true });
+      } catch (err) {
+        setInviteFeedback(err instanceof Error ? err.message : 'Unable to accept invite.');
+      } finally {
+        setGameInviteBusy(false);
+      }
+    },
+    [buildSyntheticDuelRoomFromInvite, gameInviteBusy, launchSynchronizedInviteDuel],
+  );
+
+  const handleDeclineDirectInvite = useCallback(async (invite: GameInviteRecord) => {
+    setGameInviteBusy(true);
+    try {
+      await respondToDirectGameInvite({ inviteId: invite.inviteId, decision: 'declined' });
+      setIncomingInvites((prev) =>
+        prev.map((i) => (i.inviteId === invite.inviteId ? { ...i, status: 'declined' } : i)),
+      );
+      setInviteFeedback(`Declined invite from ${invite.fromName}.`);
+    } catch {
+      setIncomingInvites((prev) => prev.filter((i) => i.inviteId !== invite.inviteId));
+    } finally {
+      setGameInviteBusy(false);
+    }
+  }, []);
+
+  const handleCancelDirectInvite = useCallback(async (inviteId: string) => {
+    setGameInviteBusy(true);
+    try {
+      await cancelDirectGameInvite(inviteId);
+      setOutgoingInvites((prev) =>
+        prev.map((i) => (i.inviteId === inviteId ? { ...i, status: 'cancelled' } : i)),
+      );
+      setInviteFeedback('Match invite cancelled.');
+    } finally {
+      setGameInviteBusy(false);
+    }
+  }, []);
+
+  const handleExpireDirectInvite = useCallback((inviteId: string) => {
+    void expireDirectGameInvite(inviteId);
+    setIncomingInvites((prev) =>
+      prev.map((i) => (i.inviteId === inviteId ? { ...i, status: 'expired' } : i)),
+    );
+  }, []);
+
+  const activeIncomingInvite = useMemo(() => {
+    const now = Date.now();
+    return (
+      incomingInvites.find((inv) => inv.status === 'pending' && !isGameInviteExpired(inv, now)) ??
+      null
+    );
+  }, [incomingInvites]);
+
+  const activeOutgoingInvite = useMemo(() => {
+    const now = Date.now();
+    return (
+      outgoingInvites.find((inv) => inv.status === 'pending' && !isGameInviteExpired(inv, now)) ??
+      null
+    );
+  }, [outgoingInvites]);
+
   const handleChallengeFriend = useCallback(
     (friend: FriendEntry) => {
-      setInviteFeedback(`Creating 1v1 invite for ${friend.friendName}...`);
-      void handleCreate1v1Invite('friends');
+      void handleSendDirectInvite(friend, '1v1 Duel! Ready to race?');
     },
-    [handleCreate1v1Invite],
+    [handleSendDirectInvite],
   );
 
   const handleDismissNotification = useCallback((id: string) => {
@@ -2925,19 +3241,40 @@ export default function App() {
     ? remoteInviteRooms
     : guestInviteRooms;
 
-  // Automatically clear hostedRoomCode when the hosted 1v1 room expires
+  // Automatically expire hostedRoomCode after 5 minutes (INVITE_ROOM_TTL_MS)
   useEffect(() => {
     if (!hostedRoomCode) return;
     const room = activeInviteRooms[hostedRoomCode];
     if (!room) return;
-    if (room.status === 'expired' || isInviteRoomExpired(room.createdAtMs, Date.now())) {
+    const markExpired = () => {
+      if (auth.currentUser && auth.currentUser.emailVerified) {
+        void expireDuelInviteRoom(hostedRoomCode);
+      } else {
+        setGuestInviteRooms((prev) => {
+          const existing = prev[hostedRoomCode];
+          if (!existing || existing.status === 'cancelled' || existing.status === 'started') {
+            return prev;
+          }
+          return {
+            ...prev,
+            [hostedRoomCode]: { ...existing, status: 'expired', updatedAtMs: Date.now() },
+          };
+        });
+      }
+      setHostedRoomCode((curr) => (curr === hostedRoomCode ? null : curr));
+      setInviteFeedback(`Room ${hostedRoomCode} expired after 5 minutes.`);
+    };
+
+    if (room.status === 'cancelled') {
       setHostedRoomCode(null);
       return;
     }
+    if (room.status === 'expired' || isInviteRoomExpired(room.createdAtMs, Date.now())) {
+      markExpired();
+      return;
+    }
     const remainingMs = Math.max(0, room.createdAtMs + INVITE_ROOM_TTL_MS - Date.now());
-    const timer = window.setTimeout(() => {
-      setHostedRoomCode((curr) => (curr === hostedRoomCode ? null : curr));
-    }, remainingMs + 250);
+    const timer = window.setTimeout(markExpired, remainingMs + 150);
     return () => window.clearTimeout(timer);
   }, [activeInviteRooms, hostedRoomCode]);
 
@@ -3119,6 +3456,8 @@ export default function App() {
           weeklyLeaderboardEntries={displayWeeklyLeaderboard}
           weekKey={currentWeekKey}
           friends={friends}
+          presenceByUid={friendPresences}
+          outgoingInvite={activeOutgoingInvite}
           notifications={lobbyNotifications}
           onSignIn={() => void handleSignIn()}
           onSignOut={() => void handleSignOut()}
@@ -3133,24 +3472,33 @@ export default function App() {
           onUpdateProfile={handleUpdateProfile}
           onSendChatMessage={handleSendChatMessage}
           onCreate1v1Invite={handleCreate1v1Invite}
-          onJoin1v1Room={handleJoin1v1Room}
+          onJoin1v1Room={(code) => {
+            void handleJoin1v1Room(code);
+          }}
           onCancelHostedRoom={handleCancelHostedRoom}
           onAddFriend={handleAddFriend}
           onRemoveFriend={handleRemoveFriend}
+          onSendDirectInvite={handleSendDirectInvite}
+          onCancelDirectInvite={(id) => void handleCancelDirectInvite(id)}
           onChallengeFriend={handleChallengeFriend}
           onDismissNotification={handleDismissNotification}
           isFullscreen={isFullscreen}
           onToggleFullscreen={canUseFullscreen ? handleToggleFullscreen : undefined}
           onCreateRoomFromLobby={() => {
             setPrivateLobbyAutoOpen(true);
+            setChatError(null);
+            setRoomActionError(null);
             setGameState('matchmaking');
+            gameStateRef.current = 'matchmaking';
             void handleCreate1v1Invite('world');
           }}
           onJoinRoomFromLobby={(roomCode) => {
             setPendingInviteRoomCode(roomCode);
-            setPrivateLobbyAutoOpen(true);
-            setGameState('matchmaking');
-            void handleJoin1v1Room(roomCode);
+            void handleJoin1v1Room(roomCode).then((joined) => {
+              if (!joined) {
+                setPrivateLobbyAutoOpen(true);
+              }
+            });
           }}
         />
       )}
@@ -3164,6 +3512,9 @@ export default function App() {
           difficulty={resolveEffectiveDifficulty(save).id}
           openRooms={openRooms}
           hostedPrivateCode={hostedRoomCode}
+          hostedRoomCreatedAtMs={
+            hostedRoomCode ? (activeInviteRooms[hostedRoomCode]?.createdAtMs ?? null) : null
+          }
           privateBusy={inviteBusy}
           privateFeedback={inviteFeedback}
           roomError={roomActionError || chatError}
@@ -3338,6 +3689,24 @@ export default function App() {
           onClaimCoins={handleClaimWelcomeCoins}
           onClaimAvatarBundle={handleClaimWelcomeAvatarBundle}
           onClose={handleDismissWelcomeGift}
+        />
+      )}
+
+      {/* PUBG-style Direct 1v1 Match Invite Cards (shown outside active runs) */}
+      {(gameState === 'title' || gameState === 'matchmaking') && activeIncomingInvite && (
+        <IncomingGameInviteCard
+          invite={activeIncomingInvite}
+          busy={gameInviteBusy}
+          onAccept={(inv) => void handleAcceptDirectInvite(inv)}
+          onDecline={(inv) => void handleDeclineDirectInvite(inv)}
+          onExpire={handleExpireDirectInvite}
+        />
+      )}
+      {(gameState === 'title' || gameState === 'matchmaking') && activeOutgoingInvite && (
+        <OutgoingGameInviteBanner
+          invite={activeOutgoingInvite}
+          busy={gameInviteBusy}
+          onCancel={(id) => void handleCancelDirectInvite(id)}
         />
       )}
     </main>

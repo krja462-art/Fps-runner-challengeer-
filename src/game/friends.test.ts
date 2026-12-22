@@ -1,14 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  DEFAULT_GAME_INVITE_MESSAGE,
+  formatGameInviteCountdown,
+  GAME_INVITE_TTL_MS,
   generatePlayerIdFromUid,
+  isFriendCurrentlyOnline,
   isFriendInList,
+  isGameInviteExpired,
   isValidPlayerId,
   makeSafeFriendUid,
   normalizeFriendsList,
   normalizePlayerId,
+  PRESENCE_STALE_MS,
   removeFriendFromList,
   sanitizeFriendEntry,
+  sanitizeInviteMessage,
   upsertFriendInList,
 } from './friends';
 
@@ -93,3 +100,52 @@ test('sanitizeFriendEntry, upsertFriendInList, isFriendInList, and removeFriendF
   assert.equal(normalized[0].friendUid, 'a');
   assert.equal(normalized[0].friendName, 'Alpha New');
 });
+
+test('isFriendCurrentlyOnline requires online flag and fresh heartbeat within PRESENCE_STALE_MS', () => {
+  const now = 1_700_000_000_000;
+  assert.equal(isFriendCurrentlyOnline(undefined, now), false);
+  assert.equal(
+    isFriendCurrentlyOnline({ uid: 'u1', online: false, status: 'offline', lastSeenAtMs: now }, now),
+    false,
+  );
+  assert.equal(
+    isFriendCurrentlyOnline({ uid: 'u1', online: true, status: 'offline', lastSeenAtMs: now }, now),
+    false,
+  );
+  assert.equal(
+    isFriendCurrentlyOnline(
+      { uid: 'u1', online: true, status: 'online', lastSeenAtMs: now - PRESENCE_STALE_MS - 1 },
+      now,
+    ),
+    false,
+  );
+  assert.equal(
+    isFriendCurrentlyOnline(
+      { uid: 'u1', online: true, status: 'online', lastSeenAtMs: now - 15_000 },
+      now,
+    ),
+    true,
+  );
+  assert.equal(
+    isFriendCurrentlyOnline(
+      { uid: 'u1', online: true, status: 'in_match', lastSeenAtMs: now - 5_000 },
+      now,
+    ),
+    true,
+  );
+});
+
+test('direct game invite helpers sanitize messages, enforce 60s expiry, and format countdown', () => {
+  const createdMs = 1_700_000_000_000;
+  assert.equal(sanitizeInviteMessage('   '), DEFAULT_GAME_INVITE_MESSAGE);
+  assert.equal(sanitizeInviteMessage('  Aaja   1v1\n sprint!  '), 'Aaja 1v1 sprint!');
+  assert.equal(isGameInviteExpired({ status: 'pending', createdAtMs: createdMs }, createdMs + 10_000), false);
+  assert.equal(
+    isGameInviteExpired({ status: 'pending', createdAtMs: createdMs }, createdMs + GAME_INVITE_TTL_MS + 1),
+    true,
+  );
+  assert.equal(isGameInviteExpired({ status: 'expired', createdAtMs: createdMs }, createdMs + 1000), true);
+  assert.equal(formatGameInviteCountdown(createdMs, createdMs + 15_000), '00:45');
+  assert.equal(formatGameInviteCountdown(createdMs, createdMs + GAME_INVITE_TTL_MS + 2000), '00:00');
+});
+

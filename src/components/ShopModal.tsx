@@ -56,7 +56,7 @@ interface ShopModalProps {
 }
 
 type ShopTab = 'avatars' | 'frames' | 'boosters' | 'missions';
-type CatalogSeriesFilter = 'all' | 'series1' | 'series2' | 'series3';
+type CatalogSeriesFilter = 'all' | 'series1' | 'series2' | 'series3' | 'series4';
 type AchievementFilterTab = 'all' | 'claimable' | 'unlocked' | 'locked';
 
 const RARITY_TEXT_COLORS: Record<ShopSkinRarity, string> = {
@@ -279,14 +279,16 @@ export function ShopModal({
   const filteredAvatars = useMemo(() => {
     if (seriesFilter === 'series1') return AVATAR_ITEMS.slice(0, 20);
     if (seriesFilter === 'series2') return AVATAR_ITEMS.slice(20, 40);
-    if (seriesFilter === 'series3') return AVATAR_ITEMS.slice(40);
+    if (seriesFilter === 'series3') return AVATAR_ITEMS.slice(40, 50);
+    if (seriesFilter === 'series4') return AVATAR_ITEMS.slice(50);
     return AVATAR_ITEMS;
   }, [seriesFilter]);
 
   const filteredFrames = useMemo(() => {
     if (seriesFilter === 'series1') return AVATAR_FRAMES.slice(0, 20);
     if (seriesFilter === 'series2') return AVATAR_FRAMES.slice(20, 40);
-    if (seriesFilter === 'series3') return AVATAR_FRAMES.slice(40);
+    if (seriesFilter === 'series3') return AVATAR_FRAMES.slice(40, 50);
+    if (seriesFilter === 'series4') return AVATAR_FRAMES.slice(50);
     return AVATAR_FRAMES;
   }, [seriesFilter]);
 
@@ -565,15 +567,16 @@ export function ShopModal({
               <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 Collection Filter
               </span>
-              <div className="grid grid-cols-4 sm:inline-flex items-center gap-1 p-0.5 rounded-lg bg-slate-950 border border-slate-800 w-full sm:w-auto">
+              <div className="flex flex-wrap sm:inline-flex items-center gap-1 p-0.5 rounded-lg bg-slate-950 border border-slate-800 w-full sm:w-auto">
                 {(
                   [
                     { id: 'all' as const, label: `All (${showcaseTotalCount})` },
                     { id: 'series1' as const, label: 'Series I' },
                     { id: 'series2' as const, label: 'Series II' },
+                    { id: 'series3' as const, label: 'Series III' },
                     {
-                      id: 'series3' as const,
-                      label: `Series III (${Math.max(0, showcaseTotalCount - 40)})`,
+                      id: 'series4' as const,
+                      label: `Series IV+ (${Math.max(0, showcaseTotalCount - 50)})`,
                     },
                   ] as const
                 ).map((opt) => (

@@ -148,7 +148,7 @@
     },
     "DuelInviteRoom": {
       "title": "DuelInviteRoom",
-      "description": "Real-time 1v1 Friend Invite room keyed by 6-character uppercase room code under /rooms/{roomCode} with 3-minute auto-expiry.",
+      "description": "Real-time 1v1 Friend Invite room keyed by 6-character uppercase room code under /rooms/{roomCode} with 5-minute auto-expiry and explicit cancelled state.",
       "type": "object",
       "properties": {
         "roomCode": {
@@ -158,7 +158,7 @@
         },
         "status": {
           "type": "string",
-          "enum": ["waiting", "ready", "started", "expired"]
+          "enum": ["waiting", "ready", "started", "expired", "cancelled"]
         },
         "hostUid": {
           "type": "string",
@@ -773,6 +773,56 @@
         "bestDistance",
         "updatedAt"
       ]
+    },
+    "UserPresence": {
+      "title": "UserPresence",
+      "description": "Real-time online/in-match heartbeat presence for friends status (PII-free).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "online": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["online", "in_match", "offline"] },
+        "lastSeenAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "online", "status", "lastSeenAt"]
+    },
+    "DirectGameInvite": {
+      "title": "DirectGameInvite",
+      "description": "PUBG-style direct 1v1 match invite card sent directly to an online friend with Accept/Decline actions and message.",
+      "type": "object",
+      "properties": {
+        "inviteId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fromUid": { "type": "string", "maxLength": 128 },
+        "fromName": { "type": "string", "maxLength": 24 },
+        "fromLevel": { "type": "number" },
+        "fromAvatarId": { "type": "string", "enum": ["human", "robot"] },
+        "fromPhotoUrl": { "type": "string", "maxLength": 512 },
+        "fromAvatarSource": { "type": "string", "enum": ["google", "preset"] },
+        "fromEquippedAvatarId": { "type": "string", "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "fromEquippedAvatarFrameId": { "type": "string", "maxLength": 40, "pattern": "^[a-zA-Z0-9_\\-]*$" },
+        "toUid": { "type": "string", "maxLength": 128 },
+        "toName": { "type": "string", "maxLength": 24 },
+        "message": { "type": "string", "maxLength": 140 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined", "expired", "cancelled"] },
+        "matchId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "inviteId",
+        "fromUid",
+        "fromName",
+        "fromLevel",
+        "fromAvatarId",
+        "fromPhotoUrl",
+        "toUid",
+        "toName",
+        "message",
+        "status",
+        "matchId",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -819,6 +869,14 @@
     "/playerIds/{playerId}": {
       "schema": { "$ref": "#/entities/PublicPlayerId" },
       "description": "PII-free public lookup records keyed by RGM-XXXXXX Player ID for adding real friends."
+    },
+    "/presence/{userId}": {
+      "schema": { "$ref": "#/entities/UserPresence" },
+      "description": "Owner-written real-time online heartbeat presence visible to signed-in friends."
+    },
+    "/gameInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/DirectGameInvite" },
+      "description": "Direct PUBG-style friend-to-friend 1v1 match invite cards with Accept/Decline status and message."
     }
   }
 }

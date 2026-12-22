@@ -199,3 +199,79 @@ export interface LobbyNotificationItem {
   senderUid?: string;
   actionLabel: string;
 }
+
+export type PresenceStatus = 'online' | 'in_match' | 'offline';
+
+export interface FriendPresenceRecord {
+  uid: string;
+  online: boolean;
+  status: PresenceStatus;
+  lastSeenAtMs: number;
+}
+
+export const PRESENCE_HEARTBEAT_MS = 45_000; // 45s heartbeat
+export const PRESENCE_STALE_MS = 120_000; // 2 min freshness cutoff
+
+/**
+ * Returns true ONLY when a friend has an active online presence record with a fresh heartbeat.
+ * Offline or stale players return false so the UI shows no online indicator and disables Invite.
+ */
+export function isFriendCurrentlyOnline(
+  record: FriendPresenceRecord | undefined | null,
+  nowMs = Date.now(),
+): boolean {
+  if (!record || !record.online || record.status === 'offline') return false;
+  if (!Number.isFinite(record.lastSeenAtMs) || record.lastSeenAtMs <= 0) return false;
+  return nowMs - record.lastSeenAtMs <= PRESENCE_STALE_MS;
+}
+
+export type GameInviteStatus = 'pending' | 'accepted' | 'declined' | 'expired' | 'cancelled';
+
+export const GAME_INVITE_TTL_MS = 60_000; // 60 seconds invite card lifetime
+export const DEFAULT_GAME_INVITE_MESSAGE = 'Join me for a 1v1 sprint duel!';
+
+export interface GameInviteRecord {
+  inviteId: string;
+  fromUid: string;
+  fromName: string;
+  fromLevel: number;
+  fromAvatarId: AvatarStyle;
+  fromPhotoUrl: string;
+  fromAvatarSource?: AvatarSource;
+  fromEquippedAvatarId?: string;
+  fromEquippedAvatarFrameId?: string;
+  toUid: string;
+  toName: string;
+  message: string;
+  status: GameInviteStatus;
+  matchId: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export function sanitizeInviteMessage(raw: unknown): string {
+  if (typeof raw !== 'string') return DEFAULT_GAME_INVITE_MESSAGE;
+  const cleaned = raw
+    .replace(/[\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 140);
+  return cleaned || DEFAULT_GAME_INVITE_MESSAGE;
+}
+
+export function isGameInviteExpired(
+  invite: Pick<GameInviteRecord, 'status' | 'createdAtMs'>,
+  nowMs = Date.now(),
+): boolean {
+  if (invite.status === 'expired') return true;
+  if (!Number.isFinite(invite.createdAtMs) || invite.createdAtMs <= 0) return false;
+  return nowMs - invite.createdAtMs >= GAME_INVITE_TTL_MS;
+}
+
+export function formatGameInviteCountdown(createdAtMs: number, nowMs = Date.now()): string {
+  if (!Number.isFinite(createdAtMs) || createdAtMs <= 0) return '01:00';
+  const remainingMs = Math.max(0, createdAtMs + GAME_INVITE_TTL_MS - nowMs);
+  const secs = Math.ceil(remainingMs / 1000);
+  return `00:${String(Math.min(59, Math.max(0, secs))).padStart(2, '0')}`;
+}
+

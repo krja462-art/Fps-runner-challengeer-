@@ -50,14 +50,19 @@ import {
   isValidPlayerId,
   normalizePlayerId,
   sanitizeFriendEntry,
+  sanitizeInviteMessage,
   type FriendEntry,
+  type FriendPresenceRecord,
+  type GameInviteRecord,
+  type GameInviteStatus,
+  type PresenceStatus,
 } from '../game/friends';
 import {
   formatInviteChatMessageText,
   generateInviteRoomCode,
-  INVITE_ROOM_TTL_MS,
   isValidInviteRoomCode,
   normalizeRoomCode,
+  validateInviteRoomJoinAttempt,
   type InviteRoomRecord,
   type InviteRoomStatus,
 } from '../game/inviteRooms';
@@ -1641,7 +1646,7 @@ export async function finalizeSquadMatchInFirestore(params: {
 }
 
 function normalizeInviteRoomStatus(raw: unknown): InviteRoomStatus {
-  if (raw === 'ready' || raw === 'started' || raw === 'expired') return raw;
+  if (raw === 'ready' || raw === 'started' || raw === 'expired' || raw === 'cancelled') return raw;
   return 'waiting';
 }
 
@@ -1828,14 +1833,14 @@ export async function joinDuelInviteRoom(params: {
       }
       const raw = snap.data();
       const mapped = mapDocToInviteRoom(cleanCode, raw);
-      if (mapped.hostUid === user.uid) {
-        throw new Error('You hosted this room — waiting for a rival to join!');
-      }
-      if (mapped.status === 'expired' || (mapped.createdAtMs > 0 && Date.now() - mapped.createdAtMs >= INVITE_ROOM_TTL_MS)) {
-        throw new Error('This 1v1 room has expired.');
-      }
-      if (mapped.status !== 'waiting' || mapped.guestUid) {
-        throw new Error('Match already started or room is full.');
+      const validation = validateInviteRoomJoinAttempt({
+        room: mapped,
+        roomCode: cleanCode,
+        selfUid: user.uid,
+        nowMs: Date.now(),
+      });
+      if (!validation.ok) {
+        throw new Error(validation.message);
       }
 
       tx.update(roomRef, {
@@ -1866,7 +1871,7 @@ export async function joinDuelInviteRoom(params: {
       };
     });
   } catch (error) {
-    if (error instanceof Error && /not found|hosted this room|expired|already started/i.test(error.message)) {
+    if (error instanceof Error && /not found|cancelled|already joined|expired|already full|already started/i.test(error.message)) {
       throw error;
     }
     handleFirestoreError(error, OperationType.UPDATE, `rooms/${cleanCode}`);
@@ -1904,7 +1909,22 @@ export async function expireDuelInviteRoom(roomCode: string): Promise<void> {
       updatedAt: serverTimestamp(),
     });
   } catch {
-    // Ignore if already started or expired
+    // Ignore if already started, cancelled, or expired
+  }
+}
+
+export async function cancelDuelInviteRoom(roomCode: string): Promise<void> {
+  const user = auth.currentUser;
+  const cleanCode = normalizeRoomCode(roomCode);
+  if (!user || !user.emailVerified || !isValidInviteRoomCode(cleanCode)) return;
+  try {
+    const roomRef = doc(db, 'rooms', cleanCode);
+    await updateDoc(roomRef, {
+      status: 'cancelled',
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Ignore if already started, cancelled, or expired
   }
 }
 
@@ -1941,7 +1961,7 @@ export function subscribeActiveInviteRooms(
 ): () => void {
   const q = query(
     collection(db, 'rooms'),
-    where('status', 'in', ['waiting', 'ready', 'started', 'expired']),
+    where('status', 'in', ['waiting', 'ready', 'started', 'expired', 'cancelled']),
     limit(30),
   );
   return onSnapshot(
@@ -2302,6 +2322,314 @@ export async function joinOpenSquadMatch(params: {
     slot: chosenSlot,
   };
 }
+
+function normalizePresenceStatus(raw: unknown): PresenceStatus {
+  if (raw === 'in_match' || raw === 'offline') return raw;
+  return 'online';
+}
+
+function normalizeGameInviteStatus(raw: unknown): GameInviteStatus {
+  if (
+    raw === 'accepted' ||
+    raw === 'declined' ||
+    raw === 'expired' ||
+    raw === 'cancelled'
+  ) {
+    return raw;
+  }
+  return 'pending';
+}
+
+function mapDocToGameInvite(inviteId: string, d: Record<string, unknown>): GameInviteRecord {
+  return {
+    inviteId,
+    fromUid: typeof d.fromUid === 'string' ? d.fromUid : '',
+    fromName: sanitizePlayerName(d.fromName),
+    fromLevel:
+      typeof d.fromLevel === 'number'
+        ? Math.max(1, Math.min(100, Math.round(d.fromLevel)))
+        : 1,
+    fromAvatarId: normalizeAvatar(d.fromAvatarId),
+    fromPhotoUrl: sanitizePhotoUrl(d.fromPhotoUrl),
+    fromAvatarSource:
+      d.fromAvatarSource === 'google' || d.fromAvatarSource === 'preset'
+        ? d.fromAvatarSource
+        : undefined,
+    fromEquippedAvatarId: sanitizeCatalogField(d.fromEquippedAvatarId) || undefined,
+    fromEquippedAvatarFrameId: sanitizeCatalogField(d.fromEquippedAvatarFrameId) || undefined,
+    toUid: typeof d.toUid === 'string' ? d.toUid : '',
+    toName: sanitizePlayerName(d.toName),
+    message: sanitizeInviteMessage(d.message),
+    status: normalizeGameInviteStatus(d.status),
+    matchId: typeof d.matchId === 'string' ? d.matchId : '',
+    createdAtMs: tsToMs(d.createdAt),
+    updatedAtMs: tsToMs(d.updatedAt),
+  };
+}
+
+/**
+ * Publishes real-time online/in-match presence heartbeat for the signed-in player under /presence/{uid}.
+ */
+export async function updateMyPresence(params: {
+  online: boolean;
+  status: PresenceStatus;
+}): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) return;
+  try {
+    const ref = doc(db, 'presence', user.uid);
+    await setDoc(ref, {
+      uid: user.uid,
+      online: Boolean(params.online),
+      status: params.online ? params.status : 'offline',
+      lastSeenAt: serverTimestamp(),
+    });
+  } catch {
+    // Non-critical heartbeat — never interrupt gameplay
+  }
+}
+
+/**
+ * Subscribes in real time to presence records for up to 60 friends using batched Firestore `in` queries.
+ */
+export function subscribeFriendPresences(
+  friendUids: readonly string[],
+  onPresences: (byUid: Record<string, FriendPresenceRecord>) => void,
+): () => void {
+  const cleanUids = Array.from(
+    new Set(friendUids.filter((u) => typeof u === 'string' && u.length > 0 && u.length <= 128 && /^[a-zA-Z0-9_-]+$/.test(u))),
+  ).slice(0, 60);
+
+  if (cleanUids.length === 0) {
+    onPresences({});
+    return () => {};
+  }
+
+  const chunks: string[][] = [];
+  for (let i = 0; i < cleanUids.length; i += 30) {
+    chunks.push(cleanUids.slice(i, i + 30));
+  }
+
+  const mergedByChunk: Array<Record<string, FriendPresenceRecord>> = chunks.map(() => ({}));
+  const emit = () => {
+    const next: Record<string, FriendPresenceRecord> = {};
+    for (const part of mergedByChunk) {
+      Object.assign(next, part);
+    }
+    onPresences(next);
+  };
+
+  const unsubs = chunks.map((chunk, chunkIdx) => {
+    const q = query(
+      collection(db, 'presence'),
+      where('uid', 'in', chunk),
+      limit(30),
+    );
+    return onSnapshot(
+      q,
+      (snap) => {
+        const part: Record<string, FriendPresenceRecord> = {};
+        for (const docSnap of snap.docs) {
+          const d = docSnap.data();
+          const uid = typeof d.uid === 'string' ? d.uid : docSnap.id;
+          part[uid] = {
+            uid,
+            online: Boolean(d.online),
+            status: normalizePresenceStatus(d.status),
+            lastSeenAtMs: tsToMs(d.lastSeenAt),
+          };
+        }
+        mergedByChunk[chunkIdx] = part;
+        emit();
+      },
+      () => {
+        // Ignore transient presence subscription failures
+      },
+    );
+  });
+
+  return () => {
+    for (const u of unsubs) u();
+  };
+}
+
+/**
+ * Sends a direct PUBG-style 1v1 game invite card to an online friend under /gameInvites/{inviteId}
+ * (no private room creation or room code copy required).
+ */
+export async function sendDirectGameInvite(params: {
+  targetUid: string;
+  targetName: string;
+  senderName: string;
+  senderLevel: number;
+  senderAvatarId: AvatarStyle;
+  senderPhotoUrl: string;
+  senderAvatarSource?: AvatarSource;
+  senderEquippedAvatarId?: string;
+  senderEquippedAvatarFrameId?: string;
+  message?: string;
+}): Promise<GameInviteRecord> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) {
+    throw new Error('Sign in with Google to send direct match invites.');
+  }
+  const targetUid = params.targetUid.trim();
+  if (!targetUid || targetUid === user.uid || !/^[a-zA-Z0-9_-]{1,128}$/.test(targetUid)) {
+    throw new Error('Unable to invite this player right now.');
+  }
+
+  const inviteId = `inv_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+  const cleanFromName = sanitizePlayerName(params.senderName);
+  const cleanToName = sanitizePlayerName(params.targetName);
+  const cleanLevel = Math.max(1, Math.min(100, Math.round(params.senderLevel || 1)));
+  const cleanPhoto = sanitizePhotoUrl(params.senderPhotoUrl);
+  const resolvedSource: AvatarSource =
+    params.senderAvatarSource === 'google' && cleanPhoto ? 'google' : 'preset';
+  const cleanEquippedAvatarId = sanitizeCatalogField(params.senderEquippedAvatarId);
+  const cleanEquippedAvatarFrameId = sanitizeCatalogField(params.senderEquippedAvatarFrameId);
+  const cleanMessage = sanitizeInviteMessage(params.message);
+
+  try {
+    await setDoc(doc(db, 'gameInvites', inviteId), {
+      inviteId,
+      fromUid: user.uid,
+      fromName: cleanFromName,
+      fromLevel: cleanLevel,
+      fromAvatarId: params.senderAvatarId,
+      fromPhotoUrl: resolvedSource === 'google' ? cleanPhoto : '',
+      fromAvatarSource: resolvedSource,
+      fromEquippedAvatarId: cleanEquippedAvatarId,
+      fromEquippedAvatarFrameId: cleanEquippedAvatarFrameId,
+      toUid: targetUid,
+      toName: cleanToName,
+      message: cleanMessage,
+      status: 'pending',
+      matchId: '',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `gameInvites/${inviteId}`);
+  }
+
+  const nowMs = Date.now();
+  return {
+    inviteId,
+    fromUid: user.uid,
+    fromName: cleanFromName,
+    fromLevel: cleanLevel,
+    fromAvatarId: params.senderAvatarId,
+    fromPhotoUrl: resolvedSource === 'google' ? cleanPhoto : '',
+    fromAvatarSource: resolvedSource,
+    fromEquippedAvatarId: cleanEquippedAvatarId || undefined,
+    fromEquippedAvatarFrameId: cleanEquippedAvatarFrameId || undefined,
+    toUid: targetUid,
+    toName: cleanToName,
+    message: cleanMessage,
+    status: 'pending',
+    matchId: '',
+    createdAtMs: nowMs,
+    updatedAtMs: nowMs,
+  };
+}
+
+export async function respondToDirectGameInvite(params: {
+  inviteId: string;
+  decision: 'accepted' | 'declined';
+}): Promise<string> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) {
+    throw new Error('Sign in with Google to respond to invites.');
+  }
+  const ref = doc(db, 'gameInvites', params.inviteId);
+  const matchId = params.decision === 'accepted' ? `duel_${params.inviteId}` : '';
+  try {
+    await updateDoc(
+      ref,
+      params.decision === 'accepted'
+        ? { status: 'accepted', matchId, updatedAt: serverTimestamp() }
+        : { status: 'declined', updatedAt: serverTimestamp() },
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `gameInvites/${params.inviteId}`);
+  }
+  return matchId;
+}
+
+export async function cancelDirectGameInvite(inviteId: string): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified || !inviteId) return;
+  try {
+    await updateDoc(doc(db, 'gameInvites', inviteId), {
+      status: 'cancelled',
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Already responded or expired
+  }
+}
+
+export async function expireDirectGameInvite(inviteId: string): Promise<void> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified || !inviteId) return;
+  try {
+    await updateDoc(doc(db, 'gameInvites', inviteId), {
+      status: 'expired',
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Already responded or expired
+  }
+}
+
+export function subscribeIncomingGameInvites(
+  uid: string,
+  onInvites: (invites: GameInviteRecord[]) => void,
+): () => void {
+  if (!uid) return () => {};
+  const q = query(
+    collection(db, 'gameInvites'),
+    where('toUid', '==', uid),
+    limit(15),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((docSnap) => mapDocToGameInvite(docSnap.id, docSnap.data()))
+        .sort((a, b) => b.createdAtMs - a.createdAtMs);
+      onInvites(list);
+    },
+    () => {
+      // Non-blocking listener
+    },
+  );
+}
+
+export function subscribeOutgoingGameInvites(
+  uid: string,
+  onInvites: (invites: GameInviteRecord[]) => void,
+): () => void {
+  if (!uid) return () => {};
+  const q = query(
+    collection(db, 'gameInvites'),
+    where('fromUid', '==', uid),
+    limit(15),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((docSnap) => mapDocToGameInvite(docSnap.id, docSnap.data()))
+        .sort((a, b) => b.createdAtMs - a.createdAtMs);
+      onInvites(list);
+    },
+    () => {
+      // Non-blocking listener
+    },
+  );
+}
+
 
 
 

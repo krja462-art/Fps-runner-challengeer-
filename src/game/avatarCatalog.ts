@@ -56,7 +56,51 @@ export type AvatarFrameMotif =
   | 'recon_optics'
   | 'android_core'
   | 'carbon_apex'
-  | 'crimson_sovereign';
+  | 'crimson_sovereign'
+  | 'phoenix_wings'
+  | 'glacier_spire'
+  | 'viper_mandibles'
+  | 'omega_crown'
+  | 'shinobi_blades'
+  | 'valkyrie_halo'
+  | 'bronze_bastion'
+  | 'void_thorns'
+  | 'wolf_fangs'
+  | 'prism_diadem'
+  | 'pulse_wings'
+  | 'ruby_slits'
+  | 'emerald_optics'
+  | 'cobalt_synapse'
+  | 'shogun_horns'
+  | 'cryo_howl'
+  | 'kitsune_ears'
+  | 'gold_monolith'
+  | 'aero_fins'
+  | 'jade_recon'
+  | 'ember_plate'
+  | 'indigo_ring'
+  | 'ronin_edge'
+  | 'scarlet_howl'
+  | 'azure_kitsune'
+  | 'orchid_crown'
+  | 'teal_vector'
+  | 'amethyst_cowl'
+  | 'solar_guard'
+  | 'ice_synapse'
+  | 'sakura_blade'
+  | 'forest_fang'
+  | 'sunburst_ears'
+  | 'ocean_diadem'
+  | 'rose_interceptor'
+  | 'nebula_hood'
+  | 'cyan_prism_rig'
+  | 'copper_android'
+  | 'cosmic_kabuto'
+  | 'quartz_wolf'
+  | 'jade_kitsune'
+  | 'crimson_diadem'
+  | 'aurora_wings'
+  | 'astral_sovereign';
 
 export interface AvatarFrameConfig {
   id: string;
@@ -77,7 +121,7 @@ export const WELCOME_GIFT_AVATAR_ID = 'shadow_strider';
 export const WELCOME_GIFT_FRAME_ID = 'frame_valkyrie_crest';
 
 /**
- * 46 Professional Runner Avatar Images (Series I + II + III, rebalanced coin progression)
+ * 90 Professional Runner Avatar Images (Series I–VI, rebalanced coin progression)
  */
 export const AVATAR_ITEMS: AvatarItemConfig[] = [
   {
@@ -496,10 +540,409 @@ export const AVATAR_ITEMS: AvatarItemConfig[] = [
     imageUrl: './assets/avatars/avatar_46.jpg',
     accentHex: '#ef4444',
   },
+  // --- SERIES IV: APEX 50 COMPLETION EDITION ---
+  {
+    id: 'cyber_phoenix_px07',
+    name: 'Cyber Phoenix',
+    tagline: 'Carbon Flight Helm · Golden Amber HUD',
+    rarity: 'legendary',
+    cost: 23500,
+    imageUrl: './assets/avatars/avatar_47.jpg',
+    accentHex: '#f97316',
+  },
+  {
+    id: 'arctic_wraith_cryo',
+    name: 'Arctic Wraith',
+    tagline: 'Glacier Cryo Plate · Ice-Blue Optics',
+    rarity: 'legendary',
+    cost: 26000,
+    imageUrl: './assets/avatars/avatar_48.jpg',
+    accentHex: '#38bdf8',
+  },
+  {
+    id: 'emerald_viper_night',
+    name: 'Emerald Viper',
+    tagline: 'Ballistic Night Hood · Neon Jade Optics',
+    rarity: 'mythic',
+    cost: 39500,
+    imageUrl: './assets/avatars/avatar_49.jpg',
+    accentHex: '#10b981',
+  },
+  {
+    id: 'omega_emperor_supreme',
+    name: 'Omega Emperor',
+    tagline: '24K Sovereign Crown · Prism Core Visor',
+    rarity: 'mythic',
+    cost: 58000,
+    imageUrl: './assets/avatars/avatar_50.jpg',
+    accentHex: '#fde047',
+  },
+  // --- SERIES V: 6 ULTRA-HD HERO PORTRAITS ---
+  {
+    id: 'obsidian_shinobi_v',
+    name: 'Obsidian Shinobi',
+    tagline: 'Carbon Stealth Hood · Crimson Slit Visor',
+    rarity: 'legendary',
+    cost: 24500,
+    imageUrl: './assets/avatars/avatar_51.jpg',
+    accentHex: '#f43f5e',
+  },
+  {
+    id: 'plasma_valkyrie_v',
+    name: 'Plasma Valkyrie',
+    tagline: 'Pearl Aero Helmet · Cyan HUD Visor',
+    rarity: 'legendary',
+    cost: 27000,
+    imageUrl: './assets/avatars/avatar_52.jpg',
+    accentHex: '#22d3ee',
+  },
+  {
+    id: 'solar_paladin_v',
+    name: 'Solar Paladin',
+    tagline: 'Forged Bronze Armor · Amber Optics',
+    rarity: 'legendary',
+    cost: 29500,
+    imageUrl: './assets/avatars/avatar_53.jpg',
+    accentHex: '#f59e0b',
+  },
+  {
+    id: 'void_monarch_v',
+    name: 'Void Monarch',
+    tagline: 'Dark Chrome Crown · Ultraviolet Plasma',
+    rarity: 'mythic',
+    cost: 46000,
+    imageUrl: './assets/avatars/avatar_54.jpg',
+    accentHex: '#a855f7',
+  },
+  {
+    id: 'cyber_wolf_v',
+    name: 'Cyber Wolf',
+    tagline: 'Gunmetal Predator · Ice-Blue Optics',
+    rarity: 'mythic',
+    cost: 51000,
+    imageUrl: './assets/avatars/avatar_55.jpg',
+    accentHex: '#38bdf8',
+  },
+  {
+    id: 'quantum_sovereign_v',
+    name: 'Quantum Sovereign',
+    tagline: 'White-Gold Ceramic · Prism Halo Visor',
+    rarity: 'mythic',
+    cost: 64000,
+    imageUrl: './assets/avatars/avatar_56.jpg',
+    accentHex: '#67e8f9',
+  },
+  // --- SERIES VI: 34 CYBER VECTOR EDITION PORTRAITS ---
+  {
+    id: 'vec_aero_pulse',
+    name: 'Aero Pulse',
+    tagline: 'Stealth Flight Helm · Cyan Arc Visor',
+    rarity: 'rare',
+    cost: 3400,
+    imageUrl: './assets/avatars/avatar_57.svg',
+    accentHex: '#22d3ee',
+  },
+  {
+    id: 'vec_crimson_shade',
+    name: 'Crimson Shade',
+    tagline: 'Tactical Hood · Scarlet Blade Slit',
+    rarity: 'rare',
+    cost: 3600,
+    imageUrl: './assets/avatars/avatar_58.svg',
+    accentHex: '#f43f5e',
+  },
+  {
+    id: 'vec_jade_nvg',
+    name: 'Jade Recon',
+    tagline: 'Tri-Lens NVG Rig · Emerald Glow',
+    rarity: 'rare',
+    cost: 3900,
+    imageUrl: './assets/avatars/avatar_59.svg',
+    accentHex: '#10b981',
+  },
+  {
+    id: 'vec_cobalt_unit',
+    name: 'Cobalt Unit',
+    tagline: 'Synthetic Chrome Head · Azure Optics',
+    rarity: 'rare',
+    cost: 4200,
+    imageUrl: './assets/avatars/avatar_60.svg',
+    accentHex: '#60a5fa',
+  },
+  {
+    id: 'vec_shogun_amber',
+    name: 'Shogun Amber',
+    tagline: 'Obsidian Kabuto · Gold Hawk Visor',
+    rarity: 'epic',
+    cost: 6400,
+    imageUrl: './assets/avatars/avatar_61.svg',
+    accentHex: '#f59e0b',
+  },
+  {
+    id: 'vec_frost_hound',
+    name: 'Frost Hound',
+    tagline: 'Arctic Wolf Shell · Sub-Zero Eyes',
+    rarity: 'epic',
+    cost: 6900,
+    imageUrl: './assets/avatars/avatar_62.svg',
+    accentHex: '#38bdf8',
+  },
+  {
+    id: 'vec_orchid_fox',
+    name: 'Orchid Fox',
+    tagline: 'White Kitsune Mask · Synth Magenta',
+    rarity: 'epic',
+    cost: 7300,
+    imageUrl: './assets/avatars/avatar_63.svg',
+    accentHex: '#e879f9',
+  },
+  {
+    id: 'vec_gilded_regent',
+    name: 'Gilded Regent',
+    tagline: 'Indigo Crown Helm · Prism Core',
+    rarity: 'epic',
+    cost: 7800,
+    imageUrl: './assets/avatars/avatar_64.svg',
+    accentHex: '#facc15',
+  },
+  {
+    id: 'vec_silver_mach',
+    name: 'Silver Mach',
+    tagline: 'Brushed Aero Shell · Delta Scan Visor',
+    rarity: 'epic',
+    cost: 8300,
+    imageUrl: './assets/avatars/avatar_65.svg',
+    accentHex: '#06b6d4',
+  },
+  {
+    id: 'vec_teal_stalker',
+    name: 'Teal Stalker',
+    tagline: 'Midnight Cowl · Tri-Optic Sensor',
+    rarity: 'epic',
+    cost: 8700,
+    imageUrl: './assets/avatars/avatar_66.svg',
+    accentHex: '#2dd4bf',
+  },
+  {
+    id: 'vec_ember_guard',
+    name: 'Ember Guard',
+    tagline: 'Carbon Heavy Rig · Molten Chevron',
+    rarity: 'epic',
+    cost: 9100,
+    imageUrl: './assets/avatars/avatar_67.svg',
+    accentHex: '#fb923c',
+  },
+  {
+    id: 'vec_indigo_synth',
+    name: 'Indigo Synth',
+    tagline: 'Platinum Android · Violet Shield Visor',
+    rarity: 'epic',
+    cost: 9600,
+    imageUrl: './assets/avatars/avatar_68.svg',
+    accentHex: '#818cf8',
+  },
+  {
+    id: 'vec_emerald_ronin',
+    name: 'Emerald Ronin',
+    tagline: 'Jade War Kabuto · Razor Slit Visor',
+    rarity: 'legendary',
+    cost: 14200,
+    imageUrl: './assets/avatars/avatar_69.svg',
+    accentHex: '#34d399',
+  },
+  {
+    id: 'vec_blood_fenrir',
+    name: 'Blood Fenrir',
+    tagline: 'Stealth Wolf Helm · Crimson Hawk Lens',
+    rarity: 'legendary',
+    cost: 15800,
+    imageUrl: './assets/avatars/avatar_70.svg',
+    accentHex: '#ef4444',
+  },
+  {
+    id: 'vec_azure_kitsune',
+    name: 'Azure Kitsune',
+    tagline: 'Sapphire Fox Mask · Twin Blue Optics',
+    rarity: 'legendary',
+    cost: 17400,
+    imageUrl: './assets/avatars/avatar_71.svg',
+    accentHex: '#38bdf8',
+  },
+  {
+    id: 'vec_magenta_king',
+    name: 'Magenta King',
+    tagline: 'Obsidian Crown · Orchid Chevron Bar',
+    rarity: 'legendary',
+    cost: 18900,
+    imageUrl: './assets/avatars/avatar_72.svg',
+    accentHex: '#d946ef',
+  },
+  {
+    id: 'vec_mint_pilot',
+    name: 'Mint Velocity',
+    tagline: 'Dark Aero Canopy · Teal Prism Core',
+    rarity: 'legendary',
+    cost: 20400,
+    imageUrl: './assets/avatars/avatar_73.svg',
+    accentHex: '#5eead4',
+  },
+  {
+    id: 'vec_amethyst_wraith',
+    name: 'Amethyst Wraith',
+    tagline: 'Void Silk Hood · Purple Hawk Visor',
+    rarity: 'legendary',
+    cost: 22100,
+    imageUrl: './assets/avatars/avatar_74.svg',
+    accentHex: '#c084fc',
+  },
+  {
+    id: 'vec_solar_warden',
+    name: 'Solar Warden',
+    tagline: 'Iron Recon Shell · Gold Shield Lens',
+    rarity: 'legendary',
+    cost: 23800,
+    imageUrl: './assets/avatars/avatar_75.svg',
+    accentHex: '#fbbf24',
+  },
+  {
+    id: 'vec_glacier_ai',
+    name: 'Glacier AI',
+    tagline: 'Frost Ceramic Bot · Tri-Cryo Optics',
+    rarity: 'legendary',
+    cost: 25600,
+    imageUrl: './assets/avatars/avatar_76.svg',
+    accentHex: '#7dd3fc',
+  },
+  {
+    id: 'vec_sakura_samurai',
+    name: 'Sakura Samurai',
+    tagline: 'Carbon Kabuto · Rose Neon Chevron',
+    rarity: 'legendary',
+    cost: 27400,
+    imageUrl: './assets/avatars/avatar_77.svg',
+    accentHex: '#f472b6',
+  },
+  {
+    id: 'vec_viper_wolf',
+    name: 'Viper Wolf',
+    tagline: 'Graphite Wolf Rig · Venom Delta Scan',
+    rarity: 'legendary',
+    cost: 28900,
+    imageUrl: './assets/avatars/avatar_78.svg',
+    accentHex: '#4ade80',
+  },
+  {
+    id: 'vec_sunburst_fox',
+    name: 'Sunburst Fox',
+    tagline: 'Gilded Kitsune · Radiant Prism Eyes',
+    rarity: 'mythic',
+    cost: 33500,
+    imageUrl: './assets/avatars/avatar_79.svg',
+    accentHex: '#fde047',
+  },
+  {
+    id: 'vec_ocean_monarch',
+    name: 'Ocean Monarch',
+    tagline: 'Cerulean Crown · Cyan Hawk Visor',
+    rarity: 'mythic',
+    cost: 36800,
+    imageUrl: './assets/avatars/avatar_80.svg',
+    accentHex: '#22d3ee',
+  },
+  {
+    id: 'vec_rose_ace',
+    name: 'Rose Interceptor',
+    tagline: 'Stealth Crimson Aero · Blade Visor',
+    rarity: 'mythic',
+    cost: 39200,
+    imageUrl: './assets/avatars/avatar_81.svg',
+    accentHex: '#fb7185',
+  },
+  {
+    id: 'vec_nebula_hood',
+    name: 'Nebula Phantom',
+    tagline: 'Cosmic Cloak · Starlight Twin Optics',
+    rarity: 'mythic',
+    cost: 41800,
+    imageUrl: './assets/avatars/avatar_82.svg',
+    accentHex: '#a5b4fc',
+  },
+  {
+    id: 'vec_cyan_apex',
+    name: 'Cyan Tactician',
+    tagline: 'Heavy Gunmetal Rig · Prism Matrix',
+    rarity: 'mythic',
+    cost: 44500,
+    imageUrl: './assets/avatars/avatar_83.svg',
+    accentHex: '#67e8f9',
+  },
+  {
+    id: 'vec_copper_mech',
+    name: 'Copper Titan',
+    tagline: 'Titanium Android · Ember Hawk Lens',
+    rarity: 'mythic',
+    cost: 47200,
+    imageUrl: './assets/avatars/avatar_84.svg',
+    accentHex: '#fdba74',
+  },
+  {
+    id: 'vec_cosmic_kabuto',
+    name: 'Cosmic Shogun',
+    tagline: 'Nebula Crest Helm · Dual Prism Core',
+    rarity: 'mythic',
+    cost: 50500,
+    imageUrl: './assets/avatars/avatar_85.svg',
+    accentHex: '#e879f9',
+  },
+  {
+    id: 'vec_quartz_wolf',
+    name: 'Quartz Alpha',
+    tagline: 'Pearl Wolf Shell · Solar Slit Visor',
+    rarity: 'mythic',
+    cost: 53800,
+    imageUrl: './assets/avatars/avatar_86.svg',
+    accentHex: '#facc15',
+  },
+  {
+    id: 'vec_jade_spirit',
+    name: 'Jade Spirit',
+    tagline: 'Imperial Mint Fox · Emerald Chevron',
+    rarity: 'mythic',
+    cost: 56900,
+    imageUrl: './assets/avatars/avatar_87.svg',
+    accentHex: '#10b981',
+  },
+  {
+    id: 'vec_crimson_emperor',
+    name: 'Crimson Emperor',
+    tagline: 'Obsidian War Crown · Twin Gold Optics',
+    rarity: 'mythic',
+    cost: 60500,
+    imageUrl: './assets/avatars/avatar_88.svg',
+    accentHex: '#facc15',
+  },
+  {
+    id: 'vec_aurora_racer',
+    name: 'Aurora Racer',
+    tagline: 'Pearl Supersonic · Prism Sky Visor',
+    rarity: 'mythic',
+    cost: 65000,
+    imageUrl: './assets/avatars/avatar_89.svg',
+    accentHex: '#38bdf8',
+  },
+  {
+    id: 'vec_astral_omega',
+    name: 'Astral Sovereign',
+    tagline: 'Zenith Crown Deity · Eternal Prism Core',
+    rarity: 'mythic',
+    cost: 72000,
+    imageUrl: './assets/avatars/avatar_90.svg',
+    accentHex: '#fde047',
+  },
 ];
 
 /**
- * 46 Professional Bespoke Vector Avatar Frames (Series I + II + III)
+ * 90 Professional Bespoke Vector Avatar Frames (Series I–VI)
  */
 export const AVATAR_FRAMES: AvatarFrameConfig[] = [
   {
@@ -1056,6 +1499,96 @@ export const AVATAR_FRAMES: AvatarFrameConfig[] = [
     glowRgba: 'rgba(239, 68, 68, 0.64)',
     motif: 'crimson_sovereign',
   },
+  // --- SERIES IV: APEX 50 COMPLETION FRAMES ---
+  {
+    id: 'frame_phoenix_wings',
+    name: 'Phoenix Wings',
+    tagline: 'Blazing Ember Pinions · Forged Copper Crest',
+    rarity: 'legendary',
+    cost: 22500,
+    primaryHex: '#f97316',
+    secondaryHex: '#7c2d12',
+    accentHex: '#fde047',
+    glowRgba: 'rgba(249, 115, 22, 0.62)',
+    motif: 'phoenix_wings',
+  },
+  {
+    id: 'frame_glacier_spire',
+    name: 'Glacier Spire',
+    tagline: 'Frost Crystal Shards · Cryo Platinum Edge',
+    rarity: 'legendary',
+    cost: 25000,
+    primaryHex: '#7dd3fc',
+    secondaryHex: '#0c4a6e',
+    accentHex: '#f0f9ff',
+    glowRgba: 'rgba(125, 211, 252, 0.64)',
+    motif: 'glacier_spire',
+  },
+  {
+    id: 'frame_viper_mandibles',
+    name: 'Viper Mandibles',
+    tagline: 'Stealth Emerald Fangs · Night-Spec Guard',
+    rarity: 'mythic',
+    cost: 37500,
+    primaryHex: '#10b981',
+    secondaryHex: '#022c22',
+    accentHex: '#6ee7b7',
+    glowRgba: 'rgba(16, 185, 129, 0.66)',
+    motif: 'viper_mandibles',
+  },
+  {
+    id: 'frame_omega_crown',
+    name: 'Omega Crown',
+    tagline: 'Supreme 24K Monarch · Cyan Prism Diadem',
+    rarity: 'mythic',
+    cost: 54000,
+    primaryHex: '#fde047',
+    secondaryHex: '#1e1b4b',
+    accentHex: '#22d3ee',
+    glowRgba: 'rgba(253, 224, 71, 0.72)',
+    motif: 'omega_crown',
+  },
+  // --- SERIES V & VI: 40 NEW BESPOKE VECTOR FRAMES (51..90) ---
+  { id: 'frame_shinobi_blades', name: 'Shinobi Blades', tagline: 'Twin Carbon Kunai · Crimson Edge', rarity: 'legendary', cost: 23000, primaryHex: '#f43f5e', secondaryHex: '#4c0519', accentHex: '#fda4af', glowRgba: 'rgba(244,63,94,0.62)', motif: 'shinobi_blades' },
+  { id: 'frame_valkyrie_halo', name: 'Valkyrie Halo', tagline: 'Pearl Flight Ring · Cyan Plumes', rarity: 'legendary', cost: 25500, primaryHex: '#22d3ee', secondaryHex: '#0c4a6e', accentHex: '#e0f2fe', glowRgba: 'rgba(34,211,238,0.62)', motif: 'valkyrie_halo' },
+  { id: 'frame_bronze_bastion', name: 'Bronze Bastion', tagline: 'Forged War Plates · Amber Core', rarity: 'legendary', cost: 27800, primaryHex: '#f59e0b', secondaryHex: '#78350f', accentHex: '#fde68a', glowRgba: 'rgba(245,158,11,0.6)', motif: 'bronze_bastion' },
+  { id: 'frame_void_thorns', name: 'Void Thorns', tagline: 'Rift Plasma Spires · Violet Edge', rarity: 'mythic', cost: 43500, primaryHex: '#a855f7', secondaryHex: '#3b0764', accentHex: '#f0abfc', glowRgba: 'rgba(168,85,247,0.68)', motif: 'void_thorns' },
+  { id: 'frame_wolf_fangs', name: 'Wolf Fangs', tagline: 'Titanium Jaw Guard · Ice Optics', rarity: 'mythic', cost: 48000, primaryHex: '#38bdf8', secondaryHex: '#0f172a', accentHex: '#e0f2fe', glowRgba: 'rgba(56,189,248,0.66)', motif: 'wolf_fangs' },
+  { id: 'frame_prism_diadem', name: 'Prism Diadem', tagline: 'Ceramic Gold Halo · Diamond Cut', rarity: 'mythic', cost: 60000, primaryHex: '#67e8f9', secondaryHex: '#a16207', accentHex: '#fef08a', glowRgba: 'rgba(103,232,249,0.74)', motif: 'prism_diadem' },
+  { id: 'frame_pulse_wings', name: 'Pulse Wings', tagline: 'Aero Fin Sweeps · Cyan Arc', rarity: 'rare', cost: 3200, primaryHex: '#22d3ee', secondaryHex: '#155e75', accentHex: '#a5f3fc', glowRgba: 'rgba(34,211,238,0.52)', motif: 'pulse_wings' },
+  { id: 'frame_ruby_slits', name: 'Ruby Slits', tagline: 'Laser Cut Bezel · Scarlet Beam', rarity: 'rare', cost: 3450, primaryHex: '#f43f5e', secondaryHex: '#881337', accentHex: '#fecdd3', glowRgba: 'rgba(244,63,94,0.54)', motif: 'ruby_slits' },
+  { id: 'frame_emerald_optics', name: 'Emerald Optics', tagline: 'Recon Tri-Dots · Mint Trim', rarity: 'rare', cost: 3750, primaryHex: '#10b981', secondaryHex: '#064e3b', accentHex: '#6ee7b7', glowRgba: 'rgba(16,185,129,0.52)', motif: 'emerald_optics' },
+  { id: 'frame_cobalt_synapse', name: 'Cobalt Synapse', tagline: 'Neural Link Nodes · Sapphire Arc', rarity: 'rare', cost: 4000, primaryHex: '#60a5fa', secondaryHex: '#1e3a8a', accentHex: '#dbeafe', glowRgba: 'rgba(96,165,250,0.54)', motif: 'cobalt_synapse' },
+  { id: 'frame_shogun_horns', name: 'Shogun Horns', tagline: 'Gilded Crescent Crest · Iron Guard', rarity: 'epic', cost: 6100, primaryHex: '#f59e0b', secondaryHex: '#7f1d1d', accentHex: '#fde047', glowRgba: 'rgba(245,158,11,0.58)', motif: 'shogun_horns' },
+  { id: 'frame_cryo_howl', name: 'Cryo Howl', tagline: 'Glacier Fang Bezel · Frost Sheen', rarity: 'epic', cost: 6500, primaryHex: '#38bdf8', secondaryHex: '#0c4a6e', accentHex: '#f0f9ff', glowRgba: 'rgba(56,189,248,0.58)', motif: 'cryo_howl' },
+  { id: 'frame_kitsune_ears', name: 'Kitsune Ears', tagline: 'Fox Crest Tips · Orchid Pulse', rarity: 'epic', cost: 6950, primaryHex: '#e879f9', secondaryHex: '#6b21a8', accentHex: '#fae8ff', glowRgba: 'rgba(232,121,249,0.58)', motif: 'kitsune_ears' },
+  { id: 'frame_gold_monolith', name: 'Gold Monolith', tagline: 'Stepped Royal Slabs · 24K Edge', rarity: 'epic', cost: 7450, primaryHex: '#facc15', secondaryHex: '#1e1b4b', accentHex: '#fef08a', glowRgba: 'rgba(250,204,21,0.58)', motif: 'gold_monolith' },
+  { id: 'frame_aero_fins', name: 'Aero Fins', tagline: 'Twin Stabilizers · Titanium Trim', rarity: 'epic', cost: 7900, primaryHex: '#06b6d4', secondaryHex: '#334155', accentHex: '#cffafe', glowRgba: 'rgba(6,182,212,0.55)', motif: 'aero_fins' },
+  { id: 'frame_jade_recon', name: 'Jade Tactical', tagline: 'Corner Brackets · Teal Signals', rarity: 'epic', cost: 8350, primaryHex: '#2dd4bf', secondaryHex: '#115e59', accentHex: '#ccfbf1', glowRgba: 'rgba(45,212,191,0.55)', motif: 'jade_recon' },
+  { id: 'frame_ember_plate', name: 'Ember Plate', tagline: 'Forged Rivet Rail · Orange Spark', rarity: 'epic', cost: 8750, primaryHex: '#fb923c', secondaryHex: '#7c2d12', accentHex: '#ffedd5', glowRgba: 'rgba(251,146,60,0.56)', motif: 'ember_plate' },
+  { id: 'frame_indigo_ring', name: 'Indigo Ring', tagline: 'Dual Gyro Arcs · Platinum Glow', rarity: 'epic', cost: 9250, primaryHex: '#818cf8', secondaryHex: '#312e81', accentHex: '#e0e7ff', glowRgba: 'rgba(129,140,248,0.58)', motif: 'indigo_ring' },
+  { id: 'frame_ronin_edge', name: 'Ronin Edge', tagline: 'Crossed Jade Blades · Shadow Steel', rarity: 'legendary', cost: 13800, primaryHex: '#34d399', secondaryHex: '#022c22', accentHex: '#a7f3d0', glowRgba: 'rgba(52,211,153,0.6)', motif: 'ronin_edge' },
+  { id: 'frame_scarlet_howl', name: 'Scarlet Howl', tagline: 'Crimson Wolf Guard · Iron Spikes', rarity: 'legendary', cost: 15200, primaryHex: '#ef4444', secondaryHex: '#450a0a', accentHex: '#fca5a5', glowRgba: 'rgba(239,68,68,0.62)', motif: 'scarlet_howl' },
+  { id: 'frame_azure_kitsune', name: 'Azure Kitsune', tagline: 'Sapphire Ears · Twin Starlight', rarity: 'legendary', cost: 16800, primaryHex: '#38bdf8', secondaryHex: '#1d4ed8', accentHex: '#e0f2fe', glowRgba: 'rgba(56,189,248,0.62)', motif: 'azure_kitsune' },
+  { id: 'frame_orchid_crown', name: 'Orchid Crown', tagline: 'Royal Amethyst Spires · Neon Core', rarity: 'legendary', cost: 18400, primaryHex: '#d946ef', secondaryHex: '#581c87', accentHex: '#f5d0fe', glowRgba: 'rgba(217,70,239,0.64)', motif: 'orchid_crown' },
+  { id: 'frame_teal_vector', name: 'Teal Vector', tagline: 'Precision Speed Vanes · Mint Beam', rarity: 'legendary', cost: 19900, primaryHex: '#5eead4', secondaryHex: '#0f766e', accentHex: '#f0fdfa', glowRgba: 'rgba(94,234,212,0.6)', motif: 'teal_vector' },
+  { id: 'frame_amethyst_cowl', name: 'Amethyst Cowl', tagline: 'Void Winged Frame · Violet Aura', rarity: 'legendary', cost: 21400, primaryHex: '#c084fc', secondaryHex: '#2e1065', accentHex: '#f3e8ff', glowRgba: 'rgba(192,132,252,0.64)', motif: 'amethyst_cowl' },
+  { id: 'frame_solar_guard', name: 'Solar Guard', tagline: 'Gilded Shield Bevel · Sun Core', rarity: 'legendary', cost: 23200, primaryHex: '#fbbf24', secondaryHex: '#78350f', accentHex: '#fef3c7', glowRgba: 'rgba(251,191,36,0.62)', motif: 'solar_guard' },
+  { id: 'frame_ice_synapse', name: 'Ice Synapse', tagline: 'Cryo Circuit Ring · White Prism', rarity: 'legendary', cost: 24900, primaryHex: '#7dd3fc', secondaryHex: '#0369a1', accentHex: '#ffffff', glowRgba: 'rgba(125,211,252,0.65)', motif: 'ice_synapse' },
+  { id: 'frame_sakura_blade', name: 'Sakura Blade', tagline: 'Blossom Steel Crest · Pink Edge', rarity: 'legendary', cost: 26600, primaryHex: '#f472b6', secondaryHex: '#831843', accentHex: '#fce7f3', glowRgba: 'rgba(244,114,182,0.64)', motif: 'sakura_blade' },
+  { id: 'frame_forest_fang', name: 'Forest Fang', tagline: 'Neon Predator Guard · Lime Bolts', rarity: 'legendary', cost: 28200, primaryHex: '#4ade80', secondaryHex: '#14532d', accentHex: '#dcfce7', glowRgba: 'rgba(74,222,128,0.62)', motif: 'forest_fang' },
+  { id: 'frame_sunburst_ears', name: 'Sunburst Fox', tagline: 'Radiant Gold Pinions · Solar Tip', rarity: 'mythic', cost: 32800, primaryHex: '#fde047', secondaryHex: '#b45309', accentHex: '#ffffff', glowRgba: 'rgba(253,224,71,0.68)', motif: 'sunburst_ears' },
+  { id: 'frame_ocean_diadem', name: 'Ocean Diadem', tagline: 'Cerulean Monarch · Aqua Diamonds', rarity: 'mythic', cost: 35900, primaryHex: '#22d3ee', secondaryHex: '#0c4a6e', accentHex: '#fef08a', glowRgba: 'rgba(34,211,238,0.68)', motif: 'ocean_diadem' },
+  { id: 'frame_rose_interceptor', name: 'Rose Interceptor', tagline: 'Supersonic Wings · Neon Coral', rarity: 'mythic', cost: 38600, primaryHex: '#fb7185', secondaryHex: '#881337', accentHex: '#ffe4e6', glowRgba: 'rgba(251,113,133,0.68)', motif: 'rose_interceptor' },
+  { id: 'frame_nebula_hood', name: 'Nebula Halo', tagline: 'Deep Space Arcs · Starlight Gems', rarity: 'mythic', cost: 41200, primaryHex: '#a5b4fc', secondaryHex: '#312e81', accentHex: '#e0e7ff', glowRgba: 'rgba(165,180,252,0.7)', motif: 'nebula_hood' },
+  { id: 'frame_cyan_prism_rig', name: 'Cyan Prism Rig', tagline: 'Faceted Ice Octagon · Aqua Core', rarity: 'mythic', cost: 44000, primaryHex: '#67e8f9', secondaryHex: '#0e7490', accentHex: '#ecfeff', glowRgba: 'rgba(103,232,249,0.7)', motif: 'cyan_prism_rig' },
+  { id: 'frame_copper_android', name: 'Copper Titan', tagline: 'Bronze Circuit Guard · Ember Gem', rarity: 'mythic', cost: 46800, primaryHex: '#fdba74', secondaryHex: '#431407', accentHex: '#ffedd5', glowRgba: 'rgba(253,186,116,0.68)', motif: 'copper_android' },
+  { id: 'frame_cosmic_kabuto', name: 'Cosmic Shogun', tagline: 'Void Crescent Horns · Prism Gold', rarity: 'mythic', cost: 50000, primaryHex: '#e879f9', secondaryHex: '#1e1b4b', accentHex: '#22d3ee', glowRgba: 'rgba(232,121,249,0.72)', motif: 'cosmic_kabuto' },
+  { id: 'frame_quartz_wolf', name: 'Quartz Alpha', tagline: 'Pearl Fang Armor · Solar Crest', rarity: 'mythic', cost: 53000, primaryHex: '#facc15', secondaryHex: '#44403c', accentHex: '#fef9c3', glowRgba: 'rgba(250,204,21,0.7)', motif: 'quartz_wolf' },
+  { id: 'frame_jade_kitsune', name: 'Jade Spirit', tagline: 'Imperial Mint Ears · Emerald Rim', rarity: 'mythic', cost: 56200, primaryHex: '#10b981', secondaryHex: '#064e3b', accentHex: '#d1fae5', glowRgba: 'rgba(16,185,129,0.7)', motif: 'jade_kitsune' },
+  { id: 'frame_crimson_diadem', name: 'Crimson Emperor', tagline: 'Ruby Sovereign Crown · Gold Trim', rarity: 'mythic', cost: 59500, primaryHex: '#f43f5e', secondaryHex: '#450a0a', accentHex: '#fde047', glowRgba: 'rgba(244,63,94,0.72)', motif: 'crimson_diadem' },
+  { id: 'frame_aurora_wings', name: 'Aurora Wings', tagline: 'Skyline Pinions · Dual Neon Arc', rarity: 'mythic', cost: 63500, primaryHex: '#38bdf8', secondaryHex: '#6d28d9', accentHex: '#f0abfc', glowRgba: 'rgba(56,189,248,0.74)', motif: 'aurora_wings' },
+  { id: 'frame_astral_sovereign', name: 'Astral Sovereign', tagline: 'Zenith Grand Crown · Eternal Halo', rarity: 'mythic', cost: 69000, primaryHex: '#fde047', secondaryHex: '#0e7490', accentHex: '#67e8f9', glowRgba: 'rgba(253,224,71,0.76)', motif: 'astral_sovereign' },
 ];
 
 export function getAvatarItemConfig(id: string | undefined): AvatarItemConfig {

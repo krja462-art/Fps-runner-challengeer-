@@ -1707,26 +1707,41 @@ export function getSprintCameraMotion(
 
   // Real human jump arc camera feel:
   // Explosive takeoff chin-lift -> subtle athletic knee-tuck poise at apex -> gravity-weighted landing glance -> aerodynamic dive tuck
+  const onHoverboard = p.alive && p.hoverboardTimer > 0;
   let airPitch = 0;
   let airRoll = 0;
   if (!p.isGrounded) {
     const vyNorm = Math.max(-1, Math.min(1, p.vy / JUMP_VELOCITY));
     const apexMask = 1 - Math.min(1, Math.abs(vyNorm) * 1.35);
-    airPitch = p.isFastFalling
-      ? -0.112
-      : vyNorm > 0
-        ? vyNorm * 0.094
-        : vyNorm * 0.078;
-    airRoll = (p.jumpSide || 1) * (0.044 * apexMask + 0.025 * vyNorm);
+    if (onHoverboard) {
+      // Hoverboard ollie lift-off -> buoyant apex -> nose-down cushion catch -> fast-fall dive tuck
+      airPitch = p.isFastFalling
+        ? -0.145
+        : vyNorm > 0
+          ? vyNorm * 0.118
+          : vyNorm * 0.088;
+      airRoll = (p.jumpSide || 1) * (0.028 * apexMask + 0.018 * vyNorm);
+    } else {
+      airPitch = p.isFastFalling
+        ? -0.112
+        : vyNorm > 0
+          ? vyNorm * 0.094
+          : vyNorm * 0.078;
+      airRoll = (p.jumpSide || 1) * (0.044 * apexMask + 0.025 * vyNorm);
+    }
   }
 
-  // Real professional athletic hip-slide: lean cleanly onto one hip with organic tarmac grit micro-vibration
+  // Hoverboard slide = forward aerodynamic crouch lean; on-foot slide = athletic hip-slide
   const slideDir = p.slideSide || -1;
-  const slidePitch = p.slideBlend * 0.098;
-  const slideRoll = p.slideBlend * slideDir * -0.174;
+  const slidePitch = onHoverboard
+    ? -p.slideBlend * 0.092
+    : p.slideBlend * 0.098;
+  const slideRoll = onHoverboard
+    ? p.slideBlend * slideDir * -0.052
+    : p.slideBlend * slideDir * -0.174;
   const slideRumbleAmp =
     p.alive && p.isGrounded && p.slideBlend > 0.1
-      ? p.slideBlend * (0.95 + Math.min(1, speedRatio) * 0.68)
+      ? p.slideBlend * (onHoverboard ? 0.45 : 0.95 + Math.min(1, speedRatio) * 0.68)
       : 0;
   const slideSkidX =
     slideRumbleAmp > 0
@@ -1746,7 +1761,6 @@ export function getSprintCameraMotion(
       : 0;
 
   // Hoverboard realistic magnetic floating buoyancy + smooth aerodynamic carving bank roll
-  const onHoverboard = p.alive && p.hoverboardTimer > 0;
   const boardFloatY =
     onHoverboard && p.isGrounded
       ? Math.sin(timeSec * 5.2) * 0.032 +
@@ -1761,7 +1775,8 @@ export function getSprintCameraMotion(
   const clampedTakeoff = Math.min(1, Math.max(0, p.jumpTakeoffImpulse));
   const takeoffSpringY =
     clampedTakeoff > 0
-      ? Math.sin(clampedTakeoff * Math.PI) * 0.072 + (1 - clampedTakeoff) * 0.026
+      ? Math.sin(clampedTakeoff * Math.PI) * (onHoverboard ? 0.092 : 0.072) +
+        (1 - clampedTakeoff) * (onHoverboard ? 0.034 : 0.026)
       : 0;
   const slideRecoveryLiftY =
     p.slideRecoveryTimer > 0
@@ -1772,14 +1787,14 @@ export function getSprintCameraMotion(
       ? Math.sin((p.slideRecoveryTimer / 0.28) * Math.PI) * -0.048
       : 0;
 
-  const landingNod = -(p.landingPitchKick || clampedLanding) * 0.105;
+  const landingNod = -(p.landingPitchKick || clampedLanding) * (onHoverboard ? 0.088 : 0.105);
   // Crisp heel-strike head nod + progressive athletic forward sprint lean + nitro aerodynamic tuck
   const sprintHeadNod =
     (Math.sin(p.bobPhase - 0.32) * 0.021 - footPlantStrike * footAsymmetry * 0.0165) * strideAmp;
   const sprintForwardLean = sprinting
     ? -0.0165 * Math.min(1.15, speedRatio) - (p.nitroSpeedBlend || 0) * 0.022
     : onHoverboard
-      ? -0.018 - (p.nitroSpeedBlend || 0) * 0.024
+      ? -0.028 - p.slideBlend * 0.055 - (p.nitroSpeedBlend || 0) * 0.026
       : 0;
   const pitchOffset =
     sprintHeadNod +

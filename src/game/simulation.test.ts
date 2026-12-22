@@ -1362,4 +1362,41 @@ test('desktop arms framing, widescreen FOV, and pointer parallax scale cleanly a
   assert.ok(rightLook.handShiftX < 0, 'hands should subtly counter-shift for depth feel');
 });
 
+test('hoverboard slide leans forward aerodynamically and jump delivers realistic ollie pitch', () => {
+  const world = createRunnerWorld(createDefaultSaveData(), 42);
+  world.player.hoverboardTimer = 20;
+
+  queueSlide(world);
+  for (let i = 0; i < 16; i++) stepRunnerSimulation(world, 1 / 60);
+  const hbSlideCam = getSprintCameraMotion(world.player, 1.0, 0);
+  assert.ok(
+    hbSlideCam.pitchOffset < -0.05,
+    `hoverboard slide should lean forward (negative pitch), got ${hbSlideCam.pitchOffset}`,
+  );
+  assert.ok(
+    Math.abs(hbSlideCam.rollOffset) < 0.09,
+    `hoverboard slide should stay balanced without sideways hip-roll, got ${hbSlideCam.rollOffset}`,
+  );
+
+  // Slide-cancel jump swings cleanly from forward lean into upward lift
+  queueJump(world);
+  for (let i = 0; i < 4; i++) stepRunnerSimulation(world, 1 / 60);
+  const cancelJumpCam = getSprintCameraMotion(world.player, 1.1, 0);
+  assert.ok(
+    cancelJumpCam.pitchOffset > hbSlideCam.pitchOffset + 0.12,
+    `hoverboard jump should swing cleanly from forward slide lean to upward ollie pitch`,
+  );
+
+  // Land cleanly and perform a fresh upright hoverboard jump -> crisp nose-up pitch lift
+  for (let i = 0; i < 90; i++) stepRunnerSimulation(world, 1 / 60);
+  assert.equal(world.player.isGrounded, true);
+  queueJump(world);
+  for (let i = 0; i < 4; i++) stepRunnerSimulation(world, 1 / 60);
+  const freshJumpCam = getSprintCameraMotion(world.player, 1.5, 0);
+  assert.ok(
+    freshJumpCam.pitchOffset > 0.05,
+    `fresh hoverboard jump ascent should pitch upward realistically, got ${freshJumpCam.pitchOffset}`,
+  );
+});
+
 

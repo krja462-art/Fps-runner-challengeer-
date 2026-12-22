@@ -15,32 +15,37 @@ import {
 } from './economy';
 import { computeHighwayStage } from './simulation';
 
-test('computeRunnerAchievements returns 26 tiered badges with accurate unlock thresholds and coin rewards', () => {
+test('computeRunnerAchievements returns 90 tiered badges with accurate unlock thresholds and coin rewards', () => {
   const defaultSave = createDefaultSaveData();
   const base = computeRunnerAchievements(defaultSave);
-  assert.equal(base.length, 26);
+  assert.equal(base.length, 90);
+  assert.equal(new Set(base.map((a) => a.id)).size, 90);
+  assert.equal(new Set(base.map((a) => a.code)).size, 90);
   assert.equal(base.every((a) => !a.unlocked && !a.claimed && a.rewardCoins > 0), true);
 
   const proSave = {
     ...defaultSave,
     bestDistance: 15000,
-    bestTopSpeedKmh: 152,
+    bestTopSpeedKmh: 170,
     coins: 2000,
-    highScore: 55_000,
-    matchesPlayed: 28,
-    matchesWon: 12,
+    highScore: 105_000,
+    matchesPlayed: 105,
+    matchesWon: 28,
     totalDistance: 500_000, // Level 51
-    magnetLevel: 2,
-    multiplierLevel: 2,
-    hoverboardLevel: 2,
+    magnetLevel: 4,
+    multiplierLevel: 4,
+    hoverboardLevel: 4,
+    boardSpeedLevel: 2,
     totalNearMisses: 100,
     totalEventsSurvived: 35,
     bestStuntCombo: 12,
-    totalCoinsCollected: 6000,
+    totalCoinsCollected: 20_000,
     totalObstaclesJumped: 180,
+    unlockedAvatars: Array.from({ length: 42 }, (_, i) => `av_${i}`),
+    unlockedAvatarFrames: Array.from({ length: 42 }, (_, i) => `fr_${i}`),
   };
   const unlocked = computeRunnerAchievements(proSave);
-  assert.equal(unlocked.filter((a) => a.unlocked).length, 26);
+  assert.equal(unlocked.filter((a) => a.unlocked).length, 90);
   assert.equal(unlocked.find((a) => a.id === 'marathon_runner')?.rarity, 'mythic');
   assert.equal(unlocked.find((a) => a.id === 'apex_unstoppable')?.rarity, 'mythic');
   assert.equal(unlocked.find((a) => a.id === 'king_sector')?.rarity, 'platinum');
@@ -50,6 +55,8 @@ test('computeRunnerAchievements returns 26 tiered badges with accurate unlock th
   assert.equal(unlocked.find((a) => a.id === 'highway_centurion')?.code, 'BDG-24');
   assert.equal(unlocked.find((a) => a.id === 'hurdle_jumper')?.code, 'BDG-25');
   assert.equal(unlocked.find((a) => a.id === 'parkour_legend')?.code, 'BDG-26');
+  assert.equal(unlocked.find((a) => a.id === 'omega_grandmaster')?.code, 'BDG-50');
+  assert.equal(unlocked.find((a) => a.id === 'eternal_monarch')?.code, 'BDG-90');
 });
 
 test('getFeaturedAchievements prioritizes highest-rarity unlocked badges first', () => {
@@ -64,7 +71,7 @@ test('getFeaturedAchievements prioritizes highest-rarity unlocked badges first',
   assert.equal(featured.length, 3);
   assert.equal(featured[0].id, 'king_sector');
   assert.equal(featured[1].id, 'coin_collector_3');
-  assert.equal(featured[2].id, 'first_sprint');
+  assert.equal(featured[2].id, 'duel_challenger');
 });
 
 test('recordRunOutcome accumulates nearMisses, eventsSurvived, bestStuntCombo, obstaclesJumped, and daily mission stats', () => {

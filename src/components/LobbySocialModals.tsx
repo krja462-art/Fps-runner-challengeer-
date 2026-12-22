@@ -1,10 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Bell,
   Check,
   Copy,
   Gift,
   Loader2,
+  Send,
   Swords,
   Trash2,
   UserPlus,
@@ -15,11 +16,16 @@ import { lookupPlayerByPlayerId } from '../firebase/squadMatchService';
 import type { DailyLeaderboardRow, LobbyChatMessage } from '../game/community';
 import { formatChatTimestamp } from '../game/community';
 import {
+  DEFAULT_GAME_INVITE_MESSAGE,
   generatePlayerIdFromUid,
+  isFriendCurrentlyOnline,
   isFriendInList,
   isValidPlayerId,
   normalizePlayerId,
+  sanitizeInviteMessage,
   type FriendEntry,
+  type FriendPresenceRecord,
+  type GameInviteRecord,
   type LobbyNotificationItem,
 } from '../game/friends';
 import type { PersistentSaveData } from '../game/types';
@@ -179,25 +185,33 @@ export function NotificationsModal({
 interface FriendsListModalProps {
   save: PersistentSaveData;
   friends: FriendEntry[];
+  presenceByUid?: Record<string, FriendPresenceRecord>;
+  outgoingInvite?: GameInviteRecord | null;
   leaderboardEntries: DailyLeaderboardRow[];
   chatMessages: LobbyChatMessage[];
   selfUid: string;
   inviteBusy: boolean;
   onAddFriend: (entry: Partial<FriendEntry> & { friendName: string }) => void;
   onRemoveFriend: (friendUid: string) => void;
-  onChallengeFriend: (friend: FriendEntry) => void;
+  onSendDirectInvite?: (friend: FriendEntry, message: string) => Promise<void> | void;
+  onCancelDirectInvite?: (inviteId: string) => void;
+  onChallengeFriend?: (friend: FriendEntry) => void;
   onClose: () => void;
 }
 
 export function FriendsListModal({
   save,
   friends,
+  presenceByUid = {},
+  outgoingInvite = null,
   leaderboardEntries,
   chatMessages,
   selfUid,
   inviteBusy,
   onAddFriend,
   onRemoveFriend,
+  onSendDirectInvite,
+  onCancelDirectInvite,
   onChallengeFriend,
   onClose,
 }: FriendsListModalProps) {
@@ -205,6 +219,15 @@ export function FriendsListModal({
   const [searching, setSearching] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const [composingUid, setComposingUid] = useState<string | null>(null);
+  const [inviteMessage, setInviteMessage] = useState(DEFAULT_GAME_INVITE_MESSAGE);
+  const [sendingInviteUid, setSendingInviteUid] = useState<string | null>(null);
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 15_000);
+    return () => window.clearInterval(id);
+  }, []);
 
   const isSignedInReal = Boolean(selfUid && selfUid !== 'local_guest');
   const myPlayerId = isSignedInReal ? generatePlayerIdFromUid(selfUid) : '';
@@ -482,47 +505,181 @@ export function FriendsListModal({
                   live?.avatarSource === 'preset'
                     ? ''
                     : live?.photoUrl || (friend.avatarSource === 'preset' ? '' : friend.photoUrl);
+                const presence = presenceByUid[friend.friendUid];
+                const isOnline = isFriendCurrentlyOnline(presence, nowMs);
+                const isInMatch = isOnline && presence?.status === 'in_match';
+                const isComposing = composingUid === friend.friendUid;
+                const hasPendingInviteToThis =
+                  outgoingInvite?.status === 'pending' && outgoingInvite.toUid === friend.friendUid;
+                const isSendingThis = sendingInviteUid === friend.friendUid;
+                const canInvite = isOnline && isSignedInReal && !inviteBusy && !isSendingThis;
+
+                const handleConfirmSend = async (e: React.FormEvent) => {
+                  e.preventDefault();
+                  if (!canInvite) return;
+                  const cleanMsg = sanitizeInviteMessage(inviteMessage);
+                  setSendingInviteUid(friend.friendUid);
+                  setFeedback(null);
+                  try {
+                    if (onSendDirectInvite) {
+                      await onSendDirectInvite(friend, cleanMsg);
+                      setFeedback({
+                        kind: 'ok',
+                        text: `Direct match invite sent to ${friend.friendName}. Waiting for Accept or Decline.`,
+                      });
+                    } else if (onChallengeFriend) {
+                      onChallengeFriend(friend);
+                    }
+                    setComposingUid(null);
+                    setInviteMessage(DEFAULT_GAME_INVITE_MESSAGE);
+                  } catch (err) {
+                    setFeedback({
+                      kind: 'err',
+                      text: err instanceof Error ? err.message : 'Unable to send invite right now.',
+                    });
+                  } finally {
+                    setSendingInviteUid(null);
+                  }
+                };
 
                 return (
                   <div
                     key={friend.friendUid}
                     data-testid="friend-list-row"
-                    className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[#0a1a33] border border-cyan-400/35"
+                    className={`rounded-xl border transition-colors ${
+                      isOnline
+                        ? 'bg-[#0b1f3b] border-emerald-400/45'
+                        : 'bg-[#0a1a33] border-cyan-400/25'
+                    }`}
                   >
-                    <PlayerAvatarSvg
-                      className="w-11 h-11 rounded-lg shrink-0"
-                      avatarStyle={live?.avatarId || friend.avatarId}
-                      avatarId={resolvedAvatarId}
-                      frameId={resolvedFrameId}
-                      photoUrl={resolvedPhotoUrl}
-                    />
-                    <div className="min-w-0 flex-1 leading-tight">
-                      <p className="text-xs sm:text-sm font-black uppercase tracking-wide text-white truncate">
-                        {friend.friendName}
-                      </p>
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-cyan-200/80 tabular-nums">
-                        LVL {friend.level}
-                        {friend.playerId ? ` · ${friend.playerId}` : ''}
-                      </p>
+                    <div className="flex items-center gap-2.5 px-3 py-2">
+                      <div className="relative shrink-0">
+                        <PlayerAvatarSvg
+                          className="w-11 h-11 rounded-lg shrink-0"
+                          avatarStyle={live?.avatarId || friend.avatarId}
+                          avatarId={resolvedAvatarId}
+                          frameId={resolvedFrameId}
+                          photoUrl={resolvedPhotoUrl}
+                        />
+                        {isOnline && (
+                          <span
+                            data-testid="friend-online-dot"
+                            aria-hidden="true"
+                            className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-[#081326] ${
+                              isInMatch ? 'bg-amber-400' : 'bg-emerald-400'
+                            }`}
+                          />
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1 leading-tight">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <p className="text-xs sm:text-sm font-black uppercase tracking-wide text-white truncate">
+                            {friend.friendName}
+                          </p>
+                          {isOnline && (
+                            <span
+                              data-testid="friend-online-badge"
+                              className={`px-1.5 py-0.5 rounded text-[8px] font-black uppercase tracking-[0.12em] shrink-0 ${
+                                isInMatch
+                                  ? 'bg-amber-400/20 text-amber-200 border border-amber-300/50'
+                                  : 'bg-emerald-400/20 text-emerald-200 border border-emerald-300/55'
+                              }`}
+                            >
+                              {isInMatch ? 'In Match' : 'Online'}
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-cyan-200/80 tabular-nums mt-0.5">
+                          LVL {friend.level}
+                          {friend.playerId ? ` · ${friend.playerId}` : ''}
+                        </p>
+                      </div>
+                      {hasPendingInviteToThis && outgoingInvite && onCancelDirectInvite ? (
+                        <button
+                          type="button"
+                          data-testid="friend-cancel-invite-btn"
+                          onClick={() => onCancelDirectInvite(outgoingInvite.inviteId)}
+                          className="px-2.5 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/60 text-rose-100 text-[10px] font-black uppercase tracking-wider whitespace-nowrap cursor-pointer shrink-0"
+                        >
+                          Cancel Invite
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          data-testid="friend-challenge-btn"
+                          disabled={!canInvite}
+                          title={
+                            isOnline
+                              ? 'Send a direct 1v1 match invite card'
+                              : 'Friend must be online to invite'
+                          }
+                          onClick={() => {
+                            if (!canInvite) return;
+                            if (isComposing) {
+                              setComposingUid(null);
+                            } else {
+                              setComposingUid(friend.friendUid);
+                              setInviteMessage(DEFAULT_GAME_INVITE_MESSAGE);
+                            }
+                          }}
+                          className={`px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-transform ${
+                            canInvite
+                              ? 'bg-gradient-to-r from-cyan-400 to-amber-300 hover:from-cyan-300 hover:to-amber-200 text-slate-950 cursor-pointer active:scale-95'
+                              : 'bg-slate-800/70 border border-slate-600/40 text-slate-400 opacity-50 cursor-not-allowed'
+                          }`}
+                        >
+                          <Swords className="w-3.5 h-3.5 shrink-0" />
+                          <span>Invite to Play</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        aria-label={`Remove ${friend.friendName}`}
+                        onClick={() => onRemoveFriend(friend.friendUid)}
+                        className="w-8 h-8 rounded-lg bg-white/5 hover:bg-rose-500/25 border border-white/15 hover:border-rose-400/60 text-slate-400 hover:text-rose-200 flex items-center justify-center cursor-pointer shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      data-testid="friend-challenge-btn"
-                      disabled={inviteBusy}
-                      onClick={() => onChallengeFriend(friend)}
-                      className="px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-cyan-400 to-amber-300 hover:from-cyan-300 hover:to-amber-200 disabled:opacity-50 text-slate-950 text-[10px] font-black uppercase tracking-wider inline-flex items-center gap-1 whitespace-nowrap cursor-pointer shrink-0 active:scale-95 transition-transform"
-                    >
-                      <Swords className="w-3.5 h-3.5 shrink-0" />
-                      <span>Invite 1v1</span>
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Remove ${friend.friendName}`}
-                      onClick={() => onRemoveFriend(friend.friendUid)}
-                      className="w-8 h-8 rounded-lg bg-white/5 hover:bg-rose-500/25 border border-white/15 hover:border-rose-400/60 text-slate-400 hover:text-rose-200 flex items-center justify-center cursor-pointer shrink-0"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+
+                    {isComposing && isOnline && (
+                      <form
+                        data-testid="friend-invite-composer"
+                        onSubmit={(e) => void handleConfirmSend(e)}
+                        className="px-3 pb-2.5 pt-2 border-t border-cyan-400/20 flex items-center gap-2"
+                      >
+                        <input
+                          type="text"
+                          data-testid="friend-invite-message-input"
+                          value={inviteMessage}
+                          maxLength={80}
+                          onChange={(e) => setInviteMessage(e.target.value)}
+                          placeholder={DEFAULT_GAME_INVITE_MESSAGE}
+                          aria-label="Invite message"
+                          className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[#040c1d] border border-cyan-400/45 focus:border-amber-300 text-[11px] font-semibold text-white placeholder:text-slate-500 focus:outline-none"
+                        />
+                        <button
+                          type="submit"
+                          data-testid="friend-invite-send-btn"
+                          disabled={isSendingThis}
+                          className="px-2.5 py-1.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 disabled:opacity-50 text-slate-950 text-[10px] font-black uppercase tracking-wider inline-flex items-center gap-1 whitespace-nowrap cursor-pointer shrink-0"
+                        >
+                          {isSendingThis ? (
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                          ) : (
+                            <Send className="w-3 h-3" />
+                          )}
+                          <span>Send</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setComposingUid(null)}
+                          className="px-2 py-1.5 rounded-lg bg-white/5 hover:bg-white/15 border border-white/15 text-slate-300 text-[10px] font-bold uppercase tracking-wider cursor-pointer shrink-0"
+                        >
+                          Cancel
+                        </button>
+                      </form>
+                    )}
                   </div>
                 );
               })

@@ -50,7 +50,12 @@ import { LobbyLevelUpOverlay } from './LobbyLevelUpOverlay';
 import { DailyLeaderboardModal, LobbyChatPanel, type ChatChannelTab } from './LobbyCommunityDrawer';
 import { FriendsListModal, NotificationsModal } from './LobbySocialModals';
 import { ProfileModal, SettingsModal, type ProfileTab } from './ProfileSettingsModals';
-import type { FriendEntry, LobbyNotificationItem } from '../game/friends';
+import type {
+  FriendEntry,
+  FriendPresenceRecord,
+  GameInviteRecord,
+  LobbyNotificationItem,
+} from '../game/friends';
 import lobbyMetroBackdropImg from '../assets/images/lobby_metro_backdrop_1796398259719.jpg';
 
 interface TitleScreenProps {
@@ -68,6 +73,8 @@ interface TitleScreenProps {
   weeklyLeaderboardEntries?: DailyLeaderboardRow[];
   weekKey?: string;
   friends?: FriendEntry[];
+  presenceByUid?: Record<string, FriendPresenceRecord>;
+  outgoingInvite?: GameInviteRecord | null;
   notifications?: LobbyNotificationItem[];
   onSignIn: () => void;
   onSignOut: () => void;
@@ -90,6 +97,8 @@ interface TitleScreenProps {
   onCancelHostedRoom: (roomCode: string) => Promise<void> | void;
   onAddFriend?: (entry: Partial<FriendEntry> & { friendName: string }) => void;
   onRemoveFriend?: (friendUid: string) => void;
+  onSendDirectInvite?: (friend: FriendEntry, message: string) => Promise<void> | void;
+  onCancelDirectInvite?: (inviteId: string) => void;
   onChallengeFriend?: (friend: FriendEntry) => void;
   onDismissNotification?: (id: string) => void;
   isFullscreen?: boolean;
@@ -115,6 +124,8 @@ export function TitleScreen({
   weeklyLeaderboardEntries,
   weekKey,
   friends = [],
+  presenceByUid = {},
+  outgoingInvite = null,
   notifications = [],
   onSignIn,
   onSignOut,
@@ -133,6 +144,8 @@ export function TitleScreen({
   onCancelHostedRoom,
   onAddFriend,
   onRemoveFriend,
+  onSendDirectInvite,
+  onCancelDirectInvite,
   onChallengeFriend,
   onDismissNotification,
   isFullscreen = false,
@@ -680,6 +693,20 @@ export function TitleScreen({
                 </button>
               </form>
             )}
+
+            {(chatError || inviteFeedback) && (
+              <div
+                data-testid="lobby-room-feedback"
+                role="status"
+                className={`w-full px-3 py-1.5 rounded-lg border text-[10px] sm:text-[11px] font-bold text-center shadow-lg ${
+                  chatError
+                    ? 'bg-rose-950/90 border-rose-400/65 text-rose-100'
+                    : 'bg-slate-950/90 border-cyan-300/55 text-cyan-100'
+                }`}
+              >
+                {chatError || inviteFeedback}
+              </div>
+            )}
           </div>
 
           <button
@@ -894,15 +921,18 @@ export function TitleScreen({
         <FriendsListModal
           save={save}
           friends={friends}
+          presenceByUid={presenceByUid}
+          outgoingInvite={outgoingInvite}
           leaderboardEntries={leaderboardEntries}
           chatMessages={chatMessages}
           selfUid={authUser?.uid ?? 'local_guest'}
           inviteBusy={inviteBusy}
           onAddFriend={(entry) => onAddFriend?.(entry)}
           onRemoveFriend={(uid) => onRemoveFriend?.(uid)}
+          onSendDirectInvite={onSendDirectInvite}
+          onCancelDirectInvite={onCancelDirectInvite}
           onChallengeFriend={(friend) => {
             onChallengeFriend?.(friend);
-            setActivePanel('chat');
           }}
           onClose={() => setActivePanel(null)}
         />

@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <radialGradient id="bg-av83" cx="50%" cy="38%" r="72%">
+      <stop offset="0%" stop-color="#0891b2"/>
+      <stop offset="52%" stop-color="#0e7490"/>
+      <stop offset="100%" stop-color="#062124"/>
+    </radialGradient>
+    <linearGradient id="arm-av83" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#334155"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <linearGradient id="arm2-av83" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#334155"/>
+    </linearGradient>
+    <linearGradient id="glow-av83" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ecfeff"/>
+      <stop offset="55%" stop-color="#67e8f9"/>
+      <stop offset="100%" stop-color="#0891b2"/>
+    </linearGradient>
+    <filter id="bf-av83" x="-35%" y="-35%" width="170%" height="170%">
+      <feGaussianBlur stdDeviation="3.2" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="256" height="256" fill="url(#bg-av83)"/>
+  <g opacity="0.22" stroke="#67e8f9" stroke-width="1">
+    <line x1="0" y1="64" x2="256" y2="64"/>
+    <line x1="0" y1="128" x2="256" y2="128"/>
+    <line x1="0" y1="192" x2="256" y2="192"/>
+  </g>
+  <g opacity="0.32" fill="#062124">
+    <rect x="8" y="120" width="24" height="140"/>
+    <rect x="36" y="60" width="20" height="164"/>
+    <rect x="196" y="104" width="22" height="156"/>
+    <rect x="224" y="106" width="24" height="136"/>
+  </g>
+  <circle cx="85" cy="57" r="18" fill="#67e8f9" opacity="0.18"/>
+  <circle cx="208" cy="97" r="24" fill="#ecfeff" opacity="0.14"/>
+  <circle cx="128" cy="116" r="88" fill="none" stroke="#67e8f9" stroke-width="1.5" opacity="0.38" stroke-dasharray="14 8"/>
+  <circle cx="128" cy="116" r="76" fill="#67e8f9" opacity="0.12"/>
+  <!-- Shoulders & armored torso -->
+  <path d="M18,256 L34,202 Q62,180 128,178 Q194,180 222,202 L238,256 Z" fill="url(#arm-av83)" stroke="#050b16" stroke-width="3"/>
+  <path d="M24,206 L74,186 L92,256 L18,256 Z M232,206 L182,186 L164,256 L238,256 Z" fill="#0f172a" opacity="0.72"/>
+  <path d="M36,210 L68,196 M220,210 L188,196" stroke="#67e8f9" stroke-width="3.2" stroke-linecap="round" opacity="0.9"/>
+  <path d="M98,184 L128,202 L158,184 L148,256 L108,256 Z" fill="#090f1d" stroke="#0f172a" stroke-width="2"/>
+  <polygon points="128,214 142,228 128,244 114,228" fill="#050b16" stroke="#67e8f9" stroke-width="2"/>
+  <polygon points="128,220 135,228 128,236 121,228" fill="#ecfeff" filter="url(#bf-av83)"/>
+  <!-- Armored neck -->
+  <rect x="106" y="168" width="44" height="28" rx="6" fill="#0b1120" stroke="#050b16" stroke-width="2"/>
+  <line x1="112" y1="178" x2="144" y2="178" stroke="#67e8f9" stroke-width="1.8" opacity="0.55"/>
+  <!-- Helmet & Visor -->
+  
+        <path d="M70,118 L84,60 L110,48 L146,48 L172,60 L186,118 L176,166 L146,190 L110,190 L80,166 Z" fill="url(#arm-av83)" stroke="#050b16" stroke-width="3"/>
+        <rect x="114" y="54" width="28" height="14" rx="3" fill="#0b1220" stroke="#67e8f9" stroke-width="1.4"/>
+        <path d="M62,108 L74,104 L76,144 L64,140 Z M194,108 L182,104 L180,144 L192,140 Z" fill="#0f172a" stroke="#ecfeff" stroke-width="1.4"/>
+        <path d="M96,154 L160,154 L150,184 L128,192 L106,184 Z" fill="#0a101c" stroke="#0f172a" stroke-width="1.5"/>
+        <path d="M114,166 L142,166 M118,174 L138,174" stroke="#67e8f9" stroke-width="1.8" stroke-linecap="round" opacity="0.8"/>
+      
+  
+        <polygon points="86,108 128,96 170,108 158,144 128,154 98,144" fill="#050b16" stroke="#ecfeff" stroke-width="2"/>
+        <polygon points="92,111 128,101 164,111 128,124" fill="#ecfeff" opacity="0.92"/>
+        <polygon points="92,111 128,124 102,140" fill="#67e8f9" opacity="0.88"/>
+        <polygon points="164,111 128,124 154,140" fill="#67e8f9" opacity="0.72"/>
+        <polygon points="102,140 128,124 154,140 128,149" fill="#ecfeff" opacity="0.85"/>
+        <polygon points="128,101 138,124 128,149 118,124" fill="#ffffff" opacity="0.45"/>
+      
+  <!-- Rim lighting -->
+  <path d="M62,200 Q128,176 194,200" fill="none" stroke="#ecfeff" stroke-width="1.5" opacity="0.4"/>
+</svg>

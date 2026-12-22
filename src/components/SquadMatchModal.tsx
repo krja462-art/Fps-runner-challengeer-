@@ -10,6 +10,7 @@ import {
   showCrazyGamesInviteButton,
 } from '../game/crazyGamesService';
 import { sanitizePhotoUrl } from '../game/economy';
+import { formatInviteRoomCountdown } from '../game/inviteRooms';
 import {
   computeRunnerLevel,
   computeTeamSummary,
@@ -33,6 +34,7 @@ interface SquadMatchModalProps {
   difficulty: DifficultyId;
   openRooms?: OpenSquadRoomSummary[];
   hostedPrivateCode?: string | null;
+  hostedRoomCreatedAtMs?: number | null;
   privateBusy?: boolean;
   privateFeedback?: string | null;
   roomError?: string | null;
@@ -127,6 +129,7 @@ export function SquadMatchModal({
   connectingRoom,
   difficulty,
   hostedPrivateCode = null,
+  hostedRoomCreatedAtMs = null,
   privateFeedback = null,
   roomError = null,
   onSelectTeamSlot,
@@ -147,10 +150,25 @@ export function SquadMatchModal({
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedInviteLink, setCopiedInviteLink] = useState(false);
   const [countdownSec, setCountdownSec] = useState(COUNTDOWN_START_SEC);
+  const [roomNowMs, setRoomNowMs] = useState(() => Date.now());
   const launchedRef = useRef(false);
   const prevHasOpponentRef = useRef(hasRealOpponent);
   const launchFnRef = useRef(onLaunchMatch);
   launchFnRef.current = onLaunchMatch;
+
+  useEffect(() => {
+    if (!hostedPrivateCode || !hostedRoomCreatedAtMs) return undefined;
+    setRoomNowMs(Date.now());
+    const timer = window.setInterval(() => {
+      setRoomNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [hostedPrivateCode, hostedRoomCreatedAtMs]);
+
+  const roomExpiryClock =
+    hostedPrivateCode && hostedRoomCreatedAtMs
+      ? formatInviteRoomCountdown(hostedRoomCreatedAtMs, roomNowMs)
+      : '05:00';
 
   // Report multiplayer room joinability via CrazyGames SDK v3 (`updateRoom` + invite button fallback)
   useEffect(() => {
@@ -446,7 +464,13 @@ export function SquadMatchModal({
                 data-testid="matchmaking-top-timer"
                 className="px-3 py-1.5 rounded-xl bg-slate-950/75 backdrop-blur-md border border-cyan-300/65 text-cyan-200 font-black text-xs sm:text-sm tracking-[0.18em] tabular-nums shadow-[0_0_16px_rgba(34,211,238,0.28)]"
               >
-                {hasRealOpponent ? formattedClock : hostedPrivateCode ? 'ROOM' : isVerifiedOnline ? 'LIVE' : 'READY'}
+                {hasRealOpponent
+                  ? formattedClock
+                  : hostedPrivateCode
+                    ? roomExpiryClock
+                    : isVerifiedOnline
+                      ? 'LIVE'
+                      : 'READY'}
               </div>
               <button
                 type="button"
@@ -476,6 +500,12 @@ export function SquadMatchModal({
                 <span className="text-sm sm:text-base font-black tracking-[0.22em] text-white tabular-nums">
                   {hostedPrivateCode}
                 </span>
+                <span
+                  data-testid="room-expiry-countdown"
+                  className="px-1.5 py-0.5 rounded bg-amber-400/20 border border-amber-300/45 text-[10px] font-black text-amber-200 tabular-nums"
+                >
+                  {roomExpiryClock}
+                </span>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
@@ -497,10 +527,11 @@ export function SquadMatchModal({
                 </button>
                 <button
                   type="button"
+                  data-testid="cancel-private-room-btn"
                   onClick={() => onCancelPrivateCode?.(hostedPrivateCode)}
                   className="px-2 py-1 rounded-lg bg-rose-500/25 hover:bg-rose-500/45 border border-rose-400/55 text-rose-100 font-black text-[10px] uppercase cursor-pointer"
                 >
-                  Close
+                  Cancel
                 </button>
               </div>
             </div>
@@ -558,7 +589,7 @@ export function SquadMatchModal({
                   </span>
                   <span className="text-[10px] sm:text-xs font-semibold text-rose-100/80">
                     {hostedPrivateCode
-                      ? 'Share your room code or start a duel now'
+                      ? `Waiting for a real player to join with code · expires in ${roomExpiryClock}`
                       : isVerifiedOnline
                         ? 'Auto-launches when an online player joins'
                         : 'Tap Start 1v1 Duel below'}
@@ -595,6 +626,25 @@ export function SquadMatchModal({
                 START 1V1 · {formattedClock}
               </span>
             </button>
+          ) : hostedPrivateCode ? (
+            <div className="w-full max-w-md grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => handleCopyInviteLink(hostedPrivateCode)}
+                className="py-3 px-3 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-black text-xs sm:text-sm uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer shadow-[0_0_20px_rgba(52,211,153,0.35)]"
+              >
+                {copiedInviteLink ? <Check className="w-4 h-4" /> : <Link2 className="w-4 h-4" />}
+                <span>{copiedInviteLink ? 'Link Copied' : 'Invite Friend'}</span>
+              </button>
+              <button
+                type="button"
+                data-testid="footer-cancel-room-btn"
+                onClick={() => onCancelPrivateCode?.(hostedPrivateCode)}
+                className="py-3 px-3 rounded-xl bg-rose-500/25 hover:bg-rose-500/45 border border-rose-400/65 text-rose-100 font-black text-xs sm:text-sm uppercase tracking-wider cursor-pointer"
+              >
+                Cancel Room
+              </button>
+            </div>
           ) : isVerifiedOnline ? (
             <div className="w-full max-w-md grid grid-cols-2 gap-2.5">
               <button

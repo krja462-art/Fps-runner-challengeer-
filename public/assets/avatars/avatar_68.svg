@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <radialGradient id="bg-av68" cx="50%" cy="38%" r="72%">
+      <stop offset="0%" stop-color="#4f46e5"/>
+      <stop offset="52%" stop-color="#312e81"/>
+      <stop offset="100%" stop-color="#140f2e"/>
+    </radialGradient>
+    <linearGradient id="arm-av68" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#e2e8f0"/>
+      <stop offset="100%" stop-color="#475569"/>
+    </linearGradient>
+    <linearGradient id="arm2-av68" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#475569"/>
+      <stop offset="100%" stop-color="#e2e8f0"/>
+    </linearGradient>
+    <linearGradient id="glow-av68" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#e0e7ff"/>
+      <stop offset="55%" stop-color="#818cf8"/>
+      <stop offset="100%" stop-color="#4f46e5"/>
+    </linearGradient>
+    <filter id="bf-av68" x="-35%" y="-35%" width="170%" height="170%">
+      <feGaussianBlur stdDeviation="3.2" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="256" height="256" fill="url(#bg-av68)"/>
+  <g opacity="0.22" stroke="#818cf8" stroke-width="1">
+    <line x1="0" y1="64" x2="256" y2="64"/>
+    <line x1="0" y1="128" x2="256" y2="128"/>
+    <line x1="0" y1="192" x2="256" y2="192"/>
+  </g>
+  <g opacity="0.32" fill="#140f2e">
+    <rect x="8" y="120" width="24" height="140"/>
+    <rect x="36" y="96" width="20" height="164"/>
+    <rect x="196" y="104" width="22" height="156"/>
+    <rect x="224" y="124" width="24" height="136"/>
+  </g>
+  <circle cx="80" cy="36" r="18" fill="#818cf8" opacity="0.18"/>
+  <circle cx="223" cy="112" r="24" fill="#e0e7ff" opacity="0.14"/>
+  <circle cx="128" cy="116" r="88" fill="none" stroke="#818cf8" stroke-width="1.5" opacity="0.38" stroke-dasharray="14 8"/>
+  <circle cx="128" cy="116" r="76" fill="#818cf8" opacity="0.12"/>
+  <!-- Shoulders & armored torso -->
+  <path d="M18,256 L34,202 Q62,180 128,178 Q194,180 222,202 L238,256 Z" fill="url(#arm-av68)" stroke="#050b16" stroke-width="3"/>
+  <path d="M24,206 L74,186 L92,256 L18,256 Z M232,206 L182,186 L164,256 L238,256 Z" fill="#475569" opacity="0.72"/>
+  <path d="M36,210 L68,196 M220,210 L188,196" stroke="#818cf8" stroke-width="3.2" stroke-linecap="round" opacity="0.9"/>
+  <path d="M98,184 L128,202 L158,184 L148,256 L108,256 Z" fill="#090f1d" stroke="#475569" stroke-width="2"/>
+  <polygon points="128,214 142,228 128,244 114,228" fill="#050b16" stroke="#818cf8" stroke-width="2"/>
+  <polygon points="128,220 135,228 128,236 121,228" fill="#e0e7ff" filter="url(#bf-av68)"/>
+  <!-- Armored neck -->
+  <rect x="106" y="168" width="44" height="28" rx="6" fill="#0b1120" stroke="#050b16" stroke-width="2"/>
+  <line x1="112" y1="178" x2="144" y2="178" stroke="#818cf8" stroke-width="1.8" opacity="0.55"/>
+  <!-- Helmet & Visor -->
+  
+        <path d="M78,120 C76,68 98,48 128,48 C158,48 180,68 178,120 L166,166 C156,184 142,190 128,190 C114,190 100,184 90,166 Z" fill="url(#arm-av68)" stroke="#050b16" stroke-width="3"/>
+        <path d="M128,48 L128,190" stroke="#050b16" stroke-width="1.6" opacity="0.45"/>
+        <circle cx="72" cy="118" r="13" fill="#475569" stroke="#818cf8" stroke-width="2"/>
+        <circle cx="72" cy="118" r="5" fill="#818cf8"/>
+        <circle cx="184" cy="118" r="13" fill="#475569" stroke="#818cf8" stroke-width="2"/>
+        <circle cx="184" cy="118" r="5" fill="#818cf8"/>
+        <path d="M100,72 Q128,60 156,72" fill="none" stroke="#818cf8" stroke-width="2" stroke-linecap="round" opacity="0.85"/>
+        <rect x="116" y="168" width="24" height="5" rx="2.5" fill="#818cf8" opacity="0.85"/>
+      
+  
+        <path d="M84,108 Q128,96 172,108 L166,136 Q128,150 90,136 Z" fill="#050b16" stroke="#818cf8" stroke-width="2"/>
+        <path d="M88,112 Q128,101 168,112 L163,132 Q128,144 93,132 Z" fill="url(#glow-av68)" filter="url(#bf-av68)" opacity="0.92"/>
+        <path d="M96,116 Q128,108 160,116" fill="none" stroke="#e0e7ff" stroke-width="2.8" stroke-linecap="round" opacity="0.95"/>
+        <line x1="100" y1="126" x2="118" y2="122" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" opacity="0.7"/>
+      
+  <!-- Rim lighting -->
+  <path d="M62,200 Q128,176 194,200" fill="none" stroke="#e0e7ff" stroke-width="1.5" opacity="0.4"/>
+</svg>

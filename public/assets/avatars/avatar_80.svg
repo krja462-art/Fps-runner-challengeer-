@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <radialGradient id="bg-av80" cx="50%" cy="38%" r="72%">
+      <stop offset="0%" stop-color="#0284c7"/>
+      <stop offset="52%" stop-color="#0c4a6e"/>
+      <stop offset="100%" stop-color="#041624"/>
+    </radialGradient>
+    <linearGradient id="arm-av80" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#e2e8f0"/>
+      <stop offset="100%" stop-color="#1e3a8a"/>
+    </linearGradient>
+    <linearGradient id="arm2-av80" x1="100%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1e3a8a"/>
+      <stop offset="100%" stop-color="#e2e8f0"/>
+    </linearGradient>
+    <linearGradient id="glow-av80" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fef08a"/>
+      <stop offset="55%" stop-color="#22d3ee"/>
+      <stop offset="100%" stop-color="#0284c7"/>
+    </linearGradient>
+    <filter id="bf-av80" x="-35%" y="-35%" width="170%" height="170%">
+      <feGaussianBlur stdDeviation="3.2" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="256" height="256" fill="url(#bg-av80)"/>
+  <g opacity="0.22" stroke="#22d3ee" stroke-width="1">
+    <line x1="0" y1="64" x2="256" y2="64"/>
+    <line x1="0" y1="128" x2="256" y2="128"/>
+    <line x1="0" y1="192" x2="256" y2="192"/>
+  </g>
+  <g opacity="0.32" fill="#041624">
+    <rect x="8" y="120" width="24" height="140"/>
+    <rect x="36" y="96" width="20" height="164"/>
+    <rect x="196" y="104" width="22" height="156"/>
+    <rect x="224" y="124" width="24" height="136"/>
+  </g>
+  <circle cx="74" cy="44" r="18" fill="#22d3ee" opacity="0.18"/>
+  <circle cx="221" cy="88" r="24" fill="#fef08a" opacity="0.14"/>
+  <circle cx="128" cy="116" r="88" fill="none" stroke="#22d3ee" stroke-width="1.5" opacity="0.38" stroke-dasharray="14 8"/>
+  <circle cx="128" cy="116" r="76" fill="#22d3ee" opacity="0.12"/>
+  <!-- Shoulders & armored torso -->
+  <path d="M18,256 L34,202 Q62,180 128,178 Q194,180 222,202 L238,256 Z" fill="url(#arm-av80)" stroke="#050b16" stroke-width="3"/>
+  <path d="M24,206 L74,186 L92,256 L18,256 Z M232,206 L182,186 L164,256 L238,256 Z" fill="#1e3a8a" opacity="0.72"/>
+  <path d="M36,210 L68,196 M220,210 L188,196" stroke="#22d3ee" stroke-width="3.2" stroke-linecap="round" opacity="0.9"/>
+  <path d="M98,184 L128,202 L158,184 L148,256 L108,256 Z" fill="#090f1d" stroke="#1e3a8a" stroke-width="2"/>
+  <polygon points="128,214 142,228 128,244 114,228" fill="#050b16" stroke="#22d3ee" stroke-width="2"/>
+  <polygon points="128,220 135,228 128,236 121,228" fill="#fef08a" filter="url(#bf-av80)"/>
+  <!-- Armored neck -->
+  <rect x="106" y="168" width="44" height="28" rx="6" fill="#0b1120" stroke="#050b16" stroke-width="2"/>
+  <line x1="112" y1="178" x2="144" y2="178" stroke="#22d3ee" stroke-width="1.8" opacity="0.55"/>
+  <!-- Helmet & Visor -->
+  
+        <polygon points="74,76 66,34 98,58 112,24 128,52 144,24 158,58 190,34 182,76" fill="url(#glow-av80)" stroke="#050b16" stroke-width="2.4" stroke-linejoin="round"/>
+        <path d="M72,118 C72,72 96,54 128,54 C160,54 184,72 184,118 L172,166 C158,186 142,194 128,194 C114,194 98,186 84,166 Z" fill="url(#arm-av80)" stroke="#050b16" stroke-width="3"/>
+        <polygon points="128,38 135,54 128,66 121,54" fill="#fef08a" stroke="#050b16" stroke-width="1.3"/>
+        <path d="M92,158 L128,176 L164,158 L154,186 L128,194 L102,186 Z" fill="#090f1d" stroke="#22d3ee" stroke-width="1.6"/>
+      
+  
+        <path d="M84,104 L128,122 L172,104 L164,132 L128,152 L92,132 Z" fill="#050b16" stroke="#22d3ee" stroke-width="2"/>
+        <path d="M90,111 L128,128 L166,111 L159,129 L128,145 L97,129 Z" fill="url(#glow-av80)" filter="url(#bf-av80)"/>
+        <path d="M96,115 L128,131 L160,115" fill="none" stroke="#fef08a" stroke-width="2.6" stroke-linecap="round"/>
+      
+  <!-- Rim lighting -->
+  <path d="M62,200 Q128,176 194,200" fill="none" stroke="#fef08a" stroke-width="1.5" opacity="0.4"/>
+</svg>

@@ -8,11 +8,11 @@ import {
 } from './squadMatch';
 import type { AvatarSource, AvatarStyle, PersistentSaveData } from './types';
 
-export const INVITE_ROOM_TTL_MS = 180_000; // 3 minutes
+export const INVITE_ROOM_TTL_MS = 300_000; // 5 minutes
 export const INVITE_ROOM_CODE_LENGTH = 6;
 const ROOM_CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 
-export type InviteRoomStatus = 'waiting' | 'ready' | 'started' | 'expired';
+export type InviteRoomStatus = 'waiting' | 'ready' | 'started' | 'expired' | 'cancelled';
 
 export interface InviteRoomRecord {
   roomCode: string;
@@ -37,13 +37,104 @@ export interface InviteRoomRecord {
   updatedAtMs: number;
 }
 
-export type InviteCardUiStatus = 'joinable' | 'host_waiting' | 'match_started' | 'expired';
+export type InviteCardUiStatus =
+  | 'joinable'
+  | 'host_waiting'
+  | 'match_started'
+  | 'expired'
+  | 'cancelled';
 
 export interface InviteCardUiState {
   status: InviteCardUiStatus;
   buttonLabel: string;
   disabled: boolean;
   remainingSec: number;
+}
+
+export type InviteJoinErrorCode =
+  | 'not_found'
+  | 'cancelled'
+  | 'expired'
+  | 'already_joined'
+  | 'full';
+
+export type InviteJoinValidationResult =
+  | { ok: true }
+  | { ok: false; code: InviteJoinErrorCode; message: string };
+
+/**
+ * Pure validation helper returning exact user-facing messages when a player
+ * tries to join a private room by 6-character code.
+ */
+export function validateInviteRoomJoinAttempt(params: {
+  room?: InviteRoomRecord | null;
+  roomCode: string;
+  selfUid: string;
+  nowMs?: number;
+}): InviteJoinValidationResult {
+  const { room, roomCode, selfUid, nowMs = Date.now() } = params;
+  const cleanCode = normalizeRoomCode(roomCode);
+  if (!room) {
+    return {
+      ok: false,
+      code: 'not_found',
+      message: `Room ${cleanCode} not found.`,
+    };
+  }
+  if (room.status === 'cancelled') {
+    return {
+      ok: false,
+      code: 'cancelled',
+      message: 'Room was cancelled.',
+    };
+  }
+  if (room.status === 'expired') {
+    return {
+      ok: false,
+      code: 'expired',
+      message: 'Room has expired.',
+    };
+  }
+  if (
+    (selfUid && room.hostUid === selfUid) ||
+    (selfUid && room.guestUid && room.guestUid === selfUid)
+  ) {
+    return {
+      ok: false,
+      code: 'already_joined',
+      message: 'Room already joined.',
+    };
+  }
+  if (isInviteRoomExpired(room.createdAtMs, nowMs)) {
+    return {
+      ok: false,
+      code: 'expired',
+      message: 'Room has expired.',
+    };
+  }
+  if (
+    room.status !== 'waiting' ||
+    (typeof room.guestUid === 'string' && room.guestUid.trim().length > 0)
+  ) {
+    return {
+      ok: false,
+      code: 'full',
+      message: 'Room is already full.',
+    };
+  }
+  return { ok: true };
+}
+
+/**
+ * Formats remaining private room lifetime as MM:SS (clamped to 00:00..05:00).
+ */
+export function formatInviteRoomCountdown(createdAtMs: number, nowMs = Date.now()): string {
+  if (!Number.isFinite(createdAtMs) || createdAtMs <= 0) return '05:00';
+  const remainingMs = Math.max(0, createdAtMs + INVITE_ROOM_TTL_MS - nowMs);
+  const totalSec = Math.ceil(remainingMs / 1000);
+  const mins = Math.floor(totalSec / 60);
+  const secs = totalSec % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
 
 /**
@@ -109,6 +200,15 @@ export function computeInviteCardUiState(params: {
   nowMs: number;
 }): InviteCardUiState {
   const { room, messageCreatedAtMs, hostUid, selfUid, nowMs } = params;
+
+  if (room?.status === 'cancelled') {
+    return {
+      status: 'cancelled',
+      buttonLabel: 'CANCELLED',
+      disabled: true,
+      remainingSec: 0,
+    };
+  }
 
   if (
     room &&
@@ -250,8 +350,8 @@ export interface ChatInviteMessageLike {
 }
 
 /**
- * Returns true if a chat message is a 1v1 invitation card whose room has expired
- * (either explicitly marked 'expired' or older than INVITE_ROOM_TTL_MS = 3 minutes).
+ * Returns true if a chat message is a 1v1 invitation card whose room has expired or been cancelled
+ * (either explicitly marked 'expired'/'cancelled' or older than INVITE_ROOM_TTL_MS = 5 minutes).
  * Regular non-invite chat messages always return false.
  */
 export function isInviteChatMessageExpired(
@@ -264,7 +364,7 @@ export function isInviteChatMessageExpired(
 
   const room = inviteRoomsByCode[code];
   if (room) {
-    if (room.status === 'expired') return true;
+    if (room.status === 'expired' || room.status === 'cancelled') return true;
     const effectiveCreated = room.createdAtMs || msg.createdAtMs;
     if (isInviteRoomExpired(effectiveCreated, nowMs)) return true;
     return false;

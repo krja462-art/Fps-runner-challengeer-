@@ -18,10 +18,10 @@ import {
   purchaseOrEquipAvatarFrame,
 } from './economy';
 
-test('avatar catalog defines 46 unique professional avatars with valid disk assets and costs', () => {
-  assert.equal(AVATAR_ITEMS.length, 46);
+test('avatar catalog defines 90 unique professional avatars with valid disk assets and costs', () => {
+  assert.equal(AVATAR_ITEMS.length, 90);
   const ids = new Set(AVATAR_ITEMS.map((a) => a.id));
-  assert.equal(ids.size, 46);
+  assert.equal(ids.size, 90);
   assert.equal(AVATAR_ITEMS[0].id, DEFAULT_AVATAR_ID);
   assert.equal(AVATAR_ITEMS[0].cost, 0);
   assert.ok(ids.has(WELCOME_GIFT_AVATAR_ID), 'Welcome gift avatar must exist in catalog');
@@ -29,7 +29,7 @@ test('avatar catalog defines 46 unique professional avatars with valid disk asse
   const publicDir = path.join(process.cwd(), 'public');
   for (const item of AVATAR_ITEMS) {
     assert.ok(item.imageUrl.startsWith('./assets/avatars/avatar_'));
-    assert.ok(item.imageUrl.endsWith('.jpg'));
+    assert.ok(item.imageUrl.endsWith('.jpg') || item.imageUrl.endsWith('.svg'));
     assert.ok(item.name.length > 2);
     assert.ok(item.cost >= 0);
     const absPath = path.join(publicDir, item.imageUrl.replace(/^\//, ''));
@@ -38,12 +38,12 @@ test('avatar catalog defines 46 unique professional avatars with valid disk asse
   assert.equal(getAvatarItemConfig('unknown_id').id, DEFAULT_AVATAR_ID);
 });
 
-test('avatar frame catalog defines 46 unique bespoke vector frames with distinct motifs', () => {
-  assert.equal(AVATAR_FRAMES.length, 46);
+test('avatar frame catalog defines 90 unique bespoke vector frames with distinct motifs', () => {
+  assert.equal(AVATAR_FRAMES.length, 90);
   const ids = new Set(AVATAR_FRAMES.map((f) => f.id));
   const motifs = new Set(AVATAR_FRAMES.map((f) => f.motif));
-  assert.equal(ids.size, 46);
-  assert.equal(motifs.size, 46);
+  assert.equal(ids.size, 90);
+  assert.equal(motifs.size, 90);
   assert.equal(AVATAR_FRAMES[0].id, DEFAULT_AVATAR_FRAME_ID);
   assert.equal(AVATAR_FRAMES[0].cost, 0);
   assert.ok(ids.has(WELCOME_GIFT_FRAME_ID), 'Welcome gift frame must exist in catalog');

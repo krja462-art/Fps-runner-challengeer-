@@ -77,7 +77,7 @@ service cloud.firestore {
     }
 
     function isValidInviteRoomStatus(status) {
-      return status is string && status.size() <= 16 && (status == 'waiting' || status == 'ready' || status == 'started' || status == 'expired');
+      return status is string && status.size() <= 16 && (status == 'waiting' || status == 'ready' || status == 'started' || status == 'expired' || status == 'cancelled');
     }
 
     function isValidWinningTeam(team) {
@@ -566,6 +566,78 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
+    function isValidPresenceStatus(status) {
+      return status is string && status.size() <= 16 && (status == 'online' || status == 'in_match' || status == 'offline');
+    }
+
+    function isValidPresence(data, userId) {
+      return data.keys().hasAll(['uid', 'online', 'status', 'lastSeenAt'])
+        && data.keys().hasOnly(['uid', 'online', 'status', 'lastSeenAt'])
+        && data.uid == userId
+        && data.online is bool
+        && isValidPresenceStatus(data.status)
+        && data.lastSeenAt == request.time;
+    }
+
+    function isValidDirectGameInviteStatus(status) {
+      return status is string
+        && status.size() <= 16
+        && (status == 'pending' || status == 'accepted' || status == 'declined' || status == 'expired' || status == 'cancelled');
+    }
+
+    function isValidDirectGameInvite(data, inviteId) {
+      return data.keys().hasAll([
+          'inviteId',
+          'fromUid',
+          'fromName',
+          'fromLevel',
+          'fromAvatarId',
+          'fromPhotoUrl',
+          'toUid',
+          'toName',
+          'message',
+          'status',
+          'matchId',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'inviteId',
+          'fromUid',
+          'fromName',
+          'fromLevel',
+          'fromAvatarId',
+          'fromPhotoUrl',
+          'fromAvatarSource',
+          'fromEquippedAvatarId',
+          'fromEquippedAvatarFrameId',
+          'toUid',
+          'toName',
+          'message',
+          'status',
+          'matchId',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.inviteId == inviteId
+        && data.fromUid is string && data.fromUid.size() >= 1 && data.fromUid.size() <= 128
+        && data.fromName is string && data.fromName.size() >= 1 && data.fromName.size() <= 24
+        && data.fromLevel is number && data.fromLevel >= 1 && data.fromLevel <= 100
+        && isValidAvatar(data.fromAvatarId)
+        && isValidPhotoUrl(data.fromPhotoUrl)
+        && (!('fromAvatarSource' in data) || isValidAvatarSource(data.fromAvatarSource))
+        && (!('fromEquippedAvatarId' in data) || isValidCatalogId(data.fromEquippedAvatarId))
+        && (!('fromEquippedAvatarFrameId' in data) || isValidCatalogId(data.fromEquippedAvatarFrameId))
+        && data.toUid is string && data.toUid.size() >= 1 && data.toUid.size() <= 128
+        && data.toUid != data.fromUid
+        && data.toName is string && data.toName.size() >= 1 && data.toName.size() <= 24
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 140
+        && isValidDirectGameInviteStatus(data.status)
+        && data.matchId is string && data.matchId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
     match /users/{userId} {
       allow get: if isOwner(userId) && isValidId(userId);
       allow list: if false;
@@ -697,7 +769,7 @@ service cloud.firestore {
       allow get: if isSignedIn() && isValidRoomCode(roomCode);
       allow list: if isSignedIn()
         && request.query.limit <= 30
-        && resource.data.status in ['waiting', 'ready', 'started', 'expired'];
+        && resource.data.status in ['waiting', 'ready', 'started', 'expired', 'cancelled'];
 
       allow create: if isVerifiedUser()
         && isValidRoomCode(roomCode)
@@ -724,6 +796,7 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && existing().status != 'started'
         && existing().status != 'expired'
+        && existing().status != 'cancelled'
         && (
           (
             existing().status == 'waiting'
@@ -756,10 +829,19 @@ service cloud.firestore {
             ])
           )
           || (
+            (existing().status == 'waiting' || existing().status == 'ready')
+            && request.auth.uid == existing().hostUid
+            && incoming().status == 'cancelled'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status',
+              'updatedAt'
+            ])
+          )
+          || (
             existing().status == 'waiting'
             && (
               request.auth.uid == existing().hostUid
-              || request.time > existing().createdAt + duration.value(180, 's')
+              || request.time > existing().createdAt + duration.value(300, 's')
             )
             && incoming().status == 'expired'
             && incoming().diff(existing()).affectedKeys().hasOnly([
@@ -971,6 +1053,89 @@ service cloud.firestore {
           'bestDistance',
           'updatedAt'
         ]);
+
+      allow delete: if false;
+    }
+
+    match /presence/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn() && request.query.limit <= 60;
+
+      allow create: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidPresence(incoming(), userId)
+        && incoming().uid == request.auth.uid;
+
+      allow update: if isVerifiedUser()
+        && isOwner(userId)
+        && isValidId(userId)
+        && isValidPresence(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['online', 'status', 'lastSeenAt']);
+
+      allow delete: if false;
+    }
+
+    match /gameInvites/{inviteId} {
+      allow get: if isSignedIn()
+        && isValidId(inviteId)
+        && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+
+      allow list: if isSignedIn()
+        && request.query.limit <= 30
+        && (resource.data.toUid == request.auth.uid || resource.data.fromUid == request.auth.uid);
+
+      allow create: if isVerifiedUser()
+        && isValidId(inviteId)
+        && isValidDirectGameInvite(incoming(), inviteId)
+        && incoming().fromUid == request.auth.uid
+        && incoming().toUid != request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().matchId == ''
+        && incoming().createdAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(inviteId)
+        && isValidDirectGameInvite(incoming(), inviteId)
+        && incoming().inviteId == existing().inviteId
+        && incoming().fromUid == existing().fromUid
+        && incoming().fromName == existing().fromName
+        && incoming().fromLevel == existing().fromLevel
+        && incoming().fromAvatarId == existing().fromAvatarId
+        && incoming().fromPhotoUrl == existing().fromPhotoUrl
+        && incoming().get('fromAvatarSource', '') == existing().get('fromAvatarSource', '')
+        && incoming().get('fromEquippedAvatarId', '') == existing().get('fromEquippedAvatarId', '')
+        && incoming().get('fromEquippedAvatarFrameId', '') == existing().get('fromEquippedAvatarFrameId', '')
+        && incoming().toUid == existing().toUid
+        && incoming().toName == existing().toName
+        && incoming().message == existing().message
+        && incoming().createdAt == existing().createdAt
+        && existing().status == 'pending'
+        && (
+          (
+            request.auth.uid == existing().toUid
+            && incoming().status == 'accepted'
+            && incoming().matchId.size() >= 1
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'matchId', 'updatedAt'])
+          )
+          || (
+            request.auth.uid == existing().toUid
+            && incoming().status == 'declined'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          || (
+            request.auth.uid == existing().fromUid
+            && incoming().status == 'cancelled'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          || (
+            (request.auth.uid == existing().fromUid || request.auth.uid == existing().toUid)
+            && request.time > existing().createdAt + duration.value(60, 's')
+            && incoming().status == 'expired'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
 
       allow delete: if false;
     }
