@@ -260,10 +260,13 @@ function normalizeAppRootUrl(): void {
   try {
     if (typeof window === 'undefined' || !window.history?.replaceState) return;
     const { pathname, search, hash } = window.location;
-    // Keep dev/test query flags (?autostart=1) intact, but strip broken auth subpaths or /index.html that trigger Capacitor 404s
+    // Keep dev/test query flags (?autostart=1) intact, and preserve hosted subpaths (e.g. CrazyGames HTML5 builds)
     const keepQuery = search && /autostart=1|loading=1/.test(search) ? search : '';
-    if (pathname !== '/' || (search && !keepQuery) || hash) {
-      window.history.replaceState(null, '', `/${keepQuery}`);
+    const nextPath = pathname.startsWith('/__/auth')
+      ? '/'
+      : pathname.replace(/\/index\.html$/, '/') || '/';
+    if (nextPath !== pathname || (search && !keepQuery) || hash) {
+      window.history.replaceState(null, '', `${nextPath}${keepQuery}`);
     }
   } catch {
     // History API optional in restricted WebViews
