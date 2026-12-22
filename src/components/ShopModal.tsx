@@ -399,7 +399,12 @@ export function ShopModal({
                   role="tab"
                   aria-selected={active}
                   data-testid={`shop-tab-${tab.id}`}
-                  onClick={() => setActiveTab(tab.id)}
+                  onClick={() => {
+                    setActiveTab(tab.id);
+                    if (tab.id === 'avatars' && seriesFilter === 'series4') {
+                      setSeriesFilter('all');
+                    }
+                  }}
                   className={`flex items-center justify-center gap-1 sm:gap-1.5 py-2 px-1.5 sm:px-2 rounded-lg text-[11px] sm:text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     active
                       ? 'bg-cyan-500/20 text-white border border-cyan-400/60'
@@ -574,10 +579,14 @@ export function ShopModal({
                     { id: 'series1' as const, label: 'Series I' },
                     { id: 'series2' as const, label: 'Series II' },
                     { id: 'series3' as const, label: 'Series III' },
-                    {
-                      id: 'series4' as const,
-                      label: `Series IV+ (${Math.max(0, showcaseTotalCount - 50)})`,
-                    },
+                    ...(showcaseTotalCount > 50
+                      ? [
+                          {
+                            id: 'series4' as const,
+                            label: `Series IV+ (${showcaseTotalCount - 50})`,
+                          },
+                        ]
+                      : []),
                   ] as const
                 ).map((opt) => (
                   <button

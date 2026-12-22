@@ -4526,12 +4526,16 @@ export class RunnerEngine {
           const hoverBob = p.isGrounded
             ? (Math.sin(timeSec * 6.8) * 0.028 + Math.cos(timeSec * 12.2) * 0.010) * (1 - hbSlide * 0.55)
             : Math.sin(timeSec * 4.5) * 0.014;
-          const boardY = p.y + 0.38 + hoverBob - hbSlide * 0.12 - landBounce - (!p.isGrounded ? 0.08 : 0);
-          // Keep board anchored cleanly below/ahead of the camera so tail thrusters never pop up between the hands
-          const boardZOffset = -1.15 - hbSlide * 0.06 + (!p.isGrounded ? 0.04 : 0);
+          const slideDir = p.slideSide >= 0 ? 1 : -1;
+          const boardY =
+            p.y + 0.38 + hoverBob - hbSlide * 0.14 - landBounce - (!p.isGrounded ? 0.08 : 0);
+          // On slide, tuck board slightly back under the chase camera and carve sideways for a sleek 3rd-person slide silhouette
+          const boardZOffset = -1.15 + hbSlide * 0.36 + (!p.isGrounded ? 0.04 : 0);
           this.hoverboardMesh.position.set(p.x, boardY, p.z + boardZOffset);
-          this.hoverboardMesh.rotation.z = p.cameraRoll * (p.isSliding ? 1.35 : 2.05);
-          this.hoverboardMesh.rotation.y = -p.cameraRoll * 0.48;
+          this.hoverboardMesh.rotation.z =
+            p.cameraRoll * (p.isSliding ? 1.25 : 2.05) - slideDir * 0.18 * hbSlide;
+          this.hoverboardMesh.rotation.y =
+            -p.cameraRoll * 0.48 + slideDir * 0.28 * hbSlide;
           // Nose points along -Z: gentle positive rotation.x lifts nose UP on jump, gentle negative dips nose DOWN on forward slide lean
           const targetBoardPitch = !p.isGrounded
             ? THREE.MathUtils.clamp(
@@ -4541,7 +4545,7 @@ export class RunnerEngine {
               )
             : THREE.MathUtils.lerp(
                 0.035 + Math.sin(timeSec * 6.2) * 0.012 - landBounce * 0.45,
-                -0.048,
+                -0.055,
                 hbSlide,
               );
           this.hoverboardMesh.rotation.x +=
@@ -4712,23 +4716,23 @@ export class RunnerEngine {
             const landBrace = Math.min(1, p.landingImpulse * 1.15);
 
             if (hbSlide > 0.05) {
-              // Forward aerodynamic hoverboard crouch-slide: arms tuck low and sweep forward cutting the wind
-              const windVib = Math.sin(timeSec * 34) * 0.012 * hbSlide;
-              targetLShoulderX = -0.38 * hbSlide + 0.18 * (1 - hbSlide) + p.cameraRoll * 0.42 + windVib;
-              targetRShoulderX = -0.38 * hbSlide + 0.18 * (1 - hbSlide) - p.cameraRoll * 0.42 - windVib;
-              targetLShoulderZ = THREE.MathUtils.lerp(0.48, 0.24, hbSlide) - Math.max(0, -laneCutVec) * 0.16;
-              targetRShoulderZ = THREE.MathUtils.lerp(-0.48, -0.24, hbSlide) + Math.max(0, laneCutVec) * 0.16;
-              targetLForearmX = THREE.MathUtils.lerp(0.38, 0.92, hbSlide);
-              targetRForearmX = THREE.MathUtils.lerp(0.38, 0.92, hbSlide);
-              targetLHandX = -0.18 * hbSlide;
-              targetRHandX = -0.18 * hbSlide;
-              targetLHandY = 0.12 * hbSlide + laneCutVec * 0.16;
-              targetRHandY = -0.12 * hbSlide + laneCutVec * 0.16;
-              targetLHandZ = THREE.MathUtils.lerp(0.46, 0.30, hbSlide);
-              targetRHandZ = THREE.MathUtils.lerp(-0.46, -0.30, hbSlide);
-              targetArmGroupY = -0.06 * hbSlide + windVib * 0.35;
-              targetArmGroupZ = -0.08 - 0.14 * hbSlide;
-              targetArmGroupPitchX = -0.14 * hbSlide;
+              // Third-person hoverboard power-slide: flare arms wide and lower slightly along the sides so the road & carving board stay clean
+              const windVib = Math.sin(timeSec * 34) * 0.010 * hbSlide;
+              targetLShoulderX = -0.18 * hbSlide + 0.18 * (1 - hbSlide) + p.cameraRoll * 0.42 + windVib;
+              targetRShoulderX = -0.18 * hbSlide + 0.18 * (1 - hbSlide) - p.cameraRoll * 0.42 - windVib;
+              targetLShoulderZ = THREE.MathUtils.lerp(0.48, 0.72, hbSlide) - Math.max(0, -laneCutVec) * 0.16;
+              targetRShoulderZ = THREE.MathUtils.lerp(-0.48, -0.72, hbSlide) + Math.max(0, laneCutVec) * 0.16;
+              targetLForearmX = THREE.MathUtils.lerp(0.38, 0.62, hbSlide);
+              targetRForearmX = THREE.MathUtils.lerp(0.38, 0.62, hbSlide);
+              targetLHandX = -0.10 * hbSlide;
+              targetRHandX = -0.10 * hbSlide;
+              targetLHandY = 0.08 * hbSlide + laneCutVec * 0.16;
+              targetRHandY = -0.08 * hbSlide + laneCutVec * 0.16;
+              targetLHandZ = THREE.MathUtils.lerp(0.46, 0.64, hbSlide);
+              targetRHandZ = THREE.MathUtils.lerp(-0.46, -0.64, hbSlide);
+              targetArmGroupY = -0.16 * hbSlide + windVib * 0.3;
+              targetArmGroupZ = -0.08 + 0.18 * hbSlide;
+              targetArmGroupPitchX = -0.10 * hbSlide;
             } else if (!p.isGrounded) {
               // Realistic hoverboard jump: flare arms wide & lift up on ollie launch, steady at apex, drop low to cushion landing
               const velNorm = THREE.MathUtils.clamp(p.vy / 15.2, -1, 1);
@@ -5140,24 +5144,26 @@ export class RunnerEngine {
         this.camSmoothLookY += (targetLookY - this.camSmoothLookY) * lookAlphaY;
         this.camSmoothRoll += (targetRoll - this.camSmoothRoll) * rollAlpha;
 
-        // Professional FPS hoverboard stance camera:
+        // Professional hoverboard stance camera:
         // - Upright: frames glowing deck cleanly at bottom-center
-        // - Slide: rider leans FORWARD & crouches low over the nose of the board with speed-tunnel lookAhead
+        // - Slide: smooth third-person chase pullback, elevated height & subtle carve side offset so the board slides underneath cleanly
         // - Jump: subtle lift-back on ascent so the rising deck stays framed with buoyant realism
         const targetPullback = p.alive && p.hoverboardTimer > 0 ? 1 : 0;
         this.hoverboardCamPullback +=
           (targetPullback - this.hoverboardCamPullback) * (1 - Math.exp(-8.5 * dt));
         const hbSlideCam = this.hoverboardCamPullback * THREE.MathUtils.clamp(p.slideBlend, 0, 1);
         const hbAirCam = this.hoverboardCamPullback * (!p.isGrounded ? 1 : 0);
-        // Subtle forward lean on slide without pulling inside the thruster exhaust; lift & pull slightly back on jump so deck stays cleanly below
+        const hbSlideDir = p.slideSide >= 0 ? 1 : -1;
+        // Pull back & lift smoothly into a third-person slide angle while compensating for PLAYER_EYE_HEIGHT_SLIDE drop
         const boardCamBackZ =
-          this.hoverboardCamPullback * 1.05 -
-          hbSlideCam * 0.20 +
+          this.hoverboardCamPullback * 1.05 +
+          hbSlideCam * 0.92 +
           hbAirCam * 0.32;
         const boardCamLiftY =
           this.hoverboardCamPullback * 0.16 +
-          hbSlideCam * 0.12 +
+          hbSlideCam * 0.86 +
           hbAirCam * 0.26;
+        const boardCamSideX = hbSlideCam * hbSlideDir * 0.26;
 
         // Forward athletic chest-lean pushes camera slightly downrange at high speed for visceral forward rush
         const forwardLeanZ =
@@ -5166,11 +5172,11 @@ export class RunnerEngine {
           boardCamBackZ;
         const lookAheadDist = THREE.MathUtils.lerp(
           24.5 + speedRatio * 9.0,
-          19.0 + speedRatio * 5.0 + hbSlideCam * 3.0,
+          19.0 + speedRatio * 5.0 + hbSlideCam * 4.0,
           this.hoverboardCamPullback,
         );
         this.camera.position.set(
-          p.x + camMotion.offsetX + camMotion.shakeX + impactX + buffetX,
+          p.x + boardCamSideX + camMotion.offsetX + camMotion.shakeX + impactX + buffetX,
           eyeY + boardCamLiftY + camMotion.offsetY + camMotion.shakeY + impactY + buffetY,
           p.z + forwardLeanZ,
         );
@@ -5178,7 +5184,7 @@ export class RunnerEngine {
           this.camSmoothLookX + camMotion.shakeX * 0.45 + impactX * 0.38 + buffetX * 0.36,
           this.camSmoothLookY -
             this.hoverboardCamPullback * 0.54 -
-            hbSlideCam * 0.22 +
+            hbSlideCam * 0.08 +
             hbAirCam * 0.06 +
             camMotion.shakeY * 0.42 +
             impactY * 0.34 +

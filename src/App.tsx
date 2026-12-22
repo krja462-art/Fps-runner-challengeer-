@@ -736,7 +736,7 @@ export default function App() {
       gameStateRef.current = 'gameover';
       setGameState('gameover');
       cgGameplayStop();
-      if (userWon) {
+      if (userWon || fallbackStats.isNewHighScore) {
         cgHappytime();
       }
       scheduleCloudSave(afterSquadSave);
@@ -2213,6 +2213,7 @@ export default function App() {
     const res = claimDailyAdReward(saveRef.current);
     if (res.claimed) {
       updateSave(res.save);
+      cgHappytime();
     }
     return res;
   }, [updateSave]);
@@ -2222,6 +2223,7 @@ export default function App() {
     if (res.claimed) {
       soundEngine.playCoin(3);
       updateSave(res.save);
+      cgHappytime();
     }
     return res.claimed;
   }, [updateSave]);
@@ -2232,6 +2234,7 @@ export default function App() {
       soundEngine.playPowerUp();
       updateSave(res.save);
       applyLiveAvatarFrameSync(res.save);
+      cgHappytime();
     }
     return res.claimed;
   }, [applyLiveAvatarFrameSync, updateSave]);
@@ -2330,6 +2333,7 @@ export default function App() {
       if (res.claimed) {
         soundEngine.playAchievementUnlock('gold');
         updateSave(res.save);
+        cgHappytime();
       }
       return { claimed: res.claimed, rewardCoins: res.rewardCoins };
     },
@@ -2342,6 +2346,7 @@ export default function App() {
       if (res.claimed) {
         soundEngine.playAchievementUnlock(res.achievement?.rarity ?? 'gold');
         updateSave(res.save);
+        cgHappytime();
       }
       return { claimed: res.claimed, rewardCoins: res.rewardCoins };
     },
@@ -3012,6 +3017,7 @@ export default function App() {
           if (newlyUnlocked) {
             announcedAchievementIdsRef.current.add(newlyUnlocked.id);
             soundEngine.playAchievementUnlock(newlyUnlocked.rarity);
+            cgHappytime();
             setRecentAchievement({
               id: newlyUnlocked.id,
               code: newlyUnlocked.code,
