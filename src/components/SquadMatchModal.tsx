@@ -3,6 +3,7 @@ import type { User } from 'firebase/auth';
 import { Check, Copy, Link2, RefreshCw, Wifi, X } from 'lucide-react';
 import matchmakingArenaBgImg from '../assets/images/matchmaking_arena_bg_1797923130603.jpg';
 import type { OpenSquadRoomSummary } from '../firebase/squadMatchService';
+import { isCrazyGamesHosted } from '../game/crazyGamesService';
 import { soundEngine } from '../game/audio';
 import {
   createCrazyGamesInviteLink,
@@ -681,19 +682,21 @@ export function SquadMatchModal({
               >
                 Start 1v1 Duel
               </button>
-              <button
-                type="button"
-                data-testid="matchmaking-google-btn"
-                onClick={() => {
-                  soundEngine.playUiClick();
-                  onSignIn();
-                }}
-                title="Sign in with Google for online PvP"
-                className="px-3.5 py-3 rounded-2xl bg-white/95 hover:bg-white text-slate-950 font-black text-xs uppercase tracking-wider inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 shadow-[0_8px_22px_rgba(0,0,0,0.65)]"
-              >
-                <GoogleMarkSvg className="w-4 h-4 shrink-0" />
-                <span className="hidden sm:inline">PvP Login</span>
-              </button>
+              {!isCrazyGamesHosted() && (
+                <button
+                  type="button"
+                  data-testid="matchmaking-google-btn"
+                  onClick={() => {
+                    soundEngine.playUiClick();
+                    onSignIn();
+                  }}
+                  title="Sign in with Google for online PvP"
+                  className="px-3.5 py-3 rounded-2xl bg-white/95 hover:bg-white text-slate-950 font-black text-xs uppercase tracking-wider inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 shadow-[0_8px_22px_rgba(0,0,0,0.65)]"
+                >
+                  <GoogleMarkSvg className="w-4 h-4 shrink-0" />
+                  <span className="hidden sm:inline">PvP Login</span>
+                </button>
+              )}
             </div>
           )}
 

@@ -19,6 +19,7 @@ import {
   getCrazyGamesSettings,
   hideCrazyGamesInviteButton,
   initializeCrazyGames,
+  isCrazyGamesHosted,
   isCrazyGamesInstantMultiplayer,
   isCrazyGamesSdkReady,
   maybeShowCrazyGamesMidgameAd,
@@ -279,3 +280,25 @@ test('CrazyGames Data Module persists, reads, and removes guest save data safely
   cgDataRemoveItem('rgm_save');
   assert.equal(cgDataGetItem('rgm_save'), null);
 });
+
+test('isCrazyGamesHosted returns true in crazygames environment and false outside', async () => {
+  resetCrazyGamesForTest();
+  setCrazyGamesSdkProviderForTest(() => undefined);
+  assert.equal(isCrazyGamesHosted(), false);
+
+  setCrazyGamesSdkProviderForTest(() => ({
+    environment: 'local',
+    init: async () => {},
+  }));
+  await initializeCrazyGames();
+  assert.equal(isCrazyGamesHosted(), false);
+
+  resetCrazyGamesForTest();
+  setCrazyGamesSdkProviderForTest(() => ({
+    environment: 'crazygames',
+    init: async () => {},
+  }));
+  await initializeCrazyGames();
+  assert.equal(isCrazyGamesHosted(), true);
+});
+

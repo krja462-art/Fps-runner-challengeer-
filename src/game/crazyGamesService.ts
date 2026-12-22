@@ -190,6 +190,26 @@ export function isCrazyGamesAdInFlight(): boolean {
   return adInFlight;
 }
 
+/**
+ * Returns true strictly when running inside CrazyGames (live/QA iframe or game-files host).
+ * Keeps external login options visible on standalone web (Vercel) and Android APK.
+ */
+export function isCrazyGamesHosted(): boolean {
+  if (sdkEnvironment === 'crazygames') return true;
+  if (customSdkProviderForTest) return false;
+  if (typeof window === 'undefined') return false;
+  try {
+    const host = window.location.hostname || '';
+    const ref = typeof document !== 'undefined' ? document.referrer || '' : '';
+    if (/(^|\.)crazygames\.[a-z.]+$/i.test(host)) return true;
+    if (/(^|\.)game-files\.crazygames\.com$/i.test(host)) return true;
+    if (/^https?:\/\/([a-z0-9-]+\.)*crazygames\.[a-z.]+(\/|$)/i.test(ref)) return true;
+  } catch {
+    return false;
+  }
+  return false;
+}
+
 async function waitForCrazyGamesSdk(timeoutMs: number): Promise<CrazyGamesRawSDK | undefined> {
   const existing = getRawSdk();
   if (existing) return existing;

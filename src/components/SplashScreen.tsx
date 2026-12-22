@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import type { RunnerStatsProfile } from '../firebase/squadMatchService';
 import { soundEngine } from '../game/audio';
+import { isCrazyGamesHosted } from '../game/crazyGamesService';
 import { MAX_PLAYER_NAME_LENGTH, sanitizePhotoUrl } from '../game/economy';
 import type { AvatarSource, AvatarStyle, PersistentSaveData } from '../game/types';
 import { AVATAR_PORTRAITS, GoogleMarkSvg, PlayerAvatarSvg } from './GameIcons';
@@ -98,6 +99,7 @@ export function SplashScreen({
 
   const googlePhotoUrl = sanitizePhotoUrl(save.photoUrl || authUser?.photoURL);
   const displayAvatarPhoto = save.avatarSource === 'google' ? googlePhotoUrl : '';
+  const hideExternalLogin = isCrazyGamesHosted();
 
   const t = LOGIN_COPY[lang];
   const winsCount = Math.max(save.matchesWon, runnerProfile?.matchesWon ?? 0);
@@ -356,25 +358,27 @@ export function SplashScreen({
               </button>
             </div>
 
-            {/* Secondary Row: Optional Google Sign-In & More Options */}
+            {/* Secondary Row: Optional Google Sign-In (hidden inside CrazyGames) & More Options */}
             <div className="flex items-center justify-center gap-2.5 w-full">
-              <button
-                type="button"
-                data-testid="splash-google-btn"
-                disabled={signingIn}
-                onClick={(e) => {
-                  e.currentTarget.blur();
-                  onContinueWithGoogle();
-                }}
-                className="flex-1 min-h-[42px] px-3.5 py-2 rounded-lg bg-[#161b26]/92 hover:bg-[#1f2636] active:scale-[0.98] disabled:opacity-60 border border-slate-400/40 hover:border-cyan-300/75 text-[11px] sm:text-xs font-extrabold uppercase tracking-wider text-slate-100 shadow-[0_4px_14px_rgba(0,0,0,0.6)] flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap"
-              >
-                {signingIn ? (
-                  <Loader2 className="w-4 h-4 text-cyan-300 animate-spin shrink-0" />
-                ) : (
-                  <GoogleMarkSvg className="w-4 h-4 shrink-0" />
-                )}
-                <span>{signingIn ? t.connecting : t.googleCta}</span>
-              </button>
+              {!hideExternalLogin && (
+                <button
+                  type="button"
+                  data-testid="splash-google-btn"
+                  disabled={signingIn}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    onContinueWithGoogle();
+                  }}
+                  className="flex-1 min-h-[42px] px-3.5 py-2 rounded-lg bg-[#161b26]/92 hover:bg-[#1f2636] active:scale-[0.98] disabled:opacity-60 border border-slate-400/40 hover:border-cyan-300/75 text-[11px] sm:text-xs font-extrabold uppercase tracking-wider text-slate-100 shadow-[0_4px_14px_rgba(0,0,0,0.6)] flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap"
+                >
+                  {signingIn ? (
+                    <Loader2 className="w-4 h-4 text-cyan-300 animate-spin shrink-0" />
+                  ) : (
+                    <GoogleMarkSvg className="w-4 h-4 shrink-0" />
+                  )}
+                  <span>{signingIn ? t.connecting : t.googleCta}</span>
+                </button>
+              )}
 
               <button
                 type="button"
@@ -384,7 +388,7 @@ export function SplashScreen({
                   e.currentTarget.blur();
                   setModal('more');
                 }}
-                className="min-h-[42px] px-3.5 py-2 rounded-lg bg-[#161b26]/92 hover:bg-[#1f2636] active:scale-[0.98] disabled:opacity-60 border border-slate-400/40 hover:border-cyan-300/75 text-[11px] sm:text-xs font-extrabold uppercase tracking-wider text-slate-100 shadow-[0_4px_14px_rgba(0,0,0,0.6)] transition-all cursor-pointer whitespace-nowrap shrink-0"
+                className={`${hideExternalLogin ? 'w-full' : 'shrink-0'} min-h-[42px] px-3.5 py-2 rounded-lg bg-[#161b26]/92 hover:bg-[#1f2636] active:scale-[0.98] disabled:opacity-60 border border-slate-400/40 hover:border-cyan-300/75 text-[11px] sm:text-xs font-extrabold uppercase tracking-wider text-slate-100 shadow-[0_4px_14px_rgba(0,0,0,0.6)] transition-all cursor-pointer whitespace-nowrap`}
               >
                 {t.moreBtn}
               </button>
@@ -544,13 +548,15 @@ export function SplashScreen({
 
             {modal === 'help' && (
               <div className="flex flex-col gap-2.5 text-xs text-slate-300 leading-relaxed">
+                {!hideExternalLogin && (
+                  <p>
+                    <strong className="text-white">Google Sign-In:</strong> Syncs your online 1v1
+                    duel matches, wins, and profile across sessions.
+                  </p>
+                )}
                 <p>
-                  <strong className="text-white">Google Sign-In:</strong> Syncs your online 1v1
-                  duel matches, wins, and profile across sessions.
-                </p>
-                <p>
-                  <strong className="text-white">Guest Play:</strong> Jump straight into 1v1 cyber
-                  runs immediately with local progress saved on your device.
+                  <strong className="text-white">Instant Play:</strong> Jump straight into 1v1 cyber
+                  runs immediately with progress auto-saved automatically.
                 </p>
                 <p>
                   <strong className="text-white">Controls:</strong> Swipe left, right, up, or down
@@ -568,17 +574,19 @@ export function SplashScreen({
 
             {modal === 'more' && (
               <div className="flex flex-col gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setModal(null);
-                    onContinueWithGoogle();
-                  }}
-                  className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-cyan-50 text-slate-950 font-black uppercase text-xs tracking-wider flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <GoogleMarkSvg className="w-4 h-4" />
-                  <span>Sign In with Google</span>
-                </button>
+                {!hideExternalLogin && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setModal(null);
+                      onContinueWithGoogle();
+                    }}
+                    className="w-full py-2.5 px-4 rounded-xl bg-white hover:bg-cyan-50 text-slate-950 font-black uppercase text-xs tracking-wider flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <GoogleMarkSvg className="w-4 h-4" />
+                    <span>Sign In with Google</span>
+                  </button>
+                )}
 
                 <button
                   type="button"

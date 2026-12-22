@@ -44,6 +44,7 @@ import {
   getNextDailyResetLabel,
   getNextWeeklyResetLabel,
 } from '../game/economy';
+import { isCrazyGamesHosted } from '../game/crazyGamesService';
 import { isFriendInList, type FriendEntry } from '../game/friends';
 import { AVATAR_FRAMES, AVATAR_ITEMS } from '../game/avatarCatalog';
 import { computeLevelProgress } from '../game/squadMatch';
@@ -1004,8 +1005,8 @@ export function LobbyChatPanel({
           )}
         </div>
 
-        {/* Compact Google Live-Sync Bar (only when not signed in) */}
-        {!isVerifiedGoogle && (
+        {/* Compact Google Live-Sync Bar (only when not signed in & outside CrazyGames) */}
+        {!isVerifiedGoogle && !isCrazyGamesHosted() && (
           <div className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-[#0d1c36]/90 border border-amber-400/45 shrink-0">
             <span className="text-[11px] font-semibold text-amber-200 leading-tight truncate">
               Sign in with Google for live cross-player sync.
@@ -2212,7 +2213,7 @@ export function DailyLeaderboardModal({
               >
                 VIEW RANK
               </button>
-              {!authUser?.emailVerified && (
+              {!authUser?.emailVerified && !isCrazyGamesHosted() && (
                 <button
                   type="button"
                   onClick={(e) => {

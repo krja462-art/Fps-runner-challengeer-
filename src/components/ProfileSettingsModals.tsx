@@ -25,6 +25,7 @@ import {
   sanitizePhotoUrl,
   type AchievementRarity,
 } from '../game/economy';
+import { isCrazyGamesHosted } from '../game/crazyGamesService';
 import { generatePlayerIdFromUid } from '../game/friends';
 import { triggerPreviewHaptic } from '../game/haptics';
 import { computeLevelProgress, getRunnerRankTitle } from '../game/squadMatch';
@@ -502,14 +503,16 @@ export function ProfileModal({
                     Save Profile
                   </button>
                   {!authUser ? (
-                    <button
-                      type="button"
-                      onClick={onSignIn}
-                      className="px-3 py-2 rounded-xl bg-white hover:bg-cyan-50 text-slate-950 font-black text-xs uppercase flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <GoogleMarkSvg className="w-3.5 h-3.5" />
-                      <span>Google</span>
-                    </button>
+                    !isCrazyGamesHosted() && (
+                      <button
+                        type="button"
+                        onClick={onSignIn}
+                        className="px-3 py-2 rounded-xl bg-white hover:bg-cyan-50 text-slate-950 font-black text-xs uppercase flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <GoogleMarkSvg className="w-3.5 h-3.5" />
+                        <span>Google</span>
+                      </button>
+                    )
                   ) : (
                     <button
                       type="button"
@@ -1312,9 +1315,9 @@ export function SettingsModal({
                   <span>Privacy Policy &amp; Data Safety</span>
                 </div>
                 <p>
-                  RGM - Runner Ground Mobile stores game progress locally on your device. Optional
-                  Google Sign-In syncs only your runner nickname, avatar choice, and daily distance
-                  leaderboard stats over encrypted HTTPS.
+                  {isCrazyGamesHosted()
+                    ? 'RGM - Runner Ground Mobile stores your game progress with CrazyGames cloud storage and locally on your device. Multiplayer room codes and daily rankings sync over encrypted HTTPS.'
+                    : 'RGM - Runner Ground Mobile stores game progress locally on your device. Optional Google Sign-In syncs only your runner nickname, avatar choice, and daily distance leaderboard stats over encrypted HTTPS.'}
                 </p>
                 <p className="text-slate-400">
                   Permissions used: Internet access (online 1v1 duels &amp; leaderboard) and Vibration
