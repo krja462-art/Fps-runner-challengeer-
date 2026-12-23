@@ -631,6 +631,11 @@ export class RunnerEngine {
   private pointerIdleSec = 99;
   private armSmoothPitchX = 0;
   private armSmoothPosX = 0;
+  private armSmoothPosY = 0;
+  private armSmoothRollZ = 0;
+  private armPrevLaneVel = 0;
+  private armWristImpulseX = 0;
+  private armWristImpulseZ = 0;
 
   private frameId = 0;
   private lastTime = 0;
@@ -734,7 +739,7 @@ export class RunnerEngine {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 0.96;
+    this.renderer.toneMappingExposure = 1.04;
     const baseOptimalDpr = resolveOptimalDpr(
       this.graphicsQuality,
       window.devicePixelRatio || 1,
@@ -777,10 +782,10 @@ export class RunnerEngine {
     this.camera.position.set(0, 2.2, 0);
     this.scene.add(this.camera);
 
-    // Balanced studio PBR environment map (crisp metallic car & architectural glass reflections without washout)
+    // Balanced studio PBR environment map (crisp metallic car, bike, gantry & hand specular reflections)
     const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 0.90;
+    this.scene.environmentIntensity = 1.08;
     pmremGenerator.dispose();
 
     // Warm golden dusk sunlight key light + cool sky / urban ground HemisphereLight fill
@@ -4527,16 +4532,18 @@ export class RunnerEngine {
             ? (Math.sin(timeSec * 6.8) * 0.028 + Math.cos(timeSec * 12.2) * 0.010) * (1 - hbSlide * 0.55)
             : Math.sin(timeSec * 4.5) * 0.014;
           const slideDir = p.slideSide >= 0 ? 1 : -1;
+          const isPortraitHb = this.camera.aspect < 1;
           const boardY =
-            p.y + 0.38 + hoverBob - hbSlide * 0.14 - landBounce - (!p.isGrounded ? 0.08 : 0);
-          // On slide, tuck board slightly back under the chase camera and carve sideways for a sleek 3rd-person slide silhouette
-          const boardZOffset = -1.15 + hbSlide * 0.36 + (!p.isGrounded ? 0.04 : 0);
+            p.y + 0.30 + hoverBob - hbSlide * 0.14 - landBounce - (!p.isGrounded ? 0.07 : 0);
+          // During slide, tuck board cleanly back underneath the player/chase camera so it NEVER obscures the forward road view
+          const boardZOffset =
+            -1.02 + hbSlide * (isPortraitHb ? 1.88 : 1.58) + (!p.isGrounded ? 0.06 : 0);
           this.hoverboardMesh.position.set(p.x, boardY, p.z + boardZOffset);
           this.hoverboardMesh.rotation.z =
-            p.cameraRoll * (p.isSliding ? 1.25 : 2.05) - slideDir * 0.18 * hbSlide;
+            p.cameraRoll * (p.isSliding ? 1.15 : 2.0) - slideDir * 0.16 * hbSlide;
           this.hoverboardMesh.rotation.y =
-            -p.cameraRoll * 0.48 + slideDir * 0.28 * hbSlide;
-          // Nose points along -Z: gentle positive rotation.x lifts nose UP on jump, gentle negative dips nose DOWN on forward slide lean
+            -p.cameraRoll * 0.44 + slideDir * 0.22 * hbSlide;
+          // Nose points along -Z: gentle positive rotation.x lifts nose UP on jump, negative dips nose low into asphalt on slide
           const targetBoardPitch = !p.isGrounded
             ? THREE.MathUtils.clamp(
                 p.vy * 0.012 + takeoffKick * 0.06 - (p.isFastFalling ? 0.10 : 0),
@@ -4544,12 +4551,12 @@ export class RunnerEngine {
                 0.14,
               )
             : THREE.MathUtils.lerp(
-                0.035 + Math.sin(timeSec * 6.2) * 0.012 - landBounce * 0.45,
-                -0.055,
+                0.03 + Math.sin(timeSec * 6.2) * 0.011 - landBounce * 0.45,
+                -0.09,
                 hbSlide,
               );
           this.hoverboardMesh.rotation.x +=
-            (targetBoardPitch - this.hoverboardMesh.rotation.x) * (1 - Math.exp(-15 * dt));
+            (targetBoardPitch - this.hoverboardMesh.rotation.x) * (1 - Math.exp(-16 * dt));
 
           const riderLegRig = this.hoverboardMesh.userData.riderLegRig as
             | {
@@ -4594,9 +4601,9 @@ export class RunnerEngine {
             | THREE.MeshBasicMaterial
             | undefined;
           if (activeAuraRing && activeAuraMat) {
-            const auraScale = 0.98 + boardPulse * 0.09;
+            const auraScale = (0.98 + boardPulse * 0.09) * (1 - hbSlide * 0.22);
             activeAuraRing.scale.set(0.84 * auraScale, 1, 1.56 * auraScale);
-            activeAuraMat.opacity = 0.52 + boardPulse * 0.34;
+            activeAuraMat.opacity = (0.52 + boardPulse * 0.34) * (1 - hbSlide * 0.62);
           }
 
           const groundCushion = this.hoverboardMesh.userData.groundCushion as
@@ -4716,23 +4723,23 @@ export class RunnerEngine {
             const landBrace = Math.min(1, p.landingImpulse * 1.15);
 
             if (hbSlide > 0.05) {
-              // Third-person hoverboard power-slide: flare arms wide and lower slightly along the sides so the road & carving board stay clean
-              const windVib = Math.sin(timeSec * 34) * 0.010 * hbSlide;
-              targetLShoulderX = -0.18 * hbSlide + 0.18 * (1 - hbSlide) + p.cameraRoll * 0.42 + windVib;
-              targetRShoulderX = -0.18 * hbSlide + 0.18 * (1 - hbSlide) - p.cameraRoll * 0.42 - windVib;
-              targetLShoulderZ = THREE.MathUtils.lerp(0.48, 0.72, hbSlide) - Math.max(0, -laneCutVec) * 0.16;
-              targetRShoulderZ = THREE.MathUtils.lerp(-0.48, -0.72, hbSlide) + Math.max(0, laneCutVec) * 0.16;
-              targetLForearmX = THREE.MathUtils.lerp(0.38, 0.62, hbSlide);
-              targetRForearmX = THREE.MathUtils.lerp(0.38, 0.62, hbSlide);
-              targetLHandX = -0.10 * hbSlide;
-              targetRHandX = -0.10 * hbSlide;
-              targetLHandY = 0.08 * hbSlide + laneCutVec * 0.16;
-              targetRHandY = -0.08 * hbSlide + laneCutVec * 0.16;
-              targetLHandZ = THREE.MathUtils.lerp(0.46, 0.64, hbSlide);
-              targetRHandZ = THREE.MathUtils.lerp(-0.46, -0.64, hbSlide);
-              targetArmGroupY = -0.16 * hbSlide + windVib * 0.3;
-              targetArmGroupZ = -0.08 + 0.18 * hbSlide;
-              targetArmGroupPitchX = -0.10 * hbSlide;
+              // Low aerodynamic hoverboard slide: keep hands flared wide & dropped along lower flanks so road + horizon stay 100% open
+              const windVib = Math.sin(timeSec * 36) * 0.012 * hbSlide;
+              targetLShoulderX = -0.26 * hbSlide + 0.18 * (1 - hbSlide) + p.cameraRoll * 0.42 + windVib;
+              targetRShoulderX = -0.26 * hbSlide + 0.18 * (1 - hbSlide) - p.cameraRoll * 0.42 - windVib;
+              targetLShoulderZ = THREE.MathUtils.lerp(0.48, 0.80, hbSlide) - Math.max(0, -laneCutVec) * 0.18;
+              targetRShoulderZ = THREE.MathUtils.lerp(-0.48, -0.80, hbSlide) + Math.max(0, laneCutVec) * 0.18;
+              targetLForearmX = THREE.MathUtils.lerp(0.38, 0.54, hbSlide);
+              targetRForearmX = THREE.MathUtils.lerp(0.38, 0.54, hbSlide);
+              targetLHandX = -0.14 * hbSlide;
+              targetRHandX = -0.14 * hbSlide;
+              targetLHandY = 0.10 * hbSlide + laneCutVec * 0.18;
+              targetRHandY = -0.10 * hbSlide + laneCutVec * 0.18;
+              targetLHandZ = THREE.MathUtils.lerp(0.46, 0.70, hbSlide);
+              targetRHandZ = THREE.MathUtils.lerp(-0.46, -0.70, hbSlide);
+              targetArmGroupY = -0.22 * hbSlide + windVib * 0.35;
+              targetArmGroupZ = -0.06 + 0.14 * hbSlide;
+              targetArmGroupPitchX = -0.12 * hbSlide;
             } else if (!p.isGrounded) {
               // Realistic hoverboard jump: flare arms wide & lift up on ollie launch, steady at apex, drop low to cushion landing
               const velNorm = THREE.MathUtils.clamp(p.vy / 15.2, -1, 1);
@@ -4963,6 +4970,22 @@ export class RunnerEngine {
               -0.026 * driveRatio - nitroBlend * 0.044 + landBrace * 0.072 - slidePush * 0.048;
           }
 
+          // Secondary spring-damper inertia: wrists whip naturally on lane-cuts, landings, jumps & high-speed wind buffet
+          const rawLaneAccel = (laneCutVec - this.armPrevLaneVel) / Math.max(0.008, dt);
+          this.armPrevLaneVel = laneCutVec;
+          const wristDecay = Math.exp(-9.5 * dt);
+          this.armWristImpulseZ = this.armWristImpulseZ * wristDecay + THREE.MathUtils.clamp(-rawLaneAccel * 0.008, -0.09, 0.09);
+          this.armWristImpulseX =
+            this.armWristImpulseX * wristDecay +
+            THREE.MathUtils.clamp((p.landingImpulse * 0.14 - p.jumpTakeoffImpulse * 0.10) * dt * 16, -0.12, 0.12);
+          const windBuffet =
+            p.alive && speedKmh > 88
+              ? Math.min(1, (speedKmh - 88) / 95) * (p.nitroTimer > 0 ? 1.55 : 1.0)
+              : 0;
+          const breathWave = Math.sin(timeSec * (p.isGrounded ? 4.2 : 2.8)) * 0.008;
+          const buffetHandL = Math.sin(timeSec * 29.0) * 0.011 * windBuffet;
+          const buffetHandR = Math.cos(timeSec * 31.5) * 0.011 * windBuffet;
+
           const armRig = this.playerArms;
           armRig.leftShoulder.rotation.x += (targetLShoulderX - armRig.leftShoulder.rotation.x) * armBlend;
           armRig.rightShoulder.rotation.x += (targetRShoulderX - armRig.rightShoulder.rotation.x) * armBlend;
@@ -4971,34 +4994,37 @@ export class RunnerEngine {
           armRig.leftForearm.rotation.x += (targetLForearmX - armRig.leftForearm.rotation.x) * armBlend;
           armRig.rightForearm.rotation.x += (targetRForearmX - armRig.rightForearm.rotation.x) * armBlend;
           if (armRig.leftHand) {
-            armRig.leftHand.rotation.x += (targetLHandX - armRig.leftHand.rotation.x) * armBlend;
+            armRig.leftHand.rotation.x += (targetLHandX + this.armWristImpulseX + buffetHandL - armRig.leftHand.rotation.x) * armBlend;
             armRig.leftHand.rotation.y += (targetLHandY - armRig.leftHand.rotation.y) * armBlend;
-            armRig.leftHand.rotation.z += (targetLHandZ - armRig.leftHand.rotation.z) * armBlend;
+            armRig.leftHand.rotation.z += (targetLHandZ + this.armWristImpulseZ - armRig.leftHand.rotation.z) * armBlend;
           }
           if (armRig.rightHand) {
-            armRig.rightHand.rotation.x += (targetRHandX - armRig.rightHand.rotation.x) * armBlend;
+            armRig.rightHand.rotation.x += (targetRHandX + this.armWristImpulseX + buffetHandR - armRig.rightHand.rotation.x) * armBlend;
             armRig.rightHand.rotation.y += (targetRHandY - armRig.rightHand.rotation.y) * armBlend;
-            armRig.rightHand.rotation.z += (targetRHandZ - armRig.rightHand.rotation.z) * armBlend;
+            armRig.rightHand.rotation.z += (targetRHandZ + this.armWristImpulseZ - armRig.rightHand.rotation.z) * armBlend;
           }
-          const swayBlend = 1 - Math.exp(-11 * dt);
+          const swayBlend = 1 - Math.exp(-10.5 * dt);
           const strideCounterX =
             p.isGrounded && !p.isSliding && !isVaulting && p.hoverboardTimer <= 0
-              ? Math.sin(p.bobPhase * 0.5) * 0.011
+              ? Math.sin(p.bobPhase * 0.5) * 0.013
               : 0;
-          const targetArmPosX = -laneCutVec * 0.072 + strideCounterX + ptrParallax.handShiftX;
+          const targetArmPosX = -laneCutVec * 0.088 + strideCounterX + ptrParallax.handShiftX;
+          const targetArmPosY = camMotion.offsetY * 0.44 + targetArmGroupY + ptrParallax.handShiftY + breathWave;
+          const targetArmRoll = p.cameraRoll * 0.58 + camMotion.rollOffset * 0.78 + this.armWristImpulseZ * 0.45;
           this.armSmoothPosX += (targetArmPosX - this.armSmoothPosX) * swayBlend;
+          this.armSmoothPosY += (targetArmPosY - this.armSmoothPosY) * swayBlend;
           this.armSmoothPitchX += (targetArmGroupPitchX - this.armSmoothPitchX) * swayBlend;
+          this.armSmoothRollZ += (targetArmRoll - this.armSmoothRollZ) * swayBlend;
 
           armRig.group.position.x = this.armSmoothPosX;
-          armRig.group.position.y =
-            camMotion.offsetY * 0.42 + targetArmGroupY + ptrParallax.handShiftY;
+          armRig.group.position.y = this.armSmoothPosY;
           armRig.group.position.z += (targetArmGroupZ - armRig.group.position.z) * armBlend;
-          armRig.group.rotation.x = this.armSmoothPitchX + camMotion.pitchOffset * 0.28;
-          armRig.group.rotation.z = p.cameraRoll * 0.54 + camMotion.rollOffset * 0.72;
+          armRig.group.rotation.x = this.armSmoothPitchX + camMotion.pitchOffset * 0.30 + this.armWristImpulseX * 0.35;
+          armRig.group.rotation.z = this.armSmoothRollZ;
           const isSprintArmCycle = p.isGrounded && !p.isSliding && !isVaulting && p.hoverboardTimer <= 0;
           const targetTorsoTwistY = isSprintArmCycle
-            ? Math.sin(p.bobPhase * 0.5) * 0.036 + laneCutVec * 0.055
-            : laneCutVec * 0.065;
+            ? Math.sin(p.bobPhase * 0.5) * 0.042 + laneCutVec * 0.068
+            : laneCutVec * 0.075;
           armRig.group.rotation.y += (targetTorsoTwistY - armRig.group.rotation.y) * armBlend;
 
           // Dynamic Glowing LED Status Strips on First-Person Cybernetic Arm (blazing nitro orange -> Zone Event -> overdrive -> cyan)
@@ -5033,30 +5059,30 @@ export class RunnerEngine {
           const skidVib = p.isGrounded && sb > 0.25 ? Math.sin(timeSec * 42) * 0.007 * sb : 0;
           const standRetract = recoveryAmt * 0.16 * (1 - sb);
           this.playerLegs.group.position.set(
-            slideDir * 0.045 * sb,
-            (sb - 1) * 0.28 + skidVib - standRetract,
-            (1 - sb) * 0.28 + standRetract * 0.45,
+            slideDir * 0.02 * sb,
+            (sb - 1) * 0.28 - 0.135 * sb + skidVib - standRetract,
+            (1 - sb) * 0.28 + 0.08 * sb + standRetract * 0.45,
           );
-          this.playerLegs.group.rotation.z = p.cameraRoll * 0.56 - slideDir * 0.062 * sb;
+          this.playerLegs.group.rotation.z = p.cameraRoll * 0.56 - slideDir * 0.045 * sb;
 
-          // Extended lead boot glides cleanly forward with gentle knee-flex while trailing leg tucks into athletic parkour fold
-          const leadKneeFlex = -0.05 * sb - recoveryAmt * 0.24;
-          const trailKneeFold = -0.64 * sb - recoveryAmt * 0.20;
+          // Extended lead boot glides low ahead with clean silhouette while trailing leg tucks wider away from center HUD
+          const leadKneeFlex = -0.08 * sb - recoveryAmt * 0.24;
+          const trailKneeFold = -0.68 * sb - recoveryAmt * 0.20;
           if (slideDir >= 0) {
-            this.playerLegs.leftHip.rotation.x = -0.04 * sb + skidVib * 0.85;
-            this.playerLegs.leftHip.rotation.y = -0.07 * sb;
+            this.playerLegs.leftHip.rotation.x = -0.14 * sb + skidVib * 0.85;
+            this.playerLegs.leftHip.rotation.y = 0.04 * sb;
             this.playerLegs.leftKnee.rotation.x = leadKneeFlex;
 
-            this.playerLegs.rightHip.rotation.x = -0.11 * sb - skidVib * 0.7;
-            this.playerLegs.rightHip.rotation.y = -0.27 * sb;
+            this.playerLegs.rightHip.rotation.x = -0.20 * sb - skidVib * 0.7;
+            this.playerLegs.rightHip.rotation.y = -0.18 * sb;
             this.playerLegs.rightKnee.rotation.x = trailKneeFold;
           } else {
-            this.playerLegs.rightHip.rotation.x = -0.04 * sb + skidVib * 0.85;
-            this.playerLegs.rightHip.rotation.y = 0.07 * sb;
+            this.playerLegs.rightHip.rotation.x = -0.14 * sb + skidVib * 0.85;
+            this.playerLegs.rightHip.rotation.y = -0.04 * sb;
             this.playerLegs.rightKnee.rotation.x = leadKneeFlex;
 
-            this.playerLegs.leftHip.rotation.x = -0.11 * sb - skidVib * 0.7;
-            this.playerLegs.leftHip.rotation.y = 0.27 * sb;
+            this.playerLegs.leftHip.rotation.x = -0.20 * sb - skidVib * 0.7;
+            this.playerLegs.leftHip.rotation.y = 0.18 * sb;
             this.playerLegs.leftKnee.rotation.x = trailKneeFold;
           }
         }
@@ -5154,16 +5180,16 @@ export class RunnerEngine {
         const hbSlideCam = this.hoverboardCamPullback * THREE.MathUtils.clamp(p.slideBlend, 0, 1);
         const hbAirCam = this.hoverboardCamPullback * (!p.isGrounded ? 1 : 0);
         const hbSlideDir = p.slideSide >= 0 ? 1 : -1;
-        // Pull back & lift smoothly into a third-person slide angle while compensating for PLAYER_EYE_HEIGHT_SLIDE drop
+        // Pull back & lift smoothly into a crisp slide chase angle with level horizon sightline so the board stays tucked below the road view
         const boardCamBackZ =
-          this.hoverboardCamPullback * 1.05 +
-          hbSlideCam * 0.92 +
-          hbAirCam * 0.32;
+          this.hoverboardCamPullback * 1.02 +
+          hbSlideCam * 0.96 +
+          hbAirCam * 0.34;
         const boardCamLiftY =
-          this.hoverboardCamPullback * 0.16 +
-          hbSlideCam * 0.86 +
+          this.hoverboardCamPullback * 0.14 +
+          hbSlideCam * 0.88 +
           hbAirCam * 0.26;
-        const boardCamSideX = hbSlideCam * hbSlideDir * 0.26;
+        const boardCamSideX = hbSlideCam * hbSlideDir * 0.18;
 
         // Forward athletic chest-lean pushes camera slightly downrange at high speed for visceral forward rush
         const forwardLeanZ =
@@ -5172,7 +5198,7 @@ export class RunnerEngine {
           boardCamBackZ;
         const lookAheadDist = THREE.MathUtils.lerp(
           24.5 + speedRatio * 9.0,
-          19.0 + speedRatio * 5.0 + hbSlideCam * 4.0,
+          20.5 + speedRatio * 5.5 + hbSlideCam * 6.5,
           this.hoverboardCamPullback,
         );
         this.camera.position.set(
@@ -5183,9 +5209,9 @@ export class RunnerEngine {
         this.camera.lookAt(
           this.camSmoothLookX + camMotion.shakeX * 0.45 + impactX * 0.38 + buffetX * 0.36,
           this.camSmoothLookY -
-            this.hoverboardCamPullback * 0.54 -
-            hbSlideCam * 0.08 +
-            hbAirCam * 0.06 +
+            this.hoverboardCamPullback * 0.42 +
+            hbSlideCam * 0.32 +
+            hbAirCam * 0.08 +
             camMotion.shakeY * 0.42 +
             impactY * 0.34 +
             buffetY * 0.30,

@@ -632,6 +632,51 @@ export function triggerZoneEvent(world: RunnerWorld, forcedId?: ZoneEventId): Zo
     spawnCoinLine(world, p.targetLane, startZ, 8, 2.1, false);
     const altLane: Lane = p.targetLane === 0 ? -1 : 0;
     spawnCoinLine(world, altLane, startZ - 10, 7, 2.1, false);
+  } else if (nextId === 'hyper_slipstream') {
+    // Slipstream Express: high-velocity draft ribbon with guaranteed Hoverboard shield pickup ahead
+    const startZ = p.z - 16;
+    spawnCoinLine(world, p.targetLane, startZ, 9, 2.2, false);
+    world.powerUps.push({
+      id: world.nextEntityId++,
+      type: 'hoverboard',
+      lane: p.targetLane,
+      y: 1.08,
+      z: startZ - 23,
+      collected: false,
+    });
+  } else if (nextId === 'solar_gold_rush') {
+    // Solar Mirage: triple-lane golden ribbon across sunlit expressway
+    const startZ = p.z - 15;
+    spawnCoinLine(world, -1, startZ, 6, 2.0, false);
+    spawnCoinLine(world, 0, startZ - 5, 7, 2.0, false);
+    spawnCoinLine(world, 1, startZ - 10, 6, 2.0, false);
+  } else if (nextId === 'cyber_phantom') {
+    // Phantom Grid: alternating high-speed slalom coin trails with bonus multiplier pickup
+    const startZ = p.z - 15;
+    spawnCoinLine(world, -1, startZ, 6, 2.1, false);
+    spawnCoinLine(world, 1, startZ - 12, 6, 2.1, false);
+    world.powerUps.push({
+      id: world.nextEntityId++,
+      type: 'multiplier',
+      lane: 0,
+      y: 1.05,
+      z: startZ - 19,
+      collected: false,
+    });
+  } else if (nextId === 'thunder_run') {
+    // Thunder Highway: electrified twin storm coin lines & accelerated Nitro drop
+    const startZ = p.z - 16;
+    spawnCoinLine(world, p.targetLane, startZ, 8, 2.2, false);
+    const sideLane: Lane = p.targetLane === 0 ? -1 : 0;
+    spawnCoinLine(world, sideLane, startZ - 11, 7, 2.2, false);
+    world.powerUps.push({
+      id: world.nextEntityId++,
+      type: 'nitro',
+      lane: sideLane,
+      y: 1.1,
+      z: startZ - 22,
+      collected: false,
+    });
   }
   return nextId;
 }
@@ -1339,7 +1384,9 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
         ? 3
         : p.multiplierTimer > 0 ||
             p.activeZoneEvent === 'mag_rush' ||
-            p.activeZoneEvent === 'eclipse_blackout'
+            p.activeZoneEvent === 'eclipse_blackout' ||
+            p.activeZoneEvent === 'solar_gold_rush' ||
+            p.activeZoneEvent === 'cyber_phantom'
           ? 2
           : 1;
     p.runCoins += coinValue;

@@ -44,7 +44,11 @@ export type ZoneEventId =
   | 'zero_g_surge'
   | 'golden_jackpot'
   | 'nitro_rush'
-  | 'eclipse_blackout';
+  | 'eclipse_blackout'
+  | 'hyper_slipstream'
+  | 'solar_gold_rush'
+  | 'cyber_phantom'
+  | 'thunder_run';
 
 export interface ActiveZoneEventState {
   id: ZoneEventId;

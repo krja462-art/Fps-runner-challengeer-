@@ -51,8 +51,8 @@ test('all 4 environmental skybox themes have distinct palettes and valid fog/lig
   assert.ok(SKYBOX_THEMES.cyber_midnight.starOpacity > SKYBOX_THEMES.sunset_neon.starOpacity);
 });
 
-test('all 10 professional gameplay events exist and avoid back-to-back repeats', () => {
-  assert.equal(ZONE_EVENT_ORDER.length, 10);
+test('all 14 professional gameplay events exist and avoid back-to-back repeats', () => {
+  assert.equal(ZONE_EVENT_ORDER.length, 14);
   for (const id of ZONE_EVENT_ORDER) {
     const cfg = ZONE_EVENTS[id];
     assert.ok(cfg.name.length > 0);
@@ -69,6 +69,10 @@ test('all 10 professional gameplay events exist and avoid back-to-back repeats',
   assert.equal(ZONE_EVENTS.nitro_rush.name, 'NITRO EXPRESSWAY');
   assert.equal(ZONE_EVENTS.eclipse_blackout.name, 'BLACKOUT SPRINT');
   assert.equal(ZONE_EVENTS.eclipse_blackout.scoreMultiplier, 3.0);
+  assert.equal(ZONE_EVENTS.hyper_slipstream.name, 'SLIPSTREAM EXPRESS');
+  assert.equal(ZONE_EVENTS.solar_gold_rush.name, 'SOLAR MIRAGE');
+  assert.equal(ZONE_EVENTS.cyber_phantom.name, 'PHANTOM GRID');
+  assert.equal(ZONE_EVENTS.thunder_run.name, 'THUNDER HIGHWAY');
 });
 
 test('mag_rush automatically magnetizes side-lane coins and grants 2x coin value without magnet powerup', () => {
@@ -202,3 +206,34 @@ test('eclipse_blackout awards 2x coin value and 3x score multiplier during sprin
   assert.ok(world.player.runCoins >= 4, 'eclipse_blackout should collect spawned expressway coins');
   assert.equal(world.player.runCoins % 2, 0, 'eclipse_blackout coins should award 2x value each');
 });
+
+test('hyper_slipstream, solar_gold_rush, cyber_phantom, and thunder_run spawn signature pickups and coin surges', () => {
+  const w1 = createRunnerWorld(createDefaultSaveData(), 601);
+  w1.obstacles = [];
+  w1.coins = [];
+  w1.powerUps = [];
+  triggerZoneEvent(w1, 'hyper_slipstream');
+  assert.ok(w1.powerUps.some((pu) => pu.type === 'hoverboard'));
+
+  const w2 = createRunnerWorld(createDefaultSaveData(), 602);
+  w2.obstacles = [];
+  w2.coins = [];
+  w2.player.multiplierTimer = 0;
+  triggerZoneEvent(w2, 'solar_gold_rush');
+  assert.ok(w2.coins.length >= 19);
+
+  const w3 = createRunnerWorld(createDefaultSaveData(), 603);
+  w3.obstacles = [];
+  w3.coins = [];
+  w3.powerUps = [];
+  triggerZoneEvent(w3, 'cyber_phantom');
+  assert.ok(w3.powerUps.some((pu) => pu.type === 'multiplier'));
+
+  const w4 = createRunnerWorld(createDefaultSaveData(), 604);
+  w4.obstacles = [];
+  w4.coins = [];
+  w4.powerUps = [];
+  triggerZoneEvent(w4, 'thunder_run');
+  assert.ok(w4.powerUps.some((pu) => pu.type === 'nitro'));
+});
+

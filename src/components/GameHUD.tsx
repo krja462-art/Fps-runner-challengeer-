@@ -538,6 +538,26 @@ export const GameHUD = React.memo(function GameHUD({
                         className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0"
                         style={{ color: hud.activeZoneEvent.cssAccent }}
                       />
+                    ) : hud.activeZoneEvent.id === 'hyper_slipstream' ? (
+                      <FastForward
+                        className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0"
+                        style={{ color: hud.activeZoneEvent.cssAccent }}
+                      />
+                    ) : hud.activeZoneEvent.id === 'solar_gold_rush' ? (
+                      <Coins
+                        className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0"
+                        style={{ color: hud.activeZoneEvent.cssAccent }}
+                      />
+                    ) : hud.activeZoneEvent.id === 'cyber_phantom' ? (
+                      <Sparkles
+                        className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0"
+                        style={{ color: hud.activeZoneEvent.cssAccent }}
+                      />
+                    ) : hud.activeZoneEvent.id === 'thunder_run' ? (
+                      <Zap
+                        className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0"
+                        style={{ color: hud.activeZoneEvent.cssAccent }}
+                      />
                     ) : (
                       <Flame
                         className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0"
@@ -728,10 +748,10 @@ export const GameHUD = React.memo(function GameHUD({
               {hud.highwayStageLabel && (
                 <div
                   data-testid="hud-highway-stage"
-                  className="mt-1 text-[8px] sm:text-[9px] font-black uppercase tracking-[0.16em] text-cyan-200/85 tabular-nums whitespace-nowrap"
+                  className="mt-1 max-w-full truncate text-[7.5px] sm:text-[9px] font-black uppercase tracking-[0.08em] sm:tracking-[0.16em] text-cyan-200/85 tabular-nums whitespace-nowrap"
                 >
                   {hud.nitroActive
-                    ? 'NITRO HYPERSONIC · INVULN'
+                    ? 'NITRO · INVULN'
                     : `STG ${hud.highwayStage ?? 1} · ${hud.highwayStageLabel}`}
                 </div>
               )}
@@ -1062,12 +1082,12 @@ export const GameHUD = React.memo(function GameHUD({
               </span>
             )}
           </div>
-          <div className="w-fit px-2.5 py-1 rounded-lg bg-[#061024]/92 border border-cyan-400/45 shadow-[0_4px_14px_rgba(0,0,0,0.68)] text-[10px] sm:text-xs font-extrabold uppercase tracking-wide text-slate-100 whitespace-nowrap drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
+          <div className="w-fit max-w-[calc(100vw-180px)] sm:max-w-none truncate px-2.5 py-1 rounded-lg bg-[#061024]/92 border border-cyan-400/45 shadow-[0_4px_14px_rgba(0,0,0,0.68)] text-[9.5px] sm:text-xs font-extrabold uppercase tracking-wide text-slate-100 whitespace-nowrap drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
             <span className="text-cyan-300" data-testid="hud-zone">{hud.zoneName}</span>
-            <span className="mx-1.5 text-slate-400">·</span>
-            <span className="text-amber-300" data-testid="hud-sky-theme">{hud.skyThemeName}</span>
-            <span className="mx-1.5 text-slate-400">·</span>
-            <span className="text-white" data-testid="hud-weather">{hud.activeWeather}</span>
+            <span className="hidden sm:inline mx-1.5 text-slate-400">·</span>
+            <span className="hidden sm:inline text-amber-300" data-testid="hud-sky-theme">{hud.skyThemeName}</span>
+            <span className="hidden sm:inline mx-1.5 text-slate-400">·</span>
+            <span className="hidden sm:inline text-white" data-testid="hud-weather">{hud.activeWeather}</span>
           </div>
 
           {hud.nitroActive && hud.nitroRemaining > 0 && (

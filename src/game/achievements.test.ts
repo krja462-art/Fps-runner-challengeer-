@@ -15,12 +15,12 @@ import {
 } from './economy';
 import { computeHighwayStage } from './simulation';
 
-test('computeRunnerAchievements returns 90 tiered badges with accurate unlock thresholds and coin rewards', () => {
+test('computeRunnerAchievements returns 100 tiered badges with accurate unlock thresholds and coin rewards', () => {
   const defaultSave = createDefaultSaveData();
   const base = computeRunnerAchievements(defaultSave);
-  assert.equal(base.length, 90);
-  assert.equal(new Set(base.map((a) => a.id)).size, 90);
-  assert.equal(new Set(base.map((a) => a.code)).size, 90);
+  assert.equal(base.length, 100);
+  assert.equal(new Set(base.map((a) => a.id)).size, 100);
+  assert.equal(new Set(base.map((a) => a.code)).size, 100);
   assert.equal(base.every((a) => !a.unlocked && !a.claimed && a.rewardCoins > 0), true);
 
   const proSave = {
@@ -45,7 +45,7 @@ test('computeRunnerAchievements returns 90 tiered badges with accurate unlock th
     unlockedAvatarFrames: Array.from({ length: 42 }, (_, i) => `fr_${i}`),
   };
   const unlocked = computeRunnerAchievements(proSave);
-  assert.equal(unlocked.filter((a) => a.unlocked).length, 90);
+  assert.equal(unlocked.filter((a) => a.unlocked).length, 100);
   assert.equal(unlocked.find((a) => a.id === 'marathon_runner')?.rarity, 'mythic');
   assert.equal(unlocked.find((a) => a.id === 'apex_unstoppable')?.rarity, 'mythic');
   assert.equal(unlocked.find((a) => a.id === 'king_sector')?.rarity, 'platinum');
@@ -57,6 +57,7 @@ test('computeRunnerAchievements returns 90 tiered badges with accurate unlock th
   assert.equal(unlocked.find((a) => a.id === 'parkour_legend')?.code, 'BDG-26');
   assert.equal(unlocked.find((a) => a.id === 'omega_grandmaster')?.code, 'BDG-50');
   assert.equal(unlocked.find((a) => a.id === 'eternal_monarch')?.code, 'BDG-90');
+  assert.equal(unlocked.find((a) => a.id === 'centurion_apex')?.code, 'BDG-100');
 });
 
 test('getFeaturedAchievements prioritizes highest-rarity unlocked badges first', () => {
