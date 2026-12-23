@@ -228,7 +228,7 @@ const INITIAL_HUD: HUDState = {
   score: 0,
   distance: 0,
   runCoins: 0,
-  speedKmh: 86,
+  speedKmh: 0,
   multiplierValue: 1,
   stuntComboCount: 0,
   stuntComboMultiplier: 1,

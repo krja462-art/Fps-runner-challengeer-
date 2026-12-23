@@ -39,6 +39,7 @@ import {
   buildCelestialRig,
   buildClassicDroneGroup,
   buildCloudCluster,
+  buildCrossingTrainGroup,
   buildCyberBikeGroup,
   buildFlyingCarGroup,
   buildHazardWarningLightGroup,
@@ -477,6 +478,7 @@ export class RunnerEngine {
     cyber_bike: [],
     drone: [],
     train: [],
+    cross_train: [],
     low_barrier: [],
     high_barrier: [],
   };
@@ -1607,12 +1609,14 @@ export class RunnerEngine {
       'cyber_bike',
       'drone',
       'train',
+      'cross_train',
       'low_barrier',
       'high_barrier',
     ];
     // Generous pre-warmed pools so high-speed difficulty ramps NEVER allocate new Three.js meshes mid-frame
     const prewarmCounts: Record<ObstacleType, number> = {
       train: 8,
+      cross_train: 3,
       car: 14,
       low_barrier: 12,
       high_barrier: 10,
@@ -3015,31 +3019,33 @@ export class RunnerEngine {
       }
     }
 
-    // 5. Realistic Peripheral Side-of-Camera Air / Wind Streaks (active from normal running speed 55 km/h+)
+    // 5. Realistic Peripheral Side-of-Camera Rushing Air / Wind Slipstream (starts gently at 20 km/h, intensifies smoothly 0→100→150→200 km/h)
     if (this.speedStreakInstanced) {
       const p = this.world.player;
       const zoneSpeedBoost = Boolean(activeEventCfg && activeEventCfg.speedMultiplier > 1);
-      const isRunningActive = this.gameState === 'playing' && p.alive && speedKmh >= 55;
+      const isRunningActive = this.gameState === 'playing' && p.alive && speedKmh >= 20;
+      const normRunSpeed = THREE.MathUtils.clamp((speedKmh - 20) / 145, 0, 1);
       const streakRatio = isRunningActive
         ? THREE.MathUtils.clamp(
-            0.22 +
-              (speedKmh - 55) / 110 +
-              (p.hoverboardTimer > 0 ? 0.28 : 0) +
-              (p.isSliding ? 0.22 : 0) +
+            0.14 +
+              normRunSpeed * 0.68 +
+              (p.hoverboardTimer > 0 ? 0.22 : 0) +
+              (p.isSliding ? 0.20 : 0) +
               (!p.isGrounded ? 0.14 : 0) +
-              (zoneSpeedBoost ? 0.36 * eventBlend : 0) +
-              (p.nitroTimer > 0 ? 0.35 : 0),
+              (zoneSpeedBoost ? 0.30 * eventBlend : 0) +
+              (p.nitroTimer > 0 ? 0.32 : 0),
             0,
             1,
           )
         : 0;
-      this.speedStreakInstanced.visible = streakRatio > 0.05 && !govSnap.degraded;
+      this.speedStreakInstanced.visible = streakRatio > 0.04 && !govSnap.degraded;
       if (this.speedStreakInstanced.visible) {
         const activeStreaks = this.isMobileDevice
-          ? Math.min(SPEED_STREAK_COUNT, 26)
+          ? Math.min(SPEED_STREAK_COUNT, 28)
           : SPEED_STREAK_COUNT;
         this.speedStreakInstanced.count = activeStreaks;
-        this.speedStreakMat.opacity = streakRatio * (p.nitroTimer > 0 ? 0.68 : zoneSpeedBoost ? 0.58 : 0.46);
+        this.speedStreakMat.opacity =
+          streakRatio * (p.nitroTimer > 0 ? 0.64 : zoneSpeedBoost ? 0.56 : 0.44);
         this.speedStreakMat.color.setHex(
           p.nitroTimer > 0
             ? 0xfb923c
@@ -3054,23 +3060,34 @@ export class RunnerEngine {
         if (!highSpeedMobileHalfRate || this.highSpeedFxFrame === 1) {
           const camY = this.camera.position.y;
           const camX = this.camera.position.x;
-          const streakVel = 28 + streakRatio * 52;
+          // Couple airflow velocity directly to real forward speed so wind rushes faster as you accelerate
+          const streakVel = 14 + p.speed * 1.48 + streakRatio * 24;
           const sDt = highSpeedMobileHalfRate ? dt * 2 : dt;
           for (let i = 0; i < activeStreaks; i++) {
             const st = this.speedStreaks[i];
             st.zOff += streakVel * st.speedMul * sDt;
-            if (st.zOff > 0.8) {
+            if (st.zOff > 1.8) {
               st.zOff -= 24;
             }
+            // Subtle perspective flare: air parts outward as it rushes backward past the runner's shoulders
+            const passProgress = THREE.MathUtils.clamp((st.zOff + 22) / 24, 0, 1);
+            const flare = 0.86 + passProgress * 0.48;
             const sideDir = Math.cos(st.angle) >= 0 ? 1 : -1;
-            const xOffset = sideDir * Math.max(1.85, Math.abs(Math.cos(st.angle)) * st.radius);
+            const xOffset =
+              sideDir * Math.max(1.52, Math.abs(Math.cos(st.angle)) * st.radius * flare);
+            const yOffset = Math.sin(st.angle) * (st.radius * 0.64 * flare);
             _dummy.position.set(
               camX + xOffset,
-              Math.max(0.32, camY + Math.sin(st.angle) * (st.radius * 0.68)),
+              Math.max(0.28, camY + yOffset),
               refZ + st.zOff,
             );
-            _dummy.rotation.set(0, 0, st.angle);
-            _dummy.scale.set(1, 1, st.len * (0.78 + streakRatio * 1.45));
+            // Slight outward yaw angle reinforces realistic displaced airflow streaming behind the character
+            _dummy.rotation.set(0, sideDir * 0.045, st.angle);
+            _dummy.scale.set(
+              0.78 + streakRatio * 0.55,
+              0.78 + streakRatio * 0.55,
+              st.len * (0.65 + streakRatio * 1.85),
+            );
             _dummy.updateMatrix();
             this.speedStreakInstanced.setMatrixAt(i, _dummy.matrix);
           }
@@ -3177,6 +3194,7 @@ export class RunnerEngine {
       const managed = this.assetManager?.instantiate('train');
       return managed instanceof THREE.Group ? managed : buildMetroTrainGroup(this.assets);
     }
+    if (type === 'cross_train') return buildCrossingTrainGroup(this.assets);
     if (type === 'low_barrier') return buildLowBarrierGroup(this.assets);
     return buildHighBarrierGroup(this.assets, id);
   }
@@ -3312,8 +3330,35 @@ export class RunnerEngine {
         this.obstacleMeshes.set(obs.id, mesh);
         this.obstacleMeshTypes.set(obs.id, obs.type);
       }
-      const laneX = laneToX(obs.lane);
+      const laneX = obs.type === 'cross_train' ? 0 : laneToX(obs.lane);
       mesh.position.set(laneX, 0, obs.z);
+
+      if (obs.type === 'cross_train') {
+        const gapCenter = obs.gapCenterX ?? 0;
+        const gapWidth = obs.gapWidth ?? 3.4;
+        const halfGap = gapWidth * 0.5;
+        const carLen = 10.6;
+        const leftCar = mesh.userData.leftCar as THREE.Group | undefined;
+        const rightCar = mesh.userData.rightCar as THREE.Group | undefined;
+        const gapGroup = mesh.userData.gapGroup as THREE.Group | undefined;
+        const jumpStripMat = mesh.userData.jumpStripMat as THREE.MeshBasicMaterial | undefined;
+        const beaconMatL = mesh.userData.beaconMatL as THREE.MeshBasicMaterial | undefined;
+        const beaconMatR = mesh.userData.beaconMatR as THREE.MeshBasicMaterial | undefined;
+
+        if (leftCar) leftCar.position.x = gapCenter - halfGap - carLen * 0.5;
+        if (rightCar) rightCar.position.x = gapCenter + halfGap + carLen * 0.5;
+        if (gapGroup) {
+          gapGroup.position.x = gapCenter;
+          gapGroup.scale.x = gapWidth / 3.4;
+        }
+        if (jumpStripMat) {
+          jumpStripMat.opacity = 0.62 + 0.34 * Math.sin(timeSec * 8.5 + obs.id);
+        }
+        const blink = Math.floor(timeSec * 4.5 + obs.id) % 2 === 0;
+        if (beaconMatL) beaconMatL.color.setHex(blink ? 0xff2b45 : 0x450a0a);
+        if (beaconMatR) beaconMatR.color.setHex(blink ? 0x451a03 : 0xfbbf24);
+        continue;
+      }
 
       const obsWheels = mesh.userData.wheels as THREE.Group[] | undefined;
       if (obsWheels && obsWheels.length > 0) {

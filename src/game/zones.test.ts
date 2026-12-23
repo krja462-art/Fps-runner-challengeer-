@@ -123,7 +123,7 @@ test('golden_jackpot spawns a triple-lane coin shower and awards 3x coin value p
   assert.ok(world.coins.length >= 18, 'golden_jackpot should spawn dense 3-lane coin shower');
   assert.ok(world.powerUps.length >= 1, 'golden_jackpot should drop a guaranteed bonus power-up');
 
-  for (let i = 0; i < 90; i++) {
+  for (let i = 0; i < 160; i++) {
     world.player.invulnTimer = 2;
     stepRunnerSimulation(world, 1 / 60);
   }
@@ -199,7 +199,7 @@ test('eclipse_blackout awards 2x coin value and 3x score multiplier during sprin
   assert.equal(world.player.activeZoneEvent, 'eclipse_blackout');
   assert.ok(world.coins.length >= 15, 'eclipse_blackout should spawn dense twin express coin streams');
 
-  for (let i = 0; i < 80; i++) {
+  for (let i = 0; i < 150; i++) {
     world.player.invulnTimer = 2;
     stepRunnerSimulation(world, 1 / 60);
   }

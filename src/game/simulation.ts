@@ -4,13 +4,17 @@ import {
   detectPowerUpPickupsBox3,
 } from './collision';
 import {
+  FOOT_MAX_SPEED_MPS,
   getDifficultyConfig,
   getHoverboardDuration,
+  getHoverboardSpeedKmh,
   getHoverboardSpeedMultiplier,
   getMagnetDuration,
   getMultiplierDuration,
   getRunnerLevelFromSave,
   getStartingHoverboardCharges,
+  KMH_TO_MPS,
+  MAX_BOOSTED_SPEED_MPS,
   resolveDifficultyForLevel,
   resolveEffectiveDifficulty,
 } from './economy';
@@ -55,8 +59,8 @@ export const PLAYER_HALF_DEPTH = 0.45;
 const _coinPickupScratch: number[] = [];
 const _powerUpPickupScratch: number[] = [];
 
-export const BASE_SPEED = 25;
-export const MAX_SPEED = 62;
+export const BASE_SPEED = 0;
+export const MAX_SPEED = FOOT_MAX_SPEED_MPS;
 export const SPEED_ACCEL_PER_SEC = 0.42;
 export const JUMP_VELOCITY = 15.8;
 export const GRAVITY = 47.5;
@@ -256,6 +260,7 @@ export interface RunnerWorld {
   eventsSurvived: number;
   nextEntityId: number;
   nextSpawnZ: number;
+  nextCrossTrainDistance: number;
   rngState: number;
   pendingLaneDelta: -1 | 0 | 1;
   laneQueue: (-1 | 1)[];
@@ -279,6 +284,7 @@ export function createRunnerWorld(save: PersistentSaveData, seed = 1337): Runner
     eventsSurvived: 0,
     nextEntityId: 1,
     nextSpawnZ: -44,
+    nextCrossTrainDistance: 300,
     rngState: seed >>> 0,
     pendingLaneDelta: 0,
     laneQueue: [],
@@ -432,6 +438,25 @@ export function createObstacle(
       destroyed: false,
     };
   }
+  if (type === 'cross_train') {
+    return {
+      id,
+      type,
+      lane: 0,
+      z,
+      length: 2.55,
+      width: 14.0,
+      minY: 0,
+      maxY: 3.35,
+      speedZ: 0,
+      destroyed: false,
+      crossDir: id % 2 === 0 ? 1 : -1,
+      gapCenterX: 0,
+      gapWidth: 3.4,
+      crossSpeed: 1.55 * Math.min(1.65, Math.max(0.85, speedScale)),
+      crossRange: LANE_WIDTH * 0.88,
+    };
+  }
   if (type === 'low_barrier') {
     return {
       id,
@@ -463,6 +488,7 @@ export function createObstacle(
 
 function getObstacleLength(type: ObstacleType): number {
   if (type === 'train') return 13.0;
+  if (type === 'cross_train') return 2.55;
   if (type === 'car') return 4.6;
   if (type === 'hover_car') return 4.5;
   if (type === 'cyber_bike') return 3.1;
@@ -496,7 +522,18 @@ function canSpawnInLaneWithoutClipping(
   const pSpeed = Math.max(18, world.player.speed);
 
   for (const other of world.obstacles) {
-    if (other.destroyed || other.lane !== lane) continue;
+    if (other.destroyed) continue;
+
+    // Crossing trains span all 3 lanes — keep generous clearance so traffic never drives through them
+    if (other.type === 'cross_train' || obsType === 'cross_train') {
+      const crossMargin = (newLen + other.length) * 0.5 + 11.5;
+      if (Math.abs(z - other.z) < crossMargin) {
+        return false;
+      }
+      continue;
+    }
+
+    if (other.lane !== lane) continue;
 
     // 1. Direct Z overlap check with generous bumper margin
     const minDist = (newLen + other.length) * 0.5 + 4.5;
@@ -806,6 +843,36 @@ function spawnTrackPattern(world: RunnerWorld, z: number): void {
     diffCfg.trafficSpeedScale *
     (isTrafficFrenzy ? 1.24 : 1);
   const roll = nextRandom(world);
+
+  // Deterministic distance-based Crossing Train schedule:
+  // Starts strictly at 300m intervals, tightening down to 100m intervals as distance & difficulty increase.
+  const spawnDist = Math.max(0, -z);
+  if (spawnDist >= world.nextCrossTrainDistance) {
+    const hasNearbyCrossTrain = world.obstacles.some(
+      (o) => !o.destroyed && o.type === 'cross_train' && Math.abs(o.z - z) < 52,
+    );
+    if (!hasNearbyCrossTrain && canSpawnInLaneWithoutClipping(world, 'cross_train', 0, z, speedScale)) {
+      const crossObs = createObstacle(
+        world.nextEntityId++,
+        'cross_train',
+        0,
+        z,
+        1 + roadIntensity * 0.6,
+      );
+      // Randomize initial gap lane so crossing trains stay varied & exciting
+      const startLanes: Lane[] = [-1, 0, 1];
+      const gapLane = startLanes[Math.floor(nextRandom(world) * 3)] ?? 0;
+      crossObs.gapCenterX = laneToX(gapLane) * 0.65;
+      crossObs.gapWidth = Math.max(3.15, 3.6 - roadIntensity * 0.35);
+      world.obstacles.push(crossObs);
+
+      // Arcing jump coins leading directly through the glowing center gap for instant player readability!
+      spawnCoinLine(world, gapLane, z + 5.2, 6, 2.05, true);
+      const nextInterval = computeCrossTrainInterval(spawnDist, diffCfg.id);
+      world.nextCrossTrainDistance = spawnDist + nextInterval;
+      return;
+    }
+  }
 
   // Pick a guaranteed clearable lane that NEVER gets blocked by an un-clearable vehicle wall
   const safeLaneIdx = Math.floor(nextRandom(world) * 3);
@@ -1239,7 +1306,25 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     }
   }
 
-  // Smooth Hoverboard Turbo, Hypersonic Nitro Booster & Active Zone Event Speed Blends
+  // Realistic strictly monotonic distance-based running speed curve (0 → 100 km/h on foot — ZERO dip ever!)
+  // Hoverboard rides at 150 km/h base (Shop Lv.1..5 scales up to 200 km/h)
+  // Nitro boost + upgrades strictly cap at 200 km/h MAX (55.56 m/s)
+  const accelScale = p.accelPerSec / 0.42;
+  // Decaying standing-start kick guarantees crisp athletic launch (~11m+ in 1.5s) while remaining strictly monotonic at every meter
+  const launchKickMps = 8.2 * Math.exp(-p.distance / 28);
+  const cruiseTargetSpeed = Math.min(
+    FOOT_MAX_SPEED_MPS,
+    computeTargetSpeedForDistance(p.distance, p.baseSpeed, p.maxSpeed, accelScale) + launchKickMps,
+  );
+
+  const activeZoneCfg = getZoneEventConfig(p.activeZoneEvent);
+  const targetZoneBlend = activeZoneCfg ? 1 : 0;
+  const zoneBlendRate = targetZoneBlend > p.zoneSpeedBlend ? 5.2 : 3.2;
+  p.zoneSpeedBlend += (targetZoneBlend - p.zoneSpeedBlend) * (1 - Math.exp(-zoneBlendRate * dt));
+  if (p.zoneSpeedBlend < 0.002 && targetZoneBlend === 0) {
+    p.zoneSpeedBlend = 0;
+  }
+
   const targetBoardBlend = p.hoverboardTimer > 0 ? 1 : 0;
   const boardBlendRate = targetBoardBlend > p.boardSpeedBlend ? 7.5 : 4.2;
   p.boardSpeedBlend +=
@@ -1256,54 +1341,49 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     p.nitroSpeedBlend = 0;
   }
 
-  const activeZoneCfg = getZoneEventConfig(p.activeZoneEvent);
-  const targetZoneBlend = activeZoneCfg ? 1 : 0;
-  const zoneBlendRate = targetZoneBlend > p.zoneSpeedBlend ? 5.2 : 3.2;
-  p.zoneSpeedBlend += (targetZoneBlend - p.zoneSpeedBlend) * (1 - Math.exp(-zoneBlendRate * dt));
-  if (p.zoneSpeedBlend < 0.002 && targetZoneBlend === 0) {
-    p.zoneSpeedBlend = 0;
-  }
-
-  // Balanced Time + Distance progressive speed ramp + Hoverboard Turbo + Hypersonic Nitro + Zone Event Surge
-  const accelScale = p.accelPerSec / 0.36;
-  const cruiseTargetSpeed = computeTargetSpeedForDistance(
-    p.distance,
-    p.baseSpeed,
-    p.maxSpeed,
-    accelScale,
-    p.runElapsedSec,
+  const boardTargetMps = Math.min(
+    MAX_BOOSTED_SPEED_MPS,
+    getHoverboardSpeedKmh(p.boardSpeedLevel ?? 1) * KMH_TO_MPS,
   );
-  const activeBoardMult = 1 + (Math.max(1.1, p.boardSpeedMultiplier || 1.18) - 1) * p.boardSpeedBlend;
-  const activeNitroMult = 1 + 0.52 * p.nitroSpeedBlend;
   const rawZoneSpeedMult = activeZoneCfg?.speedMultiplier ?? 1;
   const activeZoneSpeedMult = 1 + (rawZoneSpeedMult - 1) * p.zoneSpeedBlend;
-  const totalSpeedMult = activeBoardMult * activeNitroMult * activeZoneSpeedMult;
-  const boostedTargetSpeed = cruiseTargetSpeed * totalSpeedMult;
-  const boostedMaxSpeed = p.maxSpeed * totalSpeedMult;
 
-  if (
-    p.nitroTimer > 0 ||
-    p.hoverboardTimer > 0 ||
-    (activeZoneCfg && activeZoneCfg.speedMultiplier > 1)
-  ) {
-    const surgeRate = p.nitroTimer > 0 ? 8.8 : 5.8;
-    p.speed += (boostedTargetSpeed - p.speed) * (1 - Math.exp(-surgeRate * dt));
-    p.speed = Math.min(boostedMaxSpeed, Math.max(p.speed, cruiseTargetSpeed));
-  } else if (p.speed > cruiseTargetSpeed + 0.15) {
-    // Ease smoothly back from hypersonic / turbo speed, while letting athletic parkour vault bursts carry naturally
-    const excessSpeed = p.speed - cruiseTargetSpeed;
-    const easeRate = excessSpeed > 2.4 ? 3.2 : 0.48;
-    p.speed += (cruiseTargetSpeed - p.speed) * (1 - Math.exp(-easeRate * dt));
+  let desiredSpeedMps = cruiseTargetSpeed * activeZoneSpeedMult;
+  if (p.hoverboardTimer > 0) {
+    desiredSpeedMps = Math.max(desiredSpeedMps, boardTargetMps);
+  }
+  if (p.nitroTimer > 0) {
+    desiredSpeedMps = MAX_BOOSTED_SPEED_MPS;
+  }
+  // Strict hard global ceiling: NEVER exceeds 200 km/h MAX!
+  desiredSpeedMps = Math.min(MAX_BOOSTED_SPEED_MPS, Math.max(0, desiredSpeedMps));
+
+  if (p.nitroTimer > 0) {
+    p.speed += (desiredSpeedMps - p.speed) * (1 - Math.exp(-7.2 * dt));
+  } else if (p.hoverboardTimer > 0) {
+    p.speed += (desiredSpeedMps - p.speed) * (1 - Math.exp(-5.4 * dt));
+  } else if (activeZoneCfg && activeZoneCfg.speedMultiplier > 1) {
+    p.speed += (desiredSpeedMps - p.speed) * (1 - Math.exp(-4.6 * dt));
+  } else if (p.speed > desiredSpeedMps + 0.15) {
+    // Only coast down after Hoverboard (150–200 km/h), Nitro (200 km/h), or Zone Surge ends
+    const excessSpeed = p.speed - desiredSpeedMps;
+    const easeRate = excessSpeed > 2.4 ? 3.2 : 0.85;
+    p.speed += (desiredSpeedMps - p.speed) * (1 - Math.exp(-easeRate * dt));
+  } else if (p.speed < 14.0) {
+    // Smooth real-world sprinter acceleration rising strictly monotonically from 0 km/h (never overshoots desiredSpeedMps)
+    const sprintAccel = (17.5 - p.speed * 0.42) * Math.max(0.85, Math.min(1.45, accelScale));
+    p.speed = Math.min(desiredSpeedMps, p.speed + Math.max(2.8, sprintAccel) * dt);
   } else {
-    // Smooth, controlled progression strictly governed by elapsed run time + distance covered
-    p.speed += (cruiseTargetSpeed - p.speed) * (1 - Math.exp(-3.2 * dt));
-    p.speed = Math.min(p.maxSpeed, Math.max(p.baseSpeed, p.speed));
+    p.speed += (desiredSpeedMps - p.speed) * (1 - Math.exp(-3.4 * dt));
   }
 
-  // Detect natural high-speed tier crossings (every +20 km/h) so speed increase sound FX fire dynamically
+  // Final strict speed ceiling enforcement (never exceeds 200 km/h MAX)
+  p.speed = Math.min(MAX_BOOSTED_SPEED_MPS, Math.max(0, p.speed));
+
+  // Detect natural high-speed tier crossings (every +25 km/h) so speed increase sound FX fire dynamically
   const liveSpeedKmh = p.speed * 3.6;
-  const currentMilestone = Math.floor(liveSpeedKmh / 20) * 20;
-  if (currentMilestone >= p.lastSpeedMilestoneKmh + 20 && liveSpeedKmh >= 100) {
+  const currentMilestone = Math.floor(liveSpeedKmh / 25) * 25;
+  if (currentMilestone >= p.lastSpeedMilestoneKmh + 25 && liveSpeedKmh >= 75) {
     p.lastSpeedMilestoneKmh = currentMilestone;
     events.speedSurgeTriggered = true;
   }
@@ -1327,16 +1407,40 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
   p.score +=
     dz * 2.5 * mult * nitroScoreMult * zoneScoreMult * (p.difficultyScoreScale + stageInfo.scoreBonus);
 
-  // Advance moving vehicles toward +Z while strictly preventing clipping through banners/barriers or slower cars
+  // Advance moving vehicles toward +Z & laterally oscillate crossing trains across the road
   for (const obs of world.obstacles) {
-    if (obs.destroyed || obs.speedZ === 0) continue;
+    if (obs.destroyed) continue;
+    if (obs.type === 'cross_train') {
+      const range = obs.crossRange ?? LANE_WIDTH * 0.88;
+      const spd = obs.crossSpeed ?? 1.6;
+      const dir = obs.crossDir ?? 1;
+      let nextGap = (obs.gapCenterX ?? 0) + dir * spd * dt;
+      if (nextGap >= range) {
+        nextGap = range;
+        obs.crossDir = -1;
+      } else if (nextGap <= -range) {
+        nextGap = -range;
+        obs.crossDir = 1;
+      }
+      obs.gapCenterX = nextGap;
+      continue;
+    }
+    if (obs.speedZ === 0) continue;
     if (obs.z <= p.z - 140) continue;
 
     let nextZ = obs.z + obs.speedZ * dt;
     let maxAllowedZ = Infinity;
 
     for (const other of world.obstacles) {
-      if (other.id === obs.id || other.destroyed || other.lane !== obs.lane) continue;
+      if (other.id === obs.id || other.destroyed) continue;
+      if (other.type === 'cross_train') {
+        if (other.z > obs.z) {
+          const limitZ = other.z - other.length * 0.5 - obs.length * 0.5 - 3.5;
+          if (limitZ < maxAllowedZ) maxAllowedZ = limitZ;
+        }
+        continue;
+      }
+      if (other.lane !== obs.lane) continue;
       if (other.z > obs.z) {
         const limitZ = other.z - other.length * 0.5 - obs.length * 0.5 - 2.0;
         if (limitZ < maxAllowedZ) {
@@ -1583,33 +1687,54 @@ export interface SprintCameraMotion {
 }
 
 /**
- * Balanced Time + Distance speed curve:
- * Gradually warms up over the opening 25–30s so early gameplay feels controlled and responsive,
- * then climbs steadily across both elapsed run time and distance covered toward maxSpeed.
+ * Deterministic Crossing Train distance interval:
+ * Starts every 300m, then steps smoothly down toward 100m as distance & difficulty increase.
+ */
+export function computeCrossTrainInterval(
+  distance: number,
+  difficulty: DifficultyId,
+): number {
+  const d = Math.max(0, Number.isFinite(distance) ? distance : 0);
+  if (difficulty === 'apex' || difficulty === 'extreme') {
+    if (d >= 900) return 100;
+    if (d >= 600) return 150;
+    if (d >= 300) return 200;
+    return 300;
+  }
+  if (difficulty === 'turbo') {
+    if (d >= 1200) return 100;
+    if (d >= 600) return 200;
+    return 300;
+  }
+  // chill / classic: strictly every 300m -> 200m at 900m -> 100m at 1500m+
+  if (d >= 1500) return 100;
+  if (d >= 900) return 200;
+  return 300;
+}
+
+/**
+ * Realistic strictly monotonic distance-driven running speed curve (0 → maxSpeed, capped at 100 km/h on foot):
+ * Smooth athletic sprint acceleration that rises continuously from 0 to 100 km/h with ZERO dip after 50 km/h
+ * (Hoverboard rides at 150 km/h base, Nitro & upgrades cap at 200 km/h MAX).
  */
 export function computeTargetSpeedForDistance(
   distance: number,
   baseSpeed: number,
   maxSpeed: number,
   accelScale = 1.0,
-  elapsedSec?: number,
+  _elapsedSec?: number,
 ): number {
-  const d = Math.max(0, distance);
-  const span = Math.max(1, maxSpeed - baseSpeed);
-  const rate = Math.max(0.8, Math.min(1.65, accelScale));
-  // If caller didn't pass elapsedSec (pure distance lookup), derive equivalent cruise time
-  const t =
-    typeof elapsedSec === 'number' && Number.isFinite(elapsedSec)
-      ? Math.max(0, elapsedSec)
-      : d / Math.max(14, baseSpeed);
-  const distFactor = 1 - Math.exp(-(d * 0.0005 * rate));
-  const timeFactor = 1 - Math.exp(-(t * 0.0132 * rate));
-  const combinedProgress = distFactor * 0.56 + timeFactor * 0.44;
-  // Smooth S-curve athletic warm-up: controlled opening launch that builds thrilling high-speed momentum cleanly
-  const warmupProgress = Math.min(1, (t / 24) * 0.52 + (d / 560) * 0.48);
-  const smoothWarmup = warmupProgress * warmupProgress * (3 - 2 * warmupProgress);
-  const warmupScale = 0.58 + 0.42 * smoothWarmup;
-  return Math.min(maxSpeed, baseSpeed + span * Math.min(1, combinedProgress * warmupScale));
+  const d = Math.max(0, Number.isFinite(distance) ? distance : 0);
+  const safeBase = Math.max(0, baseSpeed);
+  const safeMax = Math.max(safeBase, maxSpeed);
+  if (d <= 0) return safeBase;
+  const span = safeMax - safeBase;
+  const rate = Math.max(0.75, Math.min(1.65, accelScale));
+  // Strictly monotonic blend: smooth sprint launch (0→52 km/h by ~60m) + continuous stamina climb (52→100 km/h by ~1500m+)
+  const launchFactor = 1 - Math.exp(-(d / 30) * rate);
+  const cruiseFactor = 1 - Math.exp(-(d / 460) * rate);
+  const progress = Math.min(1, launchFactor * 0.50 + cruiseFactor * 0.50);
+  return Math.min(safeMax, safeBase + span * progress);
 }
 
 export interface CameraMotionBlurParams {
@@ -1835,11 +1960,11 @@ export function getSprintCameraMotion(
       : 0;
   const slideRecoveryLiftY =
     p.slideRecoveryTimer > 0
-      ? Math.sin((p.slideRecoveryTimer / 0.28) * Math.PI) * 0.068
+      ? Math.sin((p.slideRecoveryTimer / 0.24) * Math.PI) * 0.068
       : 0;
   const slideRecoveryPitch =
     p.slideRecoveryTimer > 0
-      ? Math.sin((p.slideRecoveryTimer / 0.28) * Math.PI) * -0.048
+      ? Math.sin((p.slideRecoveryTimer / 0.24) * Math.PI) * -0.048
       : 0;
 
   const landingNod = -(p.landingPitchKick || clampedLanding) * (onHoverboard ? 0.088 : 0.105);

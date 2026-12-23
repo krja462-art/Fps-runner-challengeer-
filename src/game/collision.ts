@@ -112,9 +112,32 @@ export function detectObstacleCollisionBox3(
     const obs = obstacles[i];
     if (obs.destroyed) continue;
 
-    // Fast broad-phase Z & lane-X culling before Box3 intersection
+    // Fast broad-phase Z culling
     const maxZDist = obs.length * 0.5 + COLLISION_PLAYER_HALF_DEPTH + 0.15;
     if (Math.abs(obs.z - pZ) > maxZDist) continue;
+
+    if (obs.type === 'cross_train') {
+      const gapCenter = obs.gapCenterX ?? 0;
+      const gapHalf = (obs.gapWidth ?? 3.3) * 0.5;
+      const safeGapHalf = Math.max(0.95, gapHalf - COLLISION_PLAYER_HALF_WIDTH * 0.45);
+      const distFromGap = Math.abs(pX - gapCenter);
+
+      // Inside the center gap between the two train cars: jump cleanly over low rail coupler sill (0.76m)
+      if (distFromGap <= safeGapHalf) {
+        if (player.y < 0.72) {
+          return { hit: true, obstacle: obs };
+        }
+        continue;
+      }
+
+      // Left or right solid crossing train car body (full vertical height 0..3.35m)
+      if (player.y < obs.maxY) {
+        return { hit: true, obstacle: obs };
+      }
+      continue;
+    }
+
+    // Standard single-lane obstacle X check + Box3 narrow phase
     const oCenterX = collisionLaneToX(obs.lane);
     if (Math.abs(oCenterX - pX) > obs.width * 0.5 + COLLISION_PLAYER_HALF_WIDTH + 0.15) continue;
 

@@ -24,6 +24,7 @@ import {
   computePointerParallax,
   computeRoadDifficultyIntensity,
   computeScreenShakeIntensity,
+  computeCrossTrainInterval,
   computeTargetSpeedForDistance,
   createObstacle,
   createRunnerWorld,
@@ -74,7 +75,7 @@ test('runner survives first 1.5 seconds with zero input', () => {
     stepRunnerSimulation(world, 1 / 60);
   }
   assert.equal(world.player.alive, true);
-  assert.ok(world.player.distance > 30);
+  assert.ok(world.player.distance > 9, `1.5s from 0 km/h covered ${world.player.distance.toFixed(1)}m`);
 });
 
 test('lane switching smoothly moves player to target lane', () => {
@@ -116,7 +117,7 @@ test('jumping clears low roadblocks and sliding clears high overhead barriers', 
   // Standing upright hits high barrier
   const standWorld = createRunnerWorld(save, 99);
   standWorld.obstacles = [createObstacle(9003, 'high_barrier', 0, -4, 1)];
-  for (let i = 0; i < 20; i++) {
+  for (let i = 0; i < 45; i++) {
     stepRunnerSimulation(standWorld, 1 / 60);
   }
   assert.equal(standWorld.player.alive, false);
@@ -247,13 +248,16 @@ test('districts progress cleanly, weather shifts dynamically in-game, and diffic
   assert.equal(lvl4.id, 'classic');
   assert.equal(lvl7.id, 'turbo');
   assert.equal(lvl12.id, 'extreme');
-  assert.ok(lvl1.baseSpeed < lvl4.baseSpeed && lvl4.baseSpeed < lvl7.baseSpeed && lvl7.baseSpeed < lvl12.baseSpeed);
+  assert.equal(lvl1.baseSpeed, 0);
+  assert.equal(lvl12.baseSpeed, 0);
+  assert.ok(lvl1.maxSpeed <= 27.79 && lvl12.maxSpeed <= 27.79);
+  assert.ok(lvl1.accelPerSec < lvl4.accelPerSec && lvl4.accelPerSec < lvl7.accelPerSec && lvl7.accelPerSec < lvl12.accelPerSec);
   assert.ok(lvl1.scoreMultiplier < lvl12.scoreMultiplier);
   assert.ok(lvl1.gapMin > lvl12.gapMin);
 
   const chillCfg = getDifficultyConfig('chill');
   const extremeCfg = getDifficultyConfig('extreme');
-  assert.ok(extremeCfg.baseSpeed > chillCfg.baseSpeed);
+  assert.ok(extremeCfg.accelPerSec > chillCfg.accelPerSec);
 
   const highLevelSave = {
     ...createDefaultSaveData(),
@@ -507,38 +511,146 @@ test('computeAfterburnerIntensity stays inactive at low speeds, ramps cleanly to
   assert.equal(dead, 0);
 });
 
-test('player speed increases smoothly with both elapsed time and distance covered without abrupt early spikes', () => {
-  const s0 = computeTargetSpeedForDistance(0, 20, 46, 1.0, 0);
-  const s10s = computeTargetSpeedForDistance(220, 20, 46, 1.0, 10);
-  const s30s = computeTargetSpeedForDistance(720, 20, 46, 1.0, 30);
-  const s90s = computeTargetSpeedForDistance(2600, 20, 46, 1.0, 90);
-  const sMax = computeTargetSpeedForDistance(18000, 20, 46, 1.0, 480);
+test('player speed launches from 0 km/h, ramps with distance up to 100 km/h on foot, 150 km/h on hoverboard, and strictly caps at 200 km/h MAX', () => {
+  const footMaxMps = 100 / 3.6;
+  const maxBoostedMps = 200 / 3.6;
 
-  assert.equal(s0, 20);
-  // Opening 10 seconds ramps smoothly and briskly without abrupt teleport spikes
-  assert.ok(s10s > s0 + 1.2 && s10s < s0 + 5.2, `10s warm-up speed (${s10s.toFixed(2)}) should ramp smoothly`);
-  assert.ok(s30s > s10s + 3.5, `30s speed (${s30s.toFixed(2)}) should climb steadily over time + distance`);
-  assert.ok(s90s > s30s + 6.0, `90s speed (${s90s.toFixed(2)}) should build strong highway momentum`);
-  assert.ok(sMax <= 46 && sMax >= 45.4, `long-run speed (${sMax.toFixed(2)}) should approach maxSpeed cap cleanly`);
+  const s0 = computeTargetSpeedForDistance(0, 0, footMaxMps, 1.0);
+  const s60 = computeTargetSpeedForDistance(60, 0, footMaxMps, 1.0);
+  const s350 = computeTargetSpeedForDistance(350, 0, footMaxMps, 1.0);
+  const s1200 = computeTargetSpeedForDistance(1200, 0, footMaxMps, 1.0);
+  const sMax = computeTargetSpeedForDistance(18000, 0, footMaxMps, 1.0);
 
-  // Higher elapsed time at the same distance increases speed (proves time + distance coupling)
-  const sameDistEarly = computeTargetSpeedForDistance(600, 20, 46, 1.0, 15);
-  const sameDistLater = computeTargetSpeedForDistance(600, 20, 46, 1.0, 60);
-  assert.ok(sameDistLater > sameDistEarly + 1.5, 'elapsed run time should contribute smoothly to speed progression');
+  assert.equal(s0, 0, 'starts at 0 km/h');
+  assert.ok(s60 > s0 + 10 && s60 < footMaxMps, `60m speed (${(s60 * 3.6).toFixed(1)} km/h) launches briskly`);
+  assert.ok(s350 > s60, '350m speed climbs above 60m speed');
+  assert.ok(s1200 > s350, '1200m speed climbs above 350m speed');
+  assert.ok(sMax <= footMaxMps && sMax >= footMaxMps - 0.1, `long-run foot speed (${(sMax * 3.6).toFixed(1)} km/h) caps at 100 km/h`);
 
-  // Verify live simulation integrates balanced time + distance speed ramp without early spike
+  // Live simulation launch from 0 km/h stays <= 100 km/h on foot
   const world = createRunnerWorld(createDefaultSaveData(), 2026);
-  const startSpeed = world.player.speed;
+  assert.equal(world.player.speed, 0);
   for (let i = 0; i < 600; i++) {
     world.player.invulnTimer = 5;
     stepRunnerSimulation(world, 1 / 60);
   }
-  assert.ok(world.player.runElapsedSec >= 9.9, 'runElapsedSec should track elapsed gameplay seconds');
-  assert.ok(world.player.distance > 200);
-  assert.ok(
-    world.player.speed > startSpeed + 1.2 && world.player.speed < startSpeed + 6.0,
-    `10s live speed (${world.player.speed.toFixed(2)}) should increase gradually over time and distance`,
-  );
+  const footKmh = world.player.speed * 3.6;
+  assert.ok(footKmh > 50 && footKmh <= 100.01, `10s foot speed (${footKmh.toFixed(1)} km/h) must stay within 0..100 km/h`);
+
+  // Base hoverboard (Lv.1) boosts smoothly toward 150 km/h
+  world.player.hoverboardCharges = 1;
+  world.player.boardSpeedLevel = 1;
+  world.pendingHoverboard = true;
+  for (let i = 0; i < 180; i++) {
+    world.player.invulnTimer = 5;
+    stepRunnerSimulation(world, 1 / 60);
+  }
+  const boardLv1Kmh = world.player.speed * 3.6;
+  assert.ok(boardLv1Kmh >= 145 && boardLv1Kmh <= 151, `Lv.1 hoverboard (${boardLv1Kmh.toFixed(1)} km/h) should target 150 km/h`);
+
+  // Maxed hoverboard (Lv.5) + Nitro strictly caps at 200 km/h MAX
+  world.player.boardSpeedLevel = 5;
+  world.player.hoverboardTimer = 10;
+  world.player.nitroTimer = 6;
+  for (let i = 0; i < 180; i++) {
+    world.player.invulnTimer = 5;
+    stepRunnerSimulation(world, 1 / 60);
+  }
+  assert.ok(world.player.speed <= maxBoostedMps + 0.001, `combined speed (${(world.player.speed * 3.6).toFixed(1)} km/h) must NEVER exceed 200 km/h`);
+  assert.ok(world.player.speed * 3.6 >= 195, `maxed hoverboard + nitro should approach 200 km/h MAX`);
+});
+
+test('foot running speed increases strictly monotonically from 0 toward 100 km/h with zero drop after 50 km/h', () => {
+  const world = createRunnerWorld(createDefaultSaveData(), 777);
+  // Keep random zone events off so we verify the pure running speed ramp
+  world.player.zoneEventCooldown = 9999;
+  let prevSpeed = 0;
+  let maxDrop = 0;
+  for (let i = 0; i < 3600; i++) {
+    world.powerUps = [];
+    world.player.invulnTimer = 5;
+    stepRunnerSimulation(world, 1 / 60);
+    const drop = prevSpeed - world.player.speed;
+    if (drop > maxDrop) maxDrop = drop;
+    prevSpeed = world.player.speed;
+  }
+  const endKmh = world.player.speed * 3.6;
+  assert.ok(maxDrop <= 0.0001, `running speed must never dip after 50 km/h (max drop: ${(maxDrop * 3.6).toFixed(4)} km/h)`);
+  assert.ok(endKmh >= 92 && endKmh <= 100.01, `60s foot run should climb cleanly toward 100 km/h (got ${endKmh.toFixed(1)} km/h)`);
+});
+
+test('crossing train schedule starts strictly at 300m and tightens down to 100m with distance and difficulty', () => {
+  const world = createRunnerWorld(createDefaultSaveData(), 303);
+  assert.equal(world.nextCrossTrainDistance, 300, 'first crossing train spawns at 300m');
+
+  // Classic / Chill schedule: 300m -> 200m (900m+) -> 100m (1500m+)
+  assert.equal(computeCrossTrainInterval(0, 'classic'), 300);
+  assert.equal(computeCrossTrainInterval(300, 'classic'), 300);
+  assert.equal(computeCrossTrainInterval(900, 'classic'), 200);
+  assert.equal(computeCrossTrainInterval(1500, 'classic'), 100);
+
+  // Turbo tightens sooner
+  assert.equal(computeCrossTrainInterval(300, 'turbo'), 300);
+  assert.equal(computeCrossTrainInterval(600, 'turbo'), 200);
+  assert.equal(computeCrossTrainInterval(1200, 'turbo'), 100);
+
+  // Extreme / Apex tightens fastest down to 100m
+  assert.equal(computeCrossTrainInterval(0, 'extreme'), 300);
+  assert.equal(computeCrossTrainInterval(300, 'extreme'), 200);
+  assert.equal(computeCrossTrainInterval(600, 'extreme'), 150);
+  assert.equal(computeCrossTrainInterval(900, 'extreme'), 100);
+});
+
+test('crossing train collides on solid cars and allows jumping cleanly through the glowing center gap', () => {
+  const crossObs = {
+    id: 777,
+    type: 'cross_train' as const,
+    lane: 0 as const,
+    z: -10,
+    length: 2.55,
+    width: 14.0,
+    minY: 0,
+    maxY: 3.35,
+    speedZ: 0,
+    destroyed: false,
+    crossDir: 1 as const,
+    gapCenterX: 0,
+    gapWidth: 3.4,
+    crossSpeed: 2.0,
+    crossRange: 2.8,
+  };
+
+  // Solid left/right train car blocks even while jumping inside normal jump height
+  const worldHitCar = createRunnerWorld(createDefaultSaveData(), 101);
+  worldHitCar.obstacles = [{ ...crossObs }];
+  worldHitCar.player.x = -3.2;
+  worldHitCar.player.y = 1.2;
+  worldHitCar.player.z = -10;
+  worldHitCar.player.invulnTimer = 0;
+  stepRunnerSimulation(worldHitCar, 1 / 60);
+  assert.equal(worldHitCar.player.alive, false, 'solid crossing train car must crash player');
+
+  // Inside center gap without jumping hits low coupler sill
+  const worldHitSill = createRunnerWorld(createDefaultSaveData(), 102);
+  worldHitSill.obstacles = [{ ...crossObs }];
+  worldHitSill.player.x = 0;
+  worldHitSill.player.y = 0;
+  worldHitSill.player.z = -10;
+  worldHitSill.player.invulnTimer = 0;
+  stepRunnerSimulation(worldHitSill, 1 / 60);
+  assert.equal(worldHitSill.player.alive, false, 'low coupler sill inside gap requires jumping');
+
+  // Jumping cleanly through the center space clears safely!
+  const worldClearGap = createRunnerWorld(createDefaultSaveData(), 103);
+  worldClearGap.obstacles = [{ ...crossObs }];
+  worldClearGap.player.x = 0;
+  worldClearGap.player.y = 1.5;
+  worldClearGap.player.z = -10;
+  worldClearGap.player.isGrounded = false;
+  worldClearGap.player.vy = 2;
+  worldClearGap.player.invulnTimer = 0;
+  stepRunnerSimulation(worldClearGap, 1 / 60);
+  assert.equal(worldClearGap.player.alive, true, 'jumping inside crossing train center gap must clear safely');
 });
 
 test('camera-based motion blur scales with speed and camera velocity while protecting sharp central focal zone', () => {
@@ -1282,13 +1394,13 @@ test('collectible nitro booster grants hypersonic speed burst, full invulnerabil
   assert.ok(world.player.nitroTimer > 4.0, 'nitro booster should activate multi-second hypersonic timer');
   assert.ok(world.player.invulnTimer >= world.player.nitroTimer, 'nitro booster should grant full invulnerability');
 
-  // Run 0.5s into nitro burst so hypersonic speed engages cleanly
+  // Run 0.5s into nitro burst so hypersonic speed engages cleanly (strictly capped at 200 km/h MAX)
   for (let i = 0; i < 30; i++) {
     stepRunnerSimulation(world, 1 / 60);
   }
   assert.ok(
-    world.player.speed > baseSpeedBefore * 1.38,
-    `nitro hypersonic speed (${world.player.speed.toFixed(2)}) should surge strongly above cruise speed (${baseSpeedBefore.toFixed(2)})`,
+    world.player.speed > baseSpeedBefore + 20 && world.player.speed <= 200 / 3.6 + 0.001,
+    `nitro speed (${(world.player.speed * 3.6).toFixed(1)} km/h) should surge strongly and cap at 200 km/h`,
   );
 
   // Place an oncoming car directly in the player's lane during Nitro — player must smash through invulnerably!

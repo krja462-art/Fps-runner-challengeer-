@@ -2,7 +2,7 @@ export type GameState = 'intro' | 'splash' | 'loading' | 'title' | 'matchmaking'
 
 export type Lane = -1 | 0 | 1;
 
-export type ObstacleType = 'car' | 'hover_car' | 'cyber_bike' | 'drone' | 'train' | 'low_barrier' | 'high_barrier';
+export type ObstacleType = 'car' | 'hover_car' | 'cyber_bike' | 'drone' | 'train' | 'cross_train' | 'low_barrier' | 'high_barrier';
 
 export type PowerUpType = 'magnet' | 'multiplier' | 'hoverboard' | 'nitro';
 
@@ -185,6 +185,11 @@ export interface ObstacleEntity {
   maxY: number;
   speedZ: number;
   destroyed: boolean;
+  crossDir?: -1 | 1;
+  gapCenterX?: number;
+  gapWidth?: number;
+  crossSpeed?: number;
+  crossRange?: number;
 }
 
 export interface CoinEntity {

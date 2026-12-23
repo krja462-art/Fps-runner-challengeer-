@@ -22,7 +22,7 @@ import {
   computeDailyMissions,
   computeRunnerAchievements,
   getHoverboardDuration,
-  getHoverboardSpeedBoostPct,
+  getHoverboardSpeedKmh,
   getMagnetDuration,
   getMultiplierDuration,
   getStartingHoverboardCharges,
@@ -165,7 +165,7 @@ export function ShopModal({
     const res = onUnequipAvatar();
     triggerToast(
       res.usedGooglePhoto
-        ? 'Unequipped · Showing Google Avatar'
+        ? 'Unequipped · Showing Default Avatar'
         : 'Unequipped · Reverted to Starter Avatar',
     );
   };
@@ -269,9 +269,9 @@ export function ShopModal({
     {
       kind: 'boardSpeed' as const,
       title: 'Board Turbo Speed',
-      desc: 'Surges run speed immediately while riding the Hoverboard.',
+      desc: 'Boosts Hoverboard speed from 150 km/h up to 200 km/h MAX (with Nitro).',
       level: save.boardSpeedLevel ?? 1,
-      stat: `+${getHoverboardSpeedBoostPct(save.boardSpeedLevel ?? 1)}% board speed`,
+      stat: `${getHoverboardSpeedKmh(save.boardSpeedLevel ?? 1)} km/h (200 MAX)`,
       icon: <Gauge className="w-7 h-7 shrink-0 text-cyan-300" />,
     },
   ];
@@ -456,11 +456,6 @@ export function ShopModal({
                       : ''
                   }
                 />
-                {isUsingGoogleAvatar && (
-                  <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-md bg-cyan-500 text-slate-950 text-[9px] font-black uppercase tracking-wider whitespace-nowrap shadow">
-                    Google Photo
-                  </span>
-                )}
               </div>
 
               <div className="flex-1 min-w-0 text-left flex flex-col items-start gap-1.5 sm:gap-2">
@@ -544,24 +539,14 @@ export function ShopModal({
                           : 'bg-slate-900 border-slate-700 text-slate-500 cursor-not-allowed'
                       }`}
                     >
-                      <span>{hasGooglePhoto ? 'Unequip (Google)' : 'Unequip'}</span>
+                      <span>Unequip</span>
                     </button>
-                  )}
-
-                  {activeTab === 'avatars' && isUsingGoogleAvatar && (
-                    <span
-                      data-testid="shop-google-avatar-active"
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-cyan-500/15 border border-cyan-400/45 text-[11px] font-bold text-cyan-200"
-                    >
-                      <Check className="w-3.5 h-3.5 text-cyan-300" />
-                      <span>Google Avatar Live</span>
-                    </span>
                   )}
 
                   <span className="hidden sm:inline text-xs text-slate-400">
                     {activeTab === 'avatars'
                       ? `Previewed with ${activeFrame.name} frame`
-                      : `Previewed on ${isUsingGoogleAvatar ? 'Google Avatar' : activeAvatar.name}`}
+                      : `Previewed on ${isUsingGoogleAvatar ? 'Profile Avatar' : activeAvatar.name}`}
                   </span>
                 </div>
               </div>

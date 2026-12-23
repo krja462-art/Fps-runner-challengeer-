@@ -167,13 +167,21 @@ export const AD_REWARD_COINS = 100;
 export const DAILY_AD_REWARD_COINS = 200;
 export const WELCOME_GIFT_COINS = 200;
 
+export const FOOT_MAX_SPEED_KMH = 100;
+export const HOVERBOARD_BASE_SPEED_KMH = 150;
+export const MAX_BOOSTED_SPEED_KMH = 200;
+export const KMH_TO_MPS = 1 / 3.6;
+export const FOOT_MAX_SPEED_MPS = +(FOOT_MAX_SPEED_KMH * KMH_TO_MPS).toFixed(4);
+export const HOVERBOARD_BASE_SPEED_MPS = +(HOVERBOARD_BASE_SPEED_KMH * KMH_TO_MPS).toFixed(4);
+export const MAX_BOOSTED_SPEED_MPS = +(MAX_BOOSTED_SPEED_KMH * KMH_TO_MPS).toFixed(4);
+
 export const DIFFICULTY_CONFIGS: DifficultyConfig[] = [
   {
     id: 'chill',
     label: 'Chill',
-    tagline: '76 km/h · Smooth cruise',
-    baseSpeed: 21,
-    maxSpeed: 50,
+    tagline: '0–100 km/h · Smooth cruise',
+    baseSpeed: 0,
+    maxSpeed: FOOT_MAX_SPEED_MPS,
     accelPerSec: 0.30,
     trafficSpeedScale: 0.84,
     twoLaneBaseChance: 0.26,
@@ -184,9 +192,9 @@ export const DIFFICULTY_CONFIGS: DifficultyConfig[] = [
   {
     id: 'classic',
     label: 'Classic',
-    tagline: '90 km/h · Standard',
-    baseSpeed: 25,
-    maxSpeed: 62,
+    tagline: '0–100 km/h · Standard',
+    baseSpeed: 0,
+    maxSpeed: FOOT_MAX_SPEED_MPS,
     accelPerSec: 0.42,
     trafficSpeedScale: 1.02,
     twoLaneBaseChance: 0.42,
@@ -197,10 +205,10 @@ export const DIFFICULTY_CONFIGS: DifficultyConfig[] = [
   {
     id: 'turbo',
     label: 'Turbo',
-    tagline: '108 km/h · 1.35x Score',
-    baseSpeed: 30,
-    maxSpeed: 72,
-    accelPerSec: 0.54,
+    tagline: '0–100 km/h · 1.35x Score',
+    baseSpeed: 0,
+    maxSpeed: FOOT_MAX_SPEED_MPS,
+    accelPerSec: 0.56,
     trafficSpeedScale: 1.24,
     twoLaneBaseChance: 0.54,
     gapMin: 25,
@@ -210,10 +218,10 @@ export const DIFFICULTY_CONFIGS: DifficultyConfig[] = [
   {
     id: 'extreme',
     label: 'Extreme',
-    tagline: '126 km/h · 1.75x Score',
-    baseSpeed: 35,
-    maxSpeed: 82,
-    accelPerSec: 0.68,
+    tagline: '0–100 km/h · 1.75x Score',
+    baseSpeed: 0,
+    maxSpeed: FOOT_MAX_SPEED_MPS,
+    accelPerSec: 0.70,
     trafficSpeedScale: 1.42,
     twoLaneBaseChance: 0.64,
     gapMin: 23,
@@ -223,10 +231,10 @@ export const DIFFICULTY_CONFIGS: DifficultyConfig[] = [
   {
     id: 'apex',
     label: 'Apex',
-    tagline: '144 km/h · 2.25x Score',
-    baseSpeed: 40,
-    maxSpeed: 92,
-    accelPerSec: 0.82,
+    tagline: '0–100 km/h · 2.25x Score',
+    baseSpeed: 0,
+    maxSpeed: FOOT_MAX_SPEED_MPS,
+    accelPerSec: 0.85,
     trafficSpeedScale: 1.58,
     twoLaneBaseChance: 0.72,
     gapMin: 21,
@@ -276,8 +284,9 @@ export function getRunnerLevelFromSave(
 }
 
 /**
- * Automatically resolves difficulty tier and smoothly scales speed, acceleration,
+ * Automatically resolves difficulty tier and smoothly scales acceleration,
  * traffic intensity, obstacle gaps, and score multiplier across Runner Levels 1..100.
+ * Running speed remains strictly capped at 0–100 km/h on foot (150–200 km/h with Hoverboard/Nitro).
  */
 export function resolveDifficultyForLevel(level: number): DifficultyConfig {
   const safeLevel = Math.max(1, Math.min(100, Math.floor(level)));
@@ -293,16 +302,16 @@ export function resolveDifficultyForLevel(level: number): DifficultyConfig {
             : 'apex';
   const base = getDifficultyConfig(tierId);
   const normProgress = (safeLevel - 1) / 99; // 0.0 at Level 1 -> 1.0 at Level 100
-  const baseSpeed = Math.min(43, +(base.baseSpeed + normProgress * 5.0).toFixed(2));
-  const maxSpeed = Math.min(98, +(base.maxSpeed + normProgress * 12.0).toFixed(2));
-  const accelPerSec = Math.min(0.92, +(base.accelPerSec + normProgress * 0.2).toFixed(3));
+  const baseSpeed = 0;
+  const maxSpeed = FOOT_MAX_SPEED_MPS;
+  const accelPerSec = Math.min(1.05, +(base.accelPerSec + normProgress * 0.22).toFixed(3));
   const trafficSpeedScale = Math.min(1.85, +(base.trafficSpeedScale + normProgress * 0.3).toFixed(3));
   const twoLaneBaseChance = Math.min(0.8, +(base.twoLaneBaseChance + normProgress * 0.1).toFixed(3));
   const gapMin = Math.max(19, +(base.gapMin - normProgress * 2.5).toFixed(2));
   const scoreMultiplier = +(base.scoreMultiplier + (safeLevel - 1) * 0.05).toFixed(2);
   return {
     ...base,
-    tagline: `LVL ${safeLevel} · ${Math.round(baseSpeed * 3.6)} km/h · ${scoreMultiplier.toFixed(2)}x Score`,
+    tagline: `LVL ${safeLevel} · 0–100 km/h · ${scoreMultiplier.toFixed(2)}x Score`,
     baseSpeed,
     maxSpeed,
     accelPerSec,
@@ -823,12 +832,21 @@ export function getStartingHoverboardCharges(level: number): number {
 }
 
 /**
- * Hoverboard overdrive speed multiplier when riding the board:
- * Lv.1 = 1.18x (+18%), Lv.2 = 1.25x (+25%), Lv.3 = 1.32x (+32%), Lv.4 = 1.39x (+39%), Lv.5 = 1.46x (+46%).
+ * Target Hoverboard speed in km/h across Shop upgrade levels:
+ * Lv.1 = 150 km/h (base), Lv.2 = 162, Lv.3 = 175, Lv.4 = 188, Lv.5 = 200 km/h (MAX).
+ */
+export function getHoverboardSpeedKmh(level: number): number {
+  const safe = clampLevel(level, 1);
+  const tiers = [150, 162, 175, 188, 200];
+  return tiers[safe - 1] ?? 150;
+}
+
+/**
+ * Hoverboard overdrive speed multiplier relative to 100 km/h max normal foot speed:
+ * Lv.1 = 1.50x (150 km/h), Lv.2 = 1.62x (162), Lv.3 = 1.75x (175), Lv.4 = 1.88x (188), Lv.5 = 2.00x (200 MAX).
  */
 export function getHoverboardSpeedMultiplier(level: number): number {
-  const safe = clampLevel(level, 1);
-  return +(1.18 + (safe - 1) * 0.07).toFixed(2);
+  return +(getHoverboardSpeedKmh(level) / FOOT_MAX_SPEED_KMH).toFixed(2);
 }
 
 export function getHoverboardSpeedBoostPct(level: number): number {

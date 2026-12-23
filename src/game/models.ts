@@ -444,26 +444,26 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
 
   return {
     busBodyMat: new THREE.MeshPhysicalMaterial({
-      color: 0xffffff,
+      color: 0xf4f8fc,
       map: textures.busSide,
       bumpMap: textures.busSideBump,
-      bumpScale: 0.042,
+      bumpScale: 0.056,
       roughnessMap: textures.busSideRoughness,
-      roughness: 0.94,
-      metalness: 0.22,
-      clearcoat: 0.36,
-      clearcoatRoughness: 0.14,
-      reflectivity: 0.72,
-      envMapIntensity: 0.95,
+      roughness: 0.88,
+      metalness: 0.34,
+      clearcoat: 0.72,
+      clearcoatRoughness: 0.08,
+      reflectivity: 0.88,
+      envMapIntensity: 1.38,
     }),
     busShellMat: new THREE.MeshPhysicalMaterial({
-      color: 0xd0d9e3,
-      roughness: 0.20,
-      metalness: 0.64,
-      clearcoat: 0.92,
-      clearcoatRoughness: 0.05,
-      reflectivity: 0.95,
-      envMapIntensity: 1.66,
+      color: 0xdce6f0,
+      roughness: 0.16,
+      metalness: 0.72,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.04,
+      reflectivity: 1.0,
+      envMapIntensity: 1.85,
     }),
     busRoofMat: new THREE.MeshStandardMaterial({
       color: 0xbac4d0,
@@ -547,9 +547,10 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
       metalness: 0.3,
     }),
     concreteMat: new THREE.MeshStandardMaterial({
-      color: 0x7c838e,
-      roughness: 0.88,
-      metalness: 0.04,
+      color: 0x838b96,
+      roughness: 0.84,
+      metalness: 0.06,
+      envMapIntensity: 0.65,
     }),
     sidewalkMat: new THREE.MeshStandardMaterial({
       color: 0xa2aab4,
@@ -561,19 +562,19 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
       envMapIntensity: 0.75,
     }),
     darkTrimMat: new THREE.MeshStandardMaterial({
-      color: 0x1e242e,
-      roughness: 0.58,
-      metalness: 0.44,
+      color: 0x1a202c,
+      roughness: 0.48,
+      metalness: 0.56,
     }),
     hazardMat: new THREE.MeshStandardMaterial({
-      color: 0xdce2ea,
+      color: 0xe6ecf2,
       map: textures.hazardStripe,
-      emissive: 0xd99b26,
+      emissive: 0xf59e0b,
       emissiveMap: textures.hazardStripe,
-      emissiveIntensity: 0.05,
-      roughness: 0.46,
-      metalness: 0.22,
-      envMapIntensity: 0.85,
+      emissiveIntensity: 0.14,
+      roughness: 0.34,
+      metalness: 0.28,
+      envMapIntensity: 1.05,
     }),
     steelMat: new THREE.MeshStandardMaterial({
       color: 0x8d99a8,
@@ -5053,45 +5054,92 @@ export function buildMetroTrainGroup(assets: SharedAssets): THREE.Group {
   sidePanelR.receiveShadow = true;
   group.add(sidePanelL, sidePanelR);
 
-  // 3D anodized side window mullions, cant-rail trim, beltline rub-rails & protective marker strips
+  // 3D anodized side window mullions, brushed-chrome express ribs, glowing route accent strips & marker lights
   const mullionGeo = new THREE.BoxGeometry(0.036, 1.02, 0.075);
+  const expressStripeMat = new THREE.MeshStandardMaterial({
+    color: 0x0284c7,
+    emissive: 0x0369a1,
+    emissiveIntensity: 0.35,
+    metalness: 0.55,
+    roughness: 0.25,
+  });
+  const cabinGlowMat = new THREE.MeshBasicMaterial({
+    color: 0xbae6fd,
+    transparent: true,
+    opacity: 0.48,
+  });
   for (const side of [-1, 1] as const) {
     const rubRail = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.07, 11.35), assets.darkTrimMat);
     rubRail.position.set(side * 1.195, 1.08, 0.0);
-    const chromeBelt = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.032, 11.3), assets.alloyRimMat);
-    chromeBelt.position.set(side * 1.195, 1.48, 0.0);
-    const topWindowRail = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.045, 11.3), assets.darkTrimMat);
-    topWindowRail.position.set(side * 1.192, 2.52, 0.0);
-    group.add(rubRail, chromeBelt, topWindowRail);
+    const expressBand = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.20, 11.32), expressStripeMat);
+    expressBand.position.set(side * 1.193, 1.24, 0.0);
+    const chromeBelt = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.038, 11.32), assets.alloyRimMat);
+    chromeBelt.position.set(side * 1.196, 1.48, 0.0);
+    const lowerRib = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.028, 11.2), assets.alloyRimMat);
+    lowerRib.position.set(side * 1.194, 0.88, 0.0);
+    const cabinStrip = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.04, 10.9), cabinGlowMat);
+    cabinStrip.position.set(side * 1.194, 2.45, 0.0);
+    const topWindowRail = new THREE.Mesh(new THREE.BoxGeometry(0.044, 0.05, 11.32), assets.darkTrimMat);
+    topWindowRail.position.set(side * 1.193, 2.53, 0.0);
+    group.add(rubRail, expressBand, chromeBelt, lowerRib, cabinStrip, topWindowRail);
 
     for (const mz of [3.72, 2.04, 0.36, -1.32, -3.0, -4.68]) {
       const mullion = new THREE.Mesh(mullionGeo, assets.carGrilleMat);
-      mullion.position.set(side * 1.192, 2.0, mz);
+      mullion.position.set(side * 1.193, 2.0, mz);
       group.add(mullion);
     }
-    for (const sz of [5.2, 1.4, -1.4, -5.2]) {
-      const sideMarker = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.032, 0.14), assets.neonAmberMat);
-      sideMarker.position.set(side * 1.205, 0.62, sz);
+    for (const sz of [5.2, 2.6, 0, -2.6, -5.2]) {
+      const sideMarker = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.036, 0.16), assets.neonAmberMat);
+      sideMarker.position.set(side * 1.206, 0.62, sz);
       group.add(sideMarker);
     }
   }
 
-  // 3. Sculpted aerodynamic roof cap, leading fairing, dual-fan HVAC pods & roof clearance LEDs
+  // 3. Sculpted aerodynamic roof cap, leading fairing, dual-fan HVAC pods, dorsal rail spine & pantograph insulator base
   const roof = new THREE.Mesh(new THREE.BoxGeometry(2.10, 0.12, 11.1), assets.busRoofMat);
   roof.position.set(0, 3.06, -0.2);
   const frontRoofFairing = new THREE.Mesh(new THREE.BoxGeometry(2.14, 0.16, 0.84), assets.darkTrimMat);
   frontRoofFairing.position.set(0, 2.98, 5.42);
   frontRoofFairing.rotation.x = 0.24;
 
-  const acPodFront = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.22, 2.65), assets.busRoofMat);
+  const acPodFront = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.22, 2.65), assets.busRoofMat);
   acPodFront.position.set(0, 3.21, 1.65);
-  const acFanGrilleFront = new THREE.Mesh(new THREE.BoxGeometry(1.10, 0.04, 2.05), assets.carGrilleMat);
+  const acFanGrilleFront = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.04, 2.08), assets.carGrilleMat);
   acFanGrilleFront.position.set(0, 3.32, 1.65);
-  const acPodRear = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.22, 2.65), assets.busRoofMat);
+  const acPodRear = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.22, 2.65), assets.busRoofMat);
   acPodRear.position.set(0, 3.21, -2.05);
-  const acFanGrilleRear = new THREE.Mesh(new THREE.BoxGeometry(1.10, 0.04, 2.05), assets.carGrilleMat);
+  const acFanGrilleRear = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.04, 2.08), assets.carGrilleMat);
   acFanGrilleRear.position.set(0, 3.32, -2.05);
-  group.add(roof, frontRoofFairing, acPodFront, acFanGrilleFront, acPodRear, acFanGrilleRear);
+
+  // Dorsal aerodynamic roof spine & recessed LED cyan transit beacon bar
+  const roofSpine = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.09, 9.6), assets.alloyRimMat);
+  roofSpine.position.set(0, 3.16, -0.18);
+  const roofBeaconBar = new THREE.Mesh(
+    new THREE.BoxGeometry(0.56, 0.055, 0.18),
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8 }),
+  );
+  roofBeaconBar.position.set(0, 3.15, 4.9);
+  // Folded high-speed pantograph bar between HVAC pods
+  const pantoBase = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.08, 0.85), assets.darkTrimMat);
+  pantoBase.position.set(0, 3.15, -0.2);
+  const pantoPan = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.04, 0.12), assets.alloyRimMat);
+  pantoPan.position.set(0, 3.31, -0.2);
+  const pantoArm = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 0.56), assets.alloyRimMat);
+  pantoArm.position.set(0, 3.23, -0.2);
+  pantoArm.rotation.x = 0.65;
+  group.add(
+    roof,
+    frontRoofFairing,
+    acPodFront,
+    acFanGrilleFront,
+    acPodRear,
+    acFanGrilleRear,
+    roofSpine,
+    roofBeaconBar,
+    pantoBase,
+    pantoPan,
+    pantoArm,
+  );
 
   for (const cx of [-0.90, 0, 0.90]) {
     const frontClear = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.04, 0.06), assets.neonAmberMat);
@@ -5348,6 +5396,676 @@ export function buildMetroTrainGroup(assets: SharedAssets): THREE.Group {
   group.userData.flashFlareMat = flashFlareMat;
   group.userData.flashGroundMat = flashGroundMat;
   group.userData.flashFlares = flashFlares;
+
+  return group;
+}
+
+// Cached HD procedural CanvasTextures for crossing metro train (zero runtime GC across pooled instances)
+interface HDTrainTexturePack {
+  sideAlbedo: THREE.CanvasTexture;
+  sideBump: THREE.CanvasTexture;
+  sideRoughness: THREE.CanvasTexture;
+  hazardTex: THREE.CanvasTexture;
+  jumpPadTex: THREE.CanvasTexture;
+  crossbuckTex: THREE.CanvasTexture;
+}
+let _hdTrainTexCache: HDTrainTexturePack | null = null;
+
+function getHDTrainTexturePack(): HDTrainTexturePack {
+  if (_hdTrainTexCache) return _hdTrainTexCache;
+
+  // 1. 1024x512 Brushed Stainless Steel + Cobalt/Gold Express Livery + Illuminated Cabin Interior + Doors
+  const sideCanvas = document.createElement('canvas');
+  sideCanvas.width = 1024;
+  sideCanvas.height = 512;
+  const sctx = sideCanvas.getContext('2d');
+  if (sctx) {
+    // Base metallic brushed stainless steel gradient
+    const metalGrad = sctx.createLinearGradient(0, 0, 0, 512);
+    metalGrad.addColorStop(0, '#dbe4ee');
+    metalGrad.addColorStop(0.14, '#c5d2e0');
+    metalGrad.addColorStop(0.45, '#e8eef5');
+    metalGrad.addColorStop(0.70, '#9fb0c2');
+    metalGrad.addColorStop(0.88, '#667688');
+    metalGrad.addColorStop(1, '#364150');
+    sctx.fillStyle = metalGrad;
+    sctx.fillRect(0, 0, 1024, 512);
+
+    // Subtle horizontal brushed-aluminum micro-grain & corrugated lower body ribs
+    sctx.fillStyle = 'rgba(255,255,255,0.08)';
+    for (let y = 0; y < 512; y += 3) {
+      sctx.fillRect(0, y, 1024, 1);
+    }
+    for (let y = 342; y < 448; y += 16) {
+      sctx.fillStyle = 'rgba(255,255,255,0.22)';
+      sctx.fillRect(0, y, 1024, 3);
+      sctx.fillStyle = 'rgba(15,23,42,0.26)';
+      sctx.fillRect(0, y + 3, 1024, 3);
+    }
+
+    // Dark tinted upper window band mask
+    sctx.fillStyle = '#0c1522';
+    sctx.fillRect(16, 118, 992, 162);
+
+    // Electric Cobalt-Blue & Warm-Gold Express Racing Stripe Livery
+    const stripeGrad = sctx.createLinearGradient(0, 290, 1024, 336);
+    stripeGrad.addColorStop(0, '#0284c7');
+    stripeGrad.addColorStop(0.5, '#0ea5e9');
+    stripeGrad.addColorStop(1, '#0369a1');
+    sctx.fillStyle = stripeGrad;
+    sctx.fillRect(0, 290, 1024, 42);
+    sctx.fillStyle = '#fbbf24';
+    sctx.fillRect(0, 332, 1024, 8);
+    sctx.fillStyle = '#0f172a';
+    sctx.fillRect(0, 282, 1024, 8);
+
+    // Roof cant-rail dark aero shoulder
+    sctx.fillStyle = '#1e293b';
+    sctx.fillRect(0, 0, 1024, 52);
+    sctx.fillStyle = '#38bdf8';
+    sctx.fillRect(0, 52, 1024, 6);
+
+    // Route Branding Typography on brushed steel band
+    sctx.fillStyle = '#f8fafc';
+    sctx.font = 'bold 26px system-ui, -apple-system, sans-serif';
+    sctx.textAlign = 'center';
+    sctx.fillText('METRO EXPRESS · RGM-09', 512, 321);
+
+    // 4 Illuminated Panoramic Passenger Windows with warm cabin interior, seats & LED ceiling strip
+    const winXs = [52, 232, 628, 808];
+    for (const wx of winXs) {
+      const ww = 160;
+      const wh = 128;
+      const wy = 134;
+      // Outer gasket bevel
+      sctx.fillStyle = '#1e293b';
+      sctx.fillRect(wx - 6, wy - 6, ww + 12, wh + 12);
+      // Warm interior cabin glow gradient
+      const intGrad = sctx.createLinearGradient(0, wy, 0, wy + wh);
+      intGrad.addColorStop(0, '#fef3c7');
+      intGrad.addColorStop(0.28, '#fde68a');
+      intGrad.addColorStop(0.62, '#64748b');
+      intGrad.addColorStop(1, '#1e293b');
+      sctx.fillStyle = intGrad;
+      sctx.fillRect(wx, wy, ww, wh);
+      // Overhead LED cabin light bar
+      sctx.fillStyle = '#ffffff';
+      sctx.fillRect(wx + 12, wy + 8, ww - 24, 6);
+      // Subtle seat headrest silhouettes inside cabin
+      sctx.fillStyle = '#0f172a';
+      for (const sx of [wx + 24, wx + 68, wx + 112]) {
+        sctx.fillRect(sx, wy + 68, 26, 60);
+        sctx.fillRect(sx + 4, wy + 52, 18, 18);
+      }
+      // Diagonal sky specular glass reflection streak
+      const glare = sctx.createLinearGradient(wx, wy, wx + ww, wy + wh);
+      glare.addColorStop(0, 'rgba(255,255,255,0.28)');
+      glare.addColorStop(0.42, 'rgba(255,255,255,0.04)');
+      glare.addColorStop(0.5, 'rgba(255,255,255,0.18)');
+      glare.addColorStop(1, 'rgba(15,23,42,0.10)');
+      sctx.fillStyle = glare;
+      sctx.fillRect(wx, wy, ww, wh);
+    }
+
+    // Center Twin Bi-Parting Sliding Pocket Doors with Chrome Grab Rails & Door Status Lamp
+    const dx = 420;
+    const dw = 184;
+    const dy = 114;
+    const dh = 326;
+    sctx.fillStyle = '#334155';
+    sctx.fillRect(dx - 8, dy - 8, dw + 16, dh + 8);
+    sctx.fillStyle = '#cbd5e1';
+    sctx.fillRect(dx, dy, dw / 2 - 3, dh);
+    sctx.fillRect(dx + dw / 2 + 3, dy, dw / 2 - 3, dh);
+    // Door center rubber seal
+    sctx.fillStyle = '#0f172a';
+    sctx.fillRect(dx + dw / 2 - 3, dy, 6, dh);
+    // Door windows
+    for (const sideX of [dx + 14, dx + dw / 2 + 16]) {
+      const dg = sctx.createLinearGradient(0, dy + 22, 0, dy + 178);
+      dg.addColorStop(0, '#fef3c7');
+      dg.addColorStop(0.5, '#94a3b8');
+      dg.addColorStop(1, '#1e293b');
+      sctx.fillStyle = dg;
+      sctx.fillRect(sideX, dy + 22, 58, 152);
+      // Chrome vertical grab bar
+      sctx.fillStyle = '#e2e8f0';
+      sctx.fillRect(sideX + 26, dy + 32, 6, 132);
+    }
+    // Glowing green DOOR status indicator lamp above doors
+    sctx.fillStyle = '#22c55e';
+    sctx.fillRect(dx + dw / 2 - 18, dy - 22, 36, 10);
+    // Warning amber floor edge stripe
+    sctx.fillStyle = '#f59e0b';
+    sctx.fillRect(dx, dy + dh - 14, dw, 14);
+
+    // Subtle vertical aluminum panel seams & crisp metallic rivet rows
+    sctx.fillStyle = 'rgba(15,23,42,0.38)';
+    for (const px of [24, 218, 412, 612, 796, 1000]) {
+      sctx.fillRect(px, 56, 2, 424);
+      sctx.fillStyle = 'rgba(255,255,255,0.28)';
+      sctx.fillRect(px + 2, 56, 1, 424);
+      sctx.fillStyle = 'rgba(15,23,42,0.38)';
+      for (let ry = 76; ry < 460; ry += 22) {
+        sctx.fillRect(px - 4, ry, 2, 2);
+        sctx.fillRect(px + 5, ry, 2, 2);
+      }
+    }
+    // Lower cooling louver vents flanking underframe
+    for (const vx of [110, 290, 680, 860]) {
+      sctx.fillStyle = '#0b1220';
+      sctx.fillRect(vx, 376, 62, 50);
+      sctx.fillStyle = '#334155';
+      for (let ly = 381; ly < 422; ly += 6) {
+        sctx.fillRect(vx + 4, ly, 54, 2);
+      }
+    }
+    // Amber LED route indicator matrix box above passenger door header
+    sctx.fillStyle = '#020617';
+    sctx.fillRect(422, 64, 180, 28);
+    sctx.fillStyle = '#fbbf24';
+    sctx.font = 'bold 14px monospace';
+    sctx.textAlign = 'center';
+    sctx.fillText('RGM-09 EXPRESS', 512, 83);
+
+    // Lower skirt dark brake/chassis line
+    sctx.fillStyle = '#0f172a';
+    sctx.fillRect(0, 456, 1024, 56);
+    // Amber LED side clearance markers
+    for (const mx of [88, 320, 704, 936]) {
+      sctx.fillStyle = '#f59e0b';
+      sctx.fillRect(mx, 466, 28, 10);
+    }
+  }
+  const sideAlbedo = new THREE.CanvasTexture(sideCanvas);
+  sideAlbedo.colorSpace = THREE.SRGBColorSpace;
+  sideAlbedo.anisotropy = 8;
+
+  // 1b. Brushed Stainless Steel + Corrugated Rib + Window Recess Bump Map
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = 512;
+  bumpCanvas.height = 256;
+  const bctx = bumpCanvas.getContext('2d');
+  if (bctx) {
+    bctx.fillStyle = '#808080';
+    bctx.fillRect(0, 0, 512, 256);
+    // Horizontal brushed micro-grain
+    for (let y = 0; y < 256; y += 2) {
+      bctx.fillStyle = y % 4 === 0 ? '#8c8c8c' : '#747474';
+      bctx.fillRect(0, y, 512, 1);
+    }
+    // Raised corrugated stainless steel lower body ribs
+    for (let y = 171; y < 224; y += 8) {
+      bctx.fillStyle = '#d4d4d4';
+      bctx.fillRect(0, y, 512, 2);
+      bctx.fillStyle = '#383838';
+      bctx.fillRect(0, y + 2, 512, 2);
+    }
+    // Deep recessed panoramic windows
+    for (const wx of [26, 116, 314, 404]) {
+      bctx.fillStyle = '#181818';
+      bctx.fillRect(wx, 67, 80, 64);
+    }
+    // Recessed pocket door seam + louvers
+    bctx.fillStyle = '#282828';
+    bctx.fillRect(210, 57, 92, 163);
+    bctx.fillStyle = '#9c9c9c';
+    bctx.fillRect(212, 59, 43, 159);
+    bctx.fillRect(257, 59, 43, 159);
+    // Vertical panel seam grooves
+    bctx.fillStyle = '#2e2e2e';
+    for (const px of [12, 109, 206, 306, 398, 500]) {
+      bctx.fillRect(px, 28, 2, 212);
+    }
+  }
+  const sideBump = new THREE.CanvasTexture(bumpCanvas);
+  sideBump.anisotropy = 4;
+
+  // 1c. PBR Roughness Map: mirror-smooth tinted glass, satin brushed steel, matte lower skirt
+  const roughCanvas = document.createElement('canvas');
+  roughCanvas.width = 512;
+  roughCanvas.height = 256;
+  const rctx = roughCanvas.getContext('2d');
+  if (rctx) {
+    // Satin brushed steel base
+    rctx.fillStyle = '#5c5c5c';
+    rctx.fillRect(0, 0, 512, 256);
+    // Ultra-glossy panoramic glass windows (low roughness = sharp reflections)
+    rctx.fillStyle = '#0d0d0d';
+    for (const wx of [26, 116, 314, 404]) {
+      rctx.fillRect(wx, 67, 80, 64);
+    }
+    // Glossy cobalt express racing stripe
+    rctx.fillStyle = '#282828';
+    rctx.fillRect(0, 145, 512, 25);
+    // Matte dark brake/chassis lower skirt
+    rctx.fillStyle = '#c8c8c8';
+    rctx.fillRect(0, 228, 512, 28);
+  }
+  const sideRoughness = new THREE.CanvasTexture(roughCanvas);
+
+  // 2. Yellow/Black Diagonal Safety Hazard Stripe Texture (cowcatchers & gate arms)
+  const hazCanvas = document.createElement('canvas');
+  hazCanvas.width = 256;
+  hazCanvas.height = 64;
+  const hctx = hazCanvas.getContext('2d');
+  if (hctx) {
+    hctx.fillStyle = '#facc15';
+    hctx.fillRect(0, 0, 256, 64);
+    hctx.fillStyle = '#0f172a';
+    for (let x = -64; x < 320; x += 32) {
+      hctx.beginPath();
+      hctx.moveTo(x, 0);
+      hctx.lineTo(x + 16, 0);
+      hctx.lineTo(x - 16, 64);
+      hctx.lineTo(x - 32, 64);
+      hctx.closePath();
+      hctx.fill();
+    }
+  }
+  const hazardTex = new THREE.CanvasTexture(hazCanvas);
+  hazardTex.colorSpace = THREE.SRGBColorSpace;
+  hazardTex.wrapS = THREE.RepeatWrapping;
+  hazardTex.repeat.set(2, 1);
+
+  // 3. Glowing Cyan JUMP >> Approach Chevron Floor Texture
+  const jumpCanvas = document.createElement('canvas');
+  jumpCanvas.width = 512;
+  jumpCanvas.height = 512;
+  const jctx = jumpCanvas.getContext('2d');
+  if (jctx) {
+    jctx.clearRect(0, 0, 512, 512);
+    const bg = jctx.createLinearGradient(0, 512, 0, 0);
+    bg.addColorStop(0, 'rgba(6, 182, 212, 0.0)');
+    bg.addColorStop(0.65, 'rgba(34, 211, 238, 0.28)');
+    bg.addColorStop(1, 'rgba(56, 189, 248, 0.55)');
+    jctx.fillStyle = bg;
+    jctx.fillRect(0, 0, 512, 512);
+
+    // Double upward chevrons pointing straight through the crossing gap
+    jctx.strokeStyle = '#67e8f9';
+    jctx.lineWidth = 28;
+    jctx.lineCap = 'round';
+    jctx.lineJoin = 'round';
+    for (const cy of [150, 290, 420]) {
+      jctx.beginPath();
+      jctx.moveTo(96, cy + 56);
+      jctx.lineTo(256, cy - 36);
+      jctx.lineTo(416, cy + 56);
+      jctx.stroke();
+    }
+
+    jctx.fillStyle = '#ffffff';
+    jctx.font = '900 76px system-ui, -apple-system, sans-serif';
+    jctx.textAlign = 'center';
+    jctx.fillText('JUMP', 256, 86);
+  }
+  const jumpPadTex = new THREE.CanvasTexture(jumpCanvas);
+  jumpPadTex.colorSpace = THREE.SRGBColorSpace;
+
+  // 4. Crisp Railroad Crossing Crossbuck Sign Texture
+  const cbCanvas = document.createElement('canvas');
+  cbCanvas.width = 256;
+  cbCanvas.height = 64;
+  const cctx = cbCanvas.getContext('2d');
+  if (cctx) {
+    cctx.fillStyle = '#f8fafc';
+    cctx.fillRect(0, 0, 256, 64);
+    cctx.strokeStyle = '#dc2626';
+    cctx.lineWidth = 8;
+    cctx.strokeRect(4, 4, 248, 56);
+    cctx.fillStyle = '#0f172a';
+    cctx.font = '900 30px system-ui, -apple-system, sans-serif';
+    cctx.textAlign = 'center';
+    cctx.fillText('RAIL CROSS', 128, 42);
+  }
+  const crossbuckTex = new THREE.CanvasTexture(cbCanvas);
+  crossbuckTex.colorSpace = THREE.SRGBColorSpace;
+
+  _hdTrainTexCache = { sideAlbedo, sideBump, sideRoughness, hazardTex, jumpPadTex, crossbuckTex };
+  return _hdTrainTexCache;
+}
+
+/**
+ * AAA HD Realistic Lateral Crossing High-Speed Bullet Metro Train Assembly (`cross_train`).
+ * Twin sculpted aerodynamic steel rail cars with 1024x512 brushed-aluminum PBR livery, glowing
+ * warm passenger interiors, sliding pocket doors, beveled bullet noses with crystal LED headlamps,
+ * industrial coil-spring rail bogies, roof diamond pantographs, crossbuck warning signals, and a
+ * bright glowing cyan JUMP chevron center space (`gapWidth ~3.4m`).
+ */
+export function buildCrossingTrainGroup(assets: SharedAssets): THREE.Group {
+  const group = new THREE.Group();
+  const texPack = getHDTrainTexturePack();
+
+  const sideLiveryMat = new THREE.MeshPhysicalMaterial({
+    color: 0xffffff,
+    map: texPack.sideAlbedo,
+    bumpMap: texPack.sideBump,
+    bumpScale: 0.048,
+    roughnessMap: texPack.sideRoughness,
+    roughness: 0.72,
+    metalness: 0.68,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.05,
+    reflectivity: 0.96,
+    envMapIntensity: 1.75,
+  });
+  const hazardMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: texPack.hazardTex,
+    roughness: 0.42,
+    metalness: 0.22,
+  });
+  const railSteelMat = new THREE.MeshStandardMaterial({
+    color: 0xb0bec5,
+    metalness: 0.94,
+    roughness: 0.18,
+  });
+  const bogieMat = new THREE.MeshStandardMaterial({
+    color: 0x1e293b,
+    metalness: 0.78,
+    roughness: 0.46,
+  });
+  const copperMat = new THREE.MeshStandardMaterial({
+    color: 0xd97706,
+    metalness: 0.88,
+    roughness: 0.28,
+  });
+  const ceramicMat = new THREE.MeshStandardMaterial({
+    color: 0xe2e8f0,
+    roughness: 0.22,
+    metalness: 0.1,
+  });
+
+  // 1. Cross-road Heavy Ballast Bed, Concrete Sleepers & Vignoles Steel I-Beam Rails
+  const trackBed = new THREE.Group();
+  const ballast = new THREE.Mesh(
+    new THREE.BoxGeometry(22.0, 0.02, 2.7),
+    new THREE.MeshStandardMaterial({ color: 0x1e242e, roughness: 0.96, metalness: 0.04 }),
+  );
+  ballast.position.set(0, 0.01, 0);
+  trackBed.add(ballast);
+
+  const railGeo = new THREE.BoxGeometry(22.0, 0.075, 0.11);
+  const railBaseGeo = new THREE.BoxGeometry(22.0, 0.022, 0.22);
+  for (const rz of [-0.88, 0.88]) {
+    const railHead = new THREE.Mesh(railGeo, railSteelMat);
+    railHead.position.set(0, 0.055, rz);
+    const railFoot = new THREE.Mesh(railBaseGeo, bogieMat);
+    railFoot.position.set(0, 0.025, rz);
+    trackBed.add(railHead, railFoot);
+  }
+  const sleeperGeo = new THREE.BoxGeometry(0.28, 0.036, 2.38);
+  const sleeperMat = new THREE.MeshStandardMaterial({ color: 0x3b4452, roughness: 0.92, metalness: 0.06 });
+  for (let sx = -10.2; sx <= 10.2; sx += 0.88) {
+    const tie = new THREE.Mesh(sleeperGeo, sleeperMat);
+    tie.position.set(sx, 0.02, 0);
+    trackBed.add(tie);
+  }
+  group.add(trackBed);
+
+  // Helper to construct one HD articulated bullet metro rail car facing the crossing gap
+  const buildRailCar = (side: -1 | 1): THREE.Group => {
+    const car = new THREE.Group();
+    const carLen = 10.6;
+    const bodyLen = 9.15;
+    const carDepth = 2.32;
+    const noseDir = side === -1 ? 1 : -1;
+    // Shift body slightly away from gap so tapered aerodynamic bullet nose fills up to +/- carLen*0.5
+    const bodyOffsetX = -noseDir * 0.72;
+
+    // Chamfered ExtrudeGeometry cross-section profile along X for smooth beveled roof shoulders
+    const bodyShape = new THREE.Shape();
+    const hw = carDepth * 0.5;
+    bodyShape.moveTo(-hw + 0.08, 0.56);
+    bodyShape.lineTo(hw - 0.08, 0.56);
+    bodyShape.lineTo(hw, 0.72);
+    bodyShape.lineTo(hw, 2.86);
+    bodyShape.quadraticCurveTo(hw - 0.06, 3.22, hw - 0.44, 3.28);
+    bodyShape.lineTo(-hw + 0.44, 3.28);
+    bodyShape.quadraticCurveTo(-hw + 0.06, 3.22, -hw, 2.86);
+    bodyShape.lineTo(-hw, 0.72);
+    bodyShape.closePath();
+
+    const shellGeo = new THREE.ExtrudeGeometry(bodyShape, {
+      depth: bodyLen,
+      bevelEnabled: true,
+      bevelThickness: 0.08,
+      bevelSize: 0.04,
+      bevelSegments: 2,
+    });
+    // Center along X (extrusion starts on Z, rotate Y by +90 deg so extrusion maps to X!)
+    shellGeo.translate(0, 0, -bodyLen * 0.5);
+    shellGeo.rotateY(Math.PI / 2);
+
+    const shell = new THREE.Mesh(shellGeo, assets.busShellMat);
+    shell.position.set(bodyOffsetX, 0, 0);
+    shell.castShadow = true;
+    shell.receiveShadow = true;
+    car.add(shell);
+
+    // Flush 1024x512 HD brushed stainless-steel livery + illuminated cabin windows + sliding doors on both faces
+    const sidePlaneGeo = new THREE.PlaneGeometry(bodyLen, 2.54);
+    const sideFaceF = new THREE.Mesh(sidePlaneGeo, sideLiveryMat);
+    sideFaceF.position.set(bodyOffsetX, 1.88, carDepth * 0.5 + 0.046);
+    const sideFaceB = new THREE.Mesh(sidePlaneGeo, sideLiveryMat);
+    sideFaceB.position.set(bodyOffsetX, 1.88, -(carDepth * 0.5 + 0.046));
+    sideFaceB.rotation.y = Math.PI;
+    car.add(sideFaceF, sideFaceB);
+
+    // Underbody traction-inverter cooling boxes & chassis skirt
+    const underChassis = new THREE.Mesh(new THREE.BoxGeometry(bodyLen - 0.3, 0.28, 2.02), bogieMat);
+    underChassis.position.set(bodyOffsetX, 0.50, 0);
+    car.add(underChassis);
+    for (const ux of [-1.0, 1.0]) {
+      const inverter = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.34, 1.98), assets.carGrilleMat);
+      inverter.position.set(bodyOffsetX + ux, 0.42, 0);
+      car.add(inverter);
+    }
+
+    // 2 Detailed Industrial Rail Bogies (Trucks) with Side-Frames, Coil Springs, Brake Discs & Flanged Wheels
+    const wheelGeo = new THREE.CylinderGeometry(0.36, 0.36, 0.16, 18);
+    wheelGeo.rotateX(Math.PI / 2);
+    const flangeGeo = new THREE.CylinderGeometry(0.41, 0.41, 0.035, 18);
+    flangeGeo.rotateX(Math.PI / 2);
+    const springGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.26, 8);
+    const bogieFrameGeo = new THREE.BoxGeometry(1.88, 0.18, 0.14);
+
+    for (const bx of [bodyOffsetX - 2.9, bodyOffsetX + 2.9]) {
+      for (const sideZ of [-1, 1] as const) {
+        const bFrame = new THREE.Mesh(bogieFrameGeo, bogieMat);
+        bFrame.position.set(bx, 0.44, sideZ * 1.02);
+        const spring = new THREE.Mesh(springGeo, copperMat);
+        spring.position.set(bx, 0.48, sideZ * 0.99);
+        car.add(bFrame, spring);
+        for (const ax of [-0.58, 0.58]) {
+          const wheel = new THREE.Mesh(wheelGeo, railSteelMat);
+          wheel.position.set(bx + ax, 0.36, sideZ * 0.88);
+          const flange = new THREE.Mesh(flangeGeo, railSteelMat);
+          flange.position.set(bx + ax, 0.36, sideZ * 0.79);
+          car.add(wheel, flange);
+        }
+      }
+    }
+
+    // Sculpted Roof Equipment Deck: Dual Ribbed HVAC Pods + Articulated Diamond Pantograph!
+    const hvacGeo = new THREE.BoxGeometry(2.1, 0.22, 1.48);
+    const grilleGeo = new THREE.BoxGeometry(1.65, 0.04, 1.12);
+    for (const hx of [-2.4, 2.4]) {
+      const pod = new THREE.Mesh(hvacGeo, assets.busRoofMat);
+      pod.position.set(bodyOffsetX + hx, 3.38, 0);
+      const fanGrille = new THREE.Mesh(grilleGeo, assets.carGrilleMat);
+      fanGrille.position.set(bodyOffsetX + hx, 3.50, 0);
+      car.add(pod, fanGrille);
+    }
+    // Roof Pantograph on ceramic insulators with copper collector bow
+    const pantoX = bodyOffsetX;
+    for (const iz of [-0.45, 0.45]) {
+      const insulator = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.20, 10), ceramicMat);
+      insulator.position.set(pantoX, 3.38, iz);
+      car.add(insulator);
+    }
+    const lowerArm = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.055, 0.06), assets.alloyRimMat);
+    lowerArm.position.set(pantoX + noseDir * 0.25, 3.56, 0);
+    lowerArm.rotation.z = noseDir * 0.42;
+    const upperArm = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.05, 0.055), assets.alloyRimMat);
+    upperArm.position.set(pantoX - noseDir * 0.02, 3.84, 0);
+    upperArm.rotation.z = -noseDir * 0.36;
+    const collectorBow = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.045, 1.48), copperMat);
+    collectorBow.position.set(pantoX + noseDir * 0.36, 4.02, 0);
+    car.add(lowerArm, upperArm, collectorBow);
+
+    // Aerodynamic Sculpted Bullet Cab Nose facing the Jumpable Center Gap!
+    const noseRootX = noseDir * (carLen * 0.5 - 1.42);
+    const noseGroup = new THREE.Group();
+    noseGroup.position.set(noseRootX, 0, 0);
+
+    // Tapered metallic bullet fairing
+    const noseBody = new THREE.Mesh(new THREE.BoxGeometry(1.52, 2.02, 2.18), assets.busShellMat);
+    noseBody.position.set(noseDir * 0.68, 1.66, 0);
+    noseBody.castShadow = true;
+    const noseCap = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.68, 1.08, 0.92, 10),
+      assets.busShellMat,
+    );
+    noseCap.rotation.z = noseDir * (-Math.PI / 2);
+    noseCap.scale.set(0.92, 1, 1.04);
+    noseCap.position.set(noseDir * 1.18, 1.62, 0);
+
+    // Sloped dark panoramic driver cab windshield visor
+    const cabGlass = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.96, 1.98), assets.carGlassMat);
+    cabGlass.position.set(noseDir * 1.02, 2.38, 0);
+    cabGlass.rotation.z = noseDir * 0.38;
+
+    // LED Route Destination Header above cab windshield
+    const destBar = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.22, 1.38), assets.neonAmberMat);
+    destBar.position.set(noseDir * 0.72, 2.98, 0);
+
+    // Sculpted yellow/black striped cowcatcher snowplow apron + pneumatic coupler horn
+    const plow = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.52, 2.24), hazardMat);
+    plow.position.set(noseDir * 1.24, 0.52, 0);
+    plow.rotation.z = noseDir * 0.24;
+    const coupler = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.26, 0.42), bogieMat);
+    coupler.position.set(noseDir * 1.56, 0.64, 0);
+
+    // Dual Bi-LED Crystal Projector Headlamps & Upper Red Safety Brow Bar
+    const hlGeo = new THREE.CylinderGeometry(0.11, 0.11, 0.18, 12);
+    hlGeo.rotateZ(Math.PI / 2);
+    const hlL = new THREE.Mesh(hlGeo, assets.headlightMat);
+    hlL.position.set(noseDir * 1.48, 1.18, 0.66);
+    const hlR = new THREE.Mesh(hlGeo, assets.headlightMat);
+    hlR.position.set(noseDir * 1.48, 1.18, -0.66);
+    const tailBrow = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 1.72), assets.taillightMat);
+    tailBrow.position.set(noseDir * 0.92, 2.74, 0);
+
+    // Additive volumetric headlamp cone glowing right into the jump gap!
+    const gapBeamMat = new THREE.MeshBasicMaterial({
+      color: 0xe0f2fe,
+      transparent: true,
+      opacity: 0.14,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const gapBeam = new THREE.Mesh(new THREE.ConeGeometry(0.75, 2.4, 10, 1, true), gapBeamMat);
+    gapBeam.rotation.z = noseDir * (Math.PI / 2);
+    gapBeam.position.set(noseDir * 2.55, 1.15, 0);
+
+    noseGroup.add(noseBody, noseCap, cabGlass, destBar, plow, coupler, hlL, hlR, tailBrow, gapBeam);
+    car.add(noseGroup);
+
+    // Rear articulated rubber corridor gangway bellows on outer trailing end
+    const bellow = new THREE.Mesh(new THREE.BoxGeometry(0.42, 2.28, 1.88), assets.darkTrimMat);
+    bellow.position.set(-noseDir * (carLen * 0.5 + 0.08), 1.84, 0);
+    car.add(bellow);
+
+    return car;
+  };
+
+  const leftCar = buildRailCar(-1);
+  const rightCar = buildRailCar(1);
+  group.add(leftCar, rightCar);
+
+  // 2. Center Jumpable Coupler Deck & Bright Glowing Cyan JUMP >> Chevron Pad
+  const gapGroup = new THREE.Group();
+  const couplerDeck = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.44, 0.96), bogieMat);
+  couplerDeck.position.set(0, 0.22, 0);
+  const hazardEdge = new THREE.Mesh(new THREE.BoxGeometry(3.38, 0.12, 1.0), hazardMat);
+  hazardEdge.position.set(0, 0.14, 0);
+  const jumpStripMat = new THREE.MeshBasicMaterial({
+    color: 0x22d3ee,
+    transparent: true,
+    opacity: 0.92,
+  });
+  const couplerGlowTop = new THREE.Mesh(new THREE.BoxGeometry(3.26, 0.075, 0.52), jumpStripMat);
+  couplerGlowTop.position.set(0, 0.47, 0);
+
+  // Crisp 512x512 glowing cyan "JUMP >>" chevron floor approach mat
+  const approachPadMat = new THREE.MeshBasicMaterial({
+    map: texPack.jumpPadTex,
+    transparent: true,
+    opacity: 0.88,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const approachPad = new THREE.Mesh(new THREE.PlaneGeometry(3.15, 3.6), approachPadMat);
+  approachPad.rotation.x = -Math.PI / 2;
+  approachPad.position.set(0, 0.048, 2.65);
+
+  const edgePostGeo = new THREE.BoxGeometry(0.14, 0.68, 0.14);
+  const postL = new THREE.Mesh(edgePostGeo, assets.neonAmberMat);
+  postL.position.set(-1.62, 0.36, 0.95);
+  const postR = new THREE.Mesh(edgePostGeo, assets.neonAmberMat);
+  postR.position.set(1.62, 0.36, 0.95);
+  gapGroup.add(couplerDeck, hazardEdge, couplerGlowTop, approachPad, postL, postR);
+  group.add(gapGroup);
+
+  // 3. Professional Railroad Crossing Warning Masts, X Crossbucks & Hooded Flashing LED Beacons
+  const crossbuckMat = new THREE.MeshBasicMaterial({ map: texPack.crossbuckTex });
+  const beaconMatL = new THREE.MeshBasicMaterial({ color: 0xff2b45 });
+  const beaconMatR = new THREE.MeshBasicMaterial({ color: 0xfbbf24 });
+  const beaconGeo = new THREE.SphereGeometry(0.22, 14, 12);
+  const hoodGeo = new THREE.CylinderGeometry(0.27, 0.27, 0.22, 14, 1, true);
+  hoodGeo.rotateX(Math.PI / 2);
+  const crossingBeacons: THREE.Mesh[] = [];
+  for (const side of [-1, 1] as const) {
+    const poleX = side * 6.45;
+    const basePlinth = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.42, 0.72), bogieMat);
+    basePlinth.position.set(poleX, 0.21, 1.38);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.13, 4.9, 12), assets.alloyRimMat);
+    pole.position.set(poleX, 2.45, 1.38);
+
+    // Classic Railroad X Crossbuck Blades
+    const cb1 = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.26, 0.06), crossbuckMat);
+    cb1.position.set(poleX, 4.35, 1.48);
+    cb1.rotation.z = 0.56;
+    const cb2 = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.26, 0.06), crossbuckMat);
+    cb2.position.set(poleX, 4.35, 1.50);
+    cb2.rotation.z = -0.56;
+
+    // Twin Hooded Red / Amber Alternating Flashing Signals
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.14, 0.16), bogieMat);
+    bar.position.set(poleX - side * 0.48, 3.55, 1.38);
+    const lampL = new THREE.Mesh(beaconGeo, beaconMatL);
+    lampL.position.set(poleX - side * 0.22, 3.55, 1.54);
+    const hoodL = new THREE.Mesh(hoodGeo, bogieMat);
+    hoodL.position.set(poleX - side * 0.22, 3.55, 1.56);
+    const lampR = new THREE.Mesh(beaconGeo, beaconMatR);
+    lampR.position.set(poleX - side * 0.84, 3.55, 1.54);
+    const hoodR = new THREE.Mesh(hoodGeo, bogieMat);
+    hoodR.position.set(poleX - side * 0.84, 3.55, 1.56);
+
+    crossingBeacons.push(lampL, lampR);
+    group.add(basePlinth, pole, cb1, cb2, bar, lampL, hoodL, lampR, hoodR);
+  }
+
+  group.userData.leftCar = leftCar;
+  group.userData.rightCar = rightCar;
+  group.userData.gapGroup = gapGroup;
+  group.userData.jumpStripMat = jumpStripMat;
+  group.userData.crossingBeacons = crossingBeacons;
+  group.userData.beaconMatL = beaconMatL;
+  group.userData.beaconMatR = beaconMatR;
 
   return group;
 }
@@ -5775,77 +6493,207 @@ export function buildPowerUpGroup(type: PowerUpType, assets: SharedAssets): THRE
  * dual ergonomic footpads where the player stands, brushed-chrome edge rails, underside twin
  * anti-grav repulsor discs, front warm LED nose bar, and twin rear turbine plasma thrusters.
  */
+interface HDHoverboardTexturePack {
+  carbonMap: THREE.CanvasTexture;
+  carbonBump: THREE.CanvasTexture;
+  gripMap: THREE.CanvasTexture;
+}
+let cachedHoverboardTextures: HDHoverboardTexturePack | null = null;
+function getHDHoverboardTexturePack(): HDHoverboardTexturePack {
+  if (cachedHoverboardTextures) return cachedHoverboardTextures;
+  const makeCanvas = (w: number, h: number) => {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    return c;
+  };
+  // 1. Neutral twill carbon-fiber + racing aero livery map (tints cleanly with every Shop board skin)
+  const carbonCanvas = makeCanvas(256, 512);
+  const cCtx = carbonCanvas.getContext('2d');
+  if (cCtx) {
+    cCtx.fillStyle = '#c8d0dc';
+    cCtx.fillRect(0, 0, 256, 512);
+    // Twill weave diagonal checker
+    for (let y = 0; y < 512; y += 8) {
+      for (let x = 0; x < 256; x += 8) {
+        const phase = ((x + y) / 8) % 2;
+        cCtx.fillStyle = phase === 0 ? 'rgba(255,255,255,0.16)' : 'rgba(20,28,42,0.28)';
+        cCtx.fillRect(x, y, 6, 4);
+        cCtx.fillStyle = phase === 0 ? 'rgba(30,40,56,0.20)' : 'rgba(255,255,255,0.10)';
+        cCtx.fillRect(x, y + 4, 6, 4);
+      }
+    }
+    // High-speed racing flank stripes & brushed edge highlight
+    cCtx.fillStyle = 'rgba(255,255,255,0.34)';
+    cCtx.fillRect(16, 0, 10, 512);
+    cCtx.fillRect(230, 0, 10, 512);
+    cCtx.fillStyle = 'rgba(15,23,42,0.35)';
+    cCtx.fillRect(34, 0, 6, 512);
+    cCtx.fillRect(216, 0, 6, 512);
+    // Subtle aero forward chevrons
+    cCtx.strokeStyle = 'rgba(255,255,255,0.38)';
+    cCtx.lineWidth = 7;
+    for (const cy of [120, 152, 360, 392]) {
+      cCtx.beginPath();
+      cCtx.moveTo(64, cy + 28);
+      cCtx.lineTo(128, cy);
+      cCtx.lineTo(192, cy + 28);
+      cCtx.stroke();
+    }
+  }
+  const carbonMap = new THREE.CanvasTexture(carbonCanvas);
+  carbonMap.wrapS = THREE.RepeatWrapping;
+  carbonMap.wrapT = THREE.RepeatWrapping;
+  carbonMap.colorSpace = THREE.SRGBColorSpace;
+  carbonMap.anisotropy = 4;
+
+  // 2. Micro twill bump map for realistic anisotropic carbon sheen
+  const bumpCanvas = makeCanvas(128, 128);
+  const bCtx = bumpCanvas.getContext('2d');
+  if (bCtx) {
+    bCtx.fillStyle = '#808080';
+    bCtx.fillRect(0, 0, 128, 128);
+    for (let y = 0; y < 128; y += 8) {
+      for (let x = 0; x < 128; x += 8) {
+        const odd = ((x + y) / 8) % 2 === 0;
+        bCtx.fillStyle = odd ? '#b8b8b8' : '#4a4a4a';
+        bCtx.fillRect(x, y, 7, 4);
+        bCtx.fillStyle = odd ? '#555555' : '#a8a8a8';
+        bCtx.fillRect(x, y + 4, 7, 4);
+      }
+    }
+  }
+  const carbonBump = new THREE.CanvasTexture(bumpCanvas);
+  carbonBump.wrapS = THREE.RepeatWrapping;
+  carbonBump.wrapT = THREE.RepeatWrapping;
+  carbonBump.repeat.set(3, 6);
+
+  // 3. Pro hex-traction grip-tape surface texture
+  const gripCanvas = makeCanvas(256, 512);
+  const gCtx = gripCanvas.getContext('2d');
+  if (gCtx) {
+    gCtx.fillStyle = '#d4dce6';
+    gCtx.fillRect(0, 0, 256, 512);
+    // Fine stippled grit grain
+    for (let i = 0; i < 2400; i++) {
+      const gx = (i * 73) % 256;
+      const gy = (i * 197) % 512;
+      gCtx.fillStyle = i % 2 === 0 ? 'rgba(0,0,0,0.22)' : 'rgba(255,255,255,0.16)';
+      gCtx.fillRect(gx, gy, 2, 2);
+    }
+    // Diagonal racing grip channels
+    gCtx.strokeStyle = 'rgba(0,0,0,0.34)';
+    gCtx.lineWidth = 4;
+    for (let y = 24; y < 500; y += 28) {
+      gCtx.beginPath();
+      gCtx.moveTo(18, y + 14);
+      gCtx.lineTo(128, y);
+      gCtx.lineTo(238, y + 14);
+      gCtx.stroke();
+    }
+    // Subtle RGM-PRO deck stencil
+    gCtx.fillStyle = 'rgba(255,255,255,0.55)';
+    gCtx.font = 'bold 24px sans-serif';
+    gCtx.textAlign = 'center';
+    gCtx.fillText('RGM PRO', 128, 266);
+  }
+  const gripMap = new THREE.CanvasTexture(gripCanvas);
+  gripMap.colorSpace = THREE.SRGBColorSpace;
+  gripMap.anisotropy = 4;
+
+  cachedHoverboardTextures = { carbonMap, carbonBump, gripMap };
+  return cachedHoverboardTextures;
+}
+
 export function buildPlayerHoverboardGroup(trail: HoverboardTrailConfig): {
   group: THREE.Group;
   glowMat: THREE.MeshStandardMaterial;
 } {
   const group = new THREE.Group();
+  const hbTex = getHDHoverboardTexturePack();
 
-  // Classic warm laminated walnut-maple wood ply edge core
+  // HD Woven Carbon-Fiber Composite Chassis (tintable cleanly by Shop board skins)
   const woodCoreMat = new THREE.MeshStandardMaterial({
-    color: 0xb86f3b,
-    roughness: 0.34,
-    metalness: 0.12,
+    color: 0x3b485c,
+    map: hbTex.carbonMap,
+    bumpMap: hbTex.carbonBump,
+    bumpScale: 0.018,
+    roughness: 0.26,
+    metalness: 0.62,
+    envMapIntensity: 1.45,
   });
-  // Authentic matte grainy black skateboard grip-tape top deck
+  // High-traction hex-stippled pro grip-tape top deck
   const gripTapeMat = new THREE.MeshStandardMaterial({
-    color: 0x161b26,
-    roughness: 0.92,
-    metalness: 0.06,
+    color: 0x1a2232,
+    map: hbTex.gripMap,
+    bumpMap: hbTex.carbonBump,
+    bumpScale: 0.025,
+    roughness: 0.86,
+    metalness: 0.14,
   });
-  // Brushed aluminum/chrome trim rails & hardware
+  // Machined brushed titanium rails, nozzles & stabilizer hardware
   const chromeMat = new THREE.MeshStandardMaterial({
-    color: 0xdbe4f0,
-    roughness: 0.2,
-    metalness: 0.92,
+    color: 0xe2e8f0,
+    roughness: 0.18,
+    metalness: 0.94,
+    envMapIntensity: 1.65,
   });
   const footpadMat = new THREE.MeshStandardMaterial({
-    color: 0x263144,
-    roughness: 0.78,
-    metalness: 0.2,
+    color: 0x263449,
+    roughness: 0.68,
+    metalness: 0.32,
   });
   const glowMat = new THREE.MeshStandardMaterial({
     color: trail.primaryHex,
     emissive: trail.primaryHex,
-    emissiveIntensity: 1.85,
-    roughness: 0.18,
+    emissiveIntensity: 2.0,
+    roughness: 0.16,
   });
   const noseLedMat = new THREE.MeshBasicMaterial({
-    color: 0xfff7e6,
+    color: 0xf8fbff,
     toneMapped: false,
   });
   const plasmaMat = new THREE.MeshBasicMaterial({
     color: trail.primaryHex,
     transparent: true,
-    opacity: 0.82,
+    opacity: 0.88,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
+    toneMapped: false,
+  });
+  const plasmaCoreMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.92,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
   });
 
-  // 1. Sculpted classic curved cruiser board silhouette (rounded kicktail + tapered nose)
+  // 1. Sculpted Aero Carbon-Fiber Hoverboard Silhouette (tapered hyper-nose + sculpted kicktail)
   const deckShape = new THREE.Shape();
-  deckShape.moveTo(0, 1.06); // sleek front nose
-  deckShape.bezierCurveTo(0.28, 1.0, 0.39, 0.68, 0.39, 0.22);
-  deckShape.lineTo(0.37, -0.52);
-  deckShape.bezierCurveTo(0.35, -0.82, 0.22, -0.98, 0, -0.98); // rounded classic tail
-  deckShape.bezierCurveTo(-0.22, -0.98, -0.35, -0.82, -0.37, -0.52);
-  deckShape.lineTo(-0.39, 0.22);
-  deckShape.bezierCurveTo(-0.39, 0.68, -0.28, 1.0, 0, 1.06);
+  deckShape.moveTo(0, 1.09); // sculpted aerodynamic front nose
+  deckShape.bezierCurveTo(0.28, 1.02, 0.41, 0.68, 0.41, 0.22);
+  deckShape.lineTo(0.39, -0.50);
+  deckShape.bezierCurveTo(0.37, -0.82, 0.24, -1.00, 0, -1.00); // sculpted tail
+  deckShape.bezierCurveTo(-0.24, -1.00, -0.37, -0.82, -0.39, -0.50);
+  deckShape.lineTo(-0.41, 0.22);
+  deckShape.bezierCurveTo(-0.41, 0.68, -0.28, 1.02, 0, 1.09);
   deckShape.closePath();
 
   const woodDeckGeo = new THREE.ExtrudeGeometry(deckShape, {
     depth: 0.068,
     bevelEnabled: true,
-    bevelSize: 0.018,
-    bevelThickness: 0.014,
-    bevelSegments: 2,
+    bevelSize: 0.022,
+    bevelThickness: 0.016,
+    bevelSegments: 3,
   });
   woodDeckGeo.rotateX(-Math.PI / 2);
   const woodDeck = new THREE.Mesh(woodDeckGeo, woodCoreMat);
   woodDeck.position.set(0, -0.034, 0);
   group.add(woodDeck);
 
-  // 2. Inset Matte Grip-Tape Top Surface + Classic Racing Center Stripe
+  // 2. Inset Pro Hex-Grip Top Deck + Illuminated Energy Spine + 5-Segment Boost LED Bar
   const gripGeo = new THREE.ExtrudeGeometry(deckShape, {
     depth: 0.014,
     bevelEnabled: false,
@@ -5856,75 +6704,100 @@ export function buildPlayerHoverboardGroup(trail: HoverboardTrailConfig): {
   gripSurface.position.set(0, 0.044, 0.0);
   group.add(gripSurface);
 
-  // Classic double cream-chrome racing pin-stripes + luminous center spine
-  const spineGlow = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.018, 1.56), glowMat);
+  // Machined center energy spine with twin titanium pinstripes
+  const spineGlow = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.018, 1.56), glowMat);
   spineGlow.position.set(0, 0.056, -0.02);
   group.add(spineGlow);
   for (const sx of [-0.068, 0.068]) {
-    const pin = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.016, 1.5), chromeMat);
+    const pin = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.016, 1.52), chromeMat);
     pin.position.set(sx, 0.055, -0.02);
     group.add(pin);
   }
+  // 5-segment boost charge indicator array between the rider stance pads
+  for (let i = 0; i < 5; i++) {
+    const seg = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.012, 0.026), noseLedMat);
+    seg.position.set(0, 0.062, -0.10 + i * 0.048);
+    group.add(seg);
+  }
 
-  // 3. Sculpted Ergonomic Stance Footpads (front & rear textured pads with chrome heel cleats)
+  // 3. Sculpted Ergonomic Stance Footpads (anodized trim frames + raised rubber chevron cleats)
   const buildFootpad = (zPos: number, yaw: number) => {
     const padGroup = new THREE.Group();
     padGroup.position.set(0, 0.062, zPos);
     padGroup.rotation.y = yaw;
 
     const padBase = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.022, 0.28), footpadMat);
-    const padTrim = new THREE.Mesh(new THREE.BoxGeometry(0.49, 0.014, 0.31), chromeMat);
+    const padTrim = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.014, 0.32), chromeMat);
     padTrim.position.y = -0.005;
-    // Tactile grip ribs across the stance pad
     for (let r = -2; r <= 2; r++) {
-      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.01, 0.024), gripTapeMat);
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.41, 0.011, 0.022), gripTapeMat);
       rib.position.set(0, 0.014, r * 0.05);
       padGroup.add(rib);
     }
-    padGroup.add(padBase, padTrim);
+    const edgeLed = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.009, 0.016), glowMat);
+    edgeLed.position.set(0, 0.013, 0.13);
+    padGroup.add(padBase, padTrim, edgeLed);
     group.add(padGroup);
   };
   buildFootpad(-0.36, -0.14); // Front lead foot stance pad
   buildFootpad(0.34, 0.14); // Rear kick foot stance pad
 
-  // 4. Brushed Chrome Side Rail Bumpers + Luminous Edge Strips + Front Nose Headlight Bar
+  // 4. Anodized Titanium Side Rail Armor + Luminous Plasma Channels + Split Rear Aero Winglets + Nose Bi-LED Bar
   for (const side of [-1, 1] as const) {
-    const chromeRail = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.052, 1.24), chromeMat);
-    chromeRail.position.set(side * 0.395, 0.004, 0.04);
-    const neonRail = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.026, 1.18), glowMat);
-    neonRail.position.set(side * 0.412, 0.01, 0.04);
-    group.add(chromeRail, neonRail);
+    const chromeRail = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.056, 1.28), chromeMat);
+    chromeRail.position.set(side * 0.412, 0.004, 0.04);
+    const neonRail = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.028, 1.20), glowMat);
+    neonRail.position.set(side * 0.432, 0.01, 0.04);
+    // Sleek angled carbon-titanium rear stabilizer winglet
+    const winglet = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.022, 0.36), woodCoreMat);
+    winglet.position.set(side * 0.42, 0.042, 0.72);
+    winglet.rotation.z = side * 0.42;
+    winglet.rotation.y = side * -0.18;
+    const wingTipLed = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.022, 0.32), glowMat);
+    wingTipLed.position.set(side * 0.48, 0.068, 0.72);
+    wingTipLed.rotation.y = side * -0.18;
+    group.add(chromeRail, neonRail, winglet, wingTipLed);
   }
-  const noseBar = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.028, 0.045), noseLedMat);
-  noseBar.position.set(0, 0.015, -1.03);
-  group.add(noseBar);
+  const noseBar = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.028, 0.048), noseLedMat);
+  noseBar.position.set(0, 0.015, -1.05);
+  const noseCowling = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.046, 0.055), chromeMat);
+  noseCowling.position.set(0, 0.012, -1.015);
+  group.add(noseBar, noseCowling);
 
-  // 5. Underside Twin Anti-Grav Repulsor Discs & Angled Alloy Stabilizer Fins
-  const repulsorHousingGeo = new THREE.CylinderGeometry(0.22, 0.25, 0.055, 16);
-  const repulsorRingGeo = new THREE.TorusGeometry(0.2, 0.022, 8, 18);
+  // 5. Underside Twin Machined Anti-Grav Turbine Shrouds & Glowing Stator Rings
+  const repulsorHousingGeo = new THREE.CylinderGeometry(0.23, 0.27, 0.06, 20);
+  const repulsorRingGeo = new THREE.TorusGeometry(0.21, 0.024, 8, 24);
   repulsorRingGeo.rotateX(Math.PI / 2);
+  const repulsorCoreGeo = new THREE.CircleGeometry(0.17, 18);
+  repulsorCoreGeo.rotateX(Math.PI / 2);
   for (const rz of [-0.42, 0.38]) {
     const housing = new THREE.Mesh(repulsorHousingGeo, chromeMat);
     housing.position.set(0, -0.058, rz);
     const ring = new THREE.Mesh(repulsorRingGeo, glowMat);
-    ring.position.set(0, -0.088, rz);
-    group.add(housing, ring);
+    ring.position.set(0, -0.09, rz);
+    const coreDisc = new THREE.Mesh(repulsorCoreGeo, plasmaCoreMat);
+    coreDisc.position.set(0, -0.088, rz);
+    group.add(housing, ring, coreDisc);
   }
 
-  // 6. Twin Rear Brushed-Titanium Turbine Thrusters + Pulsing Plasma Exhaust Cones
-  const podGeo = new THREE.CylinderGeometry(0.078, 0.095, 0.32, 14);
+  // 6. Twin Rear Brushed-Titanium Jet Turbine Thrusters + Dual-Core Plasma Exhaust Cones
+  const podGeo = new THREE.CylinderGeometry(0.082, 0.102, 0.36, 18);
   podGeo.rotateX(Math.PI / 2);
-  const flameGeo = new THREE.ConeGeometry(0.082, 0.56, 12);
+  const flameGeo = new THREE.ConeGeometry(0.086, 0.62, 14);
   flameGeo.rotateX(Math.PI / 2);
+  const innerFlameGeo = new THREE.ConeGeometry(0.044, 0.38, 10);
+  innerFlameGeo.rotateX(Math.PI / 2);
   const thrusterFlames: THREE.Mesh[] = [];
-  for (const sx of [-0.19, 0.19]) {
+  for (const sx of [-0.20, 0.20]) {
     const pod = new THREE.Mesh(podGeo, chromeMat);
-    pod.position.set(sx, -0.028, 0.84);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.084, 0.018, 8, 16), glowMat);
-    ring.position.set(sx, -0.028, 0.99);
+    pod.position.set(sx, -0.028, 0.85);
+    const intakeRing = new THREE.Mesh(new THREE.TorusGeometry(0.090, 0.018, 8, 20), glowMat);
+    intakeRing.position.set(sx, -0.028, 1.02);
     const flame = new THREE.Mesh(flameGeo, plasmaMat);
-    flame.position.set(sx, -0.028, 1.26);
-    group.add(pod, ring, flame);
+    flame.position.set(sx, -0.028, 1.31);
+    const innerFlame = new THREE.Mesh(innerFlameGeo, plasmaCoreMat);
+    innerFlame.position.set(sx, -0.028, 1.19);
+    group.add(pod, intakeRing, flame, innerFlame);
     thrusterFlames.push(flame);
   }
 

@@ -233,13 +233,13 @@ export const GameHUD = React.memo(function GameHUD({
   const trail = getTrailConfig(equippedTrail);
   const yourSummary = computeTeamSummary(squadMatch.runners, squadMatch.userTeam);
   const oppSummary = computeTeamSummary(squadMatch.runners, getOpponentTeam(squadMatch.userTeam));
-  const speedPct = Math.max(8, Math.min(100, ((hud.speedKmh - 65) / 135) * 100));
+  const speedPct = Math.max(4, Math.min(100, (hud.speedKmh / 200) * 100));
   const speedBarGradient =
-    hud.nitroActive
+    hud.nitroActive || hud.speedKmh >= 185
       ? 'from-orange-400 via-amber-300 to-cyan-300'
-      : hud.speedKmh >= 150
+      : hud.hoverboardActive || hud.speedKmh >= 145
         ? 'from-amber-400 via-rose-500 to-fuchsia-400'
-        : hud.speedKmh >= 112
+        : hud.speedKmh >= 85
           ? 'from-cyan-400 via-sky-300 to-amber-300'
           : 'from-sky-500 via-cyan-300 to-teal-200';
   const showImpactFlash = hitFlash === 'death' || hitFlash === 'red';
@@ -310,9 +310,9 @@ export const GameHUD = React.memo(function GameHUD({
     0,
     Math.min(
       1,
-      (hud.speedKmh - 55) / 110 +
-        (hud.hoverboardActive ? 0.24 : 0) +
-        (hud.nitroActive ? 0.36 : 0),
+      Math.max(0, hud.speedKmh - 42) / 158 +
+        (hud.hoverboardActive ? 0.16 : 0) +
+        (hud.nitroActive ? 0.25 : 0),
     ),
   );
   const airStreakDurationSec = Math.max(0.28, 0.92 - speedEdgeRatio * 0.56);
