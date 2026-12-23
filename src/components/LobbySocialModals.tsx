@@ -31,6 +31,7 @@ import {
 } from '../game/friends';
 import type { PersistentSaveData } from '../game/types';
 import { PlayerAvatarSvg } from './GameIcons';
+import { LobbyPageBackdrop } from './LobbyBackdrop';
 
 interface NotificationsModalProps {
   notifications: LobbyNotificationItem[];
@@ -55,9 +56,10 @@ export function NotificationsModal({
       role="dialog"
       aria-modal="true"
       aria-label="Notifications"
-      className="fixed inset-0 z-50 pointer-events-auto flex items-center justify-center bg-[#040916]/85 p-3 sm:p-5"
+      className="fixed inset-0 z-50 pointer-events-auto flex items-center justify-center bg-[#040916]/90 p-3 sm:p-5"
     >
-      <div className="w-full max-w-md max-h-[82vh] flex flex-col rounded-2xl bg-[#081326] border border-cyan-400/55 shadow-[0_24px_64px_rgba(0,0,0,0.85)] overflow-hidden">
+      <LobbyPageBackdrop />
+      <div className="relative z-10 w-full max-w-md max-h-[82vh] flex flex-col rounded-2xl bg-[#081326]/95 border border-white/18 shadow-[0_24px_64px_rgba(0,0,0,0.85)] overflow-hidden">
         <header className="flex items-center justify-between gap-2 px-4 py-3 border-b border-white/12 bg-[#0a1830] shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <Bell className="w-5 h-5 text-amber-300 shrink-0" />
@@ -384,9 +386,10 @@ export function FriendsListModal({
       role="dialog"
       aria-modal="true"
       aria-label="Friends List"
-      className="fixed inset-0 z-50 pointer-events-auto flex items-center justify-center bg-[#040916]/85 p-3 sm:p-5"
+      className="fixed inset-0 z-50 pointer-events-auto flex items-center justify-center bg-[#040916]/90 p-3 sm:p-5"
     >
-      <div className="w-full max-w-lg max-h-[85vh] flex flex-col rounded-2xl bg-[#081326] border border-cyan-400/55 shadow-[0_24px_64px_rgba(0,0,0,0.85)] overflow-hidden">
+      <LobbyPageBackdrop />
+      <div className="relative z-10 w-full max-w-lg max-h-[85vh] flex flex-col rounded-2xl bg-[#081326]/95 border border-white/18 shadow-[0_24px_64px_rgba(0,0,0,0.85)] overflow-hidden">
         <header className="flex items-center justify-between gap-2 px-4 py-3 border-b border-white/12 bg-[#0a1830] shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <Users className="w-5 h-5 text-cyan-300 shrink-0" />

@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { LobbyPageBackdrop } from './LobbyBackdrop';
 import {
   Check,
   Film,
@@ -307,11 +308,12 @@ export function ShopModal({
   return (
     <div
       data-testid="shop-modal"
-      className="fixed inset-0 z-[55] w-screen h-[100dvh] bg-[#08101f] text-white flex flex-col overflow-hidden"
+      className="fixed inset-0 z-[55] w-screen h-[100dvh] bg-[#050914] text-white flex flex-col overflow-hidden"
     >
-      <div className="relative w-full max-w-5xl mx-auto h-full flex flex-col bg-[#08101f] text-white overflow-hidden">
+      <LobbyPageBackdrop />
+      <div className="relative z-10 w-full max-w-5xl mx-auto h-full flex flex-col bg-[#070d1c]/75 backdrop-blur-sm border-x border-white/8 text-white overflow-hidden">
         {/* Clean Top Header */}
-        <header className="flex items-center justify-between gap-3 px-4 sm:px-5 pt-[max(0.85rem,env(safe-area-inset-top))] pb-3.5 border-b border-slate-800/90 bg-[#0a1426] shrink-0">
+        <header className="flex items-center justify-between gap-3 px-4 sm:px-5 pt-[max(0.85rem,env(safe-area-inset-top))] pb-3.5 border-b border-white/12 bg-[#081122]/90 shrink-0">
           <div className="min-w-0">
             <h2 className="text-base sm:text-xl font-black tracking-wide text-white truncate">
               RGM Armory Shop

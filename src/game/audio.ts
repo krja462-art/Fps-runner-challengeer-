@@ -1488,15 +1488,15 @@ export class SoundEngine {
       windGain.connect(channelGain);
       windSrc.start(now);
 
-      // Layer 2: Subtle futuristic city power-grid hum that rises gently in pitch at high speed
+      // Layer 2: Kept muted (zero continuous pitch-drone hum during high-speed runs)
       const humOsc = ctx.createOscillator();
-      humOsc.type = 'triangle';
-      humOsc.frequency.setValueAtTime(74, now);
+      humOsc.type = 'sine';
+      humOsc.frequency.setValueAtTime(60, now);
       const humFilter = ctx.createBiquadFilter();
       humFilter.type = 'lowpass';
-      humFilter.frequency.setValueAtTime(210, now);
+      humFilter.frequency.setValueAtTime(120, now);
       const humGain = ctx.createGain();
-      humGain.gain.setValueAtTime(0.18, now);
+      humGain.gain.setValueAtTime(0, now);
       humOsc.connect(humFilter);
       humFilter.connect(humGain);
       humGain.connect(channelGain);
@@ -1543,14 +1543,12 @@ export class SoundEngine {
     this.lastSpeedParamScheduleTime = now;
     this.lastSpeedScheduledFactor = speedFactor;
     const tunnelBoost = this.tunnelReverbLevel;
-    // Subtle city air hum even at base 70 km/h, scaling strongly as speed climbs above 70 km/h + tunnel echo compression
-    const targetGain = 0.055 + speedFactor * 0.22 + tunnelBoost * 0.05;
-    const targetCutoff = Math.max(260, 420 + speedFactor * 1850 - tunnelBoost * 180);
-    const targetHumHz = 74 + speedFactor * 52 + tunnelBoost * 14;
+    // Natural airy slipstream wind only (zero synthetic rising-pitch hum drone)
+    const targetGain = 0.045 + speedFactor * 0.20 + tunnelBoost * 0.04;
+    const targetCutoff = Math.max(260, 420 + speedFactor * 1650 - tunnelBoost * 180);
     ch.gainNode.gain.setTargetAtTime(targetGain, now, 0.14);
     ch.windFilter.frequency.setTargetAtTime(targetCutoff, now, 0.14);
-    ch.humOsc.frequency.setTargetAtTime(targetHumHz, now, 0.14);
-    ch.humGain.gain.setTargetAtTime(0.12 + speedFactor * 0.15 + tunnelBoost * 0.08, now, 0.14);
+    ch.humGain.gain.setTargetAtTime(0, now, 0.14);
   }
 
   public getSpeedWindLevel(): number {
@@ -1580,21 +1578,21 @@ export class SoundEngine {
     if (!this.hoverHumChannel) {
       const gainNode = ctx.createGain();
       gainNode.gain.setValueAtTime(0.001, now);
-      gainNode.gain.linearRampToValueAtTime(0.11, now + 0.18);
+      gainNode.gain.linearRampToValueAtTime(0.038, now + 0.18);
       gainNode.connect(out);
 
       const filter = ctx.createBiquadFilter();
       filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(420, now);
-      filter.Q.setValueAtTime(1.8, now);
+      filter.frequency.setValueAtTime(220, now);
+      filter.Q.setValueAtTime(0.65, now);
       filter.connect(gainNode);
 
       const oscA = ctx.createOscillator();
       const oscB = ctx.createOscillator();
       oscA.type = 'sine';
-      oscB.type = 'triangle';
-      oscA.frequency.setValueAtTime(118, now);
-      oscB.frequency.setValueAtTime(238, now);
+      oscB.type = 'sine';
+      oscA.frequency.setValueAtTime(78, now);
+      oscB.frequency.setValueAtTime(118, now);
       oscA.connect(filter);
       oscB.connect(filter);
       oscA.start(now);
@@ -1639,9 +1637,9 @@ export class SoundEngine {
     }
     this.lastHoverParamScheduleTime = now;
     this.lastHoverScheduledRatio = clamped;
-    ch.oscA.frequency.setTargetAtTime(116 + clamped * 44, now, 0.1);
-    ch.oscB.frequency.setTargetAtTime(234 + clamped * 92, now, 0.1);
-    ch.gainNode.gain.setTargetAtTime(0.095 + clamped * 0.045, now, 0.12);
+    ch.oscA.frequency.setTargetAtTime(78 + clamped * 20, now, 0.1);
+    ch.oscB.frequency.setTargetAtTime(118 + clamped * 32, now, 0.1);
+    ch.gainNode.gain.setTargetAtTime(0.028 + clamped * 0.016, now, 0.12);
   }
 
   private createStereoOut(_ctx: AudioContext, out: AudioNode, pan: number): AudioNode {
@@ -1754,46 +1752,46 @@ export class SoundEngine {
     const semitone = pentatonicSteps[Math.max(0, combo) % pentatonicSteps.length] * 0.5;
     const pitchBoost = Math.pow(2, semitone / 12);
 
-    // 1. Crisp metallic gold coin strike transient with click-free attack
+    // 1. Crisp metallic gold coin strike transient with warm organic body
     const bodyOsc = ctx.createOscillator();
     const bodyGain = ctx.createGain();
     bodyOsc.type = 'sine';
-    bodyOsc.frequency.setValueAtTime(1174.66 * pitchBoost, now); // D6
-    bodyOsc.frequency.setValueAtTime(1760.0 * pitchBoost, now + 0.042); // A6
+    bodyOsc.frequency.setValueAtTime(1046.5 * pitchBoost, now); // C6 warmer gold clink
+    bodyOsc.frequency.setValueAtTime(1567.98 * pitchBoost, now + 0.036); // G6
     bodyGain.gain.setValueAtTime(0.0008, now);
-    bodyGain.gain.linearRampToValueAtTime(0.20, now + 0.008);
-    bodyGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.26);
+    bodyGain.gain.linearRampToValueAtTime(0.16, now + 0.006);
+    bodyGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.22);
     bodyOsc.connect(bodyGain);
     bodyGain.connect(out);
     bodyOsc.start(now);
-    bodyOsc.stop(now + 0.27);
+    bodyOsc.stop(now + 0.23);
 
-    // 2. Crystalline bell overtone shimmer (octave + fifth sparkle)
+    // 2. Soft metallic rim ring harmonic
     const chimeOsc = ctx.createOscillator();
     const chimeGain = ctx.createGain();
     chimeOsc.type = 'triangle';
-    chimeOsc.frequency.setValueAtTime(2349.32 * pitchBoost, now + 0.036);
-    chimeOsc.frequency.exponentialRampToValueAtTime(2637.02 * pitchBoost, now + 0.14);
-    chimeGain.gain.setValueAtTime(0.0008, now + 0.036);
-    chimeGain.gain.linearRampToValueAtTime(0.12, now + 0.048);
-    chimeGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.27);
+    chimeOsc.frequency.setValueAtTime(2093.0 * pitchBoost, now + 0.032);
+    chimeOsc.frequency.exponentialRampToValueAtTime(2349.32 * pitchBoost, now + 0.12);
+    chimeGain.gain.setValueAtTime(0.0008, now + 0.032);
+    chimeGain.gain.linearRampToValueAtTime(0.075, now + 0.044);
+    chimeGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.21);
     chimeOsc.connect(chimeGain);
     chimeGain.connect(out);
-    chimeOsc.start(now + 0.036);
-    chimeOsc.stop(now + 0.28);
+    chimeOsc.start(now + 0.032);
+    chimeOsc.stop(now + 0.22);
 
-    // 3. Silky metallic ping glint (smooth attack prevents high-frequency click)
+    // 3. Subtle brushed-metal contact glint
     const glintOsc = ctx.createOscillator();
     const glintGain = ctx.createGain();
     glintOsc.type = 'sine';
-    glintOsc.frequency.setValueAtTime(3520.0 * pitchBoost, now);
+    glintOsc.frequency.setValueAtTime(3135.96 * pitchBoost, now);
     glintGain.gain.setValueAtTime(0.0008, now);
-    glintGain.gain.linearRampToValueAtTime(0.075, now + 0.007);
-    glintGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.085);
+    glintGain.gain.linearRampToValueAtTime(0.042, now + 0.005);
+    glintGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.068);
     glintOsc.connect(glintGain);
     glintGain.connect(out);
     glintOsc.start(now);
-    glintOsc.stop(now + 0.09);
+    glintOsc.stop(now + 0.074);
   }
 
   /**
@@ -1958,7 +1956,309 @@ export class SoundEngine {
       o2.start(t);
       o1.stop(t + pulse.dur + 0.025);
       o2.stop(t + pulse.dur + 0.025);
+
+      // Subtle pneumatic diaphragm breath attack for authentic automotive horn realism
+      const puffSrc = ctx.createBufferSource();
+      puffSrc.buffer = this.getSfxNoiseBuffer(ctx);
+      const puffFilt = ctx.createBiquadFilter();
+      puffFilt.type = 'bandpass';
+      puffFilt.frequency.setValueAtTime(1180, t);
+      puffFilt.Q.setValueAtTime(1.6, t);
+      const puffGain = ctx.createGain();
+      puffGain.gain.setValueAtTime(0.0008, t);
+      puffGain.gain.linearRampToValueAtTime(0.055, t + 0.012);
+      puffGain.gain.exponentialRampToValueAtTime(0.0008, t + 0.065);
+      puffSrc.connect(puffFilt);
+      puffFilt.connect(puffGain);
+      puffGain.connect(out);
+      puffSrc.start(t);
+      puffSrc.stop(t + 0.075);
     }
+  }
+
+  /**
+   * Authentic multi-chime locomotive / bullet-train air horn with compressed-air valve transient,
+   * Doppler pitch glide, stereo panning, and soft urban echo tail.
+   * - 'metro': Express oncoming Nathan K3LA 3-chime blast ("HOOOONK!")
+   * - 'crossing': Grade-crossing dual-stage warning blast ("HOOOONK — hoonk!")
+   */
+  public playTrainHorn(
+    kind: 'metro' | 'crossing' = 'metro',
+    pan = 0,
+    variant = 0,
+  ): void {
+    const ctx = this.ensureContext();
+    const baseOut = this.sfxGain ?? this.masterGain;
+    if (!ctx || !baseOut || this.muted || !this.sfxEnabled) return;
+    if (!this.allowSfxVoice(`train_horn_${kind}`, ctx, kind === 'crossing' ? 1.15 : 0.78)) return;
+    const out = this.createStereoOut(ctx, baseOut, pan);
+    const now = ctx.currentTime;
+    const noiseBuf = this.getSfxNoiseBuffer(ctx);
+
+    // Real-world railway 3-chime horn voicings (Nathan K3LA / Shinkansen express chords)
+    const chords: Array<[number, number, number]> =
+      kind === 'crossing'
+        ? [
+            [369.99, 466.16, 554.37], // F#4 + A#4 + C#5 bright crossing chime
+            [329.63, 415.30, 493.88], // E4 + G#4 + B4 express chime
+          ]
+        : [
+            [277.18, 329.63, 440.0], // C#4 + E4 + A4 classic K3LA locomotive chord
+            [311.13, 369.99, 493.88], // D#4 + F#4 + B4 heavy metro chord
+          ];
+    const chord = chords[Math.abs(variant) % chords.length];
+
+    const blasts =
+      kind === 'crossing'
+        ? [
+            { offset: 0, dur: 0.56, vol: 0.23 },
+            { offset: 0.66, dur: 0.34, vol: 0.19 },
+          ]
+        : [{ offset: 0, dur: 0.68, vol: 0.25 }];
+
+    for (const blast of blasts) {
+      const t = now + blast.offset;
+      const formant = ctx.createBiquadFilter();
+      formant.type = 'bandpass';
+      formant.frequency.setValueAtTime(kind === 'crossing' ? 920 : 760, t);
+      formant.Q.setValueAtTime(0.82, t);
+
+      const warmth = ctx.createBiquadFilter();
+      warmth.type = 'lowpass';
+      warmth.frequency.setValueAtTime(kind === 'crossing' ? 2350 : 1950, t);
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0008, t);
+      gain.gain.linearRampToValueAtTime(blast.vol, t + 0.048);
+      gain.gain.setValueAtTime(blast.vol * 0.90, t + Math.max(0.08, blast.dur - 0.11));
+      gain.gain.exponentialRampToValueAtTime(0.0008, t + blast.dur);
+
+      // Slight Doppler drop across the horn duration as train closes in
+      const pitchStart = kind === 'metro' ? 1.032 : 1.012;
+      const pitchEnd = kind === 'metro' ? 0.955 : 0.986;
+
+      for (let i = 0; i < chord.length; i++) {
+        const osc = ctx.createOscillator();
+        osc.type = i === 0 ? 'sawtooth' : 'triangle';
+        const baseFreq = chord[i];
+        osc.frequency.setValueAtTime(baseFreq * pitchStart, t);
+        osc.frequency.linearRampToValueAtTime(baseFreq * pitchEnd, t + blast.dur);
+        const voiceGain = ctx.createGain();
+        voiceGain.gain.setValueAtTime(i === 0 ? 0.42 : 0.34, t);
+        osc.connect(voiceGain);
+        voiceGain.connect(formant);
+        osc.start(t);
+        osc.stop(t + blast.dur + 0.04);
+      }
+
+      formant.connect(warmth);
+      warmth.connect(gain);
+      gain.connect(out);
+
+      // Soft atmospheric city-canyon echo tail (180ms behind main blast)
+      const echoGain = ctx.createGain();
+      echoGain.gain.setValueAtTime(0.24, t + 0.18);
+      const echoFilt = ctx.createBiquadFilter();
+      echoFilt.type = 'lowpass';
+      echoFilt.frequency.setValueAtTime(1180, t + 0.18);
+      gain.connect(echoFilt);
+      echoFilt.connect(echoGain);
+      echoGain.connect(out);
+
+      // Real compressed-air horn valve hiss attack transient
+      const airSrc = ctx.createBufferSource();
+      airSrc.buffer = noiseBuf;
+      const airFilt = ctx.createBiquadFilter();
+      airFilt.type = 'bandpass';
+      airFilt.frequency.setValueAtTime(1420, t);
+      airFilt.Q.setValueAtTime(1.1, t);
+      const airGain = ctx.createGain();
+      airGain.gain.setValueAtTime(0.0008, t);
+      airGain.gain.linearRampToValueAtTime(0.11, t + 0.025);
+      airGain.gain.exponentialRampToValueAtTime(0.0008, t + Math.min(0.19, blast.dur * 0.42));
+      airSrc.connect(airFilt);
+      airFilt.connect(airGain);
+      airGain.connect(out);
+      airSrc.start(t);
+      airSrc.stop(t + Math.min(0.22, blast.dur * 0.45));
+    }
+  }
+
+  /**
+   * Authentic metallic railroad grade-crossing warning bell ("ding-ding") for crossing trains.
+   */
+  public playRailCrossingBell(pan = 0): void {
+    const ctx = this.ensureContext();
+    const baseOut = this.sfxGain ?? this.masterGain;
+    if (!ctx || !baseOut || this.muted || !this.sfxEnabled) return;
+    if (!this.allowSfxVoice('rail_bell', ctx, 0.34)) return;
+    const out = this.createStereoOut(ctx, baseOut, pan);
+    const now = ctx.currentTime;
+    const partials: Array<[number, number]> = [
+      [660, 0.042],
+      [1320, 0.018],
+      [1980, 0.008],
+    ];
+    for (const [freq, amp] of partials) {
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.0008, now);
+      gain.gain.linearRampToValueAtTime(amp, now + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.24);
+      osc.connect(gain);
+      gain.connect(out);
+      osc.start(now);
+      osc.stop(now + 0.32);
+    }
+  }
+
+  /**
+   * Authentic pneumatic heavy-transit air-brake / suspension release hiss ("PSSSSHHHT").
+   */
+  public playAirBrakeHiss(pan = 0): void {
+    const ctx = this.ensureContext();
+    const baseOut = this.sfxGain ?? this.masterGain;
+    if (!ctx || !baseOut || this.muted || !this.sfxEnabled) return;
+    if (!this.allowSfxVoice('air_brake', ctx, 0.9)) return;
+    const out = this.createStereoOut(ctx, baseOut, pan);
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.getSfxNoiseBuffer(ctx);
+    const filt = ctx.createBiquadFilter();
+    filt.type = 'bandpass';
+    filt.frequency.setValueAtTime(3200, now);
+    filt.frequency.exponentialRampToValueAtTime(1450, now + 0.36);
+    filt.Q.setValueAtTime(0.85, now);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0008, now);
+    gain.gain.linearRampToValueAtTime(0.12, now + 0.018);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.38);
+    src.connect(filt);
+    filt.connect(gain);
+    gain.connect(out);
+    src.start(now);
+    src.stop(now + 0.40);
+  }
+
+  /**
+   * Realistic high-revving 4-cylinder superbike Doppler pass-by ("NEEEOOOWW!").
+   */
+  public playBikePassBy(speedRatio = 0.5, isWet = false, pan = 0): void {
+    const ctx = this.ensureContext();
+    const baseOut = this.sfxGain ?? this.masterGain;
+    if (!ctx || !baseOut || this.muted || !this.sfxEnabled) return;
+    if (!this.allowSfxVoice('bike_pass', ctx, 0.14)) return;
+    const out = this.createStereoOut(ctx, baseOut, pan);
+    const now = ctx.currentTime;
+    const clamped = Math.max(0, Math.min(1, speedRatio));
+    const dur = 0.42 - clamped * 0.05;
+    const peakT = now + dur * 0.32;
+    const endT = now + dur;
+    const relSpeedMs = 30 + clamped * 34;
+    const dApp = computeDopplerFrequencyRatio(relSpeedMs, -12, 1.9);
+    const dCpa = computeDopplerFrequencyRatio(relSpeedMs, 0, 1.9);
+    const dRec = computeDopplerFrequencyRatio(relSpeedMs, 14, 1.9);
+
+    const eng1 = ctx.createOscillator();
+    const eng2 = ctx.createOscillator();
+    eng1.type = 'triangle';
+    eng2.type = 'sine';
+    const baseHz = 122 + clamped * 38;
+    eng1.frequency.setValueAtTime(baseHz * dApp, now);
+    eng1.frequency.exponentialRampToValueAtTime(baseHz * dCpa, peakT);
+    eng1.frequency.exponentialRampToValueAtTime(baseHz * dRec * 0.85, endT);
+    eng2.frequency.setValueAtTime(baseHz * 1.50 * dApp, now);
+    eng2.frequency.exponentialRampToValueAtTime(baseHz * 1.50 * dCpa, peakT);
+    eng2.frequency.exponentialRampToValueAtTime(baseHz * 1.50 * dRec * 0.85, endT);
+
+    const filt = ctx.createBiquadFilter();
+    filt.type = 'lowpass';
+    filt.frequency.setValueAtTime(520, now);
+    filt.frequency.exponentialRampToValueAtTime(620, peakT);
+    filt.frequency.exponentialRampToValueAtTime(220, endT);
+    filt.Q.setValueAtTime(0.75, now);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.16, peakT);
+    gain.gain.exponentialRampToValueAtTime(0.001, endT);
+    eng1.connect(filt);
+    eng2.connect(filt);
+    filt.connect(gain);
+    gain.connect(out);
+    eng1.start(now);
+    eng2.start(now);
+    eng1.stop(endT + 0.02);
+    eng2.stop(endT + 0.02);
+
+    const airSrc = ctx.createBufferSource();
+    airSrc.buffer = this.getSfxNoiseBuffer(ctx);
+    const airFilt = ctx.createBiquadFilter();
+    airFilt.type = 'bandpass';
+    airFilt.frequency.setValueAtTime((isWet ? 1450 : 760) * dApp, now);
+    airFilt.frequency.exponentialRampToValueAtTime((isWet ? 2800 : 1920) * dCpa, peakT);
+    airFilt.frequency.exponentialRampToValueAtTime(420 * dRec, endT);
+    airFilt.Q.setValueAtTime(0.85, now);
+    const airGain = ctx.createGain();
+    airGain.gain.setValueAtTime(0.001, now);
+    airGain.gain.linearRampToValueAtTime(isWet ? 0.30 : 0.24, peakT);
+    airGain.gain.exponentialRampToValueAtTime(0.001, endT);
+    airSrc.connect(airFilt);
+    airFilt.connect(airGain);
+    airGain.connect(out);
+    airSrc.start(now);
+    airSrc.stop(endT + 0.03);
+  }
+
+  /**
+   * Realistic electric eVTOL ducted-fan turbine whoosh Doppler pass-by for flying cars.
+   */
+  public playFlyingCarPassBy(speedRatio = 0.5, pan = 0): void {
+    const ctx = this.ensureContext();
+    const baseOut = this.sfxGain ?? this.masterGain;
+    if (!ctx || !baseOut || this.muted || !this.sfxEnabled) return;
+    if (!this.allowSfxVoice('evtol_pass', ctx, 0.16)) return;
+    const out = this.createStereoOut(ctx, baseOut, pan);
+    const now = ctx.currentTime;
+    const clamped = Math.max(0, Math.min(1, speedRatio));
+    const dur = 0.48 - clamped * 0.06;
+    const peakT = now + dur * 0.35;
+    const endT = now + dur;
+
+    const airSrc = ctx.createBufferSource();
+    airSrc.buffer = this.getSfxNoiseBuffer(ctx);
+    const airFilt = ctx.createBiquadFilter();
+    airFilt.type = 'bandpass';
+    airFilt.frequency.setValueAtTime(420 + clamped * 120, now);
+    airFilt.frequency.exponentialRampToValueAtTime(1650 + clamped * 320, peakT);
+    airFilt.frequency.exponentialRampToValueAtTime(220, endT);
+    airFilt.Q.setValueAtTime(0.75, now);
+    const airGain = ctx.createGain();
+    airGain.gain.setValueAtTime(0.001, now);
+    airGain.gain.linearRampToValueAtTime(0.32, peakT);
+    airGain.gain.exponentialRampToValueAtTime(0.001, endT);
+    airSrc.connect(airFilt);
+    airFilt.connect(airGain);
+    airGain.connect(out);
+    airSrc.start(now);
+    airSrc.stop(endT + 0.03);
+
+    // Subtle low air-displacement thrum (no high-pitched sine whistle)
+    const wh = ctx.createOscillator();
+    wh.type = 'sine';
+    const baseHz = 98 + clamped * 22;
+    wh.frequency.setValueAtTime(baseHz * 1.06, now);
+    wh.frequency.exponentialRampToValueAtTime(baseHz * 0.92, peakT);
+    wh.frequency.exponentialRampToValueAtTime(baseHz * 0.62, endT);
+    const whGain = ctx.createGain();
+    whGain.gain.setValueAtTime(0.001, now);
+    whGain.gain.linearRampToValueAtTime(0.028, peakT);
+    whGain.gain.exponentialRampToValueAtTime(0.001, endT);
+    wh.connect(whGain);
+    whGain.connect(out);
+    wh.start(now);
+    wh.stop(endT + 0.02);
   }
 
   /**
@@ -2204,26 +2504,26 @@ export class SoundEngine {
     boom.start(now + dur * 0.12);
     boom.stop(endT + 0.02);
 
-    // 3. Electric-metro / heavy express traction Doppler howl
+    // 3. Deep steel-rail mechanical rumble (zero howling high-pitch whine)
     const tracA = ctx.createOscillator();
     const tracB = ctx.createOscillator();
     tracA.type = 'triangle';
-    tracB.type = 'sawtooth';
-    const baseHz = 210 + clamped * 55;
+    tracB.type = 'sine';
+    const baseHz = 88 + clamped * 18;
     tracA.frequency.setValueAtTime(baseHz * dApp, now);
     tracA.frequency.exponentialRampToValueAtTime(baseHz * dCpa, peakT);
-    tracA.frequency.exponentialRampToValueAtTime(baseHz * dRec * 0.82, endT);
-    tracB.frequency.setValueAtTime(baseHz * 1.505 * dApp, now);
-    tracB.frequency.exponentialRampToValueAtTime(baseHz * 1.505 * dCpa, peakT);
-    tracB.frequency.exponentialRampToValueAtTime(baseHz * 1.505 * dRec * 0.82, endT);
+    tracA.frequency.exponentialRampToValueAtTime(baseHz * dRec * 0.84, endT);
+    tracB.frequency.setValueAtTime(baseHz * 1.25 * dApp, now);
+    tracB.frequency.exponentialRampToValueAtTime(baseHz * 1.25 * dCpa, peakT);
+    tracB.frequency.exponentialRampToValueAtTime(baseHz * 1.25 * dRec * 0.84, endT);
 
     const tracFilter = ctx.createBiquadFilter();
     tracFilter.type = 'lowpass';
-    tracFilter.frequency.setValueAtTime(680 + clamped * 160, now);
-    tracFilter.frequency.exponentialRampToValueAtTime(190, endT);
+    tracFilter.frequency.setValueAtTime(260 + clamped * 60, now);
+    tracFilter.frequency.exponentialRampToValueAtTime(110, endT);
     const tracGain = ctx.createGain();
     tracGain.gain.setValueAtTime(0.001, now);
-    tracGain.gain.linearRampToValueAtTime(0.22, peakT);
+    tracGain.gain.linearRampToValueAtTime(0.085, peakT);
     tracGain.gain.exponentialRampToValueAtTime(0.001, endT);
     tracA.connect(tracFilter);
     tracB.connect(tracFilter);

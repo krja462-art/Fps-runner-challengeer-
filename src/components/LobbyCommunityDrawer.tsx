@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { LobbyPageBackdrop } from './LobbyBackdrop';
 import type { User } from 'firebase/auth';
 import {
   Check,
@@ -383,22 +384,7 @@ export function LobbyChatPanel({
       aria-label="Chat Communications"
       className="fixed inset-0 z-50 pointer-events-auto flex flex-col items-center justify-between bg-[#040a18] overflow-hidden"
     >
-      {/* Immersive Cyber-City Street Backdrop */}
-      <div aria-hidden="true" className="fixed inset-0 z-0 pointer-events-none">
-        <img
-          src="./assets/aistudio/Gemini_Generated_Image_argaqdargaqdarga_764fcfeb.png"
-          alt=""
-          referrerPolicy="no-referrer"
-          className="w-full h-full object-cover opacity-35 scale-105 select-none"
-        />
-        <div
-          className="absolute inset-0"
-          style={{
-            background:
-              'linear-gradient(180deg, rgba(4,10,24,0.9) 0%, rgba(6,15,34,0.74) 36%, rgba(5,12,28,0.88) 76%, rgba(3,8,20,0.98) 100%)',
-          }}
-        />
-      </div>
+      <LobbyPageBackdrop />
 
       {/* Main Centered Chat Communications Container */}
       <div className="relative z-10 w-full max-w-2xl h-full flex flex-col px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(2.75rem,calc(env(safe-area-inset-bottom)+1.25rem))] sm:px-5 sm:pt-4 sm:pb-3 gap-2.5 overflow-hidden">
@@ -1556,22 +1542,7 @@ export function DailyLeaderboardModal({
       aria-label="King of the Sector Leaderboard"
       className="fixed inset-0 z-50 pointer-events-auto flex flex-col items-center justify-between bg-[#050b18] overflow-hidden"
     >
-      {/* Immersive Cyber-City Street Backdrop */}
-      <div aria-hidden="true" className="fixed inset-0 z-0 pointer-events-none">
-        <img
-          src="./assets/aistudio/Gemini_Generated_Image_argaqdargaqdarga_764fcfeb.png"
-          alt=""
-          referrerPolicy="no-referrer"
-          className="w-full h-full object-cover opacity-35 scale-105 select-none"
-        />
-        <div
-          className="absolute inset-0"
-          style={{
-            background:
-              'linear-gradient(180deg, rgba(4,10,24,0.88) 0%, rgba(6,14,32,0.72) 38%, rgba(5,12,28,0.9) 76%, rgba(3,8,20,0.97) 100%)',
-          }}
-        />
-      </div>
+      <LobbyPageBackdrop />
 
       {/* Main Centered Leaderboard Column */}
       <div className="relative z-10 w-full max-w-2xl h-full flex flex-col px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(2.75rem,calc(env(safe-area-inset-bottom)+1.25rem))] sm:px-5 sm:pt-4 sm:pb-3 gap-2.5 overflow-hidden">

@@ -653,6 +653,42 @@ test('crossing train collides on solid cars and allows jumping cleanly through t
   assert.equal(worldClearGap.player.alive, true, 'jumping inside crossing train center gap must clear safely');
 });
 
+test('crossing train moves slowly and strictly in one direction without bouncing back', () => {
+  const world = createRunnerWorld(createDefaultSaveData(), 202);
+  world.obstacles = [
+    {
+      id: 888,
+      type: 'cross_train' as const,
+      lane: 0 as const,
+      z: -120,
+      length: 2.55,
+      width: 14.0,
+      minY: 0,
+      maxY: 3.35,
+      speedZ: 0,
+      destroyed: false,
+      crossDir: 1 as const,
+      gapCenterX: -2.0,
+      gapWidth: 3.45,
+      crossSpeed: 1.05,
+      crossRange: 5.5,
+    },
+  ];
+  let prevGap = world.obstacles[0].gapCenterX ?? 0;
+  for (let i = 0; i < 600; i++) {
+    world.obstacles[0].z = world.player.z - 120; // keep ahead of runner
+    world.powerUps = [];
+    stepRunnerSimulation(world, 1 / 60);
+    const obs = world.obstacles[0];
+    assert.equal(obs.crossDir, 1, 'crossDir must remain constant and never reverse');
+    const curGap = obs.gapCenterX ?? 0;
+    assert.ok(curGap >= prevGap - 1e-9, `gapCenterX must not reverse (${prevGap} -> ${curGap})`);
+    prevGap = curGap;
+  }
+  assert.ok((world.obstacles[0].gapCenterX ?? 0) <= 5.5 + 1e-6);
+  assert.ok((world.obstacles[0].gapCenterX ?? 0) > 2.0, 'crossing train should smoothly advance along one direction');
+});
+
 test('camera-based motion blur scales with speed and camera velocity while protecting sharp central focal zone', () => {
   const cruise = computeCameraMotionBlurParams(80, 0, 0, false, true);
   const fast = computeCameraMotionBlurParams(175, 14, -8, false, true);

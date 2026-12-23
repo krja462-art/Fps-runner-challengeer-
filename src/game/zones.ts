@@ -820,14 +820,14 @@ export const SKYBOX_THEMES: Record<SkyboxThemeId, SkyboxThemeConfig> = {
     id: 'morning_fog',
     name: 'Morning Fog',
     mappedTimeOfDay: 'day',
-    zenithHex: 0x4580bd,
-    midHex: 0x7cb0db,
-    horizonHex: 0xd9e6f0,
+    zenithHex: 0x2664ad,
+    midHex: 0x5c97cf,
+    horizonHex: 0xc8deee,
     glowAccentHex: 0xfad8a0,
-    cloudTintHex: 0xf7fafe,
+    cloudTintHex: 0xfbfdff,
     fogHex: 0xaec6d9,
-    fogDensity: 0.00092,
-    fogMistBand: 0.24,
+    fogDensity: 0.00062,
+    fogMistBand: 0.08,
     sunElevationDeg: 22,
     sunAzimuthDeg: 26,
     moonElevationDeg: -26,
@@ -852,14 +852,14 @@ export const SKYBOX_THEMES: Record<SkyboxThemeId, SkyboxThemeConfig> = {
     id: 'azure_daylight',
     name: 'Azure Daylight',
     mappedTimeOfDay: 'day',
-    zenithHex: 0x317bc8,
-    midHex: 0x68ade6,
-    horizonHex: 0xd1e5f5,
+    zenithHex: 0x1b5eb8,
+    midHex: 0x4b93dc,
+    horizonHex: 0xc3def2,
     glowAccentHex: 0xfff6e0,
-    cloudTintHex: 0xfbfdff,
+    cloudTintHex: 0xffffff,
     fogHex: 0xadcce6,
-    fogDensity: 0.00068,
-    fogMistBand: 0.12,
+    fogDensity: 0.00048,
+    fogMistBand: 0.03,
     sunElevationDeg: 42,
     sunAzimuthDeg: 20,
     moonElevationDeg: -38,
@@ -890,8 +890,8 @@ export const SKYBOX_THEMES: Record<SkyboxThemeId, SkyboxThemeConfig> = {
     glowAccentHex: 0xffb675,
     cloudTintHex: 0xf2c8a8,
     fogHex: 0x99655c,
-    fogDensity: 0.00078,
-    fogMistBand: 0.18,
+    fogDensity: 0.00056,
+    fogMistBand: 0.06,
     sunElevationDeg: 11,
     sunAzimuthDeg: -22,
     moonElevationDeg: 16,
@@ -922,8 +922,8 @@ export const SKYBOX_THEMES: Record<SkyboxThemeId, SkyboxThemeConfig> = {
     glowAccentHex: 0x6298d4,
     cloudTintHex: 0x2c456d,
     fogHex: 0x16294a,
-    fogDensity: 0.00084,
-    fogMistBand: 0.14,
+    fogDensity: 0.00062,
+    fogMistBand: 0.04,
     sunElevationDeg: -34,
     sunAzimuthDeg: 165,
     moonElevationDeg: 35,
@@ -1311,9 +1311,119 @@ export function buildActiveZoneEventState(
     weatherOverride: cfg.weatherOverride,
   };
 }
+export interface ScoreMilestoneCityTheme {
+  id: string;
+  name: string;
+  minScore: number;
+  skyscraperTintHex: number;
+  concreteTintHex: number;
+  windowEmissiveHex: number;
+  neonSignTintHex: number;
+  rimAccentHex: number;
+  neonEmissiveBoost: number;
+  stormChanceBoost: number;
+}
 
+/**
+ * Procedural city evolution milestones that transform background skyscrapers,
+ * neon signage, window glow, and lighting themes as score increases.
+ */
+export const SCORE_MILESTONE_CITY_THEMES: readonly ScoreMilestoneCityTheme[] = [
+  {
+    id: 'metro_steel',
+    name: 'Metro Core',
+    minScore: 0,
+    skyscraperTintHex: 0xcbd5e1,
+    concreteTintHex: 0xd6d3d1,
+    windowEmissiveHex: 0xbae6fd,
+    neonSignTintHex: 0xffffff,
+    rimAccentHex: 0x7aa4c9,
+    neonEmissiveBoost: 1.0,
+    stormChanceBoost: 0,
+  },
+  {
+    id: 'neon_district',
+    name: 'Cyan Skyline',
+    minScore: 1500,
+    skyscraperTintHex: 0x93c5fd,
+    concreteTintHex: 0x94a3b8,
+    windowEmissiveHex: 0x38bdf8,
+    neonSignTintHex: 0x67e8f9,
+    rimAccentHex: 0x22d3ee,
+    neonEmissiveBoost: 1.28,
+    stormChanceBoost: 0.25,
+  },
+  {
+    id: 'amber_overdrive',
+    name: 'Solar Spire',
+    minScore: 4000,
+    skyscraperTintHex: 0xfde68a,
+    concreteTintHex: 0xd6c7b2,
+    windowEmissiveHex: 0xfbbf24,
+    neonSignTintHex: 0xfcd34d,
+    rimAccentHex: 0xf59e0b,
+    neonEmissiveBoost: 1.42,
+    stormChanceBoost: 0.35,
+  },
+  {
+    id: 'crimson_pulse',
+    name: 'Crimson Pulse',
+    minScore: 8000,
+    skyscraperTintHex: 0xfca5a5,
+    concreteTintHex: 0x9f8b96,
+    windowEmissiveHex: 0xf43f5e,
+    neonSignTintHex: 0xfb7185,
+    rimAccentHex: 0xe879f9,
+    neonEmissiveBoost: 1.56,
+    stormChanceBoost: 0.5,
+  },
+  {
+    id: 'apex_ultraviolet',
+    name: 'Apex Ultraviolet',
+    minScore: 15000,
+    skyscraperTintHex: 0xc4b5fd,
+    concreteTintHex: 0x8b8fa8,
+    windowEmissiveHex: 0xa78bfa,
+    neonSignTintHex: 0x38bdf8,
+    rimAccentHex: 0xc084fc,
+    neonEmissiveBoost: 1.72,
+    stormChanceBoost: 0.65,
+  },
+];
 
+export function resolveCityThemeForScore(score: number): ScoreMilestoneCityTheme {
+  const safeScore = Math.max(0, Number.isFinite(score) ? score : 0);
+  let active = SCORE_MILESTONE_CITY_THEMES[0];
+  for (let i = 1; i < SCORE_MILESTONE_CITY_THEMES.length; i++) {
+    if (safeScore >= SCORE_MILESTONE_CITY_THEMES[i].minScore) {
+      active = SCORE_MILESTONE_CITY_THEMES[i];
+    }
+  }
+  return active;
+}
 
-
-
-
+/**
+ * Triggers periodic sudden cyber-storm weather transitions during high-speed runs
+ * (75+ km/h) so neon rain & lightning dynamically punctuate intense gameplay.
+ */
+export function resolveDynamicHighSpeedWeather(
+  baseWeather: ActiveWeather,
+  speedKmh: number,
+  elapsedSec: number,
+  score: number,
+): { weather: ActiveWeather; isCyberStormSurge: boolean } {
+  if (speedKmh < 75) {
+    return { weather: baseWeather, isCyberStormSurge: false };
+  }
+  const milestone = resolveCityThemeForScore(score);
+  const cycleSec = Math.max(0, elapsedSec) % 34;
+  // 10s sudden cyber-storm window every 34s at high speed (widens slightly at higher milestones)
+  const stormWindow = 8.5 + milestone.stormChanceBoost * 6.0;
+  if (cycleSec >= 20 && cycleSec < 20 + stormWindow) {
+    return { weather: 'storm', isCyberStormSurge: true };
+  }
+  if (cycleSec >= 15 && cycleSec < 20 && baseWeather === 'clear') {
+    return { weather: 'rain', isCyberStormSurge: false };
+  }
+  return { weather: baseWeather, isCyberStormSurge: baseWeather === 'storm' && speedKmh >= 90 };
+}

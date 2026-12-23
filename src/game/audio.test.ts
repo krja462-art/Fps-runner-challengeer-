@@ -1082,4 +1082,60 @@ test('tunnel ConvolverNode reverb bus and playMetroPassBy Doppler train audio sy
   }
 });
 
+test('real-world train horns, crossing bell, air-brake hiss, superbike exhaust, and eVTOL pass-by synthesize cleanly and respect SFX gating', () => {
+  const mock = installMockWebAudio();
+  const sfx = new SoundEngine();
+  try {
+    sfx.setMuted(false);
+    sfx.setSfxEnabled(true);
+
+    const osc0 = mock.createdOscs.length;
+    const src0 = mock.createdSources.length;
+    sfx.playTrainHorn('metro', -0.4, 0);
+    assert.ok(mock.createdOscs.length >= osc0 + 3, 'metro train horn should layer 3-chime Nathan K3LA chord');
+    assert.ok(mock.createdSources.length >= src0 + 1, 'metro train horn should emit compressed-air valve puff');
+
+    const osc1 = mock.createdOscs.length;
+    sfx.playTrainHorn('crossing', 0.35, 1);
+    assert.ok(mock.createdOscs.length >= osc1 + 6, 'crossing train horn should schedule two 3-chime warning blasts');
+
+    const osc2 = mock.createdOscs.length;
+    sfx.playRailCrossingBell(0.2);
+    assert.ok(mock.createdOscs.length >= osc2 + 3, 'rail crossing bell should layer metallic harmonic partials');
+
+    const src1 = mock.createdSources.length;
+    sfx.playAirBrakeHiss(-0.2);
+    assert.ok(mock.createdSources.length >= src1 + 1, 'air-brake hiss should emit filtered pneumatic noise burst');
+
+    const osc3 = mock.createdOscs.length;
+    const src2 = mock.createdSources.length;
+    sfx.playBikePassBy(0.8, false, 0.5);
+    assert.ok(mock.createdOscs.length >= osc3 + 2, 'superbike pass-by should emit dual engine Doppler oscillators');
+    assert.ok(mock.createdSources.length >= src2 + 1, 'superbike pass-by should emit airflow swoosh');
+
+    const osc4 = mock.createdOscs.length;
+    const src3 = mock.createdSources.length;
+    sfx.playFlyingCarPassBy(0.75, -0.5);
+    assert.ok(mock.createdOscs.length >= osc4 + 1, 'flying car pass-by should emit electric turbine whine');
+    assert.ok(mock.createdSources.length >= src3 + 1, 'flying car pass-by should emit ducted-fan air whoosh');
+
+    // Gating check
+    sfx.setSfxEnabled(false);
+    const blockedOsc = mock.createdOscs.length;
+    const blockedSrc = mock.createdSources.length;
+    sfx.playTrainHorn('metro');
+    sfx.playTrainHorn('crossing');
+    sfx.playRailCrossingBell();
+    sfx.playAirBrakeHiss();
+    sfx.playBikePassBy();
+    sfx.playFlyingCarPassBy();
+    assert.equal(mock.createdOscs.length, blockedOsc);
+    assert.equal(mock.createdSources.length, blockedSrc);
+  } finally {
+    sfx.setSfxEnabled(true);
+    sfx.setMuted(false);
+    mock.restore();
+  }
+});
+
 

@@ -128,6 +128,8 @@ import {
   getTrafficSignalSide,
   getZoneEventConfig,
   getZoneForDistance,
+  resolveCityThemeForScore,
+  resolveDynamicHighSpeedWeather,
   getZoneIndexForDistance,
   resolveActiveWeather,
   resolveSkyboxThemeForRun,
@@ -494,9 +496,12 @@ export class RunnerEngine {
 
   // Vehicle headlight flash, horn & Doppler pass-by tracking
   private carHornTriggeredIds = new Set<number>();
+  private crossTrainHornIds = new Set<number>();
   private carPassedIds = new Set<number>();
   private carFlashTimers = new Map<number, number>();
   private lastHornTimeSec = -10;
+  private lastRailBellTimeSec = -10;
+  private lastAirBrakeTimeSec = -10;
   private lastPassByTimeSec = -10;
   private lastNearMissTimeSec = -10;
   private passBuffetTimer = 0;
@@ -2514,22 +2519,32 @@ export class RunnerEngine {
       weatherClockSec,
       progressDist,
     );
-    const activeWeather: ActiveWeather = activeEventCfg?.weatherOverride ?? baseActiveWeather;
+    const highSpeedWx =
+      this.gameState === 'playing' && !activeEventCfg?.weatherOverride
+        ? resolveDynamicHighSpeedWeather(
+            baseActiveWeather,
+            speedKmh,
+            this.elapsedSec,
+            this.world.player.score,
+          )
+        : { weather: baseActiveWeather, isCyberStormSurge: activeEventCfg?.id === 'cyber_storm' };
+    const activeWeather: ActiveWeather = activeEventCfg?.weatherOverride ?? highSpeedWx.weather;
+    const isCyberStormSurge =
+      highSpeedWx.isCyberStormSurge || activeEventCfg?.id === 'cyber_storm';
     const tod = computeTimeOfDayState('auto', progressDist, weatherClockSec);
     const skyTheme: SkyboxThemeConfig = resolveSkyboxThemeForRun(this.cachedClockDate, progressDist);
     this.currentSkyThemeId = skyTheme.id;
 
-    // 1. Lightning storm atmospheric pulse when activeWeather === 'storm' (intensified during Cyber-Storm Zone Event!)
+    // 1. Lightning storm atmospheric pulse when activeWeather === 'storm' (intensified during Cyber-Storm Surges!)
     if (activeWeather === 'storm') {
-      this.lightningCooldown -= dt * (activeEventCfg?.id === 'cyber_storm' ? 1.85 : 1.0);
+      this.lightningCooldown -= dt * (isCyberStormSurge ? 1.85 : 1.0);
       if (this.lightningCooldown <= 0) {
-        this.lightningFlash = activeEventCfg?.id === 'cyber_storm' ? 1.25 : 1.0;
-        this.lightningCooldown =
-          activeEventCfg?.id === 'cyber_storm'
-            ? 1.4 + Math.random() * 1.9
-            : 2.6 + Math.random() * 3.8;
+        this.lightningFlash = isCyberStormSurge ? 1.28 : 1.0;
+        this.lightningCooldown = isCyberStormSurge
+          ? 1.35 + Math.random() * 1.85
+          : 2.6 + Math.random() * 3.8;
       }
-      this.lightningFlash = Math.max(0, this.lightningFlash - dt * 5.2);
+      this.lightningFlash = Math.max(0, this.lightningFlash - dt * 5.0);
     } else {
       this.lightningFlash = 0;
     }
@@ -2577,17 +2592,17 @@ export class RunnerEngine {
     const fog = this.scene.fog as THREE.FogExp2;
     const weatherFogFloor =
       activeWeather === 'fog'
-        ? 0.00105
+        ? 0.00082
         : activeWeather === 'storm'
-          ? 0.00088
+          ? 0.00068
           : activeWeather === 'rain'
-            ? 0.00072
+            ? 0.00056
             : activeWeather === 'snow'
-              ? 0.00074
+              ? 0.00058
               : 0;
     const baseFogDensity = Math.max(skyTheme.fogDensity, weatherFogFloor);
     const targetFogDensity = Math.min(
-      activeWeather === 'fog' ? 0.00145 : 0.00105,
+      activeWeather === 'fog' ? 0.00112 : 0.00082,
       baseFogDensity * skyPreset.fogDensityMultiplier,
     );
     // Compute proximity to the nearest metro Neon Gate / tunnel section for depth-based volumetric tunnel fog
@@ -2685,7 +2700,44 @@ export class RunnerEngine {
     }
 
     const roadLightPower = THREE.MathUtils.clamp(lightingPreset.roadLightIntensity / 7.6, 0, 1.35);
-    const neonScale = lightingPreset.neonEmissiveScale;
+    const cityMilestone = resolveCityThemeForScore(this.world.player.score);
+    const neonScale =
+      lightingPreset.neonEmissiveScale *
+      cityMilestone.neonEmissiveBoost *
+      (isCyberStormSurge ? 1.18 : 1.0);
+
+    // Smoothly morph skyscrapers, concrete facades, window emissive glow & neon signage across score milestones
+    const mBlend = this.snapAtmosphere ? 1.0 : Math.min(1, dt * 1.8);
+    if (this.assets?.glassTowerMats) {
+      _targetColor.setHex(cityMilestone.skyscraperTintHex);
+      _todColor.setHex(cityMilestone.windowEmissiveHex);
+      for (let i = 0; i < this.assets.glassTowerMats.length; i++) {
+        this.assets.glassTowerMats[i].color.lerp(_targetColor, mBlend);
+        this.assets.glassTowerMats[i].emissive.lerp(_todColor, mBlend);
+      }
+    }
+    if (this.assets?.glassTowerMat) {
+      this.assets.glassTowerMat.color.lerp(_targetColor.setHex(cityMilestone.skyscraperTintHex), mBlend);
+      this.assets.glassTowerMat.emissive.lerp(_todColor.setHex(cityMilestone.windowEmissiveHex), mBlend);
+    }
+    if (this.assets?.concreteTowerMat) {
+      this.assets.concreteTowerMat.color.lerp(_targetColor.setHex(cityMilestone.concreteTintHex), mBlend);
+    }
+    if (this.assets?.classicBuildingMats) {
+      _targetColor.setHex(cityMilestone.concreteTintHex);
+      for (let i = 0; i < this.assets.classicBuildingMats.length; i++) {
+        this.assets.classicBuildingMats[i].color.lerp(_targetColor, mBlend);
+      }
+    }
+    if (this.assets?.neonSignMats) {
+      _targetColor.setHex(cityMilestone.neonSignTintHex);
+      for (let i = 0; i < this.assets.neonSignMats.length; i++) {
+        this.assets.neonSignMats[i].emissive.lerp(_targetColor, mBlend);
+      }
+    }
+    if (this.rimLight && this.world.player.score >= 1500) {
+      this.rimLight.color.lerp(_targetColor.setHex(cityMilestone.rimAccentHex), mBlend * 0.65);
+    }
 
     const targetFurnPoolOpacity = 0.16 + tod.eveningWeight * 0.14 + tod.nightWeight * 0.22;
 
@@ -2882,13 +2934,9 @@ export class RunnerEngine {
       // Street furniture uses additive ground light pools with zero dynamic PointLight shader cost
     }
 
-    // Synchronized rhythmic electronic beep/buzz locked 1:1 to traffic signal blink pulses
+    // Track traffic signal pulse index cleanly (removed repetitive arcade crosswalk beep spam)
     if (this.gameState === 'playing' && signalState.pulseIndex !== this.lastTrafficSignalPulseIndex) {
       this.lastTrafficSignalPulseIndex = signalState.pulseIndex;
-      if (nearestSignalDist <= 42) {
-        const proximity = THREE.MathUtils.clamp(1 - nearestSignalDist / 44, 0.18, 1.0);
-        soundEngine.playTrafficSignalBeep(signalState.mode, proximity);
-      }
     }
 
     // 3. Unified All-Weather Instanced Particle Simulation (Zero GC per frame)
@@ -2916,25 +2964,34 @@ export class RunnerEngine {
       zDrift = 1.2;
       swayAmp = 1.4;
     } else if (activeWeather === 'rain') {
-      this.weatherMat.color.setHex(0xdbeafe);
-      this.weatherMat.opacity = 0.4 + intensity * 0.34;
-      activeCount = Math.min(WEATHER_POOL_SIZE, Math.round(130 + intensity * (WEATHER_POOL_SIZE - 140)));
-      slantX = 0.22 + intensity * 0.48;
-      scaleX = 1.0;
-      scaleY = 0.7 + intensity * 1.25;
-      fallMult = 1.05 + intensity * 1.65;
-      zDrift = 4.0 + intensity * 9.0;
+      // Subtle cyan-tinted neon rain during high-speed runs, clean cool rain at cruising speeds
+      const rainHex = speedKmh >= 75 ? (Math.sin(timeSec * 3.1) > 0 ? 0x7dd3fc : 0xbae6fd) : 0xdbeafe;
+      this.weatherMat.color.setHex(rainHex);
+      this.weatherMat.opacity = 0.44 + intensity * 0.34;
+      activeCount = Math.min(WEATHER_POOL_SIZE, Math.round(145 + intensity * (WEATHER_POOL_SIZE - 150)));
+      slantX = 0.22 + intensity * 0.50;
+      scaleX = speedKmh >= 75 ? 1.12 : 1.0;
+      scaleY = 0.78 + intensity * 1.30;
+      fallMult = 1.1 + intensity * 1.7;
+      zDrift = 4.5 + intensity * 9.5;
     } else if (activeWeather === 'storm') {
-      // Heavy gale-force storm rain + wind slant
-      this.weatherMat.color.setHex(0xc7d2fe);
-      this.weatherMat.opacity = 0.56 + intensity * 0.32;
+      // Sudden cyber-storm neon rain (vivid alternating electric cyan / violet-magenta streaks!)
+      if (isCyberStormSurge) {
+        const neonCycle = Math.floor(timeSec * 4.5) % 3;
+        this.weatherMat.color.setHex(
+          neonCycle === 0 ? 0x38bdf8 : neonCycle === 1 ? 0xc084fc : 0x67e8f9,
+        );
+      } else {
+        this.weatherMat.color.setHex(0x93c5fd);
+      }
+      this.weatherMat.opacity = 0.64 + intensity * 0.30;
       activeCount = WEATHER_POOL_SIZE;
-      slantX = 0.38 + intensity * 0.52;
-      slantZ = -0.18;
-      scaleX = 1.15;
-      scaleY = 1.05 + intensity * 1.45;
-      fallMult = 1.45 + intensity * 1.9;
-      zDrift = 7.5 + intensity * 12.0;
+      slantX = 0.40 + intensity * 0.56;
+      slantZ = -0.20;
+      scaleX = isCyberStormSurge ? 1.32 : 1.18;
+      scaleY = 1.15 + intensity * 1.55;
+      fallMult = 1.55 + intensity * 2.0;
+      zDrift = 8.5 + intensity * 13.0;
     } else if (activeWeather === 'snow') {
       // Swirling snow / blossom flurries
       this.weatherMat.color.setHex(zoneIndex === 1 ? 0xfbcfe8 : 0xf8fafc);
@@ -3015,7 +3072,12 @@ export class RunnerEngine {
         this.rainSplashTimer = 0;
         const sx = (Math.random() - 0.5) * 9.5;
         const sz = refZ - 4 - Math.random() * 14;
-        this.spawnParticleBurst(sx, 0.06, sz, 2, 0xbfe6ff, 2.2);
+        const splashHex = isCyberStormSurge
+          ? Math.random() > 0.45
+            ? 0x38bdf8
+            : 0xc084fc
+          : 0xbfe6ff;
+        this.spawnParticleBurst(sx, 0.06, sz, isCyberStormSurge ? 3 : 2, splashHex, 2.4);
       }
     }
 
@@ -3191,8 +3253,7 @@ export class RunnerEngine {
     if (type === 'cyber_bike') return buildCyberBikeGroup(this.assets, id, false);
     if (type === 'drone') return buildClassicDroneGroup(this.assets, id, true);
     if (type === 'train') {
-      const managed = this.assetManager?.instantiate('train');
-      return managed instanceof THREE.Group ? managed : buildMetroTrainGroup(this.assets);
+      return buildMetroTrainGroup(this.assets, id);
     }
     if (type === 'cross_train') return buildCrossingTrainGroup(this.assets);
     if (type === 'low_barrier') return buildLowBarrierGroup(this.assets);
@@ -3354,9 +3415,40 @@ export class RunnerEngine {
         if (jumpStripMat) {
           jumpStripMat.opacity = 0.62 + 0.34 * Math.sin(timeSec * 8.5 + obs.id);
         }
+        const crossWheels = mesh.userData.crossWheels as THREE.Object3D[] | undefined;
+        if (crossWheels && crossWheels.length > 0) {
+          const maxTravel = obs.crossRange ?? 14;
+          const moving = Math.abs(gapCenter) < maxTravel - 0.02;
+          if (moving) {
+            const crossDir = obs.crossDir ?? 1;
+            const crossSpd = obs.crossSpeed ?? 1.05;
+            const wheelSpin = (crossDir * crossSpd / 0.36) * dt;
+            for (let i = 0; i < crossWheels.length; i++) {
+              crossWheels[i].rotation.z -= wheelSpin;
+            }
+          }
+        }
         const blink = Math.floor(timeSec * 4.5 + obs.id) % 2 === 0;
         if (beaconMatL) beaconMatL.color.setHex(blink ? 0xff2b45 : 0x450a0a);
         if (beaconMatR) beaconMatR.color.setHex(blink ? 0x451a03 : 0xfbbf24);
+
+        // Authentic railroad crossing warning horn + rhythmic metallic crossing bell ("ding-ding")
+        if (this.gameState === 'playing' && player.alive) {
+          const crossDistAhead = player.z - obs.z;
+          const crossPan = THREE.MathUtils.clamp((gapCenter - player.x) / 6.0, -0.85, 0.85);
+          if (
+            crossDistAhead > 6 &&
+            crossDistAhead < 48 &&
+            !this.crossTrainHornIds.has(obs.id)
+          ) {
+            this.crossTrainHornIds.add(obs.id);
+            soundEngine.playTrainHorn('crossing', crossPan, obs.id);
+          }
+          if (crossDistAhead > -2 && crossDistAhead < 38 && timeSec - this.lastRailBellTimeSec >= 0.68) {
+            this.lastRailBellTimeSec = timeSec;
+            soundEngine.playRailCrossingBell(crossPan);
+          }
+        }
         continue;
       }
 
@@ -3392,7 +3484,12 @@ export class RunnerEngine {
           this.carFlashTimers.set(obs.id, 0.54);
           if (timeSec - this.lastHornTimeSec >= 0.65) {
             this.lastHornTimeSec = timeSec;
-            soundEngine.playCarHorn(obs.id);
+            if (obs.type === 'train') {
+              const trainPan = THREE.MathUtils.clamp((laneX - player.x) / 5.5, -0.92, 0.92);
+              soundEngine.playTrainHorn('metro', trainPan, obs.id);
+            } else {
+              soundEngine.playCarHorn(obs.id);
+            }
           }
         }
 
@@ -3427,6 +3524,14 @@ export class RunnerEngine {
             const stereoPan = THREE.MathUtils.clamp((laneX - player.x) / 5.5, -0.92, 0.92);
             if (obs.type === 'train') {
               soundEngine.playMetroPassBy(speedRatio, isWetRoad, stereoPan);
+              if (timeSec - this.lastAirBrakeTimeSec >= 2.2) {
+                this.lastAirBrakeTimeSec = timeSec;
+                soundEngine.playAirBrakeHiss(stereoPan);
+              }
+            } else if (obs.type === 'cyber_bike') {
+              soundEngine.playBikePassBy(speedRatio, isWetRoad, stereoPan);
+            } else if (obs.type === 'hover_car') {
+              soundEngine.playFlyingCarPassBy(speedRatio, stereoPan);
             } else {
               soundEngine.playCarPassBy(speedRatio, obs.type === 'drone', isWetRoad, stereoPan);
             }
@@ -3574,6 +3679,7 @@ export class RunnerEngine {
         this.obstacleMeshes.delete(id);
         this.obstacleMeshTypes.delete(id);
         this.carHornTriggeredIds.delete(id);
+        this.crossTrainHornIds.delete(id);
         this.carPassedIds.delete(id);
         this.carFlashTimers.delete(id);
       }
@@ -3980,6 +4086,7 @@ export class RunnerEngine {
     this.camSmoothLookY = 1.48;
     this.camSmoothRoll = 0;
     this.carHornTriggeredIds.clear();
+    this.crossTrainHornIds.clear();
     this.carPassedIds.clear();
     this.nearMissIds.clear();
     this.jumpedObstacleIds.clear();
@@ -4005,14 +4112,12 @@ export class RunnerEngine {
     }
     soundEngine.unlock();
     soundEngine.startMusic();
-    soundEngine.playCinematicActionStinger(0.85);
     this.callbacks.onHUDUpdate(this.buildCurrentHUDState());
   }
 
   public triggerZoneEventNow(eventId?: ZoneEventId): void {
     if (this.gameState !== 'playing' || !this.world.player.alive) return;
-    const started = triggerZoneEvent(this.world, eventId);
-    soundEngine.playZoneEventStart(started);
+    triggerZoneEvent(this.world, eventId);
     triggerHaptic([24, 28, 42]);
     this.callbacks.onHUDUpdate(this.buildCurrentHUDState());
   }
@@ -4053,7 +4158,6 @@ export class RunnerEngine {
       this.world.player.multiplierTimer > 0,
     );
     this.world.player.score += bonusPoints;
-    soundEngine.playStuntComboCinematic(this.stuntComboCount);
     this.callbacks.onHUDUpdate(this.buildCurrentHUDState());
   }
 
@@ -4066,7 +4170,6 @@ export class RunnerEngine {
   public completeSquadVictory(): void {
     if (this.gameState !== 'playing' && this.gameState !== 'gameover') return;
     const p = this.world.player;
-    soundEngine.playCrownDethrone();
     soundEngine.stopMusic();
     this.callbacks.onHitFlash('cyan');
     this.spawnParticleBurst(p.x - 1.0, 2.0, p.z - 2.0, 16, 0x22d3ee, 9.5);
@@ -4451,7 +4554,6 @@ export class RunnerEngine {
           }
         }
         if (events.zoneEventStarted) {
-          soundEngine.playZoneEventStart(events.zoneEventStarted);
           triggerHaptic([24, 28, 42]);
           if (this.collisionShakeTimer <= 0.06) {
             this.collisionShakeDuration = 0.28;
@@ -4460,19 +4562,12 @@ export class RunnerEngine {
           }
           this.callbacks.onHUDUpdate(this.buildCurrentHUDState());
         } else if (events.speedSurgeTriggered) {
-          soundEngine.playSpeedBoostSurge(1.0);
           triggerHaptic(18);
         }
         if (events.zoneEventEnded) {
-          soundEngine.playZoneEventEnd();
           this.callbacks.onHUDUpdate(this.buildCurrentHUDState());
         }
         if (events.droneLaserWarning) {
-          const nearestWarn = this.world.droneLasers[this.world.droneLasers.length - 1];
-          const warnPan = nearestWarn
-            ? THREE.MathUtils.clamp((nearestWarn.x - p.x) / 5.5, -0.85, 0.85)
-            : 0;
-          soundEngine.playDroneLaserCharge(warnPan);
           triggerHaptic(10);
         }
         if (events.droneLaserFired) {
@@ -4761,50 +4856,50 @@ export class RunnerEngine {
             const landBrace = Math.min(1, p.landingImpulse * 1.15);
 
             if (!p.isGrounded) {
-              // Realistic hoverboard jump: flare arms wide & lift up on ollie launch, steady at apex, drop low to cushion landing
+              // Calm, tightly anchored hoverboard jump balance: arms stay cleanly back beside torso, never lunging forward
               const velNorm = THREE.MathUtils.clamp(p.vy / 15.2, -1, 1);
               const springBoost = Math.min(1, p.jumpTakeoffImpulse);
               if (velNorm > 0.15) {
-                targetLShoulderX = 0.34 + velNorm * 0.28 + springBoost * 0.18 + p.cameraRoll * 0.45;
-                targetRShoulderX = 0.34 + velNorm * 0.28 + springBoost * 0.18 - p.cameraRoll * 0.45;
-                targetLShoulderZ = 0.62 + velNorm * 0.16;
-                targetRShoulderZ = -0.62 - velNorm * 0.16;
-                targetLForearmX = 0.56 + velNorm * 0.14;
-                targetRForearmX = 0.56 + velNorm * 0.14;
-                targetArmGroupY = 0.065 * velNorm + springBoost * 0.03;
-                targetArmGroupZ = -0.06;
-                targetArmGroupPitchX = 0.08 * velNorm;
+                targetLShoulderX = 0.02 + velNorm * 0.05 + springBoost * 0.03 + p.cameraRoll * 0.22;
+                targetRShoulderX = 0.02 + velNorm * 0.05 + springBoost * 0.03 - p.cameraRoll * 0.22;
+                targetLShoulderZ = 0.40 + velNorm * 0.06;
+                targetRShoulderZ = -0.40 - velNorm * 0.06;
+                targetLForearmX = 0.54 + velNorm * 0.04;
+                targetRForearmX = 0.54 + velNorm * 0.04;
+                targetArmGroupY = 0.012 * velNorm;
+                targetArmGroupZ = 0.16;
+                targetArmGroupPitchX = 0.012 * velNorm;
               } else {
                 const dropAmt = Math.min(1, Math.max(0, -velNorm));
-                targetLShoulderX = -0.16 * dropAmt + 0.22 * (1 - dropAmt);
-                targetRShoulderX = -0.16 * dropAmt + 0.22 * (1 - dropAmt);
-                targetLShoulderZ = 0.58 + dropAmt * 0.18;
-                targetRShoulderZ = -0.58 - dropAmt * 0.18;
-                targetLForearmX = 0.48 - dropAmt * 0.08;
-                targetRForearmX = 0.48 - dropAmt * 0.08;
-                targetArmGroupY = -0.055 * dropAmt;
-                targetArmGroupZ = -0.14 * dropAmt - 0.08;
-                targetArmGroupPitchX = -0.12 * dropAmt;
+                targetLShoulderX = -0.05 * dropAmt + 0.04 * (1 - dropAmt);
+                targetRShoulderX = -0.05 * dropAmt + 0.04 * (1 - dropAmt);
+                targetLShoulderZ = 0.42 + dropAmt * 0.05;
+                targetRShoulderZ = -0.42 - dropAmt * 0.05;
+                targetLForearmX = 0.54 - dropAmt * 0.04;
+                targetRForearmX = 0.54 - dropAmt * 0.04;
+                targetArmGroupY = -0.018 * dropAmt;
+                targetArmGroupZ = 0.14 + dropAmt * 0.04;
+                targetArmGroupPitchX = -0.018 * dropAmt;
               }
-              targetLHandZ = 0.52;
-              targetRHandZ = -0.52;
+              targetLHandZ = 0.46;
+              targetRHandZ = -0.46;
             } else {
               // Upright aerodynamic hover-surfing balance arms reacting to carve lean, landing cushion & wind buoyancy
-              targetLShoulderX = 0.18 + p.cameraRoll * 0.68 + surfWave * 0.055 + windLift - landBrace * 0.22;
-              targetRShoulderX = 0.18 - p.cameraRoll * 0.68 - surfWave * 0.055 - windLift - landBrace * 0.22;
-              targetLShoulderZ = 0.48 + carveMicro + landBrace * 0.12 - Math.max(0, -laneCutVec) * 0.22;
-              targetRShoulderZ = -0.48 + carveMicro - landBrace * 0.12 + Math.max(0, laneCutVec) * 0.22;
-              targetLForearmX = 0.38 - p.cameraRoll * 0.28 + surfWave * 0.04 + landBrace * 0.12;
-              targetRForearmX = 0.38 + p.cameraRoll * 0.28 - surfWave * 0.04 + landBrace * 0.12;
-              targetLHandX = -0.06 + surfWave * 0.06;
-              targetRHandX = -0.06 - surfWave * 0.06;
-              targetLHandY = 0.07 + laneCutVec * 0.22;
-              targetRHandY = -0.07 + laneCutVec * 0.22;
-              targetLHandZ = 0.46 + p.cameraRoll * 0.2;
-              targetRHandZ = -0.46 + p.cameraRoll * 0.2;
-              targetArmGroupY = 0.03 - landBrace * 0.075 + Math.sin(timeSec * 5.2) * 0.012 - Math.abs(laneCutVec) * 0.02;
-              targetArmGroupZ = -0.10 - landBrace * 0.05;
-              targetArmGroupPitchX = 0.04 - landBrace * 0.08;
+              targetLShoulderX = 0.12 + p.cameraRoll * 0.52 + surfWave * 0.045 + windLift - landBrace * 0.16;
+              targetRShoulderX = 0.12 - p.cameraRoll * 0.52 - surfWave * 0.045 - windLift - landBrace * 0.16;
+              targetLShoulderZ = 0.44 + carveMicro + landBrace * 0.10 - Math.max(0, -laneCutVec) * 0.18;
+              targetRShoulderZ = -0.44 + carveMicro - landBrace * 0.10 + Math.max(0, laneCutVec) * 0.18;
+              targetLForearmX = 0.40 - p.cameraRoll * 0.22 + surfWave * 0.035 + landBrace * 0.10;
+              targetRForearmX = 0.40 + p.cameraRoll * 0.22 - surfWave * 0.035 + landBrace * 0.10;
+              targetLHandX = -0.05 + surfWave * 0.05;
+              targetRHandX = -0.05 - surfWave * 0.05;
+              targetLHandY = 0.06 + laneCutVec * 0.20;
+              targetRHandY = -0.06 + laneCutVec * 0.20;
+              targetLHandZ = 0.46 + p.cameraRoll * 0.16;
+              targetRHandZ = -0.46 + p.cameraRoll * 0.16;
+              targetArmGroupY = 0.02 - landBrace * 0.06 + Math.sin(timeSec * 5.2) * 0.01 - Math.abs(laneCutVec) * 0.018;
+              targetArmGroupZ = 0.04 - landBrace * 0.02;
+              targetArmGroupPitchX = 0.03 - landBrace * 0.06;
             }
           } else if (isVaulting) {
             // Real-life parkour barrier hand-grab vault: reach forward -> palm-flat grab top rail -> crisp push-off
@@ -5282,21 +5377,21 @@ export class RunnerEngine {
         this.motionBlurStrength +=
           (blurParams.strength - this.motionBlurStrength) * (1 - Math.exp(-10 * dt));
         if (this.motionBlurPass) {
-          const peripheralBoost = speedKmh >= 96 ? Math.min(0.012, blurParams.strength * 0.55) : 0;
+          const peripheralBoost = speedKmh >= 96 ? Math.min(0.005, blurParams.strength * 0.25) : 0;
           this.motionBlurPass.uniforms.uStrength.value = peripheralBoost;
           this.motionBlurPass.uniforms.uVelocity.value.set(
-            speedKmh >= 96 ? blurParams.velX * 0.25 : 0,
-            speedKmh >= 96 ? blurParams.velY * 0.14 : 0,
+            speedKmh >= 96 ? blurParams.velX * 0.16 : 0,
+            speedKmh >= 96 ? blurParams.velY * 0.10 : 0,
           );
           this.motionBlurPass.uniforms.uCenter.value.set(0.5, 0.48);
-          this.motionBlurPass.uniforms.uFocalRadius.value = Math.max(0.42, blurParams.focalRadius);
+          this.motionBlurPass.uniforms.uFocalRadius.value = Math.max(0.56, blurParams.focalRadius);
           const isNight = this.currentActiveTimeOfDay === 'night';
           const isEvening = this.currentActiveTimeOfDay === 'evening';
           this.motionBlurPass.uniforms.uBloomStrength.value = isNight
-            ? 0.13
+            ? 0.10
             : isEvening
-              ? 0.10
-              : 0.07;
+              ? 0.07
+              : 0.05;
           this.motionBlurPass.uniforms.uGradeWarmth.value = isEvening ? 0.44 : isNight ? 0.10 : 0.22;
           this.motionBlurPass.uniforms.uGradeCyber.value = isNight ? 0.56 : isEvening ? 0.28 : 0.16;
           this.motionBlurPass.uniforms.uChromaticAberration.value = 0;
@@ -5810,22 +5905,22 @@ export class RunnerEngine {
       this.assets.cloudMat.color.lerp(_targetColor, alpha);
       this.assets.cloudMat.emissive.copy(_targetColor);
       this.assets.cloudMat.emissiveIntensity =
-        0.2 + preset.eveningWeight * 0.14 - preset.nightWeight * 0.1 - preset.rainWeight * 0.06;
+        0.13 + preset.eveningWeight * 0.12 - preset.nightWeight * 0.08 - preset.rainWeight * 0.05;
     }
     if (this.assets?.cloudShadowMat) {
       const shadowHex =
         preset.nightWeight > 0.5
-          ? 0x1a2a44
+          ? 0x16243d
           : preset.eveningWeight > 0.5
-            ? 0x7c5b6e
+            ? 0x5d435a
             : preset.rainWeight > 0.4
-              ? 0x62748a
-              : 0xc2d1e1;
+              ? 0x475971
+              : 0x7c95b4;
       _todColor.setHex(shadowHex);
       this.assets.cloudShadowMat.color.lerp(_todColor, alpha);
       this.assets.cloudShadowMat.emissive.copy(_todColor);
       this.assets.cloudShadowMat.emissiveIntensity =
-        0.14 + preset.eveningWeight * 0.08 - preset.nightWeight * 0.08;
+        0.08 + preset.eveningWeight * 0.06 - preset.nightWeight * 0.05;
     }
 
     const targetSunOpacity = skyTheme ? skyTheme.sunOpacity : preset.sunOpacity;

@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { LobbyPageBackdrop } from './LobbyBackdrop';
 import type { User } from 'firebase/auth';
 import {
   Award,
@@ -192,22 +193,7 @@ export function ProfileModal({
       data-testid="profile-modal"
       className="fixed inset-0 z-30 flex items-center justify-center bg-[#040814] overflow-hidden"
     >
-      {/* Cyber-City Backdrop */}
-      <img
-        src="./assets/aistudio/Gemini_Generated_Image_argaqdargaqdarga_764fcfeb.png"
-        alt=""
-        aria-hidden="true"
-        referrerPolicy="no-referrer"
-        className="absolute inset-0 w-full h-full object-cover opacity-30 scale-110 pointer-events-none select-none"
-      />
-      <div
-        aria-hidden="true"
-        className="absolute inset-0 pointer-events-none"
-        style={{
-          background:
-            'radial-gradient(ellipse at 50% 24%, rgba(12,34,74,0.68) 0%, rgba(5,10,24,0.92) 66%, rgba(3,6,16,0.98) 100%)',
-        }}
-      />
+      <LobbyPageBackdrop />
 
       {/* Responsive Centered Container */}
       <div className="relative z-10 w-full max-w-[490px] h-full max-h-[960px] flex flex-col px-3.5 sm:px-5 pt-3.5 pb-[max(3rem,calc(env(safe-area-inset-bottom)+1.5rem))] sm:pb-4 gap-2.5 overflow-hidden">
@@ -1022,22 +1008,7 @@ export function SettingsModal({
       data-testid="settings-modal"
       className="fixed inset-0 z-30 flex items-center justify-center bg-[#040814] overflow-hidden"
     >
-      {/* Cyber-City Backdrop */}
-      <img
-        src="./assets/aistudio/Gemini_Generated_Image_argaqdargaqdarga_764fcfeb.png"
-        alt=""
-        aria-hidden="true"
-        referrerPolicy="no-referrer"
-        className="absolute inset-0 w-full h-full object-cover opacity-30 scale-110 pointer-events-none select-none"
-      />
-      <div
-        aria-hidden="true"
-        className="absolute inset-0 pointer-events-none"
-        style={{
-          background:
-            'radial-gradient(ellipse at 50% 24%, rgba(12,34,74,0.68) 0%, rgba(5,10,24,0.92) 66%, rgba(3,6,16,0.98) 100%)',
-        }}
-      />
+      <LobbyPageBackdrop />
 
       <div className="relative z-10 w-full max-w-[490px] h-full max-h-[940px] flex flex-col px-3.5 sm:px-5 pt-[max(0.9rem,env(safe-area-inset-top))] pb-[max(2.75rem,calc(env(safe-area-inset-bottom)+1.25rem))] sm:pb-3 gap-2.5 overflow-hidden">
         {/* Top Header: Metallic SETTINGS + Close [X] */}

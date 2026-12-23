@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { LobbyPageBackdrop } from './LobbyBackdrop';
 import { CalendarDays, Check, Gift, Play, Sparkles, X } from 'lucide-react';
 import {
   getAvatarFrameConfig,
@@ -155,9 +156,10 @@ export function WelcomeGiftModal({
   return (
     <div
       data-testid="welcome-gift-modal"
-      className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/88 p-3 pb-[max(2.75rem,env(safe-area-inset-bottom))] sm:p-5"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/92 p-3 pb-[max(2.75rem,env(safe-area-inset-bottom))] sm:p-5"
     >
-      <div className="w-full max-w-lg rounded-2xl border border-cyan-400/50 bg-[#08101f] shadow-[0_28px_80px_rgba(0,0,0,0.88)] text-white overflow-hidden">
+      <LobbyPageBackdrop />
+      <div className="relative z-10 w-full max-w-lg rounded-2xl border border-white/18 bg-[#08101f]/95 shadow-[0_28px_80px_rgba(0,0,0,0.88)] text-white overflow-hidden">
         <header className="flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-800 bg-[#0a1426]">
           <div className="flex items-center gap-2.5 min-w-0">
             <Gift className="w-5 h-5 text-amber-300 shrink-0" />
@@ -457,9 +459,10 @@ export function DailyRewardModal({
   return (
     <div
       data-testid="daily-reward-modal"
-      className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/90 p-2.5 pb-[max(2.5rem,env(safe-area-inset-bottom))] sm:p-5 overflow-y-auto"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/92 p-2.5 pb-[max(2.5rem,env(safe-area-inset-bottom))] sm:p-5 overflow-y-auto"
     >
-      <div className="relative w-full max-w-xl max-h-[92dvh] flex flex-col rounded-2xl border border-amber-400/50 bg-[#08101f] shadow-[0_28px_80px_rgba(0,0,0,0.92)] text-white overflow-hidden">
+      <LobbyPageBackdrop />
+      <div className="relative z-10 w-full max-w-xl max-h-[92dvh] flex flex-col rounded-2xl border border-white/18 bg-[#08101f]/95 shadow-[0_28px_80px_rgba(0,0,0,0.92)] text-white overflow-hidden">
         <header className="flex items-center justify-between gap-3 px-4 sm:px-5 py-3.5 border-b border-slate-800 bg-[#0a1426] shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
             <CalendarDays className="w-5 h-5 text-amber-300 shrink-0" />

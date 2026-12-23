@@ -1145,26 +1145,26 @@ export function createProceduralTextures(
   sidewalkBump.repeat.set(4, 12);
   sidewalkBump.anisotropy = maxAnisotropy;
 
-  // 5. Photorealistic Metallic Metropolitan Express Transit Coach Livery + Matched Bump & Roughness Maps (2048x1024 HD / 1024x512 mobile)
+  // 5. Photorealistic Metallic Metropolitan Express Transit Coach Livery + Matched Bump & Roughness Maps (Always 2048x1024 Ultra-Sharp HD)
   const busCanvas = document.createElement('canvas');
-  busCanvas.width = 1024 * hdScale;
-  busCanvas.height = 512 * hdScale;
+  busCanvas.width = 2048;
+  busCanvas.height = 1024;
   const trctx = busCanvas.getContext('2d')!;
-  trctx.scale(2 * hdScale, 2 * hdScale);
+  trctx.scale(4, 4);
 
   const busBumpCanvas = document.createElement('canvas');
-  busBumpCanvas.width = 1024 * hdScale;
-  busBumpCanvas.height = 512 * hdScale;
+  busBumpCanvas.width = 2048;
+  busBumpCanvas.height = 1024;
   const bbctx = busBumpCanvas.getContext('2d')!;
-  bbctx.scale(2 * hdScale, 2 * hdScale);
+  bbctx.scale(4, 4);
   bbctx.fillStyle = '#9c9c9c'; // Painted aluminum body outer skin height
   bbctx.fillRect(0, 0, 512, 256);
 
   const busRoughCanvas = document.createElement('canvas');
-  busRoughCanvas.width = 1024 * hdScale;
-  busRoughCanvas.height = 512 * hdScale;
+  busRoughCanvas.width = 2048;
+  busRoughCanvas.height = 1024;
   const brctx = busRoughCanvas.getContext('2d')!;
-  brctx.scale(2 * hdScale, 2 * hdScale);
+  brctx.scale(4, 4);
   brctx.fillStyle = '#383838'; // Satin metallic painted coach panels
   brctx.fillRect(0, 0, 512, 256);
 
@@ -1316,10 +1316,19 @@ export function createProceduralTextures(
   }
   const busSide = new THREE.CanvasTexture(busCanvas);
   busSide.colorSpace = THREE.SRGBColorSpace;
+  busSide.generateMipmaps = true;
+  busSide.minFilter = THREE.LinearMipmapLinearFilter;
+  busSide.magFilter = THREE.LinearFilter;
   busSide.anisotropy = maxAnisotropy;
   const busSideBump = new THREE.CanvasTexture(busBumpCanvas);
+  busSideBump.generateMipmaps = true;
+  busSideBump.minFilter = THREE.LinearMipmapLinearFilter;
+  busSideBump.magFilter = THREE.LinearFilter;
   busSideBump.anisotropy = maxAnisotropy;
   const busSideRoughness = new THREE.CanvasTexture(busRoughCanvas);
+  busSideRoughness.generateMipmaps = true;
+  busSideRoughness.minFilter = THREE.LinearMipmapLinearFilter;
+  busSideRoughness.magFilter = THREE.LinearFilter;
   busSideRoughness.anisotropy = maxAnisotropy;
 
   // 6. Photorealistic HD Industrial Safety Hazard Steel Plate (1024x512 HD / 512x256 compact)

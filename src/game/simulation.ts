@@ -439,6 +439,7 @@ export function createObstacle(
     };
   }
   if (type === 'cross_train') {
+    const slowSpeed = 1.05 * Math.min(1.42, Math.max(0.85, speedScale));
     return {
       id,
       type,
@@ -452,9 +453,9 @@ export function createObstacle(
       destroyed: false,
       crossDir: id % 2 === 0 ? 1 : -1,
       gapCenterX: 0,
-      gapWidth: 3.4,
-      crossSpeed: 1.55 * Math.min(1.65, Math.max(0.85, speedScale)),
-      crossRange: LANE_WIDTH * 0.88,
+      gapWidth: 3.45,
+      crossSpeed: slowSpeed,
+      crossRange: LANE_WIDTH * 1.65 + 4.0,
     };
   }
   if (type === 'low_barrier') {
@@ -859,15 +860,24 @@ function spawnTrackPattern(world: RunnerWorld, z: number): void {
         z,
         1 + roadIntensity * 0.6,
       );
-      // Randomize initial gap lane so crossing trains stay varied & exciting
+      // Pick one constant direction (left->right OR right->left) and a fair target lane for arrival
       const startLanes: Lane[] = [-1, 0, 1];
-      const gapLane = startLanes[Math.floor(nextRandom(world) * 3)] ?? 0;
-      crossObs.gapCenterX = laneToX(gapLane) * 0.65;
-      crossObs.gapWidth = Math.max(3.15, 3.6 - roadIntensity * 0.35);
+      const targetLane = startLanes[Math.floor(nextRandom(world) * 3)] ?? 0;
+      const dir: -1 | 1 = nextRandom(world) < 0.5 ? -1 : 1;
+      const distAhead = Math.max(20, world.player.z - z);
+      const eta = Math.min(4.0, distAhead / Math.max(18, world.player.speed));
+      const crossSpeed = crossObs.crossSpeed ?? 1.05;
+      const targetGapX = laneToX(targetLane) * 0.68;
+      // Back-calculate start gap offset so the slow one-way glide puts the jump gap near targetLane on arrival
+      const maxStartOffset = LANE_WIDTH * 1.32;
+      const rawStartGap = targetGapX - dir * crossSpeed * eta;
+      crossObs.crossDir = dir;
+      crossObs.gapCenterX = Math.max(-maxStartOffset, Math.min(maxStartOffset, rawStartGap));
+      crossObs.gapWidth = Math.max(3.2, 3.65 - roadIntensity * 0.35);
       world.obstacles.push(crossObs);
 
-      // Arcing jump coins leading directly through the glowing center gap for instant player readability!
-      spawnCoinLine(world, gapLane, z + 5.2, 6, 2.05, true);
+      // Arcing jump coins leading directly through the glowing center gap at arrival lane!
+      spawnCoinLine(world, targetLane, z + 5.2, 6, 2.05, true);
       const nextInterval = computeCrossTrainInterval(spawnDist, diffCfg.id);
       world.nextCrossTrainDistance = spawnDist + nextInterval;
       return;
@@ -1310,8 +1320,8 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
   // Hoverboard rides at 150 km/h base (Shop Lv.1..5 scales up to 200 km/h)
   // Nitro boost + upgrades strictly cap at 200 km/h MAX (55.56 m/s)
   const accelScale = p.accelPerSec / 0.42;
-  // Decaying standing-start kick guarantees crisp athletic launch (~11m+ in 1.5s) while remaining strictly monotonic at every meter
-  const launchKickMps = 8.2 * Math.exp(-p.distance / 28);
+  // Decaying standing-start kick guarantees fast, punchy launch from 0 km/h while remaining strictly monotonic at every meter
+  const launchKickMps = 9.0 * Math.exp(-p.distance / 18);
   const cruiseTargetSpeed = Math.min(
     FOOT_MAX_SPEED_MPS,
     computeTargetSpeedForDistance(p.distance, p.baseSpeed, p.maxSpeed, accelScale) + launchKickMps,
@@ -1369,12 +1379,12 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     const excessSpeed = p.speed - desiredSpeedMps;
     const easeRate = excessSpeed > 2.4 ? 3.2 : 0.85;
     p.speed += (desiredSpeedMps - p.speed) * (1 - Math.exp(-easeRate * dt));
-  } else if (p.speed < 14.0) {
-    // Smooth real-world sprinter acceleration rising strictly monotonically from 0 km/h (never overshoots desiredSpeedMps)
-    const sprintAccel = (17.5 - p.speed * 0.42) * Math.max(0.85, Math.min(1.45, accelScale));
-    p.speed = Math.min(desiredSpeedMps, p.speed + Math.max(2.8, sprintAccel) * dt);
+  } else if (p.speed < 18.0) {
+    // Fast, responsive sprinter acceleration rising strictly monotonically from 0 km/h (never overshoots desiredSpeedMps)
+    const sprintAccel = (26.0 - p.speed * 0.45) * Math.max(0.9, Math.min(1.5, accelScale));
+    p.speed = Math.min(desiredSpeedMps, p.speed + Math.max(4.8, sprintAccel) * dt);
   } else {
-    p.speed += (desiredSpeedMps - p.speed) * (1 - Math.exp(-3.4 * dt));
+    p.speed += (desiredSpeedMps - p.speed) * (1 - Math.exp(-5.2 * dt));
   }
 
   // Final strict speed ceiling enforcement (never exceeds 200 km/h MAX)
@@ -1411,16 +1421,16 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
   for (const obs of world.obstacles) {
     if (obs.destroyed) continue;
     if (obs.type === 'cross_train') {
-      const range = obs.crossRange ?? LANE_WIDTH * 0.88;
-      const spd = obs.crossSpeed ?? 1.6;
+      // Strictly one-directional slow realistic glide across the junction (never reverses/bounces!)
+      const maxTravel = obs.crossRange ?? LANE_WIDTH * 1.65 + 4.0;
+      const spd = obs.crossSpeed ?? 1.05;
       const dir = obs.crossDir ?? 1;
-      let nextGap = (obs.gapCenterX ?? 0) + dir * spd * dt;
-      if (nextGap >= range) {
-        nextGap = range;
-        obs.crossDir = -1;
-      } else if (nextGap <= -range) {
-        nextGap = -range;
-        obs.crossDir = 1;
+      const prevGap = obs.gapCenterX ?? 0;
+      let nextGap = prevGap + dir * spd * dt;
+      if (dir > 0 && nextGap > maxTravel) {
+        nextGap = maxTravel;
+      } else if (dir < 0 && nextGap < -maxTravel) {
+        nextGap = -maxTravel;
       }
       obs.gapCenterX = nextGap;
       continue;
@@ -1730,10 +1740,10 @@ export function computeTargetSpeedForDistance(
   if (d <= 0) return safeBase;
   const span = safeMax - safeBase;
   const rate = Math.max(0.75, Math.min(1.65, accelScale));
-  // Strictly monotonic blend: smooth sprint launch (0→52 km/h by ~60m) + continuous stamina climb (52→100 km/h by ~1500m+)
-  const launchFactor = 1 - Math.exp(-(d / 30) * rate);
-  const cruiseFactor = 1 - Math.exp(-(d / 460) * rate);
-  const progress = Math.min(1, launchFactor * 0.50 + cruiseFactor * 0.50);
+  // Strictly monotonic fast ramp: brisk launch (0→67 km/h by ~60m) + punchy climb (67→98+ km/h by ~650m, 100 km/h cap)
+  const launchFactor = 1 - Math.exp(-(d / 14) * rate);
+  const cruiseFactor = 1 - Math.exp(-(d / 200) * rate);
+  const progress = Math.min(1, launchFactor * 0.56 + cruiseFactor * 0.44);
   return Math.min(safeMax, safeBase + span * progress);
 }
 
