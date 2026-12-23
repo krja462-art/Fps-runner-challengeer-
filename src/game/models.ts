@@ -472,14 +472,14 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
       envMapIntensity: 1.12,
     }),
     roadMat: new THREE.MeshStandardMaterial({
-      color: 0xc2cbd6,
+      color: 0xb2bcc8,
       map: textures.roadAlbedo,
       bumpMap: textures.roadBump,
-      bumpScale: 0.72,
+      bumpScale: 0.86,
       roughnessMap: textures.roadRoughness,
-      roughness: 0.54,
-      metalness: 0.22,
-      envMapIntensity: 1.38,
+      roughness: 0.46,
+      metalness: 0.28,
+      envMapIntensity: 1.58,
     }),
     carPaintMats,
     hoverCarPaintMats,
@@ -664,17 +664,17 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
       envMapIntensity: 2.05,
     }),
     glassTowerMat: new THREE.MeshStandardMaterial({
-      color: 0x8bb2d6,
+      color: 0x8db6db,
       map: textures.buildingGlass,
       bumpMap: textures.buildingGlassBump,
-      bumpScale: 0.28,
+      bumpScale: 0.30,
       roughnessMap: textures.buildingGlassRoughness,
       emissive: 0xfff0d4,
       emissiveMap: textures.buildingGlass,
-      emissiveIntensity: 0.24,
-      roughness: 0.11,
-      metalness: 0.90,
-      envMapIntensity: 2.05,
+      emissiveIntensity: 0.26,
+      roughness: 0.08,
+      metalness: 0.92,
+      envMapIntensity: 2.38,
     }),
     glassTowerMats: [0x78a8d4, 0x58a898, 0xc4a178, 0x6b8cb8].map(
       (hex) =>
@@ -682,14 +682,14 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
           color: hex,
           map: textures.buildingGlass,
           bumpMap: textures.buildingGlassBump,
-          bumpScale: 0.28,
+          bumpScale: 0.30,
           roughnessMap: textures.buildingGlassRoughness,
           emissive: 0xfff0d4,
           emissiveMap: textures.buildingGlass,
-          emissiveIntensity: 0.24,
-          roughness: 0.11,
-          metalness: 0.90,
-          envMapIntensity: 2.05,
+          emissiveIntensity: 0.26,
+          roughness: 0.08,
+          metalness: 0.92,
+          envMapIntensity: 2.35,
         }),
     ),
     concreteTowerMat: new THREE.MeshStandardMaterial({
@@ -4784,10 +4784,17 @@ export function buildRealisticSkyDome(): RealisticSkyDome {
           smoothstep(0.0, 0.46, y)
         );
         float horizonGlowBand = exp(-pow((y - 0.07) * 7.5, 2.0));
-        themeGrad += uThemeGlow * horizonGlowBand * 0.22;
-        // Soft atmospheric low-horizon mist layer for Morning Fog (never blurs foreground track)
-        float mistBand = exp(-pow(y * 5.2, 2.0)) * uFogMistBand;
-        themeGrad = mix(themeGrad, uThemeHorizon * 1.04, clamp(mistBand, 0.0, 0.62));
+        themeGrad += uThemeGlow * horizonGlowBand * 0.26;
+        // Layered drifting volumetric horizon fog/mist banks (realistic sunlit aerial haze, zero foreground blur)
+        float mistAz = atan(dir.x, -dir.z);
+        float mistWaveA = fbm2(vec2(mistAz * 2.4 + uTime * 0.012, y * 10.5));
+        float mistWaveB = fbm2(vec2(mistAz * 4.8 - uTime * 0.018, y * 16.0 + 3.7));
+        float lowMistMask = exp(-pow(y * 6.2, 2.0)) * smoothstep(0.24, 0.85, mistWaveA) * (0.42 + uFogMistBand * 1.65);
+        float midMistMask = exp(-pow((y - 0.065) * 9.5, 2.0)) * smoothstep(0.32, 0.86, mistWaveB) * (0.20 + uFogMistBand * 1.10);
+        float sunForwardScatter = pow(max(dot(dir, normalize(uSunDir)), 0.0), 3.0);
+        vec3 mistTint = mix(uThemeHorizon * 1.05, uThemeGlow * 1.08, sunForwardScatter * (0.28 + uEveningWeight * 0.42));
+        mistTint = mix(mistTint, vec3(0.14, 0.22, 0.36), uNightWeight * 0.55);
+        themeGrad = mix(themeGrad, mistTint, clamp(lowMistMask * 0.62 + midMistMask * 0.34, 0.0, 0.74));
 
         vec3 skyCol = mix(vVertexSkyColor, themeGrad, clamp(uThemeBlend, 0.0, 1.0));
 
@@ -4948,6 +4955,9 @@ export function buildRealisticSkyDome(): RealisticSkyDome {
           float cityPin = step(0.86, hash21(vec2(cityCell, floor(y * 320.0)))) * (uNightWeight * 0.75 + uEveningWeight * 0.35);
           vec3 citySilCol = mix(cityDayCol, cityNightCol, uNightWeight) + vec3(1.0, 0.84, 0.55) * cityPin * 0.35;
           skyCol = mix(skyCol, citySilCol, cityMask * 0.46 * (1.0 - uRainWeight * 0.45));
+          // Soft rolling foreground mist veil wrapping distant skyline base into horizon fog
+          float baseHaze = exp(-pow(max(0.0, y) * 14.5, 2.0)) * (0.24 + uFogMistBand * 1.15);
+          skyCol = mix(skyCol, mix(uHorizonColor, uThemeHorizon, 0.45), clamp(baseHaze, 0.0, 0.64));
         }
 
         // Storm lightning atmospheric flash

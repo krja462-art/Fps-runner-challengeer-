@@ -58,9 +58,9 @@ const _powerUpPickupScratch: number[] = [];
 export const BASE_SPEED = 25;
 export const MAX_SPEED = 62;
 export const SPEED_ACCEL_PER_SEC = 0.42;
-export const JUMP_VELOCITY = 15.1;
+export const JUMP_VELOCITY = 15.8;
 export const GRAVITY = 47.5;
-export const SLIDE_DURATION = 0.62;
+export const SLIDE_DURATION = 0.68;
 export const LANE_SPRING_K = 24.0;
 export const MAGNET_RADIUS = 15.0;
 export const MAGNET_PULL_SPEED = 42.0;
@@ -1013,12 +1013,16 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
   if (p.jumpBufferTimer > 0) p.jumpBufferTimer = Math.max(0, p.jumpBufferTimer - dt);
   if (p.slideBufferTimer > 0) p.slideBufferTimer = Math.max(0, p.slideBufferTimer - dt);
 
-  // Activate Hoverboard shield
+  // Activate Hoverboard shield (immediately cancels any active slide — hoverboard is jump-only!)
   if (world.pendingHoverboard) {
     world.pendingHoverboard = false;
     if (p.hoverboardCharges > 0 && p.hoverboardTimer <= 0) {
       p.hoverboardCharges -= 1;
       p.hoverboardTimer = p.hoverboardMaxDuration;
+      p.isSliding = false;
+      p.slideTimer = 0;
+      p.slideBufferTimer = 0;
+      p.isFastFalling = false;
       events.hoverboardActivated = true;
     }
   }
@@ -1129,17 +1133,25 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
   }
   world.pendingJump = false;
 
+  // Hoverboard strictly allows jumping & carving — never sliding!
+  if (p.hoverboardTimer > 0) {
+    p.isSliding = false;
+    p.slideTimer = 0;
+    p.slideBufferTimer = 0;
+    world.pendingSlide = false;
+  }
+
   // Slide execution (real athletic parkour hip-slide on ground with momentum entry lunge, or aerodynamic fast-fall slam dive in mid-air!)
-  if (world.pendingSlide || p.slideBufferTimer > 0) {
+  if (p.hoverboardTimer <= 0 && (world.pendingSlide || p.slideBufferTimer > 0)) {
     if (p.isGrounded) {
       if (!p.isSliding) {
         p.isSliding = true;
         p.slideTimer = SLIDE_DURATION;
         // Authentic athletic slide drop-in forward lunge momentum, hip-roll impulse & tarmac contact thump
-        p.speed = Math.min(p.maxSpeed, p.speed + 1.35);
-        p.cameraRoll += p.slideSide * -0.125;
-        p.landingImpulse = Math.max(p.landingImpulse, 0.34);
-        p.trauma = Math.max(p.trauma, 0.085);
+        p.speed = Math.min(p.maxSpeed, p.speed + 1.85);
+        p.cameraRoll += p.slideSide * -0.15;
+        p.landingImpulse = Math.max(p.landingImpulse, 0.40);
+        p.trauma = Math.max(p.trauma, 0.10);
         events.slid = true;
       } else {
         p.slideTimer = SLIDE_DURATION;
@@ -1152,28 +1164,28 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
         events.fastFell = true;
       }
       p.isFastFalling = true;
-      p.vy = Math.min(p.vy, -29.0);
-      p.slideBufferTimer = 0.34;
+      p.vy = Math.min(p.vy, -30.5);
+      p.slideBufferTimer = 0.36;
     }
   }
   world.pendingSlide = false;
 
-  // Slide timer with subtle realistic tarmac friction scrub & crisp athletic push-up stand recovery
+  // Slide timer with realistic progressive tarmac friction scrub & crisp athletic push-up stand recovery
   if (p.isSliding) {
     p.slideTimer -= dt;
-    if (p.isGrounded && p.slideTimer < SLIDE_DURATION * 0.45 && p.speed > p.baseSpeed + 1.2) {
-      p.speed = Math.max(p.baseSpeed, p.speed - 0.85 * dt);
+    if (p.isGrounded && p.slideTimer < SLIDE_DURATION * 0.42 && p.speed > p.baseSpeed + 1.2) {
+      p.speed = Math.max(p.baseSpeed, p.speed - 1.05 * dt);
     }
     if (p.slideTimer <= 0) {
       p.isSliding = false;
       p.slideTimer = 0;
-      p.slideRecoveryTimer = 0.18;
+      p.slideRecoveryTimer = 0.24;
     }
   }
 
   // Smooth exponential crouch blend for weighty physical camera drop & athletic stand-up recovery
-  const targetSlideBlend = p.isSliding ? 1 : p.isFastFalling ? 0.38 : 0;
-  const slideRate = targetSlideBlend > p.slideBlend ? 26 : 19;
+  const targetSlideBlend = p.hoverboardTimer > 0 ? 0 : p.isSliding ? 1 : p.isFastFalling ? 0.38 : 0;
+  const slideRate = targetSlideBlend > p.slideBlend ? 28 : 20;
   p.slideBlend += (targetSlideBlend - p.slideBlend) * (1 - Math.exp(-slideRate * dt));
 
   // Speed-adaptive athletic lateral spring damping & natural body-lean recovery
@@ -1196,12 +1208,12 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     p.jumpElapsed += dt;
     let gravityScale = 1.0;
     if (p.isFastFalling) {
-      gravityScale = 1.92;
-    } else if (Math.abs(p.vy) < 3.4) {
-      // Natural athletic hang-time poise at jump apex for crisp obstacle clearance readability
-      gravityScale = 0.70;
+      gravityScale = 1.98;
+    } else if (Math.abs(p.vy) < 3.6) {
+      // Graceful stylish hang-time poise at jump apex for crisp obstacle clearance & parkour flow
+      gravityScale = 0.64;
     } else if (p.vy < 0) {
-      gravityScale = 1.30;
+      gravityScale = 1.38;
     }
     if (p.activeZoneEvent === 'zero_g_surge' && !p.isFastFalling) {
       gravityScale *= 0.70;
@@ -1410,6 +1422,10 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
       if (p.hoverboardTimer <= 0) {
         p.hoverboardCharges -= 1;
         p.hoverboardTimer = p.hoverboardMaxDuration;
+        p.isSliding = false;
+        p.slideTimer = 0;
+        p.slideBufferTimer = 0;
+        p.isFastFalling = false;
         events.hoverboardActivated = true;
       }
     } else if (pu.type === 'nitro') {
@@ -1761,34 +1777,26 @@ export function getSprintCameraMotion(
     const vyNorm = Math.max(-1, Math.min(1, p.vy / JUMP_VELOCITY));
     const apexMask = 1 - Math.min(1, Math.abs(vyNorm) * 1.35);
     if (onHoverboard) {
-      // Hoverboard ollie lift-off -> buoyant apex -> nose-down cushion catch -> fast-fall dive tuck
-      airPitch = p.isFastFalling
-        ? -0.145
-        : vyNorm > 0
-          ? vyNorm * 0.118
-          : vyNorm * 0.088;
-      airRoll = (p.jumpSide || 1) * (0.028 * apexMask + 0.018 * vyNorm);
+      // Hoverboard ollie lift-off -> buoyant apex -> nose-down cushion catch
+      airPitch = vyNorm > 0 ? vyNorm * 0.145 : vyNorm * 0.098;
+      airRoll = (p.jumpSide || 1) * (0.042 * apexMask + 0.024 * vyNorm);
     } else {
       airPitch = p.isFastFalling
-        ? -0.112
+        ? -0.132
         : vyNorm > 0
-          ? vyNorm * 0.094
-          : vyNorm * 0.078;
-      airRoll = (p.jumpSide || 1) * (0.044 * apexMask + 0.025 * vyNorm);
+          ? vyNorm * 0.122
+          : vyNorm * 0.092;
+      airRoll = (p.jumpSide || 1) * (0.064 * apexMask + 0.032 * vyNorm);
     }
   }
 
-  // Hoverboard slide = forward aerodynamic crouch lean; on-foot slide = athletic hip-slide
+  // Stylish athletic parkour hip-slide (disabled while on hoverboard)
   const slideDir = p.slideSide || -1;
-  const slidePitch = onHoverboard
-    ? -p.slideBlend * 0.092
-    : p.slideBlend * 0.098;
-  const slideRoll = onHoverboard
-    ? p.slideBlend * slideDir * -0.052
-    : p.slideBlend * slideDir * -0.174;
+  const slidePitch = onHoverboard ? 0 : p.slideBlend * 0.118;
+  const slideRoll = onHoverboard ? 0 : p.slideBlend * slideDir * -0.205;
   const slideRumbleAmp =
-    p.alive && p.isGrounded && p.slideBlend > 0.1
-      ? p.slideBlend * (onHoverboard ? 0.45 : 0.95 + Math.min(1, speedRatio) * 0.68)
+    !onHoverboard && p.alive && p.isGrounded && p.slideBlend > 0.1
+      ? p.slideBlend * (1.05 + Math.min(1, speedRatio) * 0.72)
       : 0;
   const slideSkidX =
     slideRumbleAmp > 0

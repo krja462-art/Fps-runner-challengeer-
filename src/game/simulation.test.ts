@@ -1362,41 +1362,48 @@ test('desktop arms framing, widescreen FOV, and pointer parallax scale cleanly a
   assert.ok(rightLook.handShiftX < 0, 'hands should subtly counter-shift for depth feel');
 });
 
-test('hoverboard slide leans forward aerodynamically and jump delivers realistic ollie pitch', () => {
+test('hoverboard strictly disables sliding while allowing smooth upright jumping and carving', () => {
   const world = createRunnerWorld(createDefaultSaveData(), 42);
   world.player.hoverboardTimer = 20;
 
+  // Grounded slide input while on hoverboard must NEVER trigger a slide
   queueSlide(world);
   for (let i = 0; i < 16; i++) stepRunnerSimulation(world, 1 / 60);
-  const hbSlideCam = getSprintCameraMotion(world.player, 1.0, 0);
+  assert.equal(world.player.isSliding, false, 'hoverboard must never enter slide state');
+  assert.equal(world.player.slideTimer, 0, 'hoverboard slideTimer must stay 0');
+  assert.equal(world.player.slideBlend, 0, 'hoverboard slideBlend must stay 0');
+
+  const hbRideCam = getSprintCameraMotion(world.player, 1.0, 0);
   assert.ok(
-    hbSlideCam.pitchOffset < -0.05,
-    `hoverboard slide should lean forward (negative pitch), got ${hbSlideCam.pitchOffset}`,
-  );
-  assert.ok(
-    Math.abs(hbSlideCam.rollOffset) < 0.09,
-    `hoverboard slide should stay balanced without sideways hip-roll, got ${hbSlideCam.rollOffset}`,
+    Math.abs(hbRideCam.rollOffset) < 0.09,
+    `hoverboard ride should stay balanced without sideways hip-roll, got ${hbRideCam.rollOffset}`,
   );
 
-  // Slide-cancel jump swings cleanly from forward lean into upward lift
-  queueJump(world);
-  for (let i = 0; i < 4; i++) stepRunnerSimulation(world, 1 / 60);
-  const cancelJumpCam = getSprintCameraMotion(world.player, 1.1, 0);
-  assert.ok(
-    cancelJumpCam.pitchOffset > hbSlideCam.pitchOffset + 0.12,
-    `hoverboard jump should swing cleanly from forward slide lean to upward ollie pitch`,
-  );
+  // Activating hoverboard while mid-slide immediately cancels the slide
+  const footWorld = createRunnerWorld(createDefaultSaveData(), 42);
+  queueSlide(footWorld);
+  for (let i = 0; i < 5; i++) stepRunnerSimulation(footWorld, 1 / 60);
+  assert.equal(footWorld.player.isSliding, true);
+  queueHoverboard(footWorld);
+  stepRunnerSimulation(footWorld, 1 / 60);
+  assert.equal(footWorld.player.isSliding, false, 'activating hoverboard must cancel active slide');
+  assert.equal(footWorld.player.slideTimer, 0);
 
-  // Land cleanly and perform a fresh upright hoverboard jump -> crisp nose-up pitch lift
-  for (let i = 0; i < 90; i++) stepRunnerSimulation(world, 1 / 60);
-  assert.equal(world.player.isGrounded, true);
+  // Jump while on hoverboard works cleanly with nose-up ollie lift
   queueJump(world);
   for (let i = 0; i < 4; i++) stepRunnerSimulation(world, 1 / 60);
   const freshJumpCam = getSprintCameraMotion(world.player, 1.5, 0);
+  assert.equal(world.player.isGrounded, false);
   assert.ok(
-    freshJumpCam.pitchOffset > 0.05,
+    freshJumpCam.pitchOffset > 0.06,
     `fresh hoverboard jump ascent should pitch upward realistically, got ${freshJumpCam.pitchOffset}`,
   );
+
+  // Airborne slide input on hoverboard must NOT buffer a slide on touchdown
+  queueSlide(world);
+  for (let i = 0; i < 90; i++) stepRunnerSimulation(world, 1 / 60);
+  assert.equal(world.player.isGrounded, true);
+  assert.equal(world.player.isSliding, false, 'landing after hoverboard air input must not slide');
 });
 
 

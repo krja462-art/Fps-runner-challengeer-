@@ -308,8 +308,19 @@ export const GameHUD = React.memo(function GameHUD({
 
   const speedEdgeRatio = Math.max(
     0,
-    Math.min(1, (hud.speedKmh - 88) / 92 + (hud.nitroActive ? 0.35 : 0)),
+    Math.min(
+      1,
+      (hud.speedKmh - 55) / 110 +
+        (hud.hoverboardActive ? 0.24 : 0) +
+        (hud.nitroActive ? 0.36 : 0),
+    ),
   );
+  const airStreakDurationSec = Math.max(0.28, 0.92 - speedEdgeRatio * 0.56);
+  const airRgb = hud.nitroActive
+    ? '251,146,60'
+    : hud.hoverboardActive
+      ? '56,189,248'
+      : '226,242,255';
 
   return (
     <div
@@ -319,71 +330,76 @@ export const GameHUD = React.memo(function GameHUD({
       data-nitro-active={hud.nitroActive ? 'active' : 'idle'}
       className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] sm:p-4"
     >
-      {/* Zero-Lag Peripheral Side-Edge Speed Blur & Wind-Streak Vignette (0% center opacity — keeps center road crystal sharp!) */}
-      {speedEdgeRatio > 0.02 && (
+      {/* Realistic Peripheral Side-Edge Air Flow & Speed-Rush Streaks (0% center opacity — keeps road & obstacles razor sharp!) */}
+      {speedEdgeRatio > 0.04 && (
         <div
           data-testid="hud-speed-edge-blur"
           aria-hidden="true"
-          className="fixed inset-0 pointer-events-none overflow-hidden transition-opacity duration-150"
-          style={{ opacity: Math.min(1, speedEdgeRatio) }}
+          className="fixed inset-0 pointer-events-none overflow-hidden transition-opacity duration-200"
+          style={{ opacity: Math.min(1, 0.26 + speedEdgeRatio * 0.74) }}
         >
-          {/* Left peripheral atmospheric rush veil */}
+          {/* Left peripheral aerodynamic rush veil */}
           <div
-            className="absolute inset-y-0 left-0 w-[18%] sm:w-[16%]"
+            className="absolute inset-y-0 left-0 w-[17%] sm:w-[15%]"
             style={{
-              background:
-                'linear-gradient(to right, rgba(6, 16, 34, 0.42) 0%, rgba(14, 165, 233, 0.09) 42%, transparent 100%)',
+              background: `linear-gradient(to right, rgba(6,16,34,${(0.22 + speedEdgeRatio * 0.22).toFixed(2)}) 0%, rgba(${airRgb},${(0.06 + speedEdgeRatio * 0.08).toFixed(2)}) 38%, transparent 100%)`,
             }}
           />
-          {/* Right peripheral atmospheric rush veil */}
+          {/* Right peripheral aerodynamic rush veil */}
           <div
-            className="absolute inset-y-0 right-0 w-[18%] sm:w-[16%]"
+            className="absolute inset-y-0 right-0 w-[17%] sm:w-[15%]"
             style={{
-              background:
-                'linear-gradient(to left, rgba(6, 16, 34, 0.42) 0%, rgba(14, 165, 233, 0.09) 42%, transparent 100%)',
+              background: `linear-gradient(to left, rgba(6,16,34,${(0.22 + speedEdgeRatio * 0.22).toFixed(2)}) 0%, rgba(${airRgb},${(0.06 + speedEdgeRatio * 0.08).toFixed(2)}) 38%, transparent 100%)`,
             }}
           />
-          {/* Crisp horizontal side motion streaks (left/right outer borders only) */}
+          {/* Animated horizontal wind-stream wisps hugging left & right camera borders */}
+          {[
+            { top: '16%', w: '13%', h: '1.5px', delay: '0s', mul: 1.0, op: 0.42 },
+            { top: '28%', w: '17%', h: '2px', delay: '-0.22s', mul: 0.84, op: 0.56 },
+            { top: '41%', w: '11%', h: '1.5px', delay: '-0.46s', mul: 1.12, op: 0.36 },
+            { top: '54%', w: '18%', h: '2px', delay: '-0.14s', mul: 0.78, op: 0.58 },
+            { top: '67%', w: '14%', h: '1.5px', delay: '-0.38s', mul: 0.94, op: 0.44 },
+            { top: '79%', w: '12%', h: '1.5px', delay: '-0.58s', mul: 1.08, op: 0.38 },
+          ].map((st, idx) => (
+            <div key={`air_pair_${idx}`}>
+              <div
+                className="absolute left-0 rounded-full hud-air-streak-left"
+                style={{
+                  top: st.top,
+                  width: st.w,
+                  height: st.h,
+                  animationDuration: `${(airStreakDurationSec * st.mul).toFixed(2)}s`,
+                  animationDelay: st.delay,
+                  background: `linear-gradient(to right, rgba(${airRgb},${(st.op * (0.65 + speedEdgeRatio * 0.35)).toFixed(2)}), rgba(${airRgb},0.06) 62%, transparent)`,
+                }}
+              />
+              <div
+                className="absolute right-0 rounded-full hud-air-streak-right"
+                style={{
+                  top: `calc(${st.top} + 2%)`,
+                  width: st.w,
+                  height: st.h,
+                  animationDuration: `${(airStreakDurationSec * st.mul * 1.05).toFixed(2)}s`,
+                  animationDelay: `${(-0.18 - idx * 0.13).toFixed(2)}s`,
+                  background: `linear-gradient(to left, rgba(${airRgb},${(st.op * (0.65 + speedEdgeRatio * 0.35)).toFixed(2)}), rgba(${airRgb},0.06) 62%, transparent)`,
+                }}
+              />
+            </div>
+          ))}
+          {/* Subtle vertical slipstream dust filaments along extreme side edges */}
           <div
-            className="absolute left-0 top-[26%] w-[11%] h-[2px]"
+            className="absolute left-[1.6%] top-0 w-[1.5px] h-[22%] hud-air-drift-vert"
             style={{
-              background:
-                'linear-gradient(to right, rgba(224,242,254,0.48), transparent)',
+              animationDuration: `${(airStreakDurationSec * 1.25).toFixed(2)}s`,
+              background: `linear-gradient(to bottom, transparent, rgba(${airRgb},0.40), transparent)`,
             }}
           />
           <div
-            className="absolute left-0 top-[54%] w-[14%] h-[2px]"
+            className="absolute right-[1.6%] top-0 w-[1.5px] h-[22%] hud-air-drift-vert"
             style={{
-              background:
-                'linear-gradient(to right, rgba(125,211,252,0.42), transparent)',
-            }}
-          />
-          <div
-            className="absolute left-0 top-[76%] w-[9%] h-[1.5px]"
-            style={{
-              background:
-                'linear-gradient(to right, rgba(224,242,254,0.34), transparent)',
-            }}
-          />
-          <div
-            className="absolute right-0 top-[28%] w-[11%] h-[2px]"
-            style={{
-              background:
-                'linear-gradient(to left, rgba(224,242,254,0.48), transparent)',
-            }}
-          />
-          <div
-            className="absolute right-0 top-[52%] w-[14%] h-[2px]"
-            style={{
-              background:
-                'linear-gradient(to left, rgba(125,211,252,0.42), transparent)',
-            }}
-          />
-          <div
-            className="absolute right-0 top-[74%] w-[9%] h-[1.5px]"
-            style={{
-              background:
-                'linear-gradient(to left, rgba(224,242,254,0.34), transparent)',
+              animationDuration: `${(airStreakDurationSec * 1.15).toFixed(2)}s`,
+              animationDelay: '-0.35s',
+              background: `linear-gradient(to bottom, transparent, rgba(${airRgb},0.40), transparent)`,
             }}
           />
         </div>
@@ -1199,12 +1215,12 @@ export const GameHUD = React.memo(function GameHUD({
         </div>
       </div>
 
-      {/* Live in-run mini-tutorial prompt strip (first ~15s / 180m, fades away automatically) */}
-      {!localEliminatedWhileTeamAlive && hud.distance < 180 && !hud.hoverboardActive && (
+      {/* Live in-run mini-tutorial prompt strip (fades away automatically after 180m) */}
+      {!localEliminatedWhileTeamAlive && hud.distance < 180 && (
         <div
           data-testid="hud-mini-tutorial"
-          className={`pointer-events-none fixed left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 sm:gap-2 px-3 py-1.5 rounded-xl bg-[#061126]/82 border border-cyan-400/45 text-[10px] font-black uppercase tracking-wider text-slate-100 shadow-[0_8px_24px_rgba(0,0,0,0.65)] transition-all duration-300 ${
-            hud.hoverboardRemaining > 0 ? 'bottom-28 sm:bottom-[124px]' : 'bottom-16 sm:bottom-5'
+          className={`pointer-events-none fixed left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#061126]/82 border border-cyan-400/45 text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-slate-100 whitespace-nowrap shadow-[0_8px_24px_rgba(0,0,0,0.65)] transition-all duration-300 ${
+            hud.hoverboardActive ? 'bottom-16 sm:bottom-5' : hud.hoverboardRemaining > 0 ? 'bottom-28 sm:bottom-[124px]' : 'bottom-16 sm:bottom-5'
           }`}
           style={{ opacity: hud.distance > 140 ? Math.max(0, (180 - hud.distance) / 40) : 0.94 }}
         >
@@ -1213,12 +1229,22 @@ export const GameHUD = React.memo(function GameHUD({
           <span className="text-slate-600">·</span>
           <span className="text-emerald-300">↑</span>
           <span className="text-slate-300/80">Jump</span>
-          <span className="text-slate-600">·</span>
-          <span className="text-amber-300">↓</span>
-          <span className="text-slate-300/80">Slide</span>
-          <span className="text-slate-600">·</span>
-          <span className="text-fuchsia-300">Space</span>
-          <span className="text-slate-300/80">Board</span>
+          {!hud.hoverboardActive && (
+            <>
+              <span className="text-slate-600">·</span>
+              <span className="text-amber-300">↓</span>
+              <span className="text-slate-300/80">Slide</span>
+              <span className="text-slate-600">·</span>
+              <span className="text-fuchsia-300">Space</span>
+              <span className="text-slate-300/80">Board</span>
+            </>
+          )}
+          {hud.hoverboardActive && (
+            <>
+              <span className="text-slate-600">·</span>
+              <span className="text-cyan-300">Jump Only</span>
+            </>
+          )}
         </div>
       )}
     </div>

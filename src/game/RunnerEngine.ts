@@ -262,7 +262,7 @@ const SCRAP_POOL_SIZE = 110;
 const DEATH_BLAST_POOL_SIZE = 72;
 const STEAM_POOL_SIZE = 44;
 const WEATHER_POOL_SIZE = 180;
-const SPEED_STREAK_COUNT = 32;
+const SPEED_STREAK_COUNT = 52;
 const MAX_COIN_INSTANCES = 120;
 
 interface SpeedStreak {
@@ -739,7 +739,7 @@ export class RunnerEngine {
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.04;
+    this.renderer.toneMappingExposure = 1.07;
     const baseOptimalDpr = resolveOptimalDpr(
       this.graphicsQuality,
       window.devicePixelRatio || 1,
@@ -1187,10 +1187,10 @@ export class RunnerEngine {
     this.steamInstanced.instanceMatrix.needsUpdate = true;
     this.scene.add(this.steamInstanced);
 
-    // High-Speed Peripheral Wind Streaks InstancedMesh (scales smoothly with speedKmh)
-    const streakGeo = new THREE.BoxGeometry(0.018, 0.018, 1.0);
+    // Realistic Peripheral Side-of-Camera Air / Wind Streaks InstancedMesh (visible while running, stronger at high speed & boosts)
+    const streakGeo = new THREE.BoxGeometry(0.022, 0.012, 1.0);
     this.speedStreakMat = new THREE.MeshBasicMaterial({
-      color: 0xe0f2fe,
+      color: 0xe6f4ff,
       transparent: true,
       opacity: 0.0,
       blending: THREE.AdditiveBlending,
@@ -1204,12 +1204,16 @@ export class RunnerEngine {
     this.speedStreakInstanced.frustumCulled = false;
     this.speedStreakInstanced.visible = false;
     for (let i = 0; i < SPEED_STREAK_COUNT; i++) {
+      // Cluster streaks strictly on the outer LEFT and RIGHT peripheral flanks (never dead center)
+      const side = i % 2 === 0 ? 1 : -1;
+      const band = ((i >> 1) % 13) / 12; // 0..1 vertical distribution along side edges
+      const sideAngle = side === 1 ? (band - 0.5) * 1.15 : Math.PI + (band - 0.5) * 1.15;
       this.speedStreaks.push({
-        angle: ((i / SPEED_STREAK_COUNT) * Math.PI * 2) + (i % 3) * 0.14,
-        radius: 2.8 + (i % 5) * 0.72,
-        zOff: -2 - ((i * 1.9) % 24),
-        speedMul: 0.85 + (i % 4) * 0.22,
-        len: 1.4 + (i % 4) * 0.65,
+        angle: sideAngle,
+        radius: 2.35 + (i % 5) * 0.58,
+        zOff: -1.5 - ((i * 1.47) % 24),
+        speedMul: 0.92 + (i % 5) * 0.19,
+        len: 1.55 + (i % 4) * 0.72,
       });
     }
     this.scene.add(this.speedStreakInstanced);
@@ -2579,7 +2583,7 @@ export class RunnerEngine {
               : 0;
     const baseFogDensity = Math.max(skyTheme.fogDensity, weatherFogFloor);
     const targetFogDensity = Math.min(
-      activeWeather === 'fog' ? 0.00105 : 0.00072,
+      activeWeather === 'fog' ? 0.00145 : 0.00105,
       baseFogDensity * skyPreset.fogDensityMultiplier,
     );
     // Compute proximity to the nearest metro Neon Gate / tunnel section for depth-based volumetric tunnel fog
@@ -2599,7 +2603,7 @@ export class RunnerEngine {
       tunnelProximity,
     );
     const eventFogExtra = activeEventCfg ? 0.00018 * eventBlend : 0;
-    fog.density += (Math.min(0.0013, tunnelFogParams.sceneFogDensity + eventFogExtra) - fog.density) * blend;
+    fog.density += (Math.min(0.00165, tunnelFogParams.sceneFogDensity + eventFogExtra) - fog.density) * blend;
     if (activeEventCfg && eventBlend > 0.02) {
       fog.color.lerp(_targetColor.setHex(activeEventCfg.fogTintHex), 0.58 * eventBlend * Math.min(1, dt * 4.5));
       this.skyDome.uniforms.uThemeGlow.value.lerp(
@@ -3011,39 +3015,46 @@ export class RunnerEngine {
       }
     }
 
-    // 5. High-Speed Peripheral Wind Streaks (emerge cleanly above 70 km/h, hoverboard boost, or active Zone Event!)
+    // 5. Realistic Peripheral Side-of-Camera Air / Wind Streaks (active from normal running speed 55 km/h+)
     if (this.speedStreakInstanced) {
       const p = this.world.player;
       const zoneSpeedBoost = Boolean(activeEventCfg && activeEventCfg.speedMultiplier > 1);
-      const isBoost =
-        this.gameState === 'playing' && p.alive && (speedKmh > 70 || p.hoverboardTimer > 0 || zoneSpeedBoost);
-      const streakRatio = isBoost
+      const isRunningActive = this.gameState === 'playing' && p.alive && speedKmh >= 55;
+      const streakRatio = isRunningActive
         ? THREE.MathUtils.clamp(
-            (speedKmh - 70) / 100 +
-              (p.hoverboardTimer > 0 ? 0.45 : 0) +
-              (zoneSpeedBoost ? 0.42 * eventBlend : 0),
+            0.22 +
+              (speedKmh - 55) / 110 +
+              (p.hoverboardTimer > 0 ? 0.28 : 0) +
+              (p.isSliding ? 0.22 : 0) +
+              (!p.isGrounded ? 0.14 : 0) +
+              (zoneSpeedBoost ? 0.36 * eventBlend : 0) +
+              (p.nitroTimer > 0 ? 0.35 : 0),
             0,
             1,
           )
         : 0;
-      this.speedStreakInstanced.visible = streakRatio > 0.02 && !govSnap.degraded;
+      this.speedStreakInstanced.visible = streakRatio > 0.05 && !govSnap.degraded;
       if (this.speedStreakInstanced.visible) {
         const activeStreaks = this.isMobileDevice
-          ? Math.min(SPEED_STREAK_COUNT, 16)
+          ? Math.min(SPEED_STREAK_COUNT, 26)
           : SPEED_STREAK_COUNT;
         this.speedStreakInstanced.count = activeStreaks;
-        this.speedStreakMat.opacity = streakRatio * (zoneSpeedBoost ? 0.56 : 0.42);
+        this.speedStreakMat.opacity = streakRatio * (p.nitroTimer > 0 ? 0.68 : zoneSpeedBoost ? 0.58 : 0.46);
         this.speedStreakMat.color.setHex(
-          activeEventCfg
-            ? activeEventCfg.accentHex
-            : p.hoverboardTimer > 0
-              ? 0x38bdf8
-              : 0xe0f2fe,
+          p.nitroTimer > 0
+            ? 0xfb923c
+            : activeEventCfg
+              ? activeEventCfg.accentHex
+              : p.hoverboardTimer > 0
+                ? 0x38bdf8
+                : this.currentActiveTimeOfDay === 'evening'
+                  ? 0xffe4c4
+                  : 0xe6f4ff,
         );
         if (!highSpeedMobileHalfRate || this.highSpeedFxFrame === 1) {
           const camY = this.camera.position.y;
           const camX = this.camera.position.x;
-          const streakVel = 26 + streakRatio * 42;
+          const streakVel = 28 + streakRatio * 52;
           const sDt = highSpeedMobileHalfRate ? dt * 2 : dt;
           for (let i = 0; i < activeStreaks; i++) {
             const st = this.speedStreaks[i];
@@ -3051,13 +3062,15 @@ export class RunnerEngine {
             if (st.zOff > 0.8) {
               st.zOff -= 24;
             }
+            const sideDir = Math.cos(st.angle) >= 0 ? 1 : -1;
+            const xOffset = sideDir * Math.max(1.85, Math.abs(Math.cos(st.angle)) * st.radius);
             _dummy.position.set(
-              camX + Math.cos(st.angle) * st.radius,
-              Math.max(0.25, camY + Math.sin(st.angle) * (st.radius * 0.62)),
+              camX + xOffset,
+              Math.max(0.32, camY + Math.sin(st.angle) * (st.radius * 0.68)),
               refZ + st.zOff,
             );
             _dummy.rotation.set(0, 0, st.angle);
-            _dummy.scale.set(1, 1, st.len * (0.7 + streakRatio * 1.1));
+            _dummy.scale.set(1, 1, st.len * (0.78 + streakRatio * 1.45));
             _dummy.updateMatrix();
             this.speedStreakInstanced.setMatrixAt(i, _dummy.matrix);
           }
@@ -4522,39 +4535,23 @@ export class RunnerEngine {
           }
         }
 
-        // Active Hoverboard stance + realistic carving bank, forward slide aero-dip, nose-up jump ollie & magnetic landing cushion
+        // Active Hoverboard stance (upright carving + stylish nose-up ollie jump & magnetic cushion landing; sliding disabled)
         if (p.hoverboardTimer > 0) {
           this.hoverboardMesh.visible = true;
-          const hbSlide = THREE.MathUtils.clamp(p.slideBlend, 0, 1);
           const landBounce = Math.min(0.14, p.landingImpulse * 0.11);
           const takeoffKick = Math.min(1, p.jumpTakeoffImpulse);
           const hoverBob = p.isGrounded
-            ? (Math.sin(timeSec * 6.8) * 0.028 + Math.cos(timeSec * 12.2) * 0.010) * (1 - hbSlide * 0.55)
+            ? Math.sin(timeSec * 6.8) * 0.028 + Math.cos(timeSec * 12.2) * 0.010
             : Math.sin(timeSec * 4.5) * 0.014;
-          const slideDir = p.slideSide >= 0 ? 1 : -1;
-          const isPortraitHb = this.camera.aspect < 1;
-          const boardY =
-            p.y + 0.30 + hoverBob - hbSlide * 0.14 - landBounce - (!p.isGrounded ? 0.07 : 0);
-          // During slide, tuck board cleanly back underneath the player/chase camera so it NEVER obscures the forward road view
-          const boardZOffset =
-            -1.02 + hbSlide * (isPortraitHb ? 1.88 : 1.58) + (!p.isGrounded ? 0.06 : 0);
+          const boardY = p.y + 0.30 + hoverBob - landBounce - (!p.isGrounded ? 0.07 : 0);
+          const boardZOffset = -1.02 + (!p.isGrounded ? 0.08 : 0);
           this.hoverboardMesh.position.set(p.x, boardY, p.z + boardZOffset);
-          this.hoverboardMesh.rotation.z =
-            p.cameraRoll * (p.isSliding ? 1.15 : 2.0) - slideDir * 0.16 * hbSlide;
-          this.hoverboardMesh.rotation.y =
-            -p.cameraRoll * 0.44 + slideDir * 0.22 * hbSlide;
-          // Nose points along -Z: gentle positive rotation.x lifts nose UP on jump, negative dips nose low into asphalt on slide
+          this.hoverboardMesh.rotation.z = p.cameraRoll * 2.1;
+          this.hoverboardMesh.rotation.y = -p.cameraRoll * 0.48;
+          // Nose points along -Z: positive rotation.x lifts nose UP on ollie jump, gently levels on landing
           const targetBoardPitch = !p.isGrounded
-            ? THREE.MathUtils.clamp(
-                p.vy * 0.012 + takeoffKick * 0.06 - (p.isFastFalling ? 0.10 : 0),
-                -0.12,
-                0.14,
-              )
-            : THREE.MathUtils.lerp(
-                0.03 + Math.sin(timeSec * 6.2) * 0.011 - landBounce * 0.45,
-                -0.09,
-                hbSlide,
-              );
+            ? THREE.MathUtils.clamp(p.vy * 0.015 + takeoffKick * 0.09, -0.10, 0.20)
+            : 0.03 + Math.sin(timeSec * 6.2) * 0.012 - landBounce * 0.45;
           this.hoverboardMesh.rotation.x +=
             (targetBoardPitch - this.hoverboardMesh.rotation.x) * (1 - Math.exp(-16 * dt));
 
@@ -4571,15 +4568,12 @@ export class RunnerEngine {
             // Kept structurally mounted above the deck on layer 2 (hidden from first-person camera layer 0)
             riderLegRig.group.visible = p.alive;
             const carveLean = THREE.MathUtils.clamp(p.cameraRoll * 2.2, -0.34, 0.34);
-            const crouch =
-              hbSlide > 0.02
-                ? 0.08 + hbSlide * 0.34
-                : !p.isGrounded
-                  ? 0.18 + Math.max(0, Math.min(0.14, p.vy * 0.012))
-                  : 0.02 + Math.abs(carveLean) * 0.14 + Math.min(0.16, p.landingImpulse * 0.22);
+            const crouch = !p.isGrounded
+              ? 0.18 + Math.max(0, Math.min(0.14, p.vy * 0.012))
+              : 0.02 + Math.abs(carveLean) * 0.14 + Math.min(0.16, p.landingImpulse * 0.22);
             riderLegRig.group.rotation.z = -carveLean * 0.38;
             // Forward lean (-X pitches torso/knees toward -Z nose of hoverboard)
-            riderLegRig.group.rotation.x = hbSlide > 0.02 ? -0.28 * hbSlide : !p.isGrounded ? -0.10 : -0.04;
+            riderLegRig.group.rotation.x = !p.isGrounded ? -0.10 : -0.04;
             riderLegRig.group.scale.y = 1 - crouch * 0.34;
             riderLegRig.group.position.y = crouch * 0.018;
           }
@@ -4601,9 +4595,9 @@ export class RunnerEngine {
             | THREE.MeshBasicMaterial
             | undefined;
           if (activeAuraRing && activeAuraMat) {
-            const auraScale = (0.98 + boardPulse * 0.09) * (1 - hbSlide * 0.22);
+            const auraScale = 0.98 + boardPulse * 0.09;
             activeAuraRing.scale.set(0.84 * auraScale, 1, 1.56 * auraScale);
-            activeAuraMat.opacity = (0.52 + boardPulse * 0.34) * (1 - hbSlide * 0.62);
+            activeAuraMat.opacity = 0.52 + boardPulse * 0.34;
           }
 
           const groundCushion = this.hoverboardMesh.userData.groundCushion as
@@ -4716,31 +4710,12 @@ export class RunnerEngine {
           );
 
           if (p.hoverboardTimer > 0) {
-            const hbSlide = THREE.MathUtils.clamp(p.slideBlend, 0, 1);
             const surfWave = Math.sin(timeSec * 3.4);
             const carveMicro = Math.cos(timeSec * 2.1) * 0.04;
             const windLift = Math.sin(timeSec * 6.8) * 0.015;
             const landBrace = Math.min(1, p.landingImpulse * 1.15);
 
-            if (hbSlide > 0.05) {
-              // Low aerodynamic hoverboard slide: keep hands flared wide & dropped along lower flanks so road + horizon stay 100% open
-              const windVib = Math.sin(timeSec * 36) * 0.012 * hbSlide;
-              targetLShoulderX = -0.26 * hbSlide + 0.18 * (1 - hbSlide) + p.cameraRoll * 0.42 + windVib;
-              targetRShoulderX = -0.26 * hbSlide + 0.18 * (1 - hbSlide) - p.cameraRoll * 0.42 - windVib;
-              targetLShoulderZ = THREE.MathUtils.lerp(0.48, 0.80, hbSlide) - Math.max(0, -laneCutVec) * 0.18;
-              targetRShoulderZ = THREE.MathUtils.lerp(-0.48, -0.80, hbSlide) + Math.max(0, laneCutVec) * 0.18;
-              targetLForearmX = THREE.MathUtils.lerp(0.38, 0.54, hbSlide);
-              targetRForearmX = THREE.MathUtils.lerp(0.38, 0.54, hbSlide);
-              targetLHandX = -0.14 * hbSlide;
-              targetRHandX = -0.14 * hbSlide;
-              targetLHandY = 0.10 * hbSlide + laneCutVec * 0.18;
-              targetRHandY = -0.10 * hbSlide + laneCutVec * 0.18;
-              targetLHandZ = THREE.MathUtils.lerp(0.46, 0.70, hbSlide);
-              targetRHandZ = THREE.MathUtils.lerp(-0.46, -0.70, hbSlide);
-              targetArmGroupY = -0.22 * hbSlide + windVib * 0.35;
-              targetArmGroupZ = -0.06 + 0.14 * hbSlide;
-              targetArmGroupPitchX = -0.12 * hbSlide;
-            } else if (!p.isGrounded) {
+            if (!p.isGrounded) {
               // Realistic hoverboard jump: flare arms wide & lift up on ollie launch, steady at apex, drop low to cushion landing
               const velNorm = THREE.MathUtils.clamp(p.vy / 15.2, -1, 1);
               const springBoost = Math.min(1, p.jumpTakeoffImpulse);
@@ -4887,38 +4862,38 @@ export class RunnerEngine {
             const velNorm = THREE.MathUtils.clamp(p.vy / 15.2, -1, 1);
             const leadLeft = p.jumpSide < 0;
             if (velNorm > 0.12) {
-              // Explosive human takeoff knee-drive & opposing arm spring impulse
+              // Stylish explosive parkour takeoff knee-drive & heroic opposing arm spring impulse
               const springBoost = Math.min(1, p.jumpTakeoffImpulse);
-              const leadSX = 0.52 + velNorm * 0.44 + springBoost * 0.26;
-              const trailSX = -0.30 - velNorm * 0.28 - springBoost * 0.14;
-              const leadFX = 0.98 + velNorm * 0.22 + springBoost * 0.12;
-              const trailFX = 0.42 + velNorm * 0.10;
+              const leadSX = 0.62 + velNorm * 0.48 + springBoost * 0.30;
+              const trailSX = -0.36 - velNorm * 0.32 - springBoost * 0.16;
+              const leadFX = 1.06 + velNorm * 0.24 + springBoost * 0.14;
+              const trailFX = 0.40 + velNorm * 0.12;
               targetLShoulderX = leadLeft ? leadSX : trailSX;
               targetRShoulderX = leadLeft ? trailSX : leadSX;
-              targetLShoulderZ = leadLeft ? 0.10 : 0.24;
-              targetRShoulderZ = leadLeft ? -0.24 : -0.10;
+              targetLShoulderZ = leadLeft ? 0.12 : 0.32;
+              targetRShoulderZ = leadLeft ? -0.32 : -0.12;
               targetLForearmX = leadLeft ? leadFX : trailFX;
               targetRForearmX = leadLeft ? trailFX : leadFX;
-              targetArmGroupY = 0.056 * velNorm + springBoost * 0.028;
-            } else if (velNorm > -0.2) {
-              // Mid-air apex athletic tuck & torso poise
-              targetLShoulderX = 0.26 + (leadLeft ? 0.07 : -0.04);
-              targetRShoulderX = 0.26 + (leadLeft ? -0.04 : 0.07);
-              targetLShoulderZ = 0.25;
-              targetRShoulderZ = -0.25;
-              targetLForearmX = 0.74;
-              targetRForearmX = 0.70;
-              targetArmGroupY = 0.022;
+              targetArmGroupY = 0.068 * velNorm + springBoost * 0.034;
+            } else if (velNorm > -0.22) {
+              // Mid-air apex stylish parkour poise & asymmetric balance flare
+              targetLShoulderX = 0.30 + (leadLeft ? 0.10 : -0.06);
+              targetRShoulderX = 0.30 + (leadLeft ? -0.06 : 0.10);
+              targetLShoulderZ = 0.34;
+              targetRShoulderZ = -0.34;
+              targetLForearmX = 0.78;
+              targetRForearmX = 0.72;
+              targetArmGroupY = 0.028;
             } else {
-              // Descent & pre-impact landing brace
+              // Weighted descent & dynamic pre-impact landing brace
               const dropAmt = Math.min(1, -velNorm);
-              targetLShoulderX = -0.28 * dropAmt;
-              targetRShoulderX = -0.30 * dropAmt;
-              targetLShoulderZ = 0.30 + dropAmt * 0.13;
-              targetRShoulderZ = -0.30 - dropAmt * 0.13;
-              targetLForearmX = 0.42 + dropAmt * 0.15;
-              targetRForearmX = 0.46 + dropAmt * 0.15;
-              targetArmGroupY = -0.036 * dropAmt;
+              targetLShoulderX = -0.34 * dropAmt;
+              targetRShoulderX = -0.36 * dropAmt;
+              targetLShoulderZ = 0.34 + dropAmt * 0.16;
+              targetRShoulderZ = -0.34 - dropAmt * 0.16;
+              targetLForearmX = 0.44 + dropAmt * 0.18;
+              targetRForearmX = 0.48 + dropAmt * 0.18;
+              targetArmGroupY = -0.044 * dropAmt;
             }
           } else {
             // Authentic human sprinter arm kinematics:
@@ -5170,48 +5145,34 @@ export class RunnerEngine {
         this.camSmoothLookY += (targetLookY - this.camSmoothLookY) * lookAlphaY;
         this.camSmoothRoll += (targetRoll - this.camSmoothRoll) * rollAlpha;
 
-        // Professional hoverboard stance camera:
-        // - Upright: frames glowing deck cleanly at bottom-center
-        // - Slide: smooth third-person chase pullback, elevated height & subtle carve side offset so the board slides underneath cleanly
-        // - Jump: subtle lift-back on ascent so the rising deck stays framed with buoyant realism
+        // Professional hoverboard stance camera (upright carving + buoyant ollie lift; sliding disabled)
         const targetPullback = p.alive && p.hoverboardTimer > 0 ? 1 : 0;
         this.hoverboardCamPullback +=
           (targetPullback - this.hoverboardCamPullback) * (1 - Math.exp(-8.5 * dt));
-        const hbSlideCam = this.hoverboardCamPullback * THREE.MathUtils.clamp(p.slideBlend, 0, 1);
         const hbAirCam = this.hoverboardCamPullback * (!p.isGrounded ? 1 : 0);
-        const hbSlideDir = p.slideSide >= 0 ? 1 : -1;
-        // Pull back & lift smoothly into a crisp slide chase angle with level horizon sightline so the board stays tucked below the road view
-        const boardCamBackZ =
-          this.hoverboardCamPullback * 1.02 +
-          hbSlideCam * 0.96 +
-          hbAirCam * 0.34;
-        const boardCamLiftY =
-          this.hoverboardCamPullback * 0.14 +
-          hbSlideCam * 0.88 +
-          hbAirCam * 0.26;
-        const boardCamSideX = hbSlideCam * hbSlideDir * 0.18;
+        const boardCamBackZ = this.hoverboardCamPullback * 1.08 + hbAirCam * 0.40;
+        const boardCamLiftY = this.hoverboardCamPullback * 0.18 + hbAirCam * 0.30;
 
         // Forward athletic chest-lean pushes camera slightly downrange at high speed for visceral forward rush
         const forwardLeanZ =
-          (isSprintingGround ? -0.14 * Math.min(1.25, speedRatio) : 0) -
-          (p.nitroSpeedBlend || 0) * 0.15 +
+          (isSprintingGround ? -0.18 * Math.min(1.25, speedRatio) : 0) -
+          (p.nitroSpeedBlend || 0) * 0.16 +
           boardCamBackZ;
         const lookAheadDist = THREE.MathUtils.lerp(
-          24.5 + speedRatio * 9.0,
-          20.5 + speedRatio * 5.5 + hbSlideCam * 6.5,
+          24.5 + speedRatio * 9.5,
+          21.0 + speedRatio * 6.0,
           this.hoverboardCamPullback,
         );
         this.camera.position.set(
-          p.x + boardCamSideX + camMotion.offsetX + camMotion.shakeX + impactX + buffetX,
+          p.x + camMotion.offsetX + camMotion.shakeX + impactX + buffetX,
           eyeY + boardCamLiftY + camMotion.offsetY + camMotion.shakeY + impactY + buffetY,
           p.z + forwardLeanZ,
         );
         this.camera.lookAt(
           this.camSmoothLookX + camMotion.shakeX * 0.45 + impactX * 0.38 + buffetX * 0.36,
           this.camSmoothLookY -
-            this.hoverboardCamPullback * 0.42 +
-            hbSlideCam * 0.32 +
-            hbAirCam * 0.08 +
+            this.hoverboardCamPullback * 0.38 +
+            hbAirCam * 0.10 +
             camMotion.shakeY * 0.42 +
             impactY * 0.34 +
             buffetY * 0.30,
@@ -5219,21 +5180,25 @@ export class RunnerEngine {
         );
         this.camera.rotation.z += this.camSmoothRoll + impactRoll + buffetRoll;
 
-        // Cinema 35mm Optical Field of View: expansive speed rush + crisp widescreen framing + physical jump/slide breath
+        // Cinema 35mm Optical Field of View: visceral running cadence rush + crisp widescreen framing + jump/slide breath
         const isPortraitView = this.camera.aspect < 1;
         const baseFov = computeDesktopBaseFov(this.camera.aspect);
-        const fovHighSpeedRatio = THREE.MathUtils.clamp((speedKmh - 70) / 118, 0, 1);
+        const fovHighSpeedRatio = THREE.MathUtils.clamp((speedKmh - 62) / 118, 0, 1);
+        const sprintCadenceFov = isSprintingGround
+          ? Math.sin(p.bobPhase - 0.35) * (0.42 + speedRatio * 0.38)
+          : 0;
         const zoneEventFovKick = (activeEventCfg?.fovBoostDeg ?? 0) * p.zoneSpeedBlend * 0.72;
-        const nitroFovKick = (p.nitroSpeedBlend || 0) * (isPortraitView ? 11.0 : 12.8);
-        const slideFovPulse = p.slideBlend * (5.2 + this.hoverboardCamPullback * 3.2);
-        const airHeightRatio = !p.isGrounded ? THREE.MathUtils.clamp(p.y / 2.4, 0, 1) : 0;
-        const takeoffFovSnap = Math.min(1, p.jumpTakeoffImpulse) * (1.6 + this.hoverboardCamPullback * 1.1);
+        const nitroFovKick = (p.nitroSpeedBlend || 0) * (isPortraitView ? 11.5 : 13.4);
+        const slideFovPulse = this.hoverboardCamPullback < 0.1 ? p.slideBlend * 6.4 : 0;
+        const airHeightRatio = !p.isGrounded ? THREE.MathUtils.clamp(p.y / 2.5, 0, 1) : 0;
+        const takeoffFovSnap = Math.min(1, p.jumpTakeoffImpulse) * (2.4 + this.hoverboardCamPullback * 1.4);
         const jumpFovBreath = p.isFastFalling
-          ? -2.6
+          ? -3.0
           : airHeightRatio * (3.1 + this.hoverboardCamPullback * 1.2) + takeoffFovSnap - Math.min(1, p.landingImpulse) * 1.7;
         const targetFov =
           baseFov +
           fovHighSpeedRatio * (isPortraitView ? 12.8 : 15.2) +
+          sprintCadenceFov +
           this.hoverboardCamPullback * 6.2 +
           slideFovPulse +
           jumpFovBreath +
