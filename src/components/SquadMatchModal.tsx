@@ -31,6 +31,8 @@ interface SquadMatchModalProps {
   save: PersistentSaveData;
   roster: SquadMatchState;
   authUser: User | null;
+  cgUser?: { userId: string; username: string; profilePictureUrl: string } | null;
+  isCrazyGames?: boolean;
   connectingRoom: boolean;
   difficulty: DifficultyId;
   openRooms?: OpenSquadRoomSummary[];
@@ -43,6 +45,7 @@ interface SquadMatchModalProps {
   onLaunchMatch: () => void;
   onCancel: () => void;
   onSignIn: () => void;
+  onSignInCrazyGames?: () => void;
   onRefreshSearch: () => void;
   onJoinOpenRoom?: (matchId: string) => void;
   onCreatePrivateCode?: () => void;
@@ -127,6 +130,8 @@ export function SquadMatchModal({
   save,
   roster,
   authUser,
+  cgUser = null,
+  isCrazyGames = false,
   connectingRoom,
   difficulty,
   hostedPrivateCode = null,
@@ -137,6 +142,7 @@ export function SquadMatchModal({
   onLaunchMatch,
   onCancel,
   onSignIn,
+  onSignInCrazyGames,
   onRefreshSearch,
   onCancelPrivateCode,
 }: SquadMatchModalProps) {
@@ -682,7 +688,22 @@ export function SquadMatchModal({
               >
                 Start 1v1 Duel
               </button>
-              {!isCrazyGamesHosted() && (
+              {isCrazyGames || isCrazyGamesHosted() ? (
+                !cgUser && onSignInCrazyGames && (
+                  <button
+                    type="button"
+                    data-testid="matchmaking-crazygames-btn"
+                    onClick={() => {
+                      soundEngine.playUiClick();
+                      onSignInCrazyGames();
+                    }}
+                    title="Sign in with CrazyGames to sync progress"
+                    className="px-3.5 py-3 rounded-2xl bg-[#6c47ff] hover:bg-[#7c5cff] text-white font-black text-xs uppercase tracking-wider inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 shadow-[0_8px_22px_rgba(0,0,0,0.65)]"
+                  >
+                    <span>CG Login</span>
+                  </button>
+                )
+              ) : (
                 <button
                   type="button"
                   data-testid="matchmaking-google-btn"

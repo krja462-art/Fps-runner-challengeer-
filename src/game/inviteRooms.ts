@@ -16,6 +16,7 @@ export type InviteRoomStatus = 'waiting' | 'ready' | 'started' | 'expired' | 'ca
 
 export interface InviteRoomRecord {
   roomCode: string;
+  matchId?: string;
   status: InviteRoomStatus;
   hostUid: string;
   hostName: string;
@@ -333,7 +334,7 @@ export function buildDuelRosterFromInviteRoom(
   };
 
   return {
-    matchId: `invite_${room.roomCode}`,
+    matchId: room.matchId && room.matchId.trim() ? room.matchId.trim() : `invite_${room.roomCode}`,
     userTeam: isHost ? 'alpha' : 'bravo',
     userSlot: 1,
     runners: [hostRunner, guestRunner],

@@ -11,6 +11,13 @@ export interface CrazyGamesAdCallbacks {
   adError?: (error?: { code?: string; message?: string }) => void;
 }
 
+export interface CrazyGamesUserProfileRaw {
+  id?: string;
+  userId?: string;
+  username?: string;
+  profilePictureUrl?: string;
+}
+
 export interface CrazyGamesRawSDK {
   environment?: string;
   init: () => Promise<void>;
@@ -44,6 +51,14 @@ export interface CrazyGamesRawSDK {
     setItem: (key: string, value: string) => void;
     removeItem: (key: string) => void;
     clear?: () => void;
+  };
+  user?: {
+    isUserAccountAvailable?: boolean;
+    getUser?: () => Promise<CrazyGamesUserProfileRaw | null>;
+    showAuthPrompt?: () => Promise<CrazyGamesUserProfileRaw | null>;
+    getUserToken?: () => Promise<string | null>;
+    addAuthListener?: (listener: (user: CrazyGamesUserProfileRaw | null) => void) => void;
+    removeAuthListener?: (listener: (user: CrazyGamesUserProfileRaw | null) => void) => void;
   };
 }
 
@@ -98,6 +113,10 @@ function getRawSdk(): CrazyGamesRawSDK | undefined {
   }
   if (typeof window === 'undefined') return undefined;
   return window.CrazyGames?.SDK;
+}
+
+export function getCrazyGamesRawSdk(): CrazyGamesRawSDK | undefined {
+  return getRawSdk();
 }
 
 function normalizeEnvironment(raw?: string): CrazyGamesEnvironment {
@@ -208,6 +227,25 @@ export function isCrazyGamesHosted(): boolean {
     return false;
   }
   return false;
+}
+
+/**
+ * Returns true when running inside a CrazyGames SDK environment
+ * (`window.CrazyGames?.SDK` active & not disabled, OR hosted on CrazyGames domain).
+ */
+export function isCrazyGamesSdkEnvironment(): boolean {
+  const sdk = getRawSdk();
+  if (sdk) {
+    const rawEnv = sdk.environment;
+    if (rawEnv === 'disabled') return false;
+    if (rawEnv === 'crazygames' || rawEnv === 'local') return true;
+    if (sdkEnvironment === 'crazygames' || sdkEnvironment === 'local') return true;
+    // Detect SDK object even before init finishes when inside CrazyGames host
+    if (isCrazyGamesHosted()) return true;
+    if (customSdkProviderForTest && rawEnv !== 'disabled') return true;
+    return true;
+  }
+  return isCrazyGamesHosted();
 }
 
 async function waitForCrazyGamesSdk(timeoutMs: number): Promise<CrazyGamesRawSDK | undefined> {

@@ -1539,6 +1539,131 @@ export async function syncLiveMemberProgress(params: {
   }
 }
 
+/**
+ * Creates (as host) or joins (as guest) a deterministic Firestore `squadMatches/{matchId}`
+ * document for a private room-code duel or direct friend invite so both players sync live
+ * elimination/crash events and the surviving player always receives the Victory screen.
+ */
+export async function ensureAndJoinInviteDuelRoom(params: {
+  matchId: string;
+  isHost: boolean;
+  difficulty: DifficultyId;
+  team: SquadTeamId;
+  playerName: string;
+  avatarId: AvatarStyle;
+  photoUrl: string;
+  avatarSource?: AvatarSource;
+  equippedAvatarId?: string;
+  equippedAvatarFrameId?: string;
+  bestDistance: number;
+}): Promise<boolean> {
+  const user = auth.currentUser;
+  if (!user || !user.emailVerified) return false;
+  const cleanMatchId = params.matchId.trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 120);
+  if (!cleanMatchId) return false;
+
+  const roomRef = doc(db, 'squadMatches', cleanMatchId);
+  const memberRef = doc(db, 'squadMatches', cleanMatchId, 'members', user.uid);
+  const cleanName = sanitizePlayerName(params.playerName);
+  const cleanPhoto = sanitizePhotoUrl(params.photoUrl || user.photoURL);
+  const resolvedSource: AvatarSource =
+    params.avatarSource === 'google' && cleanPhoto ? 'google' : 'preset';
+  const cleanEquippedAvatar = sanitizeCatalogField(params.equippedAvatarId);
+  const cleanEquippedFrame = sanitizeCatalogField(params.equippedAvatarFrameId);
+  const validDifficulty: DifficultyId =
+    params.difficulty === 'chill' ||
+    params.difficulty === 'classic' ||
+    params.difficulty === 'turbo' ||
+    params.difficulty === 'extreme' ||
+    params.difficulty === 'apex'
+      ? params.difficulty
+      : 'classic';
+  const memberTitle = getRunnerRankTitle(0, params.bestDistance).slice(0, 32);
+
+  try {
+    if (params.isHost) {
+      const existingSnap = await getDoc(roomRef);
+      if (!existingSnap.exists()) {
+        await setDoc(roomRef, {
+          matchId: cleanMatchId,
+          status: 'waiting',
+          hostUid: user.uid,
+          difficulty: validDifficulty,
+          winningTeam: '',
+          alphaAliveCount: 1,
+          bravoAliveCount: 1,
+          playerCount: 1,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } else {
+      // Guest waits briefly for host's room doc so Firestore create-member rule passes
+      let roomExists = false;
+      for (let attempt = 0; attempt < 10; attempt++) {
+        const snap = await getDoc(roomRef);
+        if (snap.exists()) {
+          if (snap.data()?.status === 'finished') return false;
+          roomExists = true;
+          break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      }
+      if (!roomExists) return false;
+    }
+
+    const memberSnap = await getDoc(memberRef);
+    if (!memberSnap.exists()) {
+      await setDoc(memberRef, {
+        memberId: user.uid,
+        matchId: cleanMatchId,
+        uid: user.uid,
+        team: params.team,
+        slot: 1,
+        playerName: cleanName,
+        title: memberTitle,
+        avatarId: params.avatarId,
+        photoUrl: resolvedSource === 'google' ? cleanPhoto : '',
+        avatarSource: resolvedSource,
+        equippedAvatarId: cleanEquippedAvatar,
+        equippedAvatarFrameId: cleanEquippedFrame,
+        distance: 0,
+        alive: true,
+        ready: true,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(memberRef, {
+        team: params.team,
+        slot: 1,
+        playerName: cleanName,
+        title: memberTitle,
+        avatarId: params.avatarId,
+        photoUrl: resolvedSource === 'google' ? cleanPhoto : '',
+        avatarSource: resolvedSource,
+        equippedAvatarId: cleanEquippedAvatar,
+        equippedAvatarFrameId: cleanEquippedFrame,
+        alive: true,
+        ready: true,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    if (!params.isHost) {
+      await updateDoc(roomRef, {
+        status: 'active',
+        alphaAliveCount: 1,
+        bravoAliveCount: 1,
+        playerCount: 2,
+        updatedAt: serverTimestamp(),
+      }).catch(() => {});
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function finalizeSquadMatchInFirestore(params: {
   matchId: string | null;
   winningTeam: SquadTeamId;

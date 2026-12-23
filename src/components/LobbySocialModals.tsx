@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { lookupPlayerByPlayerId } from '../firebase/squadMatchService';
 import type { DailyLeaderboardRow, LobbyChatMessage } from '../game/community';
+import { isInsideCrazyGames } from '../game/crazyAuth';
 import { formatChatTimestamp } from '../game/community';
 import {
   DEFAULT_GAME_INVITE_MESSAGE,
@@ -308,7 +309,9 @@ export function FriendsListModal({
     if (!isSignedInReal) {
       setFeedback({
         kind: 'err',
-        text: 'Sign in with Google first to search and add real friends by Player ID.',
+        text: isInsideCrazyGames()
+          ? 'Sign in with your CrazyGames account to search and add friends by Player ID.'
+          : 'Sign in with Google first to search and add real friends by Player ID.',
       });
       return;
     }
@@ -417,7 +420,11 @@ export function FriendsListModal({
               data-testid="friends-my-player-id"
               className="text-xs sm:text-sm font-black tracking-[0.14em] text-white tabular-nums truncate"
             >
-              {isSignedInReal ? myPlayerId : 'Sign in with Google to get your ID'}
+              {isSignedInReal
+                ? myPlayerId
+                : isInsideCrazyGames()
+                  ? 'CrazyGames Profile · Guest Mode'
+                  : 'Sign in with Google to get your ID'}
             </span>
           </div>
           {isSignedInReal && (
@@ -552,94 +559,101 @@ export function FriendsListModal({
                         : 'bg-[#0a1a33] border-cyan-400/25'
                     }`}
                   >
-                    <div className="flex items-center gap-2.5 px-3 py-2">
-                      <div className="relative shrink-0">
-                        <PlayerAvatarSvg
-                          className="w-11 h-11 rounded-lg shrink-0"
-                          avatarStyle={live?.avatarId || friend.avatarId}
-                          avatarId={resolvedAvatarId}
-                          frameId={resolvedFrameId}
-                          photoUrl={resolvedPhotoUrl}
-                        />
-                        {isOnline && (
-                          <span
-                            data-testid="friend-online-dot"
-                            aria-hidden="true"
-                            className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-[#081326] ${
-                              isInMatch ? 'bg-amber-400' : 'bg-emerald-400'
-                            }`}
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-2.5 px-3 py-2.5">
+                      <div className="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
+                        <div className="relative shrink-0">
+                          <PlayerAvatarSvg
+                            className="w-11 h-11 rounded-lg shrink-0"
+                            avatarStyle={live?.avatarId || friend.avatarId}
+                            avatarId={resolvedAvatarId}
+                            frameId={resolvedFrameId}
+                            photoUrl={resolvedPhotoUrl}
                           />
-                        )}
-                      </div>
-                      <div className="min-w-0 flex-1 leading-tight">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <p className="text-xs sm:text-sm font-black uppercase tracking-wide text-white truncate">
-                            {friend.friendName}
-                          </p>
                           {isOnline && (
                             <span
-                              data-testid="friend-online-badge"
-                              className={`px-1.5 py-0.5 rounded text-[8px] font-black uppercase tracking-[0.12em] shrink-0 ${
-                                isInMatch
-                                  ? 'bg-amber-400/20 text-amber-200 border border-amber-300/50'
-                                  : 'bg-emerald-400/20 text-emerald-200 border border-emerald-300/55'
+                              data-testid="friend-online-dot"
+                              aria-hidden="true"
+                              className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-[#081326] ${
+                                isInMatch ? 'bg-amber-400' : 'bg-emerald-400'
                               }`}
-                            >
-                              {isInMatch ? 'In Match' : 'Online'}
-                            </span>
+                            />
                           )}
                         </div>
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-cyan-200/80 tabular-nums mt-0.5">
-                          LVL {friend.level}
-                          {friend.playerId ? ` · ${friend.playerId}` : ''}
-                        </p>
+                        <div className="min-w-0 flex-1 leading-tight">
+                          <p
+                            data-testid="friend-list-name"
+                            className="text-xs sm:text-sm font-black uppercase tracking-wide text-white break-words whitespace-normal leading-snug"
+                          >
+                            {friend.friendName}
+                          </p>
+                          <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                            <p className="text-[10px] font-bold uppercase tracking-wider text-cyan-200/80 tabular-nums whitespace-nowrap">
+                              LVL {friend.level}
+                              {friend.playerId ? ` · ${friend.playerId}` : ''}
+                            </p>
+                            {isOnline && (
+                              <span
+                                data-testid="friend-online-badge"
+                                className={`px-1.5 py-0.5 rounded text-[8px] font-black uppercase tracking-[0.12em] shrink-0 whitespace-nowrap ${
+                                  isInMatch
+                                    ? 'bg-amber-400/20 text-amber-200 border border-amber-300/50'
+                                    : 'bg-emerald-400/20 text-emerald-200 border border-emerald-300/55'
+                                }`}
+                              >
+                                {isInMatch ? 'In Match' : 'Online'}
+                              </span>
+                            )}
+                          </div>
+                        </div>
                       </div>
-                      {hasPendingInviteToThis && outgoingInvite && onCancelDirectInvite ? (
-                        <button
-                          type="button"
-                          data-testid="friend-cancel-invite-btn"
-                          onClick={() => onCancelDirectInvite(outgoingInvite.inviteId)}
-                          className="px-2.5 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/60 text-rose-100 text-[10px] font-black uppercase tracking-wider whitespace-nowrap cursor-pointer shrink-0"
-                        >
-                          Cancel Invite
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          data-testid="friend-challenge-btn"
-                          disabled={!canInvite}
-                          title={
-                            isOnline
-                              ? 'Send a direct 1v1 match invite card'
-                              : 'Friend must be online to invite'
-                          }
-                          onClick={() => {
-                            if (!canInvite) return;
-                            if (isComposing) {
-                              setComposingUid(null);
-                            } else {
-                              setComposingUid(friend.friendUid);
-                              setInviteMessage(DEFAULT_GAME_INVITE_MESSAGE);
+                      <div className="flex items-center justify-end gap-2 shrink-0 pt-0.5 sm:pt-0">
+                        {hasPendingInviteToThis && outgoingInvite && onCancelDirectInvite ? (
+                          <button
+                            type="button"
+                            data-testid="friend-cancel-invite-btn"
+                            onClick={() => onCancelDirectInvite(outgoingInvite.inviteId)}
+                            className="px-2.5 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/60 text-rose-100 text-[10px] font-black uppercase tracking-wider whitespace-nowrap cursor-pointer shrink-0"
+                          >
+                            Cancel Invite
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            data-testid="friend-challenge-btn"
+                            disabled={!canInvite}
+                            title={
+                              isOnline
+                                ? 'Send a direct 1v1 match invite card'
+                                : 'Friend must be online to invite'
                             }
-                          }}
-                          className={`px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-transform ${
-                            canInvite
-                              ? 'bg-gradient-to-r from-cyan-400 to-amber-300 hover:from-cyan-300 hover:to-amber-200 text-slate-950 cursor-pointer active:scale-95'
-                              : 'bg-slate-800/70 border border-slate-600/40 text-slate-400 opacity-50 cursor-not-allowed'
-                          }`}
+                            onClick={() => {
+                              if (!canInvite) return;
+                              if (isComposing) {
+                                setComposingUid(null);
+                              } else {
+                                setComposingUid(friend.friendUid);
+                                setInviteMessage(DEFAULT_GAME_INVITE_MESSAGE);
+                              }
+                            }}
+                            className={`px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-transform ${
+                              canInvite
+                                ? 'bg-gradient-to-r from-cyan-400 to-amber-300 hover:from-cyan-300 hover:to-amber-200 text-slate-950 cursor-pointer active:scale-95'
+                                : 'bg-slate-800/70 border border-slate-600/40 text-slate-400 opacity-50 cursor-not-allowed'
+                            }`}
+                          >
+                            <Swords className="w-3.5 h-3.5 shrink-0" />
+                            <span>Invite to Play</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          aria-label={`Remove ${friend.friendName}`}
+                          onClick={() => onRemoveFriend(friend.friendUid)}
+                          className="w-8 h-8 rounded-lg bg-white/5 hover:bg-rose-500/25 border border-white/15 hover:border-rose-400/60 text-slate-400 hover:text-rose-200 flex items-center justify-center cursor-pointer shrink-0"
                         >
-                          <Swords className="w-3.5 h-3.5 shrink-0" />
-                          <span>Invite to Play</span>
+                          <Trash2 className="w-3.5 h-3.5" />
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        aria-label={`Remove ${friend.friendName}`}
-                        onClick={() => onRemoveFriend(friend.friendUid)}
-                        className="w-8 h-8 rounded-lg bg-white/5 hover:bg-rose-500/25 border border-white/15 hover:border-rose-400/60 text-slate-400 hover:text-rose-200 flex items-center justify-center cursor-pointer shrink-0"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      </div>
                     </div>
 
                     {isComposing && isOnline && (

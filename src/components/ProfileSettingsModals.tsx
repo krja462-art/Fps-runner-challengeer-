@@ -53,6 +53,8 @@ export type ProfileTab = 'stats' | 'history' | 'achievements';
 interface ProfileModalProps {
   save: PersistentSaveData;
   authUser: User | null;
+  cgUser?: { userId: string; username: string; profilePictureUrl: string } | null;
+  isCrazyGames?: boolean;
   initialTab?: ProfileTab;
   onUpdateProfile: (
     playerName: string,
@@ -61,6 +63,7 @@ interface ProfileModalProps {
   ) => void;
   onOpenSettings: () => void;
   onSignIn: () => void;
+  onSignInCrazyGames?: () => void;
   onSignOut: () => void;
   onReturnToLogin?: () => void;
   onClose: () => void;
@@ -115,10 +118,13 @@ const RARITY_STYLES: Record<
 export function ProfileModal({
   save,
   authUser,
+  cgUser = null,
+  isCrazyGames = false,
   initialTab = 'stats',
   onUpdateProfile,
   onOpenSettings,
   onSignIn,
+  onSignInCrazyGames,
   onSignOut,
   onReturnToLogin,
   onClose,
@@ -502,8 +508,18 @@ export function ProfileModal({
                   >
                     Save Profile
                   </button>
-                  {!authUser ? (
-                    !isCrazyGamesHosted() && (
+                  {!authUser && !cgUser ? (
+                    isCrazyGames || isCrazyGamesHosted() ? (
+                      onSignInCrazyGames && (
+                        <button
+                          type="button"
+                          onClick={onSignInCrazyGames}
+                          className="px-3 py-2 rounded-xl bg-[#6c47ff] hover:bg-[#7c5cff] text-white font-black text-xs uppercase flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <span>CrazyGames</span>
+                        </button>
+                      )
+                    ) : (
                       <button
                         type="button"
                         onClick={onSignIn}
@@ -513,6 +529,10 @@ export function ProfileModal({
                         <span>Google</span>
                       </button>
                     )
+                  ) : cgUser ? (
+                    <span className="px-2.5 py-2 rounded-xl bg-violet-500/20 border border-violet-300/60 text-violet-200 font-black text-[10px] uppercase">
+                      CG Connected
+                    </span>
                   ) : (
                     <button
                       type="button"

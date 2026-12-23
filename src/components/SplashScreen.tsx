@@ -17,6 +17,7 @@ import {
 import type { RunnerStatsProfile } from '../firebase/squadMatchService';
 import { soundEngine } from '../game/audio';
 import { isCrazyGamesHosted } from '../game/crazyGamesService';
+import type { CrazyGamesUser } from '../game/crazyAuth';
 import { MAX_PLAYER_NAME_LENGTH, sanitizePhotoUrl } from '../game/economy';
 import type { AvatarSource, AvatarStyle, PersistentSaveData } from '../game/types';
 import { AVATAR_PORTRAITS, GoogleMarkSvg, PlayerAvatarSvg } from './GameIcons';
@@ -24,10 +25,13 @@ import { AVATAR_PORTRAITS, GoogleMarkSvg, PlayerAvatarSvg } from './GameIcons';
 interface SplashScreenProps {
   save: PersistentSaveData;
   authUser: User | null;
+  cgUser?: CrazyGamesUser | null;
+  isCrazyGames?: boolean;
   runnerProfile: RunnerStatsProfile | null;
   signingIn: boolean;
   authError: string | null;
   onContinueWithGoogle: () => void;
+  onSignInCrazyGames?: () => void;
   onContinueAsGuest: () => void;
   onEnterLobby: () => void;
   onSwitchToGuest: () => void;
@@ -78,10 +82,13 @@ const LOGIN_COPY = {
 export function SplashScreen({
   save,
   authUser,
+  cgUser = null,
+  isCrazyGames = false,
   runnerProfile,
   signingIn,
   authError,
   onContinueWithGoogle,
+  onSignInCrazyGames,
   onContinueAsGuest,
   onEnterLobby,
   onSwitchToGuest,
@@ -98,8 +105,13 @@ export function SplashScreen({
   const [heroFailed, setHeroFailed] = useState(false);
 
   const googlePhotoUrl = sanitizePhotoUrl(save.photoUrl || authUser?.photoURL);
-  const displayAvatarPhoto = save.avatarSource === 'google' ? googlePhotoUrl : '';
-  const hideExternalLogin = isCrazyGamesHosted();
+  const displayAvatarPhoto = cgUser?.profilePictureUrl
+    ? cgUser.profilePictureUrl
+    : save.avatarSource === 'google'
+      ? googlePhotoUrl
+      : '';
+  const hideExternalLogin = isCrazyGames || isCrazyGamesHosted();
+  const isSignedInAny = Boolean(authUser || cgUser);
 
   const t = LOGIN_COPY[lang];
   const winsCount = Math.max(save.matchesWon, runnerProfile?.matchesWon ?? 0);
@@ -265,7 +277,7 @@ export function SplashScreen({
 
       {/* Bottom Sign-In Dock Matching Reference Layout (Zero Gemini Watermark) */}
       <footer className="relative z-10 w-full max-w-[460px] mx-auto px-4 pb-4 sm:pb-6 flex flex-col items-center gap-3 text-center">
-        {authUser ? (
+        {isSignedInAny ? (
           <>
             <div className="w-full rounded-xl bg-[#0e1320]/92 border border-cyan-400/45 px-3.5 py-2.5 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0 text-left">
@@ -278,10 +290,10 @@ export function SplashScreen({
                 />
                 <div className="min-w-0">
                   <div className="text-xs sm:text-sm font-black uppercase tracking-wide text-white truncate">
-                    {save.playerName}
+                    {cgUser?.username || save.playerName}
                   </div>
                   <div className="text-[11px] text-cyan-300 truncate">
-                    {authUser.email ?? 'Google Connected'}
+                    {cgUser ? 'CrazyGames Account' : authUser?.email ?? 'Google Connected'}
                     {matchesCount > 0 ? ` · ${winsCount}W/${matchesCount}M` : ''}
                   </div>
                 </div>
@@ -358,9 +370,29 @@ export function SplashScreen({
               </button>
             </div>
 
-            {/* Secondary Row: Optional Google Sign-In (hidden inside CrazyGames) & More Options */}
+            {/* Secondary Row: CrazyGames Sign-In inside CrazyGames, Google Sign-In outside CrazyGames, & More Options */}
             <div className="flex items-center justify-center gap-2.5 w-full">
-              {!hideExternalLogin && (
+              {hideExternalLogin ? (
+                onSignInCrazyGames && (
+                  <button
+                    type="button"
+                    data-testid="splash-crazygames-btn"
+                    disabled={signingIn}
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      onSignInCrazyGames();
+                    }}
+                    className="flex-1 min-h-[42px] px-3.5 py-2 rounded-lg bg-[#6c47ff]/90 hover:bg-[#7c5cff] active:scale-[0.98] disabled:opacity-60 border border-violet-300/60 text-[11px] sm:text-xs font-extrabold uppercase tracking-wider text-white shadow-[0_4px_14px_rgba(0,0,0,0.6)] flex items-center justify-center gap-2 transition-all cursor-pointer whitespace-nowrap"
+                  >
+                    {signingIn ? (
+                      <Loader2 className="w-4 h-4 text-white animate-spin shrink-0" />
+                    ) : (
+                      <ShieldCheck className="w-4 h-4 shrink-0" />
+                    )}
+                    <span>{signingIn ? 'CONNECTING...' : 'SIGN IN WITH CRAZYGAMES'}</span>
+                  </button>
+                )
+              ) : (
                 <button
                   type="button"
                   data-testid="splash-google-btn"
@@ -388,7 +420,7 @@ export function SplashScreen({
                   e.currentTarget.blur();
                   setModal('more');
                 }}
-                className={`${hideExternalLogin ? 'w-full' : 'shrink-0'} min-h-[42px] px-3.5 py-2 rounded-lg bg-[#161b26]/92 hover:bg-[#1f2636] active:scale-[0.98] disabled:opacity-60 border border-slate-400/40 hover:border-cyan-300/75 text-[11px] sm:text-xs font-extrabold uppercase tracking-wider text-slate-100 shadow-[0_4px_14px_rgba(0,0,0,0.6)] transition-all cursor-pointer whitespace-nowrap`}
+                className={`${hideExternalLogin && !onSignInCrazyGames ? 'w-full' : 'shrink-0'} min-h-[42px] px-3.5 py-2 rounded-lg bg-[#161b26]/92 hover:bg-[#1f2636] active:scale-[0.98] disabled:opacity-60 border border-slate-400/40 hover:border-cyan-300/75 text-[11px] sm:text-xs font-extrabold uppercase tracking-wider text-slate-100 shadow-[0_4px_14px_rgba(0,0,0,0.6)] transition-all cursor-pointer whitespace-nowrap`}
               >
                 {t.moreBtn}
               </button>

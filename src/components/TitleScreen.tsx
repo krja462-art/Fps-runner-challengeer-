@@ -23,6 +23,7 @@ import {
 import { getAvatarFrameConfig, getAvatarItemConfig } from '../game/avatarCatalog';
 import { computeLevelProgress } from '../game/squadMatch';
 import { createCrazyGamesInviteLink } from '../game/crazyGamesService';
+import type { CrazyGamesUser } from '../game/crazyAuth';
 import type { DailyLeaderboardRow, LobbyChatMessage } from '../game/community';
 import {
   canClaimDailyAdReward,
@@ -61,6 +62,8 @@ import lobbyMetroBackdropImg from '../assets/images/lobby_metro_backdrop_1796398
 interface TitleScreenProps {
   save: PersistentSaveData;
   authUser: User | null;
+  cgUser?: CrazyGamesUser | null;
+  isCrazyGames?: boolean;
   cloudSynced?: boolean;
   chatMessages: LobbyChatMessage[];
   chatError: string | null;
@@ -77,6 +80,7 @@ interface TitleScreenProps {
   outgoingInvite?: GameInviteRecord | null;
   notifications?: LobbyNotificationItem[];
   onSignIn: () => void;
+  onSignInCrazyGames?: () => void;
   onSignOut: () => void;
   onReturnToLogin?: () => void;
   onStart: () => void;
@@ -112,6 +116,8 @@ type ActivePanel = 'profile' | 'settings' | 'leaderboard' | 'chat' | 'friends' |
 export function TitleScreen({
   save,
   authUser,
+  cgUser = null,
+  isCrazyGames = false,
   cloudSynced = false,
   chatMessages,
   chatError,
@@ -128,6 +134,7 @@ export function TitleScreen({
   outgoingInvite = null,
   notifications = [],
   onSignIn,
+  onSignInCrazyGames,
   onSignOut,
   onReturnToLogin,
   onStart,
@@ -164,7 +171,12 @@ export function TitleScreen({
   const [copiedLobbyLink, setCopiedLobbyLink] = useState(false);
 
   const googlePhotoUrl = sanitizePhotoUrl(save.photoUrl || authUser?.photoURL);
-  const displayAvatarPhoto = save.avatarSource === 'google' ? googlePhotoUrl : '';
+  const displayAvatarPhoto = cgUser?.profilePictureUrl
+    ? cgUser.profilePictureUrl
+    : save.avatarSource === 'google'
+      ? googlePhotoUrl
+      : '';
+  const displayProfileName = cgUser?.username || save.playerName;
   const equippedAvatar = getAvatarItemConfig(save.equippedAvatarId);
   const equippedFrame = getAvatarFrameConfig(save.equippedAvatarFrameId);
   const heroAvatarImageUrl = displayAvatarPhoto || equippedAvatar.imageUrl;
@@ -284,8 +296,17 @@ export function TitleScreen({
                     data-testid="player-nickname"
                     className="text-sm sm:text-[15px] font-black tracking-wide uppercase text-white [text-shadow:0_1px_4px_rgba(0,0,0,0.9)] truncate min-w-0"
                   >
-                    {save.playerName}
+                    {displayProfileName}
                   </span>
+                  {cgUser && (
+                    <span
+                      data-testid="lobby-cg-badge"
+                      title="Signed in with CrazyGames"
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-violet-500/25 border border-violet-300/60 text-[8px] font-black uppercase tracking-wider text-violet-200 shrink-0 whitespace-nowrap"
+                    >
+                      CG
+                    </span>
+                  )}
                   {cloudSynced && (
                     <span
                       data-testid="lobby-cloud-sync-badge"
@@ -837,10 +858,13 @@ export function TitleScreen({
         <ProfileModal
           save={save}
           authUser={authUser}
+          cgUser={cgUser}
+          isCrazyGames={isCrazyGames}
           initialTab={profileInitialTab}
           onUpdateProfile={onUpdateProfile}
           onOpenSettings={() => setActivePanel('settings')}
           onSignIn={onSignIn}
+          onSignInCrazyGames={onSignInCrazyGames}
           onSignOut={onSignOut}
           onReturnToLogin={onReturnToLogin}
           onClose={() => {

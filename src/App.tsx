@@ -27,6 +27,7 @@ import {
   clearAuthRedirectPending,
   completeGoogleRedirectSignIn,
   createDuelInviteRoom,
+  ensureAndJoinInviteDuelRoom,
   ensureRunnerProfile,
   expireDirectGameInvite,
   expireDuelInviteRoom,
@@ -85,6 +86,19 @@ import {
   maybeShowCrazyGamesMidgameAd,
   setCrazyGamesLifecycleHooks,
 } from './game/crazyGamesService';
+import {
+  initCrazyGamesAuth,
+  isInsideCrazyGames,
+  showCrazyGamesAuthPrompt,
+  type CrazyGamesUser,
+} from './game/crazyAuth';
+import {
+  flushPendingSave,
+  loadPlayerSave,
+  savePlayerSaveImmediate,
+  scheduleThrottledCoinSave,
+  type SaveIdentity,
+} from './game/saveManager';
 import {
   isFullscreenActive,
   isFullscreenSupported,
@@ -303,8 +317,12 @@ export default function App() {
   const runStartTotalDistanceRef = useRef(save.totalDistance);
   const levelUpTimerRef = useRef<number | null>(null);
 
-  // Firebase Auth & Runner Stats Profile
+  // Firebase Auth, CrazyGames User Auth & Runner Stats Profile
   const [authUser, setAuthUser] = useState<User | null>(() => auth.currentUser);
+  const [cgUser, setCgUser] = useState<CrazyGamesUser | null>(null);
+  const cgUserRef = useRef<CrazyGamesUser | null>(null);
+  cgUserRef.current = cgUser;
+  const [insideCrazyGames, setInsideCrazyGames] = useState<boolean>(() => isInsideCrazyGames());
   const [runnerProfile, setRunnerProfile] = useState<RunnerStatsProfile | null>(null);
   const [signingIn, setSigningIn] = useState(false);
   const [splashAuthError, setSplashAuthError] = useState<string | null>(null);
@@ -451,7 +469,18 @@ export default function App() {
     }, 1100);
   }, []);
 
-  const updateSave = useCallback((next: PersistentSaveData) => {
+  const getCurrentSaveIdentity = useCallback((): SaveIdentity => {
+    if (cgUserRef.current?.userId) {
+      return { provider: 'crazygames', userId: cgUserRef.current.userId };
+    }
+    const fbUser = auth.currentUser;
+    if (fbUser?.uid && fbUser.emailVerified && !isInsideCrazyGames()) {
+      return { provider: 'google', userId: fbUser.uid };
+    }
+    return { provider: 'guest' };
+  }, []);
+
+  const updateSave = useCallback((next: PersistentSaveData, options?: { throttle?: boolean }) => {
     const autoLevel = getRunnerLevelFromSave(next);
     const normalized: PersistentSaveData = {
       ...next,
@@ -462,12 +491,18 @@ export default function App() {
     saveRef.current = normalized;
     setGlobalHapticIntensity(normalized.hapticIntensity ?? 'medium');
     setSave(normalized);
+    const identity = getCurrentSaveIdentity();
+    if (options?.throttle) {
+      scheduleThrottledCoinSave(identity, normalized);
+    } else {
+      savePlayerSaveImmediate(identity, normalized);
+    }
     persistSaveData(normalized);
     engineRef.current?.updateSaveData(normalized);
     if (gameStateRef.current !== 'playing') {
       scheduleCloudSave(normalized);
     }
-  }, [scheduleCloudSave]);
+  }, [getCurrentSaveIdentity, scheduleCloudSave]);
 
   const hydrateCloudSaveForUser = useCallback(
     (user: User) => {
@@ -1067,6 +1102,79 @@ export default function App() {
       squadMatchRef.current = duelRoster;
       setSquadMatch(duelRoster);
 
+      const isVerifiedRealDuel =
+        Boolean(auth.currentUser?.emailVerified) &&
+        Boolean(room.guestUid) &&
+        room.guestUid !== 'local_challenger';
+      const duelMatchId = duelRoster.matchId;
+
+      if (isVerifiedRealDuel && duelMatchId) {
+        activeRoomIdRef.current = duelMatchId;
+        setActiveRoomId(duelMatchId);
+        const isHost = selfUid === room.hostUid;
+        const localPhoto =
+          s.avatarSource === 'google'
+            ? sanitizePhotoUrl(s.photoUrl || auth.currentUser?.photoURL)
+            : '';
+        void ensureAndJoinInviteDuelRoom({
+          matchId: duelMatchId,
+          isHost,
+          difficulty: resolveEffectiveDifficulty(s).id,
+          team: isHost ? 'alpha' : 'bravo',
+          playerName: s.playerName,
+          avatarId: s.avatarStyle,
+          photoUrl: localPhoto,
+          avatarSource: s.avatarSource,
+          equippedAvatarId: s.equippedAvatarId,
+          equippedAvatarFrameId: s.equippedAvatarFrameId,
+          bestDistance: s.bestDistance,
+        });
+
+        const unsubDuel = subscribeSquadRoom(
+          duelMatchId,
+          (liveRoom) => {
+            if (
+              liveRoom &&
+              liveRoom.status === 'finished' &&
+              (liveRoom.winningTeam === 'alpha' || liveRoom.winningTeam === 'bravo') &&
+              gameStateRef.current === 'playing' &&
+              !matchFinalizedRef.current
+            ) {
+              finalizeCompletedMatch({
+                ...squadMatchRef.current,
+                winningTeam: liveRoom.winningTeam,
+              });
+            }
+          },
+          (members) => {
+            setRemoteMembers(members);
+            remoteMembersRef.current = members;
+            if (
+              gameStateRef.current === 'playing' &&
+              !matchFinalizedRef.current &&
+              duelCountdownRef.current === null
+            ) {
+              const dist = localEliminatedRef.current
+                ? (localFinalStatsRef.current?.distance ?? hudRef.current.distance)
+                : hudRef.current.distance;
+              const nextMatch = stepSquadMatch(
+                squadMatchRef.current,
+                0.05,
+                dist,
+                !localEliminatedRef.current,
+                members,
+              );
+              squadMatchRef.current = nextMatch;
+              setSquadMatch(nextMatch);
+              if (nextMatch.winningTeam !== null) {
+                finalizeCompletedMatch(nextMatch);
+              }
+            }
+          },
+        );
+        roomUnsubRef.current = unsubDuel;
+      }
+
       engineRef.current?.setArenaBillboardSubtitle(
         options?.skipMarkStarted ? '1V1 FRIEND DUEL' : `1V1 DUEL · ROOM ${room.roomCode}`,
       );
@@ -1124,7 +1232,7 @@ export default function App() {
 
       countdownTimersRef.current = [t2, t1, tGo, tClear];
     },
-    [cleanupRoomListener, clearDuelCountdownTimers],
+    [cleanupRoomListener, clearDuelCountdownTimers, finalizeCompletedMatch],
   );
 
   // Host real-time listener: auto-transition into 1v1 Gameplay + 3-2-1 countdown the moment a rival joins!
@@ -1326,6 +1434,17 @@ export default function App() {
                   gameStateRef.current === 'matchmaking'
                 ) {
                   launchSquadMatchInternal(true);
+                } else if (
+                  room &&
+                  room.status === 'finished' &&
+                  (room.winningTeam === 'alpha' || room.winningTeam === 'bravo') &&
+                  gameStateRef.current === 'playing' &&
+                  !matchFinalizedRef.current
+                ) {
+                  finalizeCompletedMatch({
+                    ...squadMatchRef.current,
+                    winningTeam: room.winningTeam,
+                  });
                 }
               },
               (members) => {
@@ -1354,6 +1473,26 @@ export default function App() {
                   });
                   squadMatchRef.current = syncedRoster;
                   setSquadMatch(syncedRoster);
+                } else if (
+                  gameStateRef.current === 'playing' &&
+                  !matchFinalizedRef.current &&
+                  duelCountdownRef.current === null
+                ) {
+                  const dist = localEliminatedRef.current
+                    ? (localFinalStatsRef.current?.distance ?? hudRef.current.distance)
+                    : hudRef.current.distance;
+                  const nextMatch = stepSquadMatch(
+                    squadMatchRef.current,
+                    0.05,
+                    dist,
+                    !localEliminatedRef.current,
+                    members,
+                  );
+                  squadMatchRef.current = nextMatch;
+                  setSquadMatch(nextMatch);
+                  if (nextMatch.winningTeam !== null) {
+                    finalizeCompletedMatch(nextMatch);
+                  }
                 }
               },
             );
@@ -1369,7 +1508,7 @@ export default function App() {
     } else {
       setConnectingRoom(false);
     }
-  }, [cleanupRoomListener, launchSquadMatchInternal]);
+  }, [cleanupRoomListener, finalizeCompletedMatch, launchSquadMatchInternal]);
 
   const handlePlayAgain = useCallback(() => {
     if (isSoloAiMatch(squadMatchRef.current)) {
@@ -1466,6 +1605,17 @@ export default function App() {
           (room) => {
             if (room && room.status === 'active' && gameStateRef.current === 'matchmaking') {
               launchSquadMatchInternal(true);
+            } else if (
+              room &&
+              room.status === 'finished' &&
+              (room.winningTeam === 'alpha' || room.winningTeam === 'bravo') &&
+              gameStateRef.current === 'playing' &&
+              !matchFinalizedRef.current
+            ) {
+              finalizeCompletedMatch({
+                ...squadMatchRef.current,
+                winningTeam: room.winningTeam,
+              });
             }
           },
           (members) => {
@@ -1494,6 +1644,26 @@ export default function App() {
               });
               squadMatchRef.current = syncedRoster;
               setSquadMatch(syncedRoster);
+            } else if (
+              gameStateRef.current === 'playing' &&
+              !matchFinalizedRef.current &&
+              duelCountdownRef.current === null
+            ) {
+              const dist = localEliminatedRef.current
+                ? (localFinalStatsRef.current?.distance ?? hudRef.current.distance)
+                : hudRef.current.distance;
+              const nextMatch = stepSquadMatch(
+                squadMatchRef.current,
+                0.05,
+                dist,
+                !localEliminatedRef.current,
+                members,
+              );
+              squadMatchRef.current = nextMatch;
+              setSquadMatch(nextMatch);
+              if (nextMatch.winningTeam !== null) {
+                finalizeCompletedMatch(nextMatch);
+              }
             }
           },
         );
@@ -1504,7 +1674,7 @@ export default function App() {
         setConnectingRoom(false);
       }
     },
-    [cleanupRoomListener, launchSquadMatchInternal],
+    [cleanupRoomListener, finalizeCompletedMatch, launchSquadMatchInternal],
   );
 
   const handleCancelMatchmaking = useCallback(() => {
@@ -2025,10 +2195,12 @@ export default function App() {
     }
   }, []);
 
-  const buildSyntheticDuelRoomFromInvite = useCallback((invite: GameInviteRecord): InviteRoomRecord => {
+  const buildSyntheticDuelRoomFromInvite = useCallback((invite: GameInviteRecord, matchIdOverride?: string): InviteRoomRecord => {
     const code = invite.inviteId.replace(/[^a-zA-Z0-9]/g, '').slice(-6).toUpperCase().padEnd(6, 'X');
+    const sharedMatchId = (matchIdOverride || invite.matchId || `duel_${invite.inviteId}`).trim();
     return {
       roomCode: code,
+      matchId: sharedMatchId,
       hostUid: invite.fromUid,
       hostName: invite.fromName,
       hostAvatarId: invite.fromAvatarId,
@@ -2102,11 +2274,11 @@ export default function App() {
       if (gameInviteBusy) return;
       setGameInviteBusy(true);
       try {
-        await respondToDirectGameInvite({ inviteId: invite.inviteId, decision: 'accepted' });
+        const matchId = await respondToDirectGameInvite({ inviteId: invite.inviteId, decision: 'accepted' });
         setIncomingInvites((prev) =>
-          prev.map((i) => (i.inviteId === invite.inviteId ? { ...i, status: 'accepted' } : i)),
+          prev.map((i) => (i.inviteId === invite.inviteId ? { ...i, status: 'accepted', matchId } : i)),
         );
-        const duelRoom = buildSyntheticDuelRoomFromInvite(invite);
+        const duelRoom = buildSyntheticDuelRoomFromInvite(invite, matchId);
         launchSynchronizedInviteDuel(duelRoom, { skipMarkStarted: true });
       } catch (err) {
         setInviteFeedback(err instanceof Error ? err.message : 'Unable to accept invite.');
@@ -2545,6 +2717,60 @@ export default function App() {
     setGameState('loading');
   }, [updateSave]);
 
+  const applyCrazyGamesProfile = useCallback(
+    (user: CrazyGamesUser | null) => {
+      setCgUser(user);
+      cgUserRef.current = user;
+      const identity: SaveIdentity = user?.userId
+        ? { provider: 'crazygames', userId: user.userId }
+        : { provider: 'guest' };
+      const loaded = loadPlayerSave({
+        identity,
+        fallbackSave: saveRef.current,
+        useCrazyGamesData: true,
+        debug: Boolean(import.meta.env.DEV),
+      });
+      const nextSave: PersistentSaveData = user
+        ? {
+            ...loaded.save,
+            playerName: user.username || loaded.save.playerName,
+            photoUrl: user.profilePictureUrl || loaded.save.photoUrl,
+            avatarSource: user.profilePictureUrl ? 'google' : loaded.save.avatarSource,
+          }
+        : loaded.save;
+      saveRef.current = nextSave;
+      setSave(nextSave);
+      engineRef.current?.updateSaveData(nextSave);
+      if (user) {
+        savePlayerSaveImmediate(identity, nextSave, {
+          useCrazyGamesData: true,
+          migrated: loaded.state.migrated,
+          migratedGuestUpdatedAt: loaded.state.migratedGuestUpdatedAt,
+        });
+        setCloudSaveSynced(true);
+      }
+    },
+    [],
+  );
+
+  const handleSignInCrazyGames = useCallback(async () => {
+    setSigningIn(true);
+    setSplashAuthError(null);
+    try {
+      const user = await showCrazyGamesAuthPrompt();
+      if (user) {
+        applyCrazyGamesProfile(user);
+        if (gameStateRef.current === 'splash') {
+          setLoadingMode('startup');
+          gameStateRef.current = 'loading';
+          setGameState('loading');
+        }
+      }
+    } finally {
+      setSigningIn(false);
+    }
+  }, [applyCrazyGamesProfile]);
+
   // 320ms Squad Match Simulation & Remote Room Sync during active match (minimizes React main-thread overhead)
   useEffect(() => {
     if (gameState !== 'playing' || showMobileGuide) return;
@@ -2648,8 +2874,12 @@ export default function App() {
     };
     const handleVisibilityChange = () => {
       if (document.hidden) {
+        flushPendingSave();
         pauseOnBackground();
       }
+    };
+    const handleBeforeUnload = () => {
+      flushPendingSave();
     };
     const handleAndroidBack = (evt: Event) => {
       if (showExitConfirm) {
@@ -2695,10 +2925,12 @@ export default function App() {
 
     window.addEventListener('rgm:app-background', pauseOnBackground);
     document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('beforeunload', handleBeforeUnload);
     window.addEventListener('rgm:android-back', handleAndroidBack);
     return () => {
       window.removeEventListener('rgm:app-background', pauseOnBackground);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('beforeunload', handleBeforeUnload);
       window.removeEventListener('rgm:android-back', handleAndroidBack);
     };
   }, [
@@ -2886,14 +3118,46 @@ export default function App() {
     });
     let removeJoinRoomListener = () => {};
     void initializeCrazyGames().then((ready) => {
-      if (!ready) return;
-      // Hydrate guest progress from CrazyGames Data Module if richer than localStorage
-      const cgMerged = loadSaveDataFromCrazyGames(saveRef.current);
-      if (cgMerged) {
-        saveRef.current = cgMerged;
-        setSave(cgMerged);
-        engineRef.current?.updateSaveData(cgMerged);
+      const inCg = ready && isInsideCrazyGames();
+      setInsideCrazyGames(inCg);
+      if (!ready) {
+        // Fallback seamlessly to guest/legacy localStorage when outside CrazyGames or SDK blocked
+        const fallbackLoaded = loadPlayerSave({
+          identity: auth.currentUser?.emailVerified
+            ? { provider: 'google', userId: auth.currentUser.uid }
+            : { provider: 'guest' },
+          fallbackSave: saveRef.current,
+          useCrazyGamesData: false,
+          debug: Boolean(import.meta.env.DEV),
+        });
+        saveRef.current = fallbackLoaded.save;
+        setSave(fallbackLoaded.save);
+        engineRef.current?.updateSaveData(fallbackLoaded.save);
+        return;
       }
+      // Check CrazyGames user profile & sync namespaced CrazyGames Cloud Data save
+      void initCrazyGamesAuth({
+        debug: Boolean(import.meta.env.DEV),
+        onChange: (nextCgUser) => {
+          applyCrazyGamesProfile(nextCgUser);
+        },
+      }).then((initialCgUser) => {
+        if (initialCgUser) {
+          applyCrazyGamesProfile(initialCgUser);
+        } else {
+          // Hydrate guest progress from CrazyGames Data Module if richer than localStorage
+          const cgGuestLoaded = loadPlayerSave({
+            identity: { provider: 'guest' },
+            fallbackSave: saveRef.current,
+            useCrazyGamesData: true,
+            debug: Boolean(import.meta.env.DEV),
+          });
+          const cgMerged = loadSaveDataFromCrazyGames(cgGuestLoaded.save) ?? cgGuestLoaded.save;
+          saveRef.current = cgMerged;
+          setSave(cgMerged);
+          engineRef.current?.updateSaveData(cgMerged);
+        }
+      });
       if (typeof saveRef.current.musicVolume === 'number') {
         soundEngine.setMusicVolume(saveRef.current.musicVolume);
       }
@@ -3413,10 +3677,13 @@ export default function App() {
           revealImmediately={gameState === 'intro'}
           save={save}
           authUser={authUser}
+          cgUser={cgUser}
+          isCrazyGames={insideCrazyGames}
           runnerProfile={runnerProfile}
           signingIn={signingIn}
           authError={splashAuthError}
           onContinueWithGoogle={() => void handleSplashGoogle()}
+          onSignInCrazyGames={() => void handleSignInCrazyGames()}
           onContinueAsGuest={() => void handleSplashGuest()}
           onEnterLobby={handleEnterLoading}
           onSwitchToGuest={() => void handleSplashGuest()}
@@ -3450,7 +3717,9 @@ export default function App() {
         <TitleScreen
           save={save}
           authUser={authUser}
-          cloudSynced={Boolean(authUser?.emailVerified && cloudSaveSynced)}
+          cgUser={cgUser}
+          isCrazyGames={insideCrazyGames}
+          cloudSynced={Boolean((authUser?.emailVerified || cgUser) && cloudSaveSynced)}
           chatMessages={activeChatMessages}
           chatError={chatError}
           sendingChat={sendingChat}
@@ -3466,6 +3735,7 @@ export default function App() {
           outgoingInvite={activeOutgoingInvite}
           notifications={lobbyNotifications}
           onSignIn={() => void handleSignIn()}
+          onSignInCrazyGames={() => void handleSignInCrazyGames()}
           onSignOut={() => void handleSignOut()}
           onReturnToLogin={() => void handleReturnToLogin()}
           onStart={handleOpenMatchmaking}
@@ -3514,6 +3784,8 @@ export default function App() {
           save={save}
           roster={squadMatch}
           authUser={authUser}
+          cgUser={cgUser}
+          isCrazyGames={insideCrazyGames}
           connectingRoom={connectingRoom}
           difficulty={resolveEffectiveDifficulty(save).id}
           openRooms={openRooms}
@@ -3528,6 +3800,7 @@ export default function App() {
           onLaunchMatch={handleLaunchSquadMatch}
           onCancel={handleCancelMatchmaking}
           onSignIn={() => void handleSignIn()}
+          onSignInCrazyGames={() => void handleSignInCrazyGames()}
           onRefreshSearch={handleOpenMatchmaking}
           onJoinOpenRoom={(matchId) => void handleJoinOpenSquadRoom(matchId)}
           onCreatePrivateCode={() => void handleCreate1v1Invite('world')}
@@ -3544,9 +3817,11 @@ export default function App() {
           squadMatch={squadMatch}
           equippedTrail={save.equippedTrail}
           localPhotoUrl={
-            save.avatarSource === 'google'
-              ? sanitizePhotoUrl(save.photoUrl || authUser?.photoURL)
-              : ''
+            cgUser?.profilePictureUrl
+              ? cgUser.profilePictureUrl
+              : save.avatarSource === 'google'
+                ? sanitizePhotoUrl(save.photoUrl || authUser?.photoURL)
+                : ''
           }
           localAvatarId={save.equippedAvatarId}
           localFrameId={save.equippedAvatarFrameId}

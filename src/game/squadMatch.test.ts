@@ -466,5 +466,89 @@ test('computeMatchEndSummary reconciles realLocalDistance between stats and live
   assert.equal(summary.defeated?.uid, 'u_rival_dist');
 });
 
+test('friend invite 1v1 duel awards Victory to surviving host or guest when opponent loses', async () => {
+  const { buildDuelRosterFromInviteRoom } = await import('./inviteRooms');
+  const { createDefaultSaveData } = await import('./economy');
+  const defaults = createDefaultSaveData();
 
+  const room = {
+    roomCode: 'RGM777',
+    matchId: 'duel_inv_abc123',
+    status: 'ready' as const,
+    hostUid: 'uid_host',
+    hostName: 'HOST_PRO',
+    hostLevel: 5,
+    hostAvatarId: 'human' as const,
+    hostPhotoUrl: '',
+    guestUid: 'uid_guest',
+    guestName: 'GUEST_ACE',
+    guestLevel: 4,
+    guestAvatarId: 'robot' as const,
+    guestPhotoUrl: '',
+    createdAtMs: 1000,
+    updatedAtMs: 2000,
+  };
 
+  // Scenario 1: Host loses -> Guest must see Victory
+  let guestRoster = buildDuelRosterFromInviteRoom(room, 'uid_guest', defaults);
+  assert.equal(guestRoster.matchId, 'duel_inv_abc123');
+  assert.equal(guestRoster.userTeam, 'bravo');
+  guestRoster = stepSquadMatch(guestRoster, 0.32, 410, true, [
+    {
+      memberId: 'uid_host',
+      uid: 'uid_host',
+      team: 'alpha',
+      slot: 1,
+      playerName: 'HOST_PRO',
+      title: 'LVL 5 HOST',
+      avatarId: 'human',
+      distance: 290,
+      alive: false,
+      ready: true,
+    },
+  ]);
+  assert.equal(guestRoster.winningTeam, 'bravo');
+  const guestSummary = computeMatchEndSummary({
+    squadMatch: guestRoster,
+    distance: 410,
+    coinsEarned: 40,
+    localPlayerName: 'GUEST_ACE',
+    localAvatarStyle: 'robot',
+    localPhotoUrl: '',
+    localUid: 'uid_guest',
+  });
+  assert.equal(guestSummary.outcome, 'victory');
+  assert.equal(guestSummary.winner?.uid, 'uid_guest');
+  assert.equal(guestSummary.defeated?.uid, 'uid_host');
+
+  // Scenario 2: Guest loses -> Host must see Victory
+  let hostRoster = buildDuelRosterFromInviteRoom(room, 'uid_host', defaults);
+  assert.equal(hostRoster.userTeam, 'alpha');
+  hostRoster = stepSquadMatch(hostRoster, 0.32, 520, true, [
+    {
+      memberId: 'uid_guest',
+      uid: 'uid_guest',
+      team: 'bravo',
+      slot: 1,
+      playerName: 'GUEST_ACE',
+      title: 'LVL 4 RIVAL',
+      avatarId: 'robot',
+      distance: 310,
+      alive: false,
+      ready: true,
+    },
+  ]);
+  assert.equal(hostRoster.winningTeam, 'alpha');
+  const hostSummary = computeMatchEndSummary({
+    squadMatch: hostRoster,
+    distance: 520,
+    coinsEarned: 55,
+    localPlayerName: 'HOST_PRO',
+    localAvatarStyle: 'human',
+    localPhotoUrl: '',
+    localUid: 'uid_host',
+  });
+  assert.equal(hostSummary.outcome, 'victory');
+  assert.equal(hostSummary.winner?.uid, 'uid_host');
+  assert.equal(hostSummary.defeated?.uid, 'uid_guest');
+});
