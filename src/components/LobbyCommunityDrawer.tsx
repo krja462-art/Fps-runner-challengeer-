@@ -5,30 +5,34 @@ import type { User } from 'firebase/auth';
 import {
   Check,
   Clock,
-  Crown,
   Flame,
   Gift,
-  Hash,
   Loader2,
+  Lock,
   MessageSquare,
   Send,
   Smile,
   Swords,
   Trophy,
   UserPlus,
+  Users,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
 import {
+  filterChatMessagesForChannel,
   formatChatTimestamp,
+  formatFriendsOnlyMessage,
   getDailyTrophyForRow,
   getNextStreakRewardTier,
+  isFriendsOnlyMessage,
   LEADERBOARD_STREAK_REWARD_TIERS,
   MAX_CHAT_MESSAGE_LENGTH,
   resolveDailyTrophyTiers,
   resolveTop10StreakDays,
   resolveTop10StreakReward,
+  stripChatChannelTag,
   type DailyLeaderboardRow,
   type DailyTrophyTier,
   type LeaderboardStreakRewardTier,
@@ -38,8 +42,6 @@ import {
   computeInviteCardUiState,
   extractInviteRoomCodeFromMessage,
   filterVisibleChatMessages,
-  isValidInviteRoomCode,
-  normalizeRoomCode,
   type InviteRoomRecord,
 } from '../game/inviteRooms';
 import {
@@ -117,7 +119,7 @@ function resolveLivePhotoUrl(
   return fallbackPhotoUrl || '';
 }
 
-export type ChatChannelTab = 'world' | 'team' | 'friends';
+export type ChatChannelTab = 'world' | 'friends';
 
 const QUICK_CHAT_PRESETS = ['Help!', 'Follow me', 'Good job!', 'Stay together'] as const;
 const QUICK_EMOJIS = ['🔥', '⚡', '👍', '👑', '🚨', '🏁', '💪', '😎'] as const;
@@ -231,18 +233,9 @@ export function LobbyChatPanel({
   }, [inviteRoomsByCode, leaderboardEntries]);
 
   const [draft, setDraft] = useState('');
-  const [roomCodeInput, setRoomCodeInput] = useState('');
   const [joiningRoomCode, setJoiningRoomCode] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<ChatChannelTab>('world');
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
-  const [friendInviteEnabled, setFriendInviteEnabled] = useState<boolean>(() => {
-    try {
-      const stored = window.localStorage.getItem('rgm_chat_friend_invites_enabled');
-      return stored === null ? true : stored !== '0';
-    } catch {
-      return true;
-    }
-  });
   const [nowMs, setNowMs] = useState(() => Date.now());
   const listRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -251,19 +244,7 @@ export function LobbyChatPanel({
   const selfUid = authUser?.uid ?? 'local_guest';
   const selfLevel = computeLevelProgress(save.totalDistance).level;
 
-  const toggleFriendInviteMode = () => {
-    setFriendInviteEnabled((prev) => {
-      const next = !prev;
-      try {
-        window.localStorage.setItem('rgm_chat_friend_invites_enabled', next ? '1' : '0');
-      } catch {
-        // Ignore storage quota errors
-      }
-      return next;
-    });
-  };
-
-  // Live 1-second tick so invite cards automatically transition to EXPIRED at 3 minutes
+  // Live 1-second tick so any active room countdown stays accurate
   useEffect(() => {
     const timer = window.setInterval(() => {
       setNowMs(Date.now());
@@ -271,43 +252,11 @@ export function LobbyChatPanel({
     return () => window.clearInterval(timer);
   }, []);
 
-  const activeInviteMessages = useMemo(
-    () =>
-      filterVisibleChatMessages(messages, inviteRoomsByCode, nowMs).filter((msg) =>
-        Boolean(extractInviteRoomCodeFromMessage(msg)),
-      ),
-    [inviteRoomsByCode, messages, nowMs],
-  );
-
-  const joinableFriendInvitesCount = useMemo(
-    () =>
-      activeInviteMessages.filter((msg) => {
-        const code = extractInviteRoomCodeFromMessage(msg);
-        if (!code) return false;
-        const cardState = computeInviteCardUiState({
-          room: inviteRoomsByCode[code] ?? null,
-          messageCreatedAtMs: msg.createdAtMs,
-          hostUid: msg.uid,
-          selfUid,
-          nowMs,
-        });
-        return cardState.status === 'joinable';
-      }).length,
-    [activeInviteMessages, inviteRoomsByCode, nowMs, selfUid],
-  );
-
   const visibleMessages = useMemo(() => {
     const activeOnly = filterVisibleChatMessages(messages, inviteRoomsByCode, nowMs);
-    if (activeTab === 'friends') {
-      if (!friendInviteEnabled) return [];
-      return activeOnly.filter((msg) => Boolean(extractInviteRoomCodeFromMessage(msg)));
-    }
     const chatOnly = activeOnly.filter((msg) => !extractInviteRoomCodeFromMessage(msg));
-    if (activeTab === 'team') {
-      return chatOnly.filter((msg) => msg.uid === selfUid || msg.text.includes('[TEAM]'));
-    }
-    return chatOnly;
-  }, [activeTab, friendInviteEnabled, inviteRoomsByCode, messages, nowMs, selfUid]);
+    return filterChatMessagesForChannel(chatOnly, activeTab, selfUid, friends);
+  }, [activeTab, friends, inviteRoomsByCode, messages, nowMs, selfUid]);
 
   useEffect(() => {
     const el = listRef.current;
@@ -320,8 +269,9 @@ export function LobbyChatPanel({
     const trimmed = rawText.trim();
     if (!trimmed || sending) return;
     setShowEmojiPicker(false);
-    const tagged = activeTab === 'team' && !trimmed.startsWith('[TEAM]') ? `[TEAM] ${trimmed}` : trimmed;
-    await onSendMessage(tagged);
+    const outgoing = activeTab === 'friends' ? formatFriendsOnlyMessage(trimmed) : trimmed;
+    if (!outgoing) return;
+    await onSendMessage(outgoing);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -338,21 +288,12 @@ export function LobbyChatPanel({
   };
 
   const handleEmojiAppend = (emoji: string) => {
-    setDraft((prev) => `${prev}${prev && !prev.endsWith(' ') ? ' ' : ''}${emoji}`.slice(0, MAX_CHAT_MESSAGE_LENGTH));
+    const maxLen =
+      activeTab === 'friends'
+        ? Math.max(10, MAX_CHAT_MESSAGE_LENGTH - '[FRIENDS] '.length)
+        : MAX_CHAT_MESSAGE_LENGTH;
+    setDraft((prev) => `${prev}${prev && !prev.endsWith(' ') ? ' ' : ''}${emoji}`.slice(0, maxLen));
     inputRef.current?.focus();
-  };
-
-  const handleJoinCodeSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const normalized = normalizeRoomCode(roomCodeInput);
-    if (!isValidInviteRoomCode(normalized) || !onJoin1v1Room || inviteBusy) return;
-    setJoiningRoomCode(normalized);
-    try {
-      await onJoin1v1Room(normalized);
-      setRoomCodeInput('');
-    } finally {
-      setJoiningRoomCode(null);
-    }
   };
 
   const handleCardJoinClick = async (roomCode: string) => {
@@ -437,22 +378,18 @@ export function LobbyChatPanel({
           </div>
         </header>
 
-        {/* Channel Tabs: WORLD | TEAM | FRIENDS */}
+        {/* Channel Tabs: WORLD | FRIENDS */}
         <div
           role="tablist"
           aria-label="Chat Channels"
-          className="grid grid-cols-3 gap-2 shrink-0 pb-1 border-b border-cyan-400/35"
+          className="grid grid-cols-2 gap-2 shrink-0 pb-1 border-b border-cyan-400/35"
         >
           {(
             [
               { id: 'world', label: 'WORLD' },
-              { id: 'team', label: 'TEAM' },
               {
                 id: 'friends',
-                label:
-                  activeInviteMessages.length > 0
-                    ? `FRIENDS (${activeInviteMessages.length})`
-                    : 'FRIENDS',
+                label: friends.length > 0 ? `FRIENDS (${friends.length})` : 'FRIENDS',
               },
             ] as const
           ).map((tabItem) => {
@@ -466,113 +403,51 @@ export function LobbyChatPanel({
                 data-testid={`chat-tab-${tabItem.id}`}
                 onClick={() => {
                   setActiveTab(tabItem.id);
-                  if (tabItem.id === 'friends') setShowEmojiPicker(false);
+                  setShowEmojiPicker(false);
                 }}
-                className={`relative py-2 px-2 rounded-xl font-black uppercase tracking-[0.09em] text-xs sm:text-sm transition-all cursor-pointer ${
+                className={`relative py-2 px-2 rounded-xl font-black uppercase tracking-[0.09em] text-xs sm:text-sm transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                   active
-                    ? 'bg-gradient-to-b from-sky-500/85 via-cyan-600/80 to-blue-900/95 border-2 border-cyan-300 text-white shadow-[0_0_18px_rgba(34,211,238,0.48),inset_0_1px_0_rgba(255,255,255,0.45)]'
+                    ? tabItem.id === 'friends'
+                      ? 'bg-gradient-to-b from-emerald-500/85 via-teal-600/80 to-slate-900/95 border-2 border-emerald-300 text-white shadow-[0_0_18px_rgba(16,185,129,0.42),inset_0_1px_0_rgba(255,255,255,0.4)]'
+                      : 'bg-gradient-to-b from-sky-500/85 via-cyan-600/80 to-blue-900/95 border-2 border-cyan-300 text-white shadow-[0_0_18px_rgba(34,211,238,0.48),inset_0_1px_0_rgba(255,255,255,0.45)]'
                     : 'bg-[#081328]/90 hover:bg-[#0e1f3f]/95 border border-cyan-500/35 text-slate-300 hover:text-white'
                 }`}
               >
-                <span className="truncate block">{tabItem.label}</span>
-                {tabItem.id === 'friends' && joinableFriendInvitesCount > 0 && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute -top-1 -right-1 w-3 h-3 rounded-full bg-amber-400 border border-amber-100 shadow-[0_0_8px_rgba(251,191,36,0.85)]"
-                  />
-                )}
+                {tabItem.id === 'friends' && <Lock className="w-3.5 h-3.5 shrink-0" />}
+                <span className="truncate">{tabItem.label}</span>
               </button>
             );
           })}
         </div>
 
-        {/* Dedicated Friend Invite-to-Play Controls (Friends Tab Only) + Active Hosted Room Banner */}
+        {/* Private Friends Chat Notice (Friends Tab Only) + Active Hosted Room Banner */}
         {(activeTab === 'friends' || (hostedRoomCode && hostedCardState?.status === 'host_waiting')) && (
           <div className="flex flex-col gap-1.5 shrink-0">
             {activeTab === 'friends' && (
               <div
-                data-testid="chat-friend-invite-bar"
-                className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-[#07152e]/95 border border-cyan-400/55 shadow-[0_4px_16px_rgba(0,0,0,0.45)]"
+                data-testid="chat-friends-privacy-bar"
+                className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#071f1e]/95 border border-emerald-400/55 shadow-[0_4px_16px_rgba(0,0,0,0.42)]"
               >
                 <div className="flex items-center gap-2 min-w-0">
-                  <div className="w-7 h-7 rounded-lg bg-cyan-500/15 border border-cyan-400/50 flex items-center justify-center shrink-0">
-                    <UserPlus className="w-3.5 h-3.5 text-cyan-300" />
+                  <div className="w-7 h-7 rounded-lg bg-emerald-500/15 border border-emerald-400/50 flex items-center justify-center shrink-0">
+                    <Lock className="w-3.5 h-3.5 text-emerald-300" />
                   </div>
                   <div className="min-w-0 flex flex-col leading-tight">
-                    <span className="text-[11px] sm:text-xs font-black uppercase tracking-wider text-white truncate">
-                      Friend Invite to Play
+                    <span className="text-[11px] sm:text-xs font-black uppercase tracking-wider text-emerald-100 truncate">
+                      Private Friends Chat
                     </span>
-                    <span className="text-[9px] sm:text-[10px] font-semibold text-cyan-200/80 truncate">
-                      {friendInviteEnabled
-                        ? 'Send or accept 1v1 invites to start a match'
-                        : 'Paused · Toggle ON to send or accept play invites'}
+                    <span className="text-[9px] sm:text-[10px] font-semibold text-emerald-200/80 truncate">
+                      {friends.length > 0
+                        ? `Hidden from World · Visible only to your ${friends.length} friend${friends.length === 1 ? '' : 's'}`
+                        : 'Hidden from World · Add friends to chat privately'}
                     </span>
                   </div>
                 </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={friendInviteEnabled}
-                    aria-label="Toggle Friend Invite to Play"
-                    data-testid="chat-friend-invite-toggle"
-                    onClick={toggleFriendInviteMode}
-                    className={`relative inline-flex items-center w-12 h-7 rounded-full border transition-colors cursor-pointer shrink-0 ${
-                      friendInviteEnabled
-                        ? 'bg-cyan-500/90 border-cyan-200'
-                        : 'bg-slate-800 border-slate-600'
-                    }`}
-                  >
-                    <span
-                      className={`inline-block w-5 h-5 rounded-full bg-white shadow transition-transform ${
-                        friendInviteEnabled ? 'translate-x-6' : 'translate-x-1'
-                      }`}
-                    />
-                  </button>
-                </div>
+                <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-950/90 border border-emerald-400/40 text-[10px] font-black uppercase tracking-wider text-emerald-300 shrink-0 tabular-nums">
+                  <Users className="w-3 h-3" />
+                  <span>{friends.length}</span>
+                </span>
               </div>
-            )}
-
-            {activeTab === 'friends' && friendInviteEnabled && (
-              <form
-                onSubmit={(e) => void handleJoinCodeSubmit(e)}
-                data-testid="chat-enter-code-bar"
-                className="flex items-center gap-1.5 sm:gap-2 px-2.5 py-1.5 rounded-xl bg-[#07142b]/92 border border-cyan-400/45 shadow-[0_4px_14px_rgba(0,0,0,0.4)]"
-              >
-                <div className="flex items-center gap-1.5 text-cyan-300 shrink-0">
-                  <Hash className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                  <span className="text-[10px] sm:text-xs font-black uppercase tracking-wider whitespace-nowrap">
-                    ENTER CODE
-                  </span>
-                </div>
-                <input
-                  type="text"
-                  data-testid="chat-room-code-input"
-                  value={roomCodeInput}
-                  maxLength={6}
-                  onChange={(e) => setRoomCodeInput(normalizeRoomCode(e.target.value))}
-                  placeholder="RGM492"
-                  aria-label="Enter 6-character 1v1 room code"
-                  className="flex-1 min-w-0 px-2.5 py-1 rounded-lg bg-[#040c1d]/95 border border-cyan-500/45 focus:border-amber-300 text-xs sm:text-sm font-black font-mono uppercase tracking-[0.2em] text-amber-200 placeholder:text-slate-500 focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  data-testid="chat-join-code-btn"
-                  disabled={
-                    !isValidInviteRoomCode(roomCodeInput) ||
-                    inviteBusy ||
-                    Boolean(joiningRoomCode)
-                  }
-                  className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-cyan-400 via-sky-400 to-amber-300 hover:from-cyan-300 hover:to-amber-200 disabled:opacity-45 text-slate-950 font-black text-[10px] sm:text-xs uppercase tracking-wider shrink-0 cursor-pointer active:scale-95 transition-all whitespace-nowrap"
-                >
-                  {joiningRoomCode && joiningRoomCode === roomCodeInput ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    'ACCEPT & PLAY'
-                  )}
-                </button>
-              </form>
             )}
 
             {hostedRoomCode && hostedCardState?.status === 'host_waiting' && (
@@ -605,7 +480,7 @@ export function LobbyChatPanel({
           </div>
         )}
 
-        {/* Scrollable Glowing Neon Message Cards / Friend Invite Cards */}
+        {/* Scrollable Glowing Neon Message Cards */}
         <div
           ref={listRef}
           data-testid="chat-messages-list"
@@ -614,24 +489,22 @@ export function LobbyChatPanel({
           {visibleMessages.length === 0 ? (
             <div className="my-auto rounded-2xl bg-[#081326]/90 border-2 border-cyan-400/45 px-5 py-7 flex flex-col items-center justify-center text-center gap-2 shadow-[0_0_20px_rgba(34,211,238,0.14)]">
               {activeTab === 'friends' ? (
-                <Swords className="w-8 h-8 text-amber-300/90" />
+                <Lock className="w-8 h-8 text-emerald-300/90" />
               ) : (
                 <MessageSquare className="w-8 h-8 text-cyan-300/80" />
               )}
               <p className="text-sm sm:text-base font-black uppercase tracking-wider text-white">
                 {activeTab === 'world'
                   ? 'WORLD COMMS CHANNEL OPEN'
-                  : activeTab === 'team'
-                    ? 'TEAM COMMS READY'
-                    : friendInviteEnabled
-                      ? 'INVITE FRIENDS TO PLAY 1V1'
-                      : 'FRIEND PLAY INVITES PAUSED'}
+                  : friends.length > 0
+                    ? 'PRIVATE FRIENDS CHAT READY'
+                    : 'NO FRIENDS ADDED YET'}
               </p>
               <p className="text-xs sm:text-sm font-medium text-slate-300 max-w-sm">
                 {activeTab === 'friends'
-                  ? friendInviteEnabled
-                    ? 'Tap Invite Friend to Play below to post a 1v1 match card, or enter a 6-character room code above.'
-                    : 'Turn on the Friend Invite to Play toggle above to create or accept 1v1 match invitations.'
+                  ? friends.length > 0
+                    ? 'Messages sent here stay strictly private between you and your friend list. They never appear in World chat.'
+                    : 'Add runners from World Chat or Leaderboard to start chatting privately with your friend list.'
                   : 'Send a message or tap a quick preset below to chat with other runners.'}
               </p>
             </div>
@@ -643,7 +516,8 @@ export function LobbyChatPanel({
               const inviteCode = extractInviteRoomCodeFromMessage(msg);
               const displayLevel =
                 msg.hostLevel ?? estimateRunnerLevel(msg.uid, selfUid, selfLevel);
-              const cleanText = msg.text.replace(/^\[TEAM\]\s*/i, '');
+              const isFriendsMsg = isFriendsOnlyMessage(msg.text);
+              const cleanText = stripChatChannelTag(msg.text);
 
               // Glowing Interactive 1v1 Challenge Card
               if (inviteCode) {
@@ -675,9 +549,18 @@ export function LobbyChatPanel({
                         {isSelf && (
                           <span
                             aria-hidden="true"
-                            className="absolute -top-2.5 -left-2 z-10 pointer-events-none drop-shadow-[0_2px_6px_rgba(250,204,21,0.9)]"
+                            className="absolute -top-2.5 -left-2 z-10 pointer-events-none p-0.5 rounded-full bg-[#09152b] border border-amber-300/85 shadow-[0_2px_8px_rgba(250,204,21,0.55)]"
                           >
-                            <Crown className="w-4 h-4 text-amber-300 fill-amber-400 -rotate-12" />
+                            <HardAchievementBadgeStrip
+                              metrics={{
+                                level: selfLevel,
+                                bestDistance: save.bestDistance,
+                                totalDistance: save.totalDistance,
+                                matchesWon: save.matchesWon,
+                              }}
+                              size="xs"
+                              maxBadges={1}
+                            />
                           </span>
                         )}
                         {(() => {
@@ -855,14 +738,23 @@ export function LobbyChatPanel({
                   data-testid="chat-message-item"
                   className={`relative flex items-center gap-3 rounded-2xl border-2 px-2.5 py-2 sm:px-3 sm:py-2.5 ${cardStyle}`}
                 >
-                  {/* Framed Square Runner Avatar + Floating Gold Crown for YOU */}
+                  {/* Framed Square Runner Avatar + Top Hard Achievement Badge for YOU */}
                   <div className="relative shrink-0">
                     {isSelf && (
                       <span
                         aria-hidden="true"
-                        className="absolute -top-3 -left-2 z-10 pointer-events-none drop-shadow-[0_2px_6px_rgba(250,204,21,0.9)]"
+                        className="absolute -top-2.5 -left-2 z-10 pointer-events-none p-0.5 rounded-full bg-[#09152b] border border-amber-300/85 shadow-[0_2px_8px_rgba(250,204,21,0.55)]"
                       >
-                        <Crown className="w-5 h-5 text-amber-300 fill-amber-400 -rotate-12" />
+                        <HardAchievementBadgeStrip
+                          metrics={{
+                            level: selfLevel,
+                            bestDistance: save.bestDistance,
+                            totalDistance: save.totalDistance,
+                            matchesWon: save.matchesWon,
+                          }}
+                          size="xs"
+                          maxBadges={1}
+                        />
                       </span>
                     )}
                     {(() => {
@@ -928,8 +820,9 @@ export function LobbyChatPanel({
                         }
                         size="xs"
                       />
-                      <span className="ml-auto text-[11px] sm:text-xs font-bold text-slate-300/80 tabular-nums shrink-0">
-                        {formatChatTimestamp(msg.createdAtMs)}
+                      <span className="ml-auto inline-flex items-center gap-1 text-[11px] sm:text-xs font-bold text-slate-300/80 tabular-nums shrink-0">
+                        {isFriendsMsg && <Lock className="w-3 h-3 text-emerald-300" aria-label="Friends only" />}
+                        <span>{formatChatTimestamp(msg.createdAtMs)}</span>
                       </span>
                     </div>
                     <div className="flex items-center justify-between gap-2">
@@ -968,22 +861,6 @@ export function LobbyChatPanel({
                               </button>
                             );
                           })()}
-                          {friendInviteEnabled && onCreate1v1Invite && (
-                            <button
-                              type="button"
-                              data-testid="chat-player-invite-btn"
-                              disabled={inviteBusy || sending}
-                              onClick={() => {
-                                setActiveTab('friends');
-                                setShowEmojiPicker(false);
-                                void onCreate1v1Invite('friends');
-                              }}
-                              className="px-2 py-1 rounded-lg bg-cyan-500/20 hover:bg-cyan-400/30 border border-cyan-300/70 text-cyan-200 font-black text-[10px] uppercase tracking-wider flex items-center gap-1 shrink-0 cursor-pointer active:scale-95 transition-transform"
-                            >
-                              <Swords className="w-3 h-3" />
-                              <span>1v1</span>
-                            </button>
-                          )}
                         </div>
                       )}
                     </div>
@@ -1025,114 +902,106 @@ export function LobbyChatPanel({
           </p>
         )}
 
-        {activeTab === 'friends' ? (
-          /* Dedicated Friend Invite-to-Play Primary Action Bar (No Chat Composer) */
-          <div
-            data-testid="friends-invite-action-bar"
-            className="flex items-center gap-2 shrink-0"
-          >
-            {onCreate1v1Invite && (
+        {/* Quick-Chat Speech-Bubble Preset Bar */}
+        <div className="grid grid-cols-[0.76fr_1.02fr_0.98fr_1.24fr] gap-1 sm:gap-2 shrink-0" data-testid="chat-quick-presets">
+          {QUICK_CHAT_PRESETS.map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              disabled={sending}
+              onClick={() => handleQuickPreset(preset)}
+              className="relative px-1 sm:px-2 py-1.5 rounded-lg bg-[#081832]/92 hover:bg-[#102a54] border border-cyan-400/60 text-white text-[10px] sm:text-xs font-bold tracking-tight whitespace-nowrap cursor-pointer shadow-[0_0_10px_rgba(34,211,238,0.16)] active:scale-95 transition-transform"
+            >
+              &ldquo;{preset}&rdquo;
+            </button>
+          ))}
+        </div>
+
+        {/* Optional Inline Emoji Bar */}
+        {showEmojiPicker && (
+          <div className="flex items-center justify-between gap-1 px-2.5 py-1.5 rounded-xl bg-[#091833]/95 border border-cyan-400/60 shrink-0">
+            {QUICK_EMOJIS.map((emoji) => (
+              <button
+                key={emoji}
+                type="button"
+                onClick={() => handleEmojiAppend(emoji)}
+                className="w-8 h-8 rounded-lg hover:bg-cyan-500/25 flex items-center justify-center text-base cursor-pointer"
+              >
+                {emoji}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Bottom Cyber-Framed Input Composer + Tall Glowing SEND Button */}
+        <form onSubmit={(e) => void handleSubmit(e)} className="flex items-stretch gap-1.5 sm:gap-2 shrink-0">
+          <div className={`flex-1 min-w-0 rounded-2xl bg-[#07152c]/95 border-2 px-3 pt-2 pb-1.5 flex flex-col gap-1.5 ${
+            activeTab === 'friends'
+              ? 'border-emerald-400/80 shadow-[0_0_18px_rgba(16,185,129,0.22),inset_0_1px_0_rgba(167,243,208,0.25)]'
+              : 'border-cyan-400/80 shadow-[0_0_18px_rgba(34,211,238,0.22),inset_0_1px_0_rgba(165,243,252,0.25)]'
+          }`}>
+            <input
+              ref={inputRef}
+              type="text"
+              data-testid="chat-message-input"
+              value={draft}
+              maxLength={
+                activeTab === 'friends'
+                  ? MAX_CHAT_MESSAGE_LENGTH - '[FRIENDS] '.length
+                  : MAX_CHAT_MESSAGE_LENGTH
+              }
+              onChange={(e) => setDraft(e.target.value)}
+              placeholder={
+                activeTab === 'friends'
+                  ? 'Message your friends privately...'
+                  : 'Type a message here...'
+              }
+              className="w-full bg-transparent text-sm sm:text-base font-medium text-white placeholder:text-slate-400/80 focus:outline-none"
+            />
+            <div className="flex items-center gap-2 pt-0.5">
               <button
                 type="button"
-                data-testid="chat-1v1-invite-btn"
-                disabled={!friendInviteEnabled || inviteBusy || sending}
-                aria-label="Invite Friend to Play 1v1"
-                onClick={() => void onCreate1v1Invite('friends')}
-                className="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-cyan-400 via-sky-400 to-amber-300 hover:from-cyan-300 hover:to-amber-200 disabled:opacity-45 border-2 border-white/85 text-slate-950 font-black text-xs sm:text-sm uppercase tracking-[0.12em] flex items-center justify-center gap-2 cursor-pointer shadow-[0_0_24px_rgba(34,211,238,0.42)] active:scale-[0.99] transition-all whitespace-nowrap"
+                aria-label="Insert Emoji"
+                data-testid="chat-emoji-btn"
+                onClick={() => setShowEmojiPicker((v) => !v)}
+                className={`w-7 h-7 rounded-lg border flex items-center justify-center cursor-pointer transition-colors ${
+                  showEmojiPicker
+                    ? 'bg-amber-400 border-amber-200 text-slate-950'
+                    : 'bg-[#0d2244] hover:bg-[#153463] border-cyan-400/60 text-amber-300'
+                }`}
               >
-                {inviteBusy ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <>
-                    <Swords className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
-                    <span>INVITE FRIEND TO PLAY 1V1</span>
-                  </>
-                )}
+                <Smile className="w-4 h-4" />
               </button>
-            )}
-          </div>
-        ) : (
-          <>
-            {/* Quick-Chat Speech-Bubble Preset Bar */}
-            <div className="grid grid-cols-[0.76fr_1.02fr_0.98fr_1.24fr] gap-1 sm:gap-2 shrink-0" data-testid="chat-quick-presets">
-              {QUICK_CHAT_PRESETS.map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  disabled={sending}
-                  onClick={() => handleQuickPreset(preset)}
-                  className="relative px-1 sm:px-2 py-1.5 rounded-lg bg-[#081832]/92 hover:bg-[#102a54] border border-cyan-400/60 text-white text-[10px] sm:text-xs font-bold tracking-tight whitespace-nowrap cursor-pointer shadow-[0_0_10px_rgba(34,211,238,0.16)] active:scale-95 transition-transform"
-                >
-                  &ldquo;{preset}&rdquo;
-                </button>
-              ))}
+              {activeTab === 'friends' && (
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-emerald-300/85">
+                  <Lock className="w-3 h-3" />
+                  <span>Friends Only</span>
+                </span>
+              )}
             </div>
+          </div>
 
-            {/* Optional Inline Emoji Bar */}
-            {showEmojiPicker && (
-              <div className="flex items-center justify-between gap-1 px-2.5 py-1.5 rounded-xl bg-[#091833]/95 border border-cyan-400/60 shrink-0">
-                {QUICK_EMOJIS.map((emoji) => (
-                  <button
-                    key={emoji}
-                    type="button"
-                    onClick={() => handleEmojiAppend(emoji)}
-                    className="w-8 h-8 rounded-lg hover:bg-cyan-500/25 flex items-center justify-center text-base cursor-pointer"
-                  >
-                    {emoji}
-                  </button>
-                ))}
-              </div>
+          <button
+            type="submit"
+            data-testid="chat-send-btn"
+            disabled={sending || !draft.trim()}
+            aria-label="Send Message"
+            className={`px-3.5 sm:px-5 rounded-2xl disabled:opacity-90 border-2 text-white font-black text-sm sm:text-lg uppercase tracking-wider flex items-center justify-center gap-1.5 shrink-0 cursor-pointer active:scale-95 transition-transform ${
+              activeTab === 'friends'
+                ? 'bg-gradient-to-b from-emerald-400 via-teal-600 to-emerald-900 hover:from-emerald-300 hover:via-teal-500 hover:to-emerald-800 border-emerald-200/95 shadow-[0_0_24px_rgba(16,185,129,0.45),inset_0_1px_0_rgba(255,255,255,0.45)]'
+                : 'bg-gradient-to-b from-sky-400 via-cyan-600 to-blue-800 hover:from-sky-300 hover:via-cyan-500 hover:to-blue-700 border-amber-300/95 shadow-[0_0_24px_rgba(34,211,238,0.5),inset_0_1px_0_rgba(255,255,255,0.55)]'
+            }`}
+          >
+            {sending ? (
+              <Loader2 className="w-5 h-5 animate-spin" />
+            ) : (
+              <>
+                <span>SEND</span>
+                <Send className="w-4 h-4 sm:w-5 sm:h-5 fill-cyan-200 text-cyan-100" />
+              </>
             )}
-
-            {/* Bottom Cyber-Framed Input Composer + Tall Glowing SEND Button */}
-            <form onSubmit={(e) => void handleSubmit(e)} className="flex items-stretch gap-1.5 sm:gap-2 shrink-0">
-              <div className="flex-1 min-w-0 rounded-2xl bg-[#07152c]/95 border-2 border-cyan-400/80 shadow-[0_0_18px_rgba(34,211,238,0.22),inset_0_1px_0_rgba(165,243,252,0.25)] px-3 pt-2 pb-1.5 flex flex-col gap-1.5">
-                <input
-                  ref={inputRef}
-                  type="text"
-                  data-testid="chat-message-input"
-                  value={draft}
-                  maxLength={MAX_CHAT_MESSAGE_LENGTH}
-                  onChange={(e) => setDraft(e.target.value)}
-                  placeholder="Type a message here..."
-                  className="w-full bg-transparent text-sm sm:text-base font-medium text-white placeholder:text-slate-400/80 focus:outline-none"
-                />
-                <div className="flex items-center gap-2 pt-0.5">
-                  <button
-                    type="button"
-                    aria-label="Insert Emoji"
-                    data-testid="chat-emoji-btn"
-                    onClick={() => setShowEmojiPicker((v) => !v)}
-                    className={`w-7 h-7 rounded-lg border flex items-center justify-center cursor-pointer transition-colors ${
-                      showEmojiPicker
-                        ? 'bg-amber-400 border-amber-200 text-slate-950'
-                        : 'bg-[#0d2244] hover:bg-[#153463] border-cyan-400/60 text-amber-300'
-                    }`}
-                  >
-                    <Smile className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                data-testid="chat-send-btn"
-                disabled={sending || !draft.trim()}
-                aria-label="Send Message"
-                className="px-3.5 sm:px-5 rounded-2xl bg-gradient-to-b from-sky-400 via-cyan-600 to-blue-800 hover:from-sky-300 hover:via-cyan-500 hover:to-blue-700 disabled:opacity-90 border-2 border-amber-300/95 text-white font-black text-sm sm:text-lg uppercase tracking-wider flex items-center justify-center gap-1.5 shrink-0 cursor-pointer shadow-[0_0_24px_rgba(34,211,238,0.5),inset_0_1px_0_rgba(255,255,255,0.55)] active:scale-95 transition-transform"
-              >
-                {sending ? (
-                  <Loader2 className="w-5 h-5 animate-spin" />
-                ) : (
-                  <>
-                    <span>SEND</span>
-                    <Send className="w-4 h-4 sm:w-5 sm:h-5 fill-cyan-200 text-cyan-100" />
-                  </>
-                )}
-              </button>
-            </form>
-          </>
-        )}
+          </button>
+        </form>
 
         {/* Clean Studio Footer */}
         <footer className="text-center text-[9px] sm:text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400/80 shrink-0">
@@ -1777,7 +1646,7 @@ export function DailyLeaderboardModal({
             )}
           </div>
 
-          {/* #1 Podium Card (Elevated Center with Subtle Pulsing Aura & Floating Gold Crown) */}
+          {/* #1 Podium Card (Elevated Center with Subtle Pulsing Aura & Top Hard Badge Crest) */}
           <div
             data-testid="podium-rank-1"
             data-trophy-tier={top1Trophy ?? 'none'}
@@ -1793,10 +1662,32 @@ export function DailyLeaderboardModal({
               className="pointer-events-none absolute inset-x-3 top-0 h-[2px] rounded-full bg-gradient-to-r from-transparent via-yellow-200 to-transparent opacity-90"
             />
 
-            {/* Glowing Floating Crown Above #1 Frame */}
-            <div className="absolute -top-5 left-1/2 -translate-x-1/2 flex items-center justify-center pointer-events-none">
-              <Crown className="lb-crown-float w-8 h-8 sm:w-9 sm:h-9 text-amber-300 fill-amber-400" />
-            </div>
+            {/* Elevated Hard Achievement Badge Crest Above #1 Frame */}
+            {top1 && (
+              <div
+                data-testid="podium-rank-1-hard-badge"
+                className="absolute -top-5 left-1/2 -translate-x-1/2 flex items-center justify-center p-1 rounded-full bg-gradient-to-b from-[#2c210b] to-[#0a1326] border-2 border-amber-300/95 shadow-[0_0_18px_rgba(251,191,36,0.65),0_4px_12px_rgba(0,0,0,0.8)] pointer-events-none"
+              >
+                <HardAchievementBadgeStrip
+                  metrics={
+                    top1.isLocal
+                      ? {
+                          level: runnerLevel,
+                          bestDistance: save.bestDistance,
+                          totalDistance: save.totalDistance,
+                          matchesWon: save.matchesWon,
+                        }
+                      : {
+                          level: Math.max(1, 1 + Math.floor(top1.bestDistance / 600)),
+                          bestDistance: top1.bestDistance,
+                          matchesWon: top1.matchesWon,
+                        }
+                  }
+                  size="md"
+                  maxBadges={1}
+                />
+              </div>
+            )}
 
             <div className="w-full flex items-center justify-between gap-1 text-xs sm:text-sm font-black leading-none mb-1.5">
               <span className="text-amber-200 text-[11px] sm:text-xs tabular-nums">#1</span>

@@ -247,7 +247,7 @@ export function ProfileModal({
           {/* Hero Runner Identity Card */}
           <div className="rounded-2xl bg-[#07152e]/92 border-2 border-cyan-400/75 p-3 sm:p-3.5 shadow-[0_0_24px_rgba(34,211,238,0.2),inset_0_1px_0_rgba(165,243,252,0.25)] flex flex-col gap-2.5">
             <div className="flex items-start gap-3">
-              {/* Avatar Frame with Top Crown + LEVEL Badge Positioned Cleanly Above Frame */}
+              {/* Avatar Frame with Top Hard Achievement Badge + LEVEL Badge Positioned Cleanly Above Frame */}
               <button
                 type="button"
                 aria-label="Edit Runner Avatar"
@@ -258,7 +258,16 @@ export function ProfileModal({
                   data-testid="profile-level-badge"
                   className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-[#0a162d] border border-amber-300/85 text-[10px] font-black uppercase tracking-wider text-amber-200 whitespace-nowrap shadow-[0_2px_10px_rgba(0,0,0,0.85)]"
                 >
-                  <Crown className="w-3.5 h-3.5 text-amber-300 fill-amber-400 shrink-0" />
+                  <HardAchievementBadgeStrip
+                    metrics={{
+                      level: levelProgress.level,
+                      bestDistance: save.bestDistance,
+                      totalDistance: save.totalDistance,
+                      matchesWon: save.matchesWon,
+                    }}
+                    size="xs"
+                    maxBadges={1}
+                  />
                   <span>LEVEL {levelProgress.level}</span>
                 </span>
                 <PlayerRankTag level={levelProgress.level} />

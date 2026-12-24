@@ -3,15 +3,20 @@ import assert from 'node:assert/strict';
 import {
   buildDisplayLeaderboard,
   buildDisplayWeeklyLeaderboard,
+  filterChatMessagesForChannel,
   filterFreshChatMessages,
   formatChatTimestamp,
+  formatFriendsOnlyMessage,
+  FRIENDS_CHAT_TAG,
   getDailyTrophyForRow,
   getNextStreakRewardTier,
+  isFriendsOnlyMessage,
   orderChatMessagesChronologically,
   resolveDailyTrophyTiers,
   resolveTop10StreakDays,
   resolveTop10StreakReward,
   sanitizeChatText,
+  stripChatChannelTag,
   type DailyLeaderboardRow,
   type LobbyChatMessage,
   type WeeklyLeaderboardRow,
@@ -307,5 +312,79 @@ test('getCurrentWeekKey and buildDisplayWeeklyLeaderboard scope entries by ISO w
   assert.equal(weekly[1].uid, 'u_local');
   assert.equal(weekly[1].todayDistance, 1100);
   assert.equal(weekly[1].isLocal, true);
+});
+
+test('private Friends chat messages are hidden from World and visible only to self and friends', () => {
+  assert.equal(isFriendsOnlyMessage(`${FRIENDS_CHAT_TAG} Yo squad!`), true);
+  assert.equal(isFriendsOnlyMessage('[friends] lowercase works'), true);
+  assert.equal(isFriendsOnlyMessage('Normal world message'), false);
+
+  const tagged = formatFriendsOnlyMessage('Meet me at checkpoint!');
+  assert.equal(tagged, '[FRIENDS] Meet me at checkpoint!');
+  assert.equal(formatFriendsOnlyMessage(tagged), tagged);
+  assert.equal(formatFriendsOnlyMessage('X'.repeat(280)).length, 240);
+  assert.equal(stripChatChannelTag(tagged), 'Meet me at checkpoint!');
+  assert.equal(stripChatChannelTag('[TEAM] Legacy msg'), 'Legacy msg');
+
+  const friends = [
+    {
+      friendUid: 'u_friend',
+      friendName: 'ARJUN',
+      avatarId: 'human' as const,
+      photoUrl: '',
+      level: 8,
+      addedAtMs: 1000,
+    },
+  ];
+  const messages: LobbyChatMessage[] = [
+    {
+      messageId: 'w1',
+      uid: 'u_stranger',
+      senderName: 'STRANGER',
+      senderAvatarId: 'robot',
+      senderPhotoUrl: '',
+      text: 'Hello World!',
+      createdAtMs: 1000,
+    },
+    {
+      messageId: 'f_self',
+      uid: 'u_me',
+      senderName: 'ME',
+      senderAvatarId: 'human',
+      senderPhotoUrl: '',
+      text: '[FRIENDS] Private hello from me',
+      createdAtMs: 2000,
+    },
+    {
+      messageId: 'f_friend',
+      uid: 'u_friend',
+      senderName: 'ARJUN',
+      senderAvatarId: 'human',
+      senderPhotoUrl: '',
+      text: '[FRIENDS] Saw your private msg!',
+      createdAtMs: 3000,
+    },
+    {
+      messageId: 'f_stranger',
+      uid: 'u_stranger',
+      senderName: 'STRANGER',
+      senderAvatarId: 'robot',
+      senderPhotoUrl: '',
+      text: '[FRIENDS] Secret from non-friend',
+      createdAtMs: 4000,
+    },
+  ];
+
+  const worldMsgs = filterChatMessagesForChannel(messages, 'world', 'u_me', friends);
+  assert.deepEqual(
+    worldMsgs.map((m) => m.messageId),
+    ['w1'],
+  );
+
+  const friendMsgs = filterChatMessagesForChannel(messages, 'friends', 'u_me', friends);
+  assert.deepEqual(
+    friendMsgs.map((m) => m.messageId),
+    ['f_self', 'f_friend'],
+  );
 });
 

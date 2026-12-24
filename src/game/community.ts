@@ -6,6 +6,8 @@ import {
   sanitizePhotoUrl,
   sanitizePlayerName,
 } from './economy';
+import type { FriendEntry } from './friends';
+import { isFriendInList } from './friends';
 import type { AvatarSource, AvatarStyle, PersistentSaveData } from './types';
 
 export interface LobbyChatMessage {
@@ -199,6 +201,43 @@ export function getDailyTrophyForRow(
 }
 
 export const MAX_CHAT_MESSAGE_LENGTH = 240;
+export const FRIENDS_CHAT_TAG = '[FRIENDS]';
+
+export function isFriendsOnlyMessage(text: string): boolean {
+  if (typeof text !== 'string') return false;
+  return /^\[FRIENDS\](?:\s|$)/i.test(text.trim());
+}
+
+export function formatFriendsOnlyMessage(raw: string): string {
+  const cleaned = sanitizeChatText(raw);
+  if (!cleaned) return '';
+  if (isFriendsOnlyMessage(cleaned)) {
+    return cleaned.slice(0, MAX_CHAT_MESSAGE_LENGTH);
+  }
+  const prefix = `${FRIENDS_CHAT_TAG} `;
+  return `${prefix}${cleaned}`.slice(0, MAX_CHAT_MESSAGE_LENGTH);
+}
+
+export function stripChatChannelTag(text: string): string {
+  if (typeof text !== 'string') return '';
+  return text.replace(/^\[(?:FRIENDS|TEAM)\]\s*/i, '').trim();
+}
+
+export function filterChatMessagesForChannel(
+  messages: readonly LobbyChatMessage[],
+  channel: 'world' | 'friends',
+  selfUid: string,
+  friends: readonly FriendEntry[],
+): LobbyChatMessage[] {
+  if (channel === 'friends') {
+    return messages.filter((msg) => {
+      if (!isFriendsOnlyMessage(msg.text)) return false;
+      if (msg.uid === selfUid) return true;
+      return isFriendInList(friends, msg.uid) || isFriendInList(friends, msg.senderName);
+    });
+  }
+  return messages.filter((msg) => !isFriendsOnlyMessage(msg.text));
+}
 
 export function sanitizeChatText(raw: unknown): string {
   if (typeof raw !== 'string') return '';
