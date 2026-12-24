@@ -211,7 +211,7 @@ export function detectDeviceMemoryProfile(
     const ua = navigator.userAgent || '';
     const isMobileUa = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
     const cores = typeof navigator.hardwareConcurrency === 'number' ? navigator.hardwareConcurrency : 8;
-    if (isMobileUa && cores <= 4) {
+    if ((isMobileUa && cores <= 6) || (!isMobileUa && cores <= 2)) {
       tier = 'low';
       maxTextureDimension = LOW_MEMORY_MAX_TEXTURE_DIM;
       maxAnisotropyCap = 4;

@@ -140,9 +140,9 @@ export class AdaptivePerformanceGovernor {
 
     if (this.samples.length >= Math.min(12, this.maxSamples)) {
       const avg = this.sampleSum / this.samples.length;
-      if (!this.degraded && avg > 19.5) {
+      if (!this.degraded && avg > 18.8) {
         this.degraded = true;
-      } else if (this.degraded && avg < 15.8) {
+      } else if (this.degraded && avg < 15.6) {
         this.degraded = false;
       }
     }

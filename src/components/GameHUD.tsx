@@ -659,10 +659,10 @@ export const GameHUD = React.memo(function GameHUD({
             )}
           </div>
 
-          {/* Top-Center: Slim HD Scoreboard & Voice/Pause Bar ONLY (zero lower popups so center camera road is 100% open!) */}
+          {/* Top-Center: Clean Slim HD Distance & Speed Telemetry Card (Score removed for zero crowding!) */}
           <div className="flex flex-col items-center gap-1.5 min-w-0 w-full justify-self-center">
             <div
-              className={`relative w-full max-w-[132px] sm:w-auto sm:min-w-[244px] sm:max-w-none flex flex-col items-center px-2.5 py-1.5 sm:px-5 sm:py-2 rounded-2xl bg-gradient-to-b from-[#0a1936]/95 via-[#050d20]/95 to-[#040916]/96 border ring-1 ring-white/10 shadow-[0_12px_32px_rgba(0,0,0,0.82),0_0_24px_rgba(14,165,233,0.22),inset_0_1px_0_rgba(224,242,254,0.38)] overflow-hidden transition-colors duration-150 ${
+              className={`relative w-full max-w-[164px] sm:w-auto sm:min-w-[244px] sm:max-w-none flex flex-col items-center px-2.5 py-1.5 sm:px-5 sm:py-2 rounded-2xl bg-gradient-to-b from-[#0a1936]/95 via-[#050d20]/95 to-[#040916]/96 border ring-1 ring-white/10 shadow-[0_12px_32px_rgba(0,0,0,0.82),0_0_24px_rgba(14,165,233,0.22),inset_0_1px_0_rgba(224,242,254,0.38)] overflow-hidden transition-colors duration-150 ${
                 hud.nitroActive
                   ? 'border-orange-400/95 shadow-[0_12px_32px_rgba(0,0,0,0.84),0_0_28px_rgba(255,107,26,0.45)]'
                   : coinPulseActive
@@ -693,64 +693,67 @@ export const GameHUD = React.memo(function GameHUD({
                 </span>
               </div>
 
-              <div className="flex items-baseline gap-1 mt-0.5">
-                <span
-                  className="text-base sm:text-3xl font-black bg-gradient-to-b from-white via-slate-100 to-cyan-100 bg-clip-text text-transparent tabular-nums tracking-tight leading-none drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)]"
-                  data-testid="hud-score"
-                >
-                  {hud.score.toLocaleString()}
-                </span>
-                {hud.multiplierValue > 1 && (
+              {/* Crisp, Uncluttered Twin Telemetry: Distance (m) & Speed (km/h) ONLY */}
+              <div className="w-full flex items-center justify-center gap-2 sm:gap-5 mt-1">
+                <div className="flex flex-col items-center leading-none">
+                  <span className="text-[7px] sm:text-[9px] font-extrabold uppercase tracking-[0.14em] text-cyan-200/75">
+                    DIST
+                  </span>
                   <span
-                    key={`mult_${comboPulseSeq}`}
-                    className={`px-1 py-0.2 rounded bg-amber-400 text-slate-950 font-black text-[9px] sm:text-[10px] uppercase inline-block ${
-                      comboPulseSeq > 0 ? 'hud-combo-badge-pulse' : ''
+                    className="text-sm sm:text-2xl font-black text-cyan-300 tabular-nums tracking-tight whitespace-nowrap drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]"
+                    data-testid="hud-distance"
+                  >
+                    {hud.distance}m
+                  </span>
+                </div>
+
+                <span aria-hidden="true" className="h-5 sm:h-7 w-px bg-white/15 shrink-0" />
+
+                <div className="flex flex-col items-center leading-none">
+                  <span className="text-[7px] sm:text-[9px] font-extrabold uppercase tracking-[0.14em] text-slate-300/75">
+                    SPEED
+                  </span>
+                  <span
+                    data-testid="hud-speed-value"
+                    className={`text-sm sm:text-2xl font-black tabular-nums tracking-tight whitespace-nowrap drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)] ${
+                      hud.nitroActive
+                        ? 'text-orange-300'
+                        : hud.activeZoneEvent && hud.activeZoneEvent.speedMultiplier > 1
+                          ? 'text-cyan-200'
+                          : 'text-white'
                     }`}
                   >
-                    2X
+                    {hud.speedKmh} <span className="text-[8px] sm:text-xs font-extrabold text-slate-300">KM/H</span>
                   </span>
-                )}
-                {hud.stuntComboMultiplier > 1 && (
-                  <span
-                    key={`score_combo_${comboPulseSeq}`}
-                    data-testid="hud-score-combo-mult"
-                    className={`px-1 py-0.2 rounded bg-cyan-400 text-slate-950 font-black text-[9px] sm:text-[10px] uppercase tabular-nums inline-block ${
-                      comboPulseSeq > 0 ? 'hud-combo-badge-pulse' : ''
-                    }`}
-                  >
-                    x{hud.stuntComboMultiplier % 1 === 0 ? hud.stuntComboMultiplier.toFixed(0) : hud.stuntComboMultiplier.toFixed(1)}
-                  </span>
-                )}
+                </div>
               </div>
 
-              <div className="flex flex-col sm:flex-row items-center sm:gap-2 text-[9px] sm:text-[11px] font-extrabold uppercase text-slate-100 tabular-nums whitespace-nowrap mt-0.5 leading-tight drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">
-                <span className="text-cyan-300" data-testid="hud-distance">
-                  {hud.distance}m
-                </span>
-                <span className="hidden sm:inline text-slate-500">·</span>
-                <span
-                  data-testid="hud-speed-value"
-                  className={
-                    hud.nitroActive
-                      ? 'text-orange-300 font-black'
-                      : hud.activeZoneEvent && hud.activeZoneEvent.speedMultiplier > 1
-                        ? 'text-cyan-200 font-black'
-                        : 'text-white'
-                  }
-                >
-                  {hud.speedKmh} km/h
-                </span>
-                <span className="hidden sm:inline text-slate-500">·</span>
-                <span
-                  key={`desktop_coin_${coinPulseSeq}`}
-                  className={`hidden sm:inline-flex items-center gap-0.5 ${
-                    coinPulseSeq > 0 ? 'hud-coin-badge-pulse text-yellow-200' : 'text-amber-300'
-                  }`}
-                  data-testid="hud-coins"
-                >
-                  +{hud.runCoins}c
-                </span>
-              </div>
+              {/* Optional compact bonus indicator row when active */}
+              {(hud.multiplierValue > 1 || hud.stuntComboMultiplier > 1) && (
+                <div className="flex items-center gap-1 mt-1">
+                  {hud.multiplierValue > 1 && (
+                    <span
+                      key={`mult_${comboPulseSeq}`}
+                      className={`px-1 py-0.2 rounded bg-amber-400 text-slate-950 font-black text-[8px] sm:text-[9px] uppercase inline-block ${
+                        comboPulseSeq > 0 ? 'hud-combo-badge-pulse' : ''
+                      }`}
+                    >
+                      2X
+                    </span>
+                  )}
+                  {hud.stuntComboMultiplier > 1 && (
+                    <span
+                      key={`score_combo_${comboPulseSeq}`}
+                      data-testid="hud-score-combo-mult"
+                      className={`px-1 py-0.2 rounded bg-cyan-400 text-slate-950 font-black text-[8px] sm:text-[9px] uppercase tabular-nums inline-block ${
+                        comboPulseSeq > 0 ? 'hud-combo-badge-pulse' : ''
+                      }`}
+                    >
+                      x{hud.stuntComboMultiplier % 1 === 0 ? hud.stuntComboMultiplier.toFixed(0) : hud.stuntComboMultiplier.toFixed(1)}
+                    </span>
+                  )}
+                </div>
+              )}
 
               {/* Integrated Live HD Velocity Telemetry Bar */}
               <div className="w-full h-[3px] mt-1.5 rounded-full bg-slate-800/90 overflow-hidden">

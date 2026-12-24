@@ -1145,26 +1145,27 @@ export function createProceduralTextures(
   sidewalkBump.repeat.set(4, 12);
   sidewalkBump.anisotropy = maxAnisotropy;
 
-  // 5. Photorealistic Metallic Metropolitan Express Transit Coach Livery + Matched Bump & Roughness Maps (Always 2048x1024 Ultra-Sharp HD)
+  // 5. Photorealistic Metallic Metropolitan Express Transit Coach Livery (2048x1024 high-RAM PC / 1024x512 crisp HD low-RAM Android & iOS)
+  const busScale = isMobile || maxTextureDimension <= 1024 ? 2 : 4;
   const busCanvas = document.createElement('canvas');
-  busCanvas.width = 2048;
-  busCanvas.height = 1024;
+  busCanvas.width = 512 * busScale;
+  busCanvas.height = 256 * busScale;
   const trctx = busCanvas.getContext('2d')!;
-  trctx.scale(4, 4);
+  trctx.scale(busScale, busScale);
 
   const busBumpCanvas = document.createElement('canvas');
-  busBumpCanvas.width = 2048;
-  busBumpCanvas.height = 1024;
+  busBumpCanvas.width = 512 * busScale;
+  busBumpCanvas.height = 256 * busScale;
   const bbctx = busBumpCanvas.getContext('2d')!;
-  bbctx.scale(4, 4);
+  bbctx.scale(busScale, busScale);
   bbctx.fillStyle = '#9c9c9c'; // Painted aluminum body outer skin height
   bbctx.fillRect(0, 0, 512, 256);
 
   const busRoughCanvas = document.createElement('canvas');
-  busRoughCanvas.width = 2048;
-  busRoughCanvas.height = 1024;
+  busRoughCanvas.width = 512 * busScale;
+  busRoughCanvas.height = 256 * busScale;
   const brctx = busRoughCanvas.getContext('2d')!;
-  brctx.scale(4, 4);
+  brctx.scale(busScale, busScale);
   brctx.fillStyle = '#383838'; // Satin metallic painted coach panels
   brctx.fillRect(0, 0, 512, 256);
 

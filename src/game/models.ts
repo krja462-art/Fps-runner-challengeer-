@@ -5485,16 +5485,18 @@ interface HDTrainTexturePack {
 }
 let _hdTrainTexCache: HDTrainTexturePack | null = null;
 
-function getHDTrainTexturePack(): HDTrainTexturePack {
+function getHDTrainTexturePack(maxAnisotropy = 8, isLowMemory = false): HDTrainTexturePack {
   if (_hdTrainTexCache) return _hdTrainTexCache;
+  const sideScale = isLowMemory ? 1 : 2;
+  const mapAniso = Math.max(1, Math.min(isLowMemory ? 4 : 12, maxAnisotropy));
 
-  // 1. 2048x1024 Ultra-Sharp Brushed Stainless Steel + Cobalt/Gold Express Livery + Illuminated Cabin Interior + Doors
+  // 1. Brushed Stainless Steel + Cobalt/Gold Express Livery (2048x1024 High-RAM / 1024x512 crisp HD Low-RAM)
   const sideCanvas = document.createElement('canvas');
-  sideCanvas.width = 2048;
-  sideCanvas.height = 1024;
+  sideCanvas.width = 1024 * sideScale;
+  sideCanvas.height = 512 * sideScale;
   const sctx = sideCanvas.getContext('2d');
   if (sctx) {
-    sctx.scale(2, 2);
+    sctx.scale(sideScale, sideScale);
     // Base metallic brushed stainless steel gradient
     const metalGrad = sctx.createLinearGradient(0, 0, 0, 512);
     metalGrad.addColorStop(0, '#dbe4ee');
@@ -5657,15 +5659,15 @@ function getHDTrainTexturePack(): HDTrainTexturePack {
   sideAlbedo.generateMipmaps = true;
   sideAlbedo.minFilter = THREE.LinearMipmapLinearFilter;
   sideAlbedo.magFilter = THREE.LinearFilter;
-  sideAlbedo.anisotropy = 16;
+  sideAlbedo.anisotropy = mapAniso;
 
-  // 1b. 1024x512 Crisp Brushed Stainless Steel + Corrugated Rib + Window Recess Bump Map
+  // 1b. Crisp Brushed Stainless Steel + Corrugated Rib + Window Recess Bump Map (1024x512 High-RAM / 512x256 Low-RAM)
   const bumpCanvas = document.createElement('canvas');
-  bumpCanvas.width = 1024;
-  bumpCanvas.height = 512;
+  bumpCanvas.width = 512 * sideScale;
+  bumpCanvas.height = 256 * sideScale;
   const bctx = bumpCanvas.getContext('2d');
   if (bctx) {
-    bctx.scale(2, 2);
+    bctx.scale(sideScale, sideScale);
     bctx.fillStyle = '#808080';
     bctx.fillRect(0, 0, 512, 256);
     // Horizontal brushed micro-grain
@@ -5701,15 +5703,15 @@ function getHDTrainTexturePack(): HDTrainTexturePack {
   sideBump.generateMipmaps = true;
   sideBump.minFilter = THREE.LinearMipmapLinearFilter;
   sideBump.magFilter = THREE.LinearFilter;
-  sideBump.anisotropy = 16;
+  sideBump.anisotropy = mapAniso;
 
-  // 1c. 1024x512 Crisp PBR Roughness Map: mirror-smooth tinted glass, satin brushed steel, matte lower skirt
+  // 1c. Crisp PBR Roughness Map (1024x512 High-RAM / 512x256 Low-RAM)
   const roughCanvas = document.createElement('canvas');
-  roughCanvas.width = 1024;
-  roughCanvas.height = 512;
+  roughCanvas.width = 512 * sideScale;
+  roughCanvas.height = 256 * sideScale;
   const rctx = roughCanvas.getContext('2d');
   if (rctx) {
-    rctx.scale(2, 2);
+    rctx.scale(sideScale, sideScale);
     // Satin brushed steel base
     rctx.fillStyle = '#5c5c5c';
     rctx.fillRect(0, 0, 512, 256);
@@ -5729,7 +5731,7 @@ function getHDTrainTexturePack(): HDTrainTexturePack {
   sideRoughness.generateMipmaps = true;
   sideRoughness.minFilter = THREE.LinearMipmapLinearFilter;
   sideRoughness.magFilter = THREE.LinearFilter;
-  sideRoughness.anisotropy = 16;
+  sideRoughness.anisotropy = mapAniso;
 
   // 2. Yellow/Black Diagonal Safety Hazard Stripe Texture (cowcatchers & gate arms)
   const hazCanvas = document.createElement('canvas');
@@ -5755,7 +5757,7 @@ function getHDTrainTexturePack(): HDTrainTexturePack {
   hazardTex.generateMipmaps = true;
   hazardTex.minFilter = THREE.LinearMipmapLinearFilter;
   hazardTex.magFilter = THREE.LinearFilter;
-  hazardTex.anisotropy = 16;
+  hazardTex.anisotropy = mapAniso;
   hazardTex.wrapS = THREE.RepeatWrapping;
   hazardTex.repeat.set(2, 1);
 
@@ -5796,7 +5798,7 @@ function getHDTrainTexturePack(): HDTrainTexturePack {
   jumpPadTex.generateMipmaps = true;
   jumpPadTex.minFilter = THREE.LinearMipmapLinearFilter;
   jumpPadTex.magFilter = THREE.LinearFilter;
-  jumpPadTex.anisotropy = 16;
+  jumpPadTex.anisotropy = mapAniso;
 
   // 4. Crisp Railroad Crossing Crossbuck Sign Texture
   const cbCanvas = document.createElement('canvas');
@@ -5819,7 +5821,7 @@ function getHDTrainTexturePack(): HDTrainTexturePack {
   crossbuckTex.generateMipmaps = true;
   crossbuckTex.minFilter = THREE.LinearMipmapLinearFilter;
   crossbuckTex.magFilter = THREE.LinearFilter;
-  crossbuckTex.anisotropy = 16;
+  crossbuckTex.anisotropy = mapAniso;
 
   _hdTrainTexCache = { sideAlbedo, sideBump, sideRoughness, hazardTex, jumpPadTex, crossbuckTex };
   return _hdTrainTexCache;
@@ -5832,9 +5834,13 @@ function getHDTrainTexturePack(): HDTrainTexturePack {
  * industrial coil-spring rail bogies, roof diamond pantographs, crossbuck warning signals, and a
  * bright glowing cyan JUMP chevron center space (`gapWidth ~3.4m`).
  */
-export function buildCrossingTrainGroup(assets: SharedAssets): THREE.Group {
+export function buildCrossingTrainGroup(
+  assets: SharedAssets,
+  maxAnisotropy = 8,
+  isLowMemory = false,
+): THREE.Group {
   const group = new THREE.Group();
-  const texPack = getHDTrainTexturePack();
+  const texPack = getHDTrainTexturePack(maxAnisotropy, isLowMemory);
 
   const sideLiveryMat = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,

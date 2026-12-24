@@ -536,6 +536,8 @@ export class RunnerEngine {
   private steamEmitTimer = 0;
 
   private isMobileDevice = false;
+  private isLowMemoryDevice = false;
+  private effectiveAnisotropy = 8;
   private playerArms!: PlayerArmsRig;
   private robotArms!: PlayerArmsRig;
   private playerLegs!: PlayerLegsRig;
@@ -753,7 +755,11 @@ export class RunnerEngine {
       this.isSoftwareGl,
       this.isMobileDevice,
     );
-    const startupDpr = isUltraLowRamPhone ? Math.min(baseOptimalDpr, 1.35) : baseOptimalDpr;
+    const startupDpr = isUltraLowRamPhone
+      ? Math.min(baseOptimalDpr, 1.15)
+      : this.isMobileDevice && startupMemProfile.isLowMemoryDevice
+        ? Math.min(baseOptimalDpr, 1.2)
+        : baseOptimalDpr;
     this.renderer.setPixelRatio(startupDpr);
     this.renderer.setSize(width, height);
     this.renderer.shadowMap.enabled =
@@ -805,8 +811,9 @@ export class RunnerEngine {
 
     this.dirLight = new THREE.DirectionalLight(startZone.dirColorHex, startZone.dirIntensity);
     this.dirLight.position.copy(_sunVec).multiplyScalar(42);
-    this.dirLight.castShadow = !this.isSoftwareGl && !this.isMobileDevice;
-    const shadowMapDim = this.graphicsQuality === 'high' ? 2048 : 1024;
+    this.dirLight.castShadow = !this.isSoftwareGl && !this.isMobileDevice && !startupMemProfile.isLowMemoryDevice;
+    const shadowMapDim =
+      this.graphicsQuality === 'high' && !startupMemProfile.isLowMemoryDevice ? 2048 : 1024;
     this.dirLight.shadow.mapSize.set(shadowMapDim, shadowMapDim);
     this.dirLight.shadow.radius = 1.8;
     this.dirLight.shadow.camera.near = 2;
@@ -839,12 +846,14 @@ export class RunnerEngine {
     }
 
     const memProfile = this.textureManager.getMemoryProfile();
+    this.isLowMemoryDevice = memProfile.isLowMemoryDevice;
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
     const effectiveAniso = Math.min(
-      memProfile.tier === 'ultra-low' ? 2 : memProfile.tier === 'low' ? 4 : this.isMobileDevice ? 8 : 16,
+      memProfile.tier === 'ultra-low' ? 2 : memProfile.tier === 'low' ? 4 : this.isMobileDevice ? 8 : 12,
       maxAniso,
     );
-    // Keep full HD 1024px+ asphalt, building & object textures on 4GB+ Android & desktop; compact only on <=2GB ultra-low phones
+    this.effectiveAnisotropy = effectiveAniso;
+    // Keep crisp HD textures while automatically capping low-RAM Android/iOS/PC to avoid VRAM stalls
     const useCompactTextures = memProfile.tier === 'ultra-low';
     this.textures = createProceduralTextures(
       effectiveAniso,
@@ -3255,7 +3264,9 @@ export class RunnerEngine {
     if (type === 'train') {
       return buildMetroTrainGroup(this.assets, id);
     }
-    if (type === 'cross_train') return buildCrossingTrainGroup(this.assets);
+    if (type === 'cross_train') {
+      return buildCrossingTrainGroup(this.assets, this.effectiveAnisotropy, this.isLowMemoryDevice);
+    }
     if (type === 'low_barrier') return buildLowBarrierGroup(this.assets);
     return buildHighBarrierGroup(this.assets, id);
   }
