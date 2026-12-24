@@ -1996,7 +1996,7 @@ export function getSprintCameraMotion(
     : 0;
   // Weighted grounded knee-compression shock absorption + subtle elastic rebound on jump landing
   const clampedLanding = Math.max(0, Math.min(1.5, p.landingImpulse));
-  const landingDip = -clampedLanding * (0.245 + clampedLanding * 0.045);
+  const landingDip = -clampedLanding * (0.295 + clampedLanding * 0.065);
 
   // Air arc pitch + realistic human parkour vault lean-in/push-off + real athletic hip-slide
   let vaultPitch = 0;
@@ -2047,18 +2047,18 @@ export function getSprintCameraMotion(
 
   // Stylish athletic parkour hip-slide (disabled while on hoverboard)
   const slideDir = p.slideSide || -1;
-  const slidePitch = onHoverboard ? 0 : p.slideBlend * 0.118;
-  const slideRoll = onHoverboard ? 0 : p.slideBlend * slideDir * -0.205;
+  const slidePitch = onHoverboard ? 0 : p.slideBlend * 0.142;
+  const slideRoll = onHoverboard ? 0 : p.slideBlend * slideDir * -0.245;
   const slideRumbleAmp =
     !onHoverboard && p.alive && p.isGrounded && p.slideBlend > 0.1
-      ? p.slideBlend * (1.05 + Math.min(1, speedRatio) * 0.72)
+      ? p.slideBlend * (1.25 + Math.min(1, speedRatio) * 0.85)
       : 0;
   const slideSkidX =
     slideRumbleAmp > 0
       ? (Math.sin(timeSec * 31.7 + 0.4) * 0.48 +
           Math.cos(timeSec * 57.3 + 1.2) * 0.34 +
           Math.sin(timeSec * 83.9 + 2.1) * 0.18) *
-        0.0225 *
+        0.029 *
         slideRumbleAmp
       : 0;
   const slideSkidY =
@@ -2066,7 +2066,7 @@ export function getSprintCameraMotion(
       ? (Math.cos(timeSec * 41.3 + 0.9) * 0.52 +
           Math.sin(timeSec * 67.1 + 1.7) * 0.30 +
           Math.cos(timeSec * 97.4 + 0.3) * 0.18) *
-        0.0185 *
+        0.024 *
         slideRumbleAmp
       : 0;
 
@@ -2085,19 +2085,19 @@ export function getSprintCameraMotion(
   const clampedTakeoff = Math.min(1, Math.max(0, p.jumpTakeoffImpulse));
   const takeoffSpringY =
     clampedTakeoff > 0
-      ? Math.sin(clampedTakeoff * Math.PI) * (onHoverboard ? 0.092 : 0.072) +
-        (1 - clampedTakeoff) * (onHoverboard ? 0.034 : 0.026)
+      ? Math.sin(clampedTakeoff * Math.PI) * (onHoverboard ? 0.112 : 0.095) +
+        (1 - clampedTakeoff) * (onHoverboard ? 0.038 : 0.030)
       : 0;
   const slideRecoveryLiftY =
     p.slideRecoveryTimer > 0
-      ? Math.sin((p.slideRecoveryTimer / 0.24) * Math.PI) * 0.068
+      ? Math.sin((p.slideRecoveryTimer / 0.24) * Math.PI) * 0.076
       : 0;
   const slideRecoveryPitch =
     p.slideRecoveryTimer > 0
-      ? Math.sin((p.slideRecoveryTimer / 0.24) * Math.PI) * -0.048
+      ? Math.sin((p.slideRecoveryTimer / 0.24) * Math.PI) * -0.056
       : 0;
 
-  const landingNod = -(p.landingPitchKick || clampedLanding) * (onHoverboard ? 0.088 : 0.105);
+  const landingNod = -(p.landingPitchKick || clampedLanding) * (onHoverboard ? 0.105 : 0.132);
   // Crisp heel-strike head nod + progressive athletic forward sprint lean + nitro aerodynamic tuck
   const sprintHeadNod =
     (Math.sin(p.bobPhase - 0.32) * 0.021 - footPlantStrike * footAsymmetry * 0.0165) * strideAmp;

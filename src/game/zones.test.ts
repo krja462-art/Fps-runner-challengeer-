@@ -49,6 +49,11 @@ test('all 4 environmental skybox themes have distinct palettes and valid fog/lig
   assert.equal(zenithSet.size, 4);
   assert.ok(SKYBOX_THEMES.morning_fog.fogMistBand > SKYBOX_THEMES.azure_daylight.fogMistBand);
   assert.ok(SKYBOX_THEMES.cyber_midnight.starOpacity > SKYBOX_THEMES.sunset_neon.starOpacity);
+  // Visible Sun/Moon azimuths must face straight ahead (-Z, ~130-230 deg)
+  assert.ok(SKYBOX_THEMES.morning_fog.sunAzimuthDeg >= 130 && SKYBOX_THEMES.morning_fog.sunAzimuthDeg <= 230);
+  assert.ok(SKYBOX_THEMES.azure_daylight.sunAzimuthDeg >= 130 && SKYBOX_THEMES.azure_daylight.sunAzimuthDeg <= 230);
+  assert.ok(SKYBOX_THEMES.sunset_neon.sunAzimuthDeg >= 130 && SKYBOX_THEMES.sunset_neon.sunAzimuthDeg <= 230);
+  assert.ok(SKYBOX_THEMES.cyber_midnight.moonAzimuthDeg >= 130 && SKYBOX_THEMES.cyber_midnight.moonAzimuthDeg <= 230);
 });
 
 test('all 14 professional gameplay events exist and avoid back-to-back repeats', () => {

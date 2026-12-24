@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { LobbyPageBackdrop } from './LobbyBackdrop';
+import { PlayerRankTag } from './PlayerRankTag';
 import type { User } from 'firebase/auth';
 import {
   Check,
@@ -719,6 +720,7 @@ export function LobbyChatPanel({
                           <span className="text-[10px] sm:text-xs font-extrabold text-amber-300">
                             [LVL {displayLevel}]
                           </span>
+                          <PlayerRankTag level={displayLevel} compact />
                           <HardAchievementBadgeStrip
                             metrics={
                               isSelf
@@ -909,6 +911,7 @@ export function LobbyChatPanel({
                       <span className="text-[11px] sm:text-xs font-extrabold uppercase tracking-wide text-amber-300/95">
                         [LVL {displayLevel}]
                       </span>
+                      <PlayerRankTag level={displayLevel} compact />
                       <HardAchievementBadgeStrip
                         metrics={
                           isSelf
@@ -1733,6 +1736,11 @@ export function DailyLeaderboardModal({
                 <span className="mt-1.5 text-[11px] sm:text-sm font-black uppercase tracking-wide text-white truncate w-full">
                   {top2.playerName}
                 </span>
+                <PlayerRankTag
+                  level={top2.isLocal ? runnerLevel : Math.max(1, 1 + Math.floor(top2.bestDistance / 600))}
+                  compact
+                  className="mt-0.5"
+                />
                 <HardAchievementBadgeStrip
                   metrics={
                     top2.isLocal
@@ -1841,6 +1849,11 @@ export function DailyLeaderboardModal({
                 <span className="mt-1.5 text-xs sm:text-base font-black uppercase tracking-wide text-white truncate w-full">
                   {top1.playerName}
                 </span>
+                <PlayerRankTag
+                  level={top1.isLocal ? runnerLevel : Math.max(1, 1 + Math.floor(top1.bestDistance / 600))}
+                  compact
+                  className="mt-0.5"
+                />
                 <HardAchievementBadgeStrip
                   metrics={
                     top1.isLocal
@@ -1938,6 +1951,11 @@ export function DailyLeaderboardModal({
                 <span className="mt-1.5 text-[11px] sm:text-sm font-black uppercase tracking-wide text-white truncate w-full">
                   {top3.playerName}
                 </span>
+                <PlayerRankTag
+                  level={top3.isLocal ? runnerLevel : Math.max(1, 1 + Math.floor(top3.bestDistance / 600))}
+                  compact
+                  className="mt-0.5"
+                />
                 <HardAchievementBadgeStrip
                   metrics={
                     top3.isLocal
@@ -2044,6 +2062,10 @@ export function DailyLeaderboardModal({
                           · YOU
                         </span>
                       )}
+                      <PlayerRankTag
+                        level={isLocal ? runnerLevel : Math.max(1, 1 + Math.floor(row.bestDistance / 600))}
+                        compact
+                      />
                       {rowTrophy && <DailyTrophyIndicator tier={rowTrophy} size="sm" />}
                       <HardAchievementBadgeStrip
                         metrics={
@@ -2126,6 +2148,7 @@ export function DailyLeaderboardModal({
                 <span className="text-xs sm:text-lg font-black uppercase tracking-wide text-amber-300 truncate">
                   YOU ({save.playerName})
                 </span>
+                <PlayerRankTag level={runnerLevel} />
                 {localTrophy && <DailyTrophyIndicator tier={localTrophy} size="sm" />}
                 {localStreakDays > 0 && (
                   <Top10StreakBadge rank={localRank} streakDays={localStreakDays} />

@@ -4,16 +4,10 @@ import {
   Award,
   Check,
   Compass,
-  Crown,
-  Flame,
   Footprints,
-  Gauge,
-  Route,
-  Shield,
   Target,
   Trophy,
   X,
-  Zap,
 } from 'lucide-react';
 import {
   computeDailyMissions,
@@ -51,45 +45,181 @@ const ACHIEVEMENT_WELL_STYLES: Record<AchievementRarity, string> = {
   mythic: 'border-emerald-400/50 bg-emerald-500/14 text-emerald-300',
 };
 
-export function renderDailyMissionIcon(mission: Pick<DailyMission, 'id' | 'metric'>, className = 'w-5 h-5') {
+export function renderDailyMissionIcon(mission: Pick<DailyMission, 'id' | 'metric'>, className = 'w-6 h-6') {
   if (mission.metric === 'coins') {
-    return <CoinSvgIcon className={className} />;
+    return (
+      <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
+        <defs>
+          <radialGradient id="rgmCoinRim" cx="35%" cy="25%" r="75%">
+            <stop offset="0%" stopColor="#fef08a" />
+            <stop offset="52%" stopColor="#f59e0b" />
+            <stop offset="100%" stopColor="#92400e" />
+          </radialGradient>
+          <linearGradient id="rgmCoinCore" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#fde047" />
+            <stop offset="100%" stopColor="#d97706" />
+          </linearGradient>
+        </defs>
+        <circle cx="18" cy="18" r="15" fill="url(#rgmCoinRim)" stroke="#fef9c3" strokeWidth="1.2" />
+        <circle cx="18" cy="18" r="10.5" fill="url(#rgmCoinCore)" stroke="#78350f" strokeWidth="1" />
+        <path d="M18 10.5l2.2 4.6 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5-3.6-3.5 5-.7z" fill="#fffbeb" opacity="0.95" />
+      </svg>
+    );
   }
   if (mission.metric === 'jumps') {
-    return <ArrowUpCircle className={`${className} text-emerald-300`} />;
+    return (
+      <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
+        <defs>
+          <linearGradient id="rgmJumpGrad" x1="0" y1="1" x2="0.8" y2="0">
+            <stop offset="0%" stopColor="#059669" />
+            <stop offset="60%" stopColor="#34d399" />
+            <stop offset="100%" stopColor="#d1fae5" />
+          </linearGradient>
+        </defs>
+        <rect x="6" y="24" width="24" height="5" rx="2" fill="#334155" stroke="#64748b" strokeWidth="1" />
+        <path d="M18 5l8.5 9.5H21v6.5h-6v-6.5H9.5L18 5z" fill="url(#rgmJumpGrad)" stroke="#ecfdf5" strokeWidth="1.1" strokeLinejoin="round" />
+        <path d="M9 21c2.5-1.5 15.5-1.5 18 0" fill="none" stroke="#6ee7b7" strokeWidth="1.5" strokeLinecap="round" opacity="0.85" />
+      </svg>
+    );
   }
   if (mission.id.includes('4000')) {
-    return <Route className={`${className} text-sky-300`} />;
+    return (
+      <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
+        <defs>
+          <linearGradient id="rgmRouteGrad" x1="0" y1="1" x2="1" y2="0">
+            <stop offset="0%" stopColor="#0284c7" />
+            <stop offset="60%" stopColor="#38bdf8" />
+            <stop offset="100%" stopColor="#e0f2fe" />
+          </linearGradient>
+        </defs>
+        <path d="M6 29l9-18 6 10 9-14" fill="none" stroke="url(#rgmRouteGrad)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+        <circle cx="6" cy="29" r="3.2" fill="#38bdf8" stroke="#e0f2fe" strokeWidth="1.2" />
+        <path d="M30 4l2.4 5.2-5.4-1.2L30 4z" fill="#fde047" />
+        <circle cx="30" cy="7" r="3" fill="#e0f2fe" stroke="#0284c7" strokeWidth="1.4" />
+      </svg>
+    );
   }
-  return <Footprints className={`${className} text-cyan-300`} />;
+  return (
+    <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id="rgmRunGrad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#e0f2fe" />
+          <stop offset="50%" stopColor="#22d3ee" />
+          <stop offset="100%" stopColor="#0284c7" />
+        </linearGradient>
+      </defs>
+      <circle cx="23" cy="8.5" r="3.3" fill="url(#rgmRunGrad)" />
+      <path d="M12.5 16.5l5.5-3.2 4.5 3.7 4.5-1.5M18 13.3l-2.8 7.4 5.8 3.2-1 6.5M15.2 20.7L9.5 25l-1 4.2" fill="none" stroke="url(#rgmRunGrad)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M5 17h4M4 21h5" stroke="#67e8f9" strokeWidth="1.6" strokeLinecap="round" opacity="0.75" />
+    </svg>
+  );
 }
 
 export function getDailyMissionWellClass(metric: DailyMission['metric']): string {
-  if (metric === 'coins') return 'border-amber-400/45 bg-amber-500/12';
-  if (metric === 'jumps') return 'border-emerald-400/45 bg-emerald-500/12';
-  return 'border-cyan-400/45 bg-cyan-500/12';
+  if (metric === 'coins') {
+    return 'border-amber-300/55 bg-gradient-to-br from-amber-500/24 via-amber-950/50 to-slate-950/90 shadow-[inset_0_1px_0_rgba(254,240,138,0.35),0_4px_14px_rgba(245,158,11,0.18)]';
+  }
+  if (metric === 'jumps') {
+    return 'border-emerald-300/55 bg-gradient-to-br from-emerald-500/24 via-emerald-950/50 to-slate-950/90 shadow-[inset_0_1px_0_rgba(167,243,208,0.35),0_4px_14px_rgba(16,185,129,0.18)]';
+  }
+  return 'border-cyan-300/55 bg-gradient-to-br from-cyan-500/24 via-sky-950/50 to-slate-950/90 shadow-[inset_0_1px_0_rgba(186,230,253,0.35),0_4px_14px_rgba(6,182,212,0.18)]';
 }
 
-function renderAchievementIcon(icon: string, className = 'w-5 h-5') {
+function renderAchievementIcon(icon: string, className = 'w-6 h-6') {
   switch (icon) {
     case 'coins':
       return <CoinSvgIcon className={className} />;
     case 'speed':
-      return <Gauge className={className} />;
+      return (
+        <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
+          <defs>
+            <linearGradient id="rgmSpeedArc" x1="0" y1="1" x2="1" y2="0">
+              <stop offset="0%" stopColor="#22d3ee" />
+              <stop offset="65%" stopColor="#f59e0b" />
+              <stop offset="100%" stopColor="#f43f5e" />
+            </linearGradient>
+          </defs>
+          <path d="M6 25a13 13 0 1 1 24 0" fill="none" stroke="url(#rgmSpeedArc)" strokeWidth="3.6" strokeLinecap="round" />
+          <path d="M18 21l7.5-7.5" stroke="#fef9c3" strokeWidth="2.8" strokeLinecap="round" />
+          <circle cx="18" cy="21" r="2.8" fill="#f8fafc" stroke="#0f172a" strokeWidth="1" />
+        </svg>
+      );
     case 'bolt':
-      return <Zap className={className} />;
+      return (
+        <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
+          <defs>
+            <linearGradient id="rgmBoltGrad" x1="0" y1="0" x2="0.8" y2="1">
+              <stop offset="0%" stopColor="#fef08a" />
+              <stop offset="55%" stopColor="#f59e0b" />
+              <stop offset="100%" stopColor="#ea580c" />
+            </linearGradient>
+          </defs>
+          <path d="M21 3L8 20h8l-2 13 14-18h-8l1-12z" fill="url(#rgmBoltGrad)" stroke="#fef9c3" strokeWidth="1.2" strokeLinejoin="round" />
+        </svg>
+      );
     case 'flame':
-      return <Flame className={className} />;
+      return (
+        <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
+          <defs>
+            <linearGradient id="rgmFlameOut" x1="0.5" y1="1" x2="0.5" y2="0">
+              <stop offset="0%" stopColor="#e11d48" />
+              <stop offset="55%" stopColor="#f97316" />
+              <stop offset="100%" stopColor="#fde047" />
+            </linearGradient>
+          </defs>
+          <path d="M18 3c3 6 9 9.5 9 16.5A9 9 0 0 1 9 19.5c0-3.2 1.8-6.4 4.2-8.2-.2 2.4 1.2 4 2.8 4.4C15 11.5 16 7 18 3z" fill="url(#rgmFlameOut)" stroke="#fef3c7" strokeWidth="1" strokeLinejoin="round" />
+          <path d="M18 16c1.8 2.8 4 4.5 4 7.5a4 4 0 0 1-8 0c0-3 2.2-4.7 4-7.5z" fill="#fef08a" />
+        </svg>
+      );
     case 'shield':
-      return <Shield className={className} />;
-    case 'compass':
-      return <Compass className={className} />;
+      return (
+        <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
+          <defs>
+            <linearGradient id="rgmShieldGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#bae6fd" />
+              <stop offset="50%" stopColor="#0284c7" />
+              <stop offset="100%" stopColor="#0f172a" />
+            </linearGradient>
+          </defs>
+          <path d="M18 4l12 4.5v8.8C30 24.5 24.7 29.8 18 32 11.3 29.8 6 24.5 6 17.3V8.5L18 4z" fill="url(#rgmShieldGrad)" stroke="#e0f2fe" strokeWidth="1.4" strokeLinejoin="round" />
+          <path d="M18 9v17M12 16h12" stroke="#e0f2fe" strokeWidth="1.8" strokeLinecap="round" opacity="0.8" />
+        </svg>
+      );
     case 'crown':
-      return <Crown className={className} />;
+      return (
+        <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
+          <defs>
+            <linearGradient id="rgmCrownGrad" x1="0" y1="0" x2="0.8" y2="1">
+              <stop offset="0%" stopColor="#fef9c3" />
+              <stop offset="50%" stopColor="#f59e0b" />
+              <stop offset="100%" stopColor="#b45309" />
+            </linearGradient>
+          </defs>
+          <path d="M5 26L4 11l8 6 6-10 6 10 8-6-1 15H5z" fill="url(#rgmCrownGrad)" stroke="#fef9c3" strokeWidth="1.2" strokeLinejoin="round" />
+          <rect x="6" y="26" width="24" height="3.5" rx="1.5" fill="#fde047" />
+          <circle cx="18" cy="19" r="2.2" fill="#38bdf8" />
+        </svg>
+      );
     case 'trophy':
-      return <Trophy className={className} />;
+      return (
+        <svg viewBox="0 0 36 36" className={className} aria-hidden="true">
+          <defs>
+            <linearGradient id="rgmTrophyGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#fef9c3" />
+              <stop offset="50%" stopColor="#eab308" />
+              <stop offset="100%" stopColor="#a16207" />
+            </linearGradient>
+          </defs>
+          <path d="M10 6h16v8a8 8 0 0 1-16 0V6z" fill="url(#rgmTrophyGrad)" stroke="#fef9c3" strokeWidth="1.2" />
+          <path d="M10 9H6.5a3 3 0 0 0 3.5 5M26 9h3.5a3 3 0 0 1-3.5 5" fill="none" stroke="#fde047" strokeWidth="2" />
+          <rect x="15.5" y="22" width="5" height="5" fill="#eab308" />
+          <rect x="11" y="27" width="14" height="3.5" rx="1.5" fill="#fef08a" />
+        </svg>
+      );
+    case 'compass':
+      return <Compass className={`${className} text-cyan-200 drop-shadow-[0_0_8px_rgba(34,211,238,0.5)]`} />;
     default:
-      return <Award className={className} />;
+      return <Award className={`${className} text-amber-200 drop-shadow-[0_0_8px_rgba(251,191,36,0.45)]`} />;
   }
 }
 

@@ -42,6 +42,7 @@ import type {
   PersistentSaveData,
 } from '../game/types';
 import { AvatarFrameSvg } from './AvatarFrameArt';
+import { PlayerRankTag } from './PlayerRankTag';
 import {
   CoinSvgIcon,
   PlayerAvatarSvg,
@@ -322,6 +323,7 @@ export function TitleScreen({
                   >
                     {displayProfileName}
                   </span>
+                  <PlayerRankTag level={runnerLevel} />
                   {cgUser && (
                     <span
                       data-testid="lobby-cg-badge"

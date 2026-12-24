@@ -12,6 +12,7 @@ import {
 } from '../game/squadMatch';
 import type { PersistentSaveData, RunStats } from '../game/types';
 import { CoinSvgIcon, PlayerAvatarSvg } from './GameIcons';
+import { PlayerRankTag } from './PlayerRankTag';
 
 interface GameOverModalProps {
   stats: RunStats;
@@ -456,13 +457,16 @@ export function GameOverModal({
               <span className="text-base sm:text-xl font-black uppercase tracking-[0.12em] text-white [text-shadow:0_2px_10px_rgba(0,0,0,0.95)]">
                 {save.playerName}
               </span>
-              <span
-                className={`text-xs font-black uppercase tracking-[0.18em] ${
-                  isVictory ? 'text-amber-300' : 'text-rose-300'
-                }`}
-              >
-                LVL. {levelProgress.level}
-              </span>
+              <div className="flex items-center justify-center gap-2 flex-wrap">
+                <span
+                  className={`text-xs font-black uppercase tracking-[0.18em] ${
+                    isVictory ? 'text-amber-300' : 'text-rose-300'
+                  }`}
+                >
+                  LVL. {levelProgress.level}
+                </span>
+                <PlayerRankTag level={levelProgress.level} />
+              </div>
 
               <div
                 data-testid="gameover-level-progress"

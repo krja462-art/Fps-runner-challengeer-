@@ -23,6 +23,7 @@ import {
 } from '../game/squadMatch';
 import type { DifficultyId, PersistentSaveData } from '../game/types';
 import { GoogleMarkSvg, PlayerAvatarSvg } from './GameIcons';
+import { PlayerRankTag } from './PlayerRankTag';
 import { HardAchievementBadgeStrip } from './HardAchievementBadgeStrip';
 
 type OnlineHubTab = 'quick' | 'rooms' | 'private';
@@ -311,9 +312,12 @@ export function SquadMatchModal({
             <span className="text-xs sm:text-base font-black uppercase tracking-wide text-white truncate pr-2 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
               {member.playerName}
             </span>
-            <span className="text-[10px] sm:text-xs font-extrabold text-cyan-300 tabular-nums mt-0.5">
-              LVL. {member.level} · {member.title}
-            </span>
+            <div className="flex items-center gap-1.5 flex-wrap mt-0.5">
+              <span className="text-[10px] sm:text-xs font-extrabold text-cyan-300 tabular-nums">
+                LVL. {member.level} · {member.title}
+              </span>
+              <PlayerRankTag level={member.level} compact />
+            </div>
 
             <div className="w-full h-1.5 rounded-full bg-[#061126] overflow-hidden mt-1.5 border border-cyan-400/25">
               <div

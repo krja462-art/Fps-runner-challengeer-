@@ -4,10 +4,12 @@ import {
   claimAchievementReward,
   claimDailyMissionReward,
   computeDailyMissions,
+  computeLevelScaledReward,
   computeRunnerAchievements,
   countClaimableShopRewards,
   createDefaultSaveData,
   getFeaturedAchievements,
+  getPlayerRankTag,
   recordRunOutcome,
   resolveDifficultyForLevel,
   resolveEffectiveDifficulty,
@@ -110,19 +112,19 @@ test('recordRunOutcome accumulates nearMisses, eventsSurvived, bestStuntCombo, o
 
   const claimRes = claimDailyMissionReward(save, 'daily_jumps_12', day1);
   assert.equal(claimRes.claimed, true);
-  assert.equal(claimRes.rewardCoins, 275);
-  assert.equal(claimRes.save.coins, save.coins + 275);
+  assert.equal(claimRes.rewardCoins, 40);
+  assert.equal(claimRes.save.coins, save.coins + 40);
 
   // Double-claim prevented on same day
   const dupMission = claimDailyMissionReward(claimRes.save, 'daily_jumps_12', day1);
   assert.equal(dupMission.claimed, false);
   assert.equal(dupMission.rewardCoins, 0);
 
-  // Achievement reward claimable once
+  // Achievement reward claimable once (rebalanced silver base = 50 at Lv.1)
   const achClaim = claimAchievementReward(claimRes.save, 'hurdle_jumper');
   assert.equal(achClaim.claimed, true);
-  assert.equal(achClaim.rewardCoins, 300);
-  assert.equal(achClaim.save.coins, claimRes.save.coins + 300);
+  assert.equal(achClaim.rewardCoins, 50);
+  assert.equal(achClaim.save.coins, claimRes.save.coins + 50);
 
   const dupAch = claimAchievementReward(achClaim.save, 'hurdle_jumper');
   assert.equal(dupAch.claimed, false);
@@ -156,3 +158,28 @@ test('DifficultyMode supports manual Apex selection and Auto progression while H
   assert.equal(computeHighwayStage(0, 'apex').stage, 4);
   assert.equal(computeHighwayStage(360, 'apex').stage, 5);
 });
+
+test('getPlayerRankTag maps levels across Beginner through Apex Legend and rewards scale modestly with level', () => {
+  assert.equal(getPlayerRankTag(1).label, 'BEGINNER');
+  assert.equal(getPlayerRankTag(3).label, 'ROOKIE');
+  assert.equal(getPlayerRankTag(6).label, 'RUNNER');
+  assert.equal(getPlayerRankTag(9).label, 'PRO');
+  assert.equal(getPlayerRankTag(14).label, 'VETERAN');
+  assert.equal(getPlayerRankTag(20).label, 'ELITE');
+  assert.equal(getPlayerRankTag(25).label, 'MASTER');
+  assert.equal(getPlayerRankTag(35).label, 'GRANDMASTER');
+  assert.equal(getPlayerRankTag(44).label, 'LEGEND');
+  assert.equal(getPlayerRankTag(60).label, 'APEX LEGEND');
+
+  assert.equal(computeLevelScaledReward(40, 1), 40);
+  assert.ok(computeLevelScaledReward(40, 10) > 40);
+  assert.ok(computeLevelScaledReward(40, 40) > computeLevelScaledReward(40, 10));
+  assert.ok(computeLevelScaledReward(40, 100) <= 75, 'reward scaling must stay capped so shop progression stays balanced');
+
+  const highLvSave = { ...createDefaultSaveData(), totalDistance: 120_000 }; // Lv.13
+  const lowLvMissions = computeDailyMissions(createDefaultSaveData(), '2026-12-20');
+  const highLvMissions = computeDailyMissions(highLvSave, '2026-12-20');
+  assert.ok(highLvMissions[0].rewardCoins > lowLvMissions[0].rewardCoins);
+  assert.ok(lowLvMissions[0].rewardCoins <= 50);
+});
+

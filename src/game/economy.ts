@@ -1793,12 +1793,58 @@ export interface DailyMission {
   claimed: boolean;
 }
 
+export interface PlayerRankTag {
+  id: string;
+  label: string;
+  shortLabel: string;
+  minLevel: number;
+  maxLevel: number | null;
+  textClass: string;
+  borderClass: string;
+  bgClass: string;
+  accentHex: string;
+}
+
+export const PLAYER_RANK_TAGS: readonly PlayerRankTag[] = [
+  { id: 'beginner', label: 'BEGINNER', shortLabel: 'BEG', minLevel: 1, maxLevel: 2, textClass: 'text-slate-200', borderClass: 'border-slate-400/50', bgClass: 'bg-slate-800/80', accentHex: '#94a3b8' },
+  { id: 'rookie', label: 'ROOKIE', shortLabel: 'RKI', minLevel: 3, maxLevel: 4, textClass: 'text-emerald-200', borderClass: 'border-emerald-400/55', bgClass: 'bg-emerald-950/75', accentHex: '#34d399' },
+  { id: 'runner', label: 'RUNNER', shortLabel: 'RUN', minLevel: 5, maxLevel: 7, textClass: 'text-cyan-200', borderClass: 'border-cyan-400/60', bgClass: 'bg-cyan-950/75', accentHex: '#22d3ee' },
+  { id: 'pro', label: 'PRO', shortLabel: 'PRO', minLevel: 8, maxLevel: 11, textClass: 'text-sky-200', borderClass: 'border-sky-400/65', bgClass: 'bg-sky-950/80', accentHex: '#38bdf8' },
+  { id: 'veteran', label: 'VETERAN', shortLabel: 'VET', minLevel: 12, maxLevel: 16, textClass: 'text-indigo-200', borderClass: 'border-indigo-400/65', bgClass: 'bg-indigo-950/80', accentHex: '#818cf8' },
+  { id: 'elite', label: 'ELITE', shortLabel: 'ELT', minLevel: 17, maxLevel: 22, textClass: 'text-violet-200', borderClass: 'border-violet-400/70', bgClass: 'bg-violet-950/80', accentHex: '#a78bfa' },
+  { id: 'master', label: 'MASTER', shortLabel: 'MST', minLevel: 23, maxLevel: 29, textClass: 'text-amber-200', borderClass: 'border-amber-400/70', bgClass: 'bg-amber-950/75', accentHex: '#fbbf24' },
+  { id: 'grandmaster', label: 'GRANDMASTER', shortLabel: 'GM', minLevel: 30, maxLevel: 39, textClass: 'text-orange-200', borderClass: 'border-orange-400/75', bgClass: 'bg-orange-950/80', accentHex: '#fb923c' },
+  { id: 'legend', label: 'LEGEND', shortLabel: 'LGD', minLevel: 40, maxLevel: 49, textClass: 'text-rose-200', borderClass: 'border-rose-400/75', bgClass: 'bg-rose-950/80', accentHex: '#fb7185' },
+  { id: 'apex_legend', label: 'APEX LEGEND', shortLabel: 'APX', minLevel: 50, maxLevel: null, textClass: 'text-amber-100', borderClass: 'border-amber-300/85', bgClass: 'bg-gradient-to-r from-amber-950/90 via-rose-950/85 to-cyan-950/90', accentHex: '#fde047' },
+];
+
+export function getPlayerRankTag(level: number): PlayerRankTag {
+  const safeLevel = Math.max(1, Math.floor(Number.isFinite(level) ? level : 1));
+  for (let i = PLAYER_RANK_TAGS.length - 1; i >= 0; i--) {
+    if (safeLevel >= PLAYER_RANK_TAGS[i].minLevel) {
+      return PLAYER_RANK_TAGS[i];
+    }
+  }
+  return PLAYER_RANK_TAGS[0];
+}
+
+/**
+ * Scales mission & achievement coin rewards gently with the player's runner level
+ * so rewards stay balanced against Shop prices and reward genuine progression.
+ */
+export function computeLevelScaledReward(baseCoins: number, runnerLevel: number): number {
+  const safeBase = Math.max(5, Number.isFinite(baseCoins) ? baseCoins : 5);
+  const safeLevel = Math.max(1, Math.floor(Number.isFinite(runnerLevel) ? runnerLevel : 1));
+  const bonusPct = Math.min(0.85, Math.floor((safeLevel - 1) / 3) * 0.08);
+  return Math.max(10, Math.round(safeBase * (1 + bonusPct)));
+}
+
 const ACHIEVEMENT_REWARD_BY_RARITY: Record<AchievementRarity, number> = {
-  bronze: 150,
-  silver: 300,
-  gold: 500,
-  platinum: 900,
-  mythic: 1500,
+  bronze: 25,
+  silver: 50,
+  gold: 85,
+  platinum: 140,
+  mythic: 220,
 };
 
 const RARITY_WEIGHT: Record<AchievementRarity, number> = {
@@ -2579,7 +2625,7 @@ export function computeRunnerAchievements(save: PersistentSaveData): RunnerAchie
   return rawAchievements.map((item) => ({
     ...item,
     claimed: claimedSet.has(item.id),
-    rewardCoins: ACHIEVEMENT_REWARD_BY_RARITY[item.rarity],
+    rewardCoins: computeLevelScaledReward(ACHIEVEMENT_REWARD_BY_RARITY[item.rarity], level),
   }));
 }
 
@@ -2593,6 +2639,7 @@ export function computeDailyMissions(
   const todayJumps = isToday ? Math.max(0, Math.floor(save.todayObstaclesJumped ?? 0)) : 0;
   const claimedSet = new Set(isToday ? (save.claimedDailyMissionIds ?? []) : []);
 
+  const runnerLevel = computeRunnerLevel(save.totalDistance);
   const defs: Array<{
     id: string;
     title: string;
@@ -2611,7 +2658,7 @@ export function computeDailyMissions(
       value: todayDist,
       target: 1500,
       unit: 'm',
-      rewardCoins: 250,
+      rewardCoins: 35,
     },
     {
       id: 'daily_coins_100',
@@ -2621,7 +2668,7 @@ export function computeDailyMissions(
       value: todayCoins,
       target: 100,
       unit: 'c',
-      rewardCoins: 300,
+      rewardCoins: 45,
     },
     {
       id: 'daily_jumps_12',
@@ -2631,7 +2678,7 @@ export function computeDailyMissions(
       value: todayJumps,
       target: 12,
       unit: 'jumps',
-      rewardCoins: 275,
+      rewardCoins: 40,
     },
     {
       id: 'daily_distance_4000',
@@ -2641,7 +2688,7 @@ export function computeDailyMissions(
       value: todayDist,
       target: 4000,
       unit: 'm',
-      rewardCoins: 500,
+      rewardCoins: 75,
     },
   ];
 
@@ -2653,7 +2700,7 @@ export function computeDailyMissions(
     current: Math.min(def.target, def.value),
     target: def.target,
     unit: def.unit,
-    rewardCoins: def.rewardCoins,
+    rewardCoins: computeLevelScaledReward(def.rewardCoins, runnerLevel),
     completed: def.value >= def.target,
     claimed: claimedSet.has(def.id),
   }));

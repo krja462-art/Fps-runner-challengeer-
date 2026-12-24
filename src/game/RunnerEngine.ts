@@ -44,6 +44,7 @@ import {
   buildFlyingCarGroup,
   buildHazardWarningLightGroup,
   buildHighBarrierGroup,
+  buildHorizonMountainWaterfallGroup,
   buildLowBarrierGroup,
   buildMetroTrainGroup,
   buildModernCarGroup,
@@ -59,6 +60,7 @@ import {
   buildVolumetricSunRaysGroup,
   createSharedAssets,
   type CelestialRig,
+  type HorizonMountainWaterfallRig,
   type PlayerArmsRig,
   type PlayerLegsRig,
   type RealisticSkyDome,
@@ -133,7 +135,9 @@ import {
   resolveDynamicHighSpeedWeather,
   getZoneIndexForDistance,
   resolveActiveWeather,
+  resolveBaseSkyboxThemeForClock,
   resolveSkyboxThemeForRun,
+  SKYBOX_THEMES,
   shouldPlaceNeonGate,
   shouldPlaceTrafficSignal,
   type SceneLightingPreset,
@@ -548,6 +552,7 @@ export class RunnerEngine {
   private playerLegs!: PlayerLegsRig;
   private robotLegs!: PlayerLegsRig;
   private celestialRig!: CelestialRig;
+  private mountainWaterfallRig: HorizonMountainWaterfallRig | null = null;
   private skyTrafficGroup!: THREE.Group;
   private skyTrafficCars: Array<{
     group: THREE.Group;
@@ -996,9 +1001,17 @@ export class RunnerEngine {
 
     // Sky dome shader handles multi-altitude cirrus & volumetric cumulus clouds natively (zero plastic clay puff meshes)
 
-    // Dynamic 3D Celestial Rig (Sun, Cratered Moon & 260-Star Skyfield)
+    // Dynamic 3D Celestial Rig (Sun, Cratered Moon & 740-Star Skyfield)
     this.celestialRig = buildCelestialRig(this.assets);
     this.scene.add(this.celestialRig.group);
+
+    // Always-visible realistic Alpine Mountain & Cascading Waterfall anchored ahead on the -Z road horizon
+    this.mountainWaterfallRig = buildHorizonMountainWaterfallGroup(
+      this.renderer.capabilities.getMaxAnisotropy(),
+      this.isMobileDevice && this.graphicsQuality === 'low',
+    );
+    this.mountainWaterfallRig.group.position.set(0, 0, -168);
+    this.scene.add(this.mountainWaterfallRig.group);
 
     // Multi-Tier Building-Height Sky Flying Car Highway (realistic eVTOL vehicles cruising past skyscrapers)
     this.skyTrafficGroup = new THREE.Group();
@@ -2545,8 +2558,14 @@ export class RunnerEngine {
     const activeWeather: ActiveWeather = activeEventCfg?.weatherOverride ?? highSpeedWx.weather;
     const isCyberStormSurge =
       highSpeedWx.isCyberStormSurge || activeEventCfg?.id === 'cyber_storm';
+    // Refresh device clock every 30s so morning / noon / evening / night ALWAYS matches player's live real-world time
+    if (timeSec - this.lastClockRefreshSec >= 30 || timeSec < this.lastClockRefreshSec) {
+      this.lastClockRefreshSec = timeSec;
+      this.cachedClockDate = new Date();
+    }
     const tod = computeTimeOfDayState('auto', progressDist, weatherClockSec);
-    const skyTheme: SkyboxThemeConfig = resolveSkyboxThemeForRun(this.cachedClockDate, progressDist);
+    const liveThemeId = resolveBaseSkyboxThemeForClock(this.cachedClockDate);
+    const skyTheme: SkyboxThemeConfig = SKYBOX_THEMES[liveThemeId];
     this.currentSkyThemeId = skyTheme.id;
 
     // 1. Lightning storm atmospheric pulse when activeWeather === 'storm' (intensified during Cyber-Storm Surges!)
@@ -2676,7 +2695,7 @@ export class RunnerEngine {
       skyTheme,
     );
 
-    // Position 3D Sun, Cratered Moon & 260-Star Skyfield centered around runner
+    // Position 3D Sun, Cratered Moon & 740-Star Skyfield centered around runner
     if (this.celestialRig) {
       this.celestialRig.group.position.set(0, 0, refZ);
       this.celestialRig.sunGroup.position.setFromSphericalCoords(185, sunPhi, sunTheta);
@@ -2684,6 +2703,36 @@ export class RunnerEngine {
       this.celestialRig.moonGroup.position.setFromSphericalCoords(180, moonPhi, moonTheta);
       this.celestialRig.moonGroup.lookAt(this.camera.position);
       this.celestialRig.starsMesh.rotation.y = timeSec * 0.008;
+    }
+
+    // Keep Alpine Mountain & Cascading Waterfall permanently framed straight ahead down the highway horizon
+    if (this.mountainWaterfallRig) {
+      this.mountainWaterfallRig.group.position.set(0, 0, refZ - 168);
+      this.mountainWaterfallRig.update(dt, timeSec);
+      const isNight = skyTheme.id === 'cyber_midnight';
+      const isSunset = skyTheme.id === 'sunset_neon';
+      const isMorning = skyTheme.id === 'morning_fog';
+      const rockTint = isNight
+        ? 0x2f435e
+        : isSunset
+          ? 0x7a5c62
+          : isMorning
+            ? 0x8ea9c2
+            : 0x9ab3c9;
+      const waterTint = isNight
+        ? 0x9ec8f0
+        : isSunset
+          ? 0xffe4cf
+          : isMorning
+            ? 0xe0f2fe
+            : 0xf0fbff;
+      const mistTint = isNight
+        ? 0x7aa4cf
+        : isSunset
+          ? 0xffcba4
+          : 0xdff2ff;
+      const skyBright = isNight ? 0.42 : isSunset ? 0.78 : isMorning ? 0.90 : 1.05;
+      this.mountainWaterfallRig.setAtmosphereTint(rockTint, waterTint, mistTint, skyBright);
     }
 
     // Animate Multi-Tier Building-Height Sky Flying Cars smoothly relative to runner Z (zero GC)
@@ -4472,6 +4521,12 @@ export class RunnerEngine {
           this.prevTargetLane = p.targetLane;
           soundEngine.playLaneSwitch(pan);
           triggerHaptic(12);
+          // Crisp lateral weight-transfer micro-shake on snappy lane switch
+          if (this.collisionShakeTimer <= 0.04) {
+            this.collisionShakeDuration = 0.11;
+            this.collisionShakeTimer = 0.11;
+            this.collisionShakeMagnitude = 0.036 * this.screenShakeScale;
+          }
           // Grounded sneaker push-off asphalt micro-dust behind player feet (keeps camera sightline 100% clear)
           if (p.isGrounded && p.hoverboardTimer <= 0 && !govSnap.degraded) {
             const isWetRoad = this.currentActiveWeather === 'rain' || this.currentActiveWeather === 'storm';
@@ -4501,6 +4556,12 @@ export class RunnerEngine {
           );
           soundEngine.playJump(jumpSpeedRatio);
           triggerHaptic(10);
+          // Explosive jump push-off camera micro-kick
+          if (this.collisionShakeTimer <= 0.04) {
+            this.collisionShakeDuration = 0.13;
+            this.collisionShakeTimer = 0.13;
+            this.collisionShakeMagnitude = 0.048 * this.screenShakeScale;
+          }
           // Grounded sneaker push-off dust/spray strictly behind takeoff foot for authentic jump feel (zero lens obstruction)
           if (p.hoverboardTimer <= 0 && !govSnap.degraded) {
             const isWetRoad = this.currentActiveWeather === 'rain' || this.currentActiveWeather === 'storm';
@@ -4522,6 +4583,12 @@ export class RunnerEngine {
           );
           soundEngine.playSlide(slideSpeedRatio);
           triggerHaptic([12, 10]);
+          // Realistic hip-drop asphalt skid shock when dropping into slide
+          if (this.collisionShakeTimer <= 0.05) {
+            this.collisionShakeDuration = 0.16;
+            this.collisionShakeTimer = 0.16;
+            this.collisionShakeMagnitude = 0.058 * this.screenShakeScale;
+          }
           // Initial parkour hip-drop asphalt skid puff strictly behind boots
           if (p.hoverboardTimer <= 0 && !govSnap.degraded) {
             const isWetRoad = this.currentActiveWeather === 'rain' || this.currentActiveWeather === 'storm';
@@ -4551,10 +4618,10 @@ export class RunnerEngine {
             this.spawnParticleBurst(p.x - 0.22, 0.06, p.z + 0.32, landCount, landColor, 2.8 + impact * 1.4);
             this.spawnParticleBurst(p.x + 0.22, 0.06, p.z + 0.32, landCount, landColor, 2.8 + impact * 1.4);
           }
-          if (this.collisionShakeTimer <= 0.04) {
-            this.collisionShakeDuration = 0.16;
-            this.collisionShakeTimer = 0.16;
-            this.collisionShakeMagnitude = (0.048 + impact * 0.028) * this.screenShakeScale;
+          if (this.collisionShakeTimer <= 0.05) {
+            this.collisionShakeDuration = 0.19;
+            this.collisionShakeTimer = 0.19;
+            this.collisionShakeMagnitude = (0.066 + impact * 0.042) * this.screenShakeScale;
           }
         }
 
@@ -6199,6 +6266,8 @@ export class RunnerEngine {
     this.renderer.domElement.removeEventListener('webglcontextrestored', this.handleWebGLContextRestored);
 
     this.clearDynamicMeshes();
+    this.mountainWaterfallRig?.dispose();
+    this.mountainWaterfallRig = null;
     this.trackGenerator?.dispose();
     this.textureManager.dispose(false);
     this.assetManager?.dispose();

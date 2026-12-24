@@ -32,6 +32,7 @@ import {
 import type { PersistentSaveData } from '../game/types';
 import { PlayerAvatarSvg } from './GameIcons';
 import { LobbyPageBackdrop } from './LobbyBackdrop';
+import { PlayerRankTag } from './PlayerRankTag';
 
 interface NotificationsModalProps {
   notifications: LobbyNotificationItem[];
@@ -594,6 +595,7 @@ export function FriendsListModal({
                               LVL {friend.level}
                               {friend.playerId ? ` · ${friend.playerId}` : ''}
                             </p>
+                            <PlayerRankTag level={friend.level} compact />
                             {isOnline && (
                               <span
                                 data-testid="friend-online-badge"
@@ -727,9 +729,12 @@ export function FriendsListModal({
                       <p className="text-xs font-black uppercase tracking-wide text-slate-100 truncate">
                         {runner.friendName}
                       </p>
-                      <p className="text-[10px] font-bold text-slate-400 tabular-nums">
-                        LVL {runner.level}
-                      </p>
+                      <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                        <p className="text-[10px] font-bold text-slate-400 tabular-nums">
+                          LVL {runner.level}
+                        </p>
+                        <PlayerRankTag level={runner.level} compact />
+                      </div>
                     </div>
                     <button
                       type="button"

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { LobbyPageBackdrop } from './LobbyBackdrop';
+import { PlayerRankTag } from './PlayerRankTag';
 import type { User } from 'firebase/auth';
 import {
   Award,
@@ -260,6 +261,7 @@ export function ProfileModal({
                   <Crown className="w-3.5 h-3.5 text-amber-300 fill-amber-400 shrink-0" />
                   <span>LEVEL {levelProgress.level}</span>
                 </span>
+                <PlayerRankTag level={levelProgress.level} />
                 <div
                   data-testid="profile-avatar-frame"
                   className="w-[84px] h-[84px] sm:w-[94px] sm:h-[94px] rounded-xl bg-[#0a1935] shadow-[0_0_18px_rgba(250,204,21,0.22)]"

@@ -463,7 +463,7 @@ export const GameHUD = React.memo(function GameHUD({
 
       {/* Top 1v1 Duel Cards + Central Live Scoreboard */}
       <div className="flex flex-col gap-1.5 sm:gap-2">
-        <div className="w-full grid grid-cols-[minmax(106px,138px)_1fr_minmax(106px,138px)] sm:grid-cols-[232px_1fr_232px] items-start gap-1 sm:gap-3">
+        <div className="w-full grid grid-cols-[minmax(86px,1fr)_auto_minmax(86px,1fr)] sm:grid-cols-[232px_1fr_232px] items-start gap-1.5 sm:gap-3">
           {/* Top-Left: Local Player + Left-Perimeter Gameplay Event & Achievement Dock (keeps center 3D road 100% clear!) */}
           <div data-testid="hud-your-team" className="flex flex-col gap-1 min-w-0">
             <div className="flex items-center justify-between px-2.5 py-1 rounded-lg bg-[#061126]/92 border border-cyan-300/85 ring-1 ring-cyan-400/25 shadow-[0_4px_16px_rgba(0,0,0,0.72)] text-[9px] sm:text-[11px] font-black uppercase tracking-wider">
@@ -658,10 +658,10 @@ export const GameHUD = React.memo(function GameHUD({
             )}
           </div>
 
-          {/* Top-Center: Clean Slim HD Distance & Speed Telemetry Card (Score removed for zero crowding!) */}
-          <div className="flex flex-col items-center gap-1.5 min-w-0 w-full justify-self-center">
+          {/* Top-Center: Clean Slim HD Distance & Speed Telemetry Card (Zero clipping at any distance!) */}
+          <div className="flex flex-col items-center gap-1.5 min-w-0 w-auto justify-self-center">
             <div
-              className={`relative w-full max-w-[164px] sm:w-auto sm:min-w-[244px] sm:max-w-none flex flex-col items-center px-2.5 py-1.5 sm:px-5 sm:py-2 rounded-2xl bg-gradient-to-b from-[#0a1936]/95 via-[#050d20]/95 to-[#040916]/96 border ring-1 ring-white/10 shadow-[0_12px_32px_rgba(0,0,0,0.82),0_0_24px_rgba(14,165,233,0.22),inset_0_1px_0_rgba(224,242,254,0.38)] overflow-hidden transition-colors duration-150 ${
+              className={`relative w-fit min-w-[154px] sm:min-w-[268px] flex flex-col items-center px-3 py-1.5 sm:px-6 sm:py-2 rounded-2xl bg-gradient-to-b from-[#0a1936]/95 via-[#050d20]/95 to-[#040916]/96 border ring-1 ring-white/10 shadow-[0_12px_32px_rgba(0,0,0,0.82),0_0_24px_rgba(14,165,233,0.22),inset_0_1px_0_rgba(224,242,254,0.38)] overflow-visible transition-colors duration-150 ${
                 hud.nitroActive
                   ? 'border-orange-400/95 shadow-[0_12px_32px_rgba(0,0,0,0.84),0_0_28px_rgba(255,107,26,0.45)]'
                   : coinPulseActive
@@ -692,29 +692,30 @@ export const GameHUD = React.memo(function GameHUD({
                 </span>
               </div>
 
-              {/* Crisp, Uncluttered Twin Telemetry: Distance (m) & Speed (km/h) ONLY */}
-              <div className="w-full flex items-center justify-center gap-2 sm:gap-5 mt-1">
-                <div className="flex flex-col items-center leading-none">
-                  <span className="text-[7px] sm:text-[9px] font-extrabold uppercase tracking-[0.14em] text-cyan-200/75">
+              {/* Crisp, Uncluttered Twin Telemetry: Distance (m) & Speed (km/h) ONLY — zero truncation */}
+              <div className="flex items-center justify-center gap-2.5 sm:gap-6 mt-1">
+                <div className="flex flex-col items-center leading-none shrink-0">
+                  <span className="text-[7px] sm:text-[9px] font-extrabold uppercase tracking-[0.14em] text-cyan-200/80 mb-0.5">
                     DIST
                   </span>
                   <span
-                    className="text-sm sm:text-2xl font-black text-cyan-300 tabular-nums tracking-tight whitespace-nowrap drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]"
+                    className="text-[13px] sm:text-2xl font-black text-cyan-300 tabular-nums tracking-tight whitespace-nowrap drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]"
                     data-testid="hud-distance"
                   >
-                    {hud.distance}m
+                    {hud.distance.toLocaleString()}
+                    <span className="text-[8.5px] sm:text-xs font-extrabold text-cyan-200/85 ml-0.5">M</span>
                   </span>
                 </div>
 
-                <span aria-hidden="true" className="h-5 sm:h-7 w-px bg-white/15 shrink-0" />
+                <span aria-hidden="true" className="h-6 sm:h-8 w-px bg-white/18 shrink-0" />
 
-                <div className="flex flex-col items-center leading-none">
-                  <span className="text-[7px] sm:text-[9px] font-extrabold uppercase tracking-[0.14em] text-slate-300/75">
+                <div className="flex flex-col items-center leading-none shrink-0">
+                  <span className="text-[7px] sm:text-[9px] font-extrabold uppercase tracking-[0.14em] text-slate-300/80 mb-0.5">
                     SPEED
                   </span>
                   <span
                     data-testid="hud-speed-value"
-                    className={`text-sm sm:text-2xl font-black tabular-nums tracking-tight whitespace-nowrap drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)] ${
+                    className={`text-[13px] sm:text-2xl font-black tabular-nums tracking-tight whitespace-nowrap drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)] ${
                       hud.nitroActive
                         ? 'text-orange-300'
                         : hud.activeZoneEvent && hud.activeZoneEvent.speedMultiplier > 1
@@ -722,7 +723,8 @@ export const GameHUD = React.memo(function GameHUD({
                           : 'text-white'
                     }`}
                   >
-                    {hud.speedKmh} <span className="text-[8px] sm:text-xs font-extrabold text-slate-300">KM/H</span>
+                    {hud.speedKmh}{' '}
+                    <span className="text-[8px] sm:text-xs font-extrabold text-slate-300">KM/H</span>
                   </span>
                 </div>
               </div>
