@@ -261,6 +261,7 @@ export interface RunnerWorld {
   nextEntityId: number;
   nextSpawnZ: number;
   nextCrossTrainDistance: number;
+  lastCrossTrainLane?: Lane;
   rngState: number;
   pendingLaneDelta: -1 | 0 | 1;
   laneQueue: (-1 | 1)[];
@@ -430,32 +431,35 @@ export function createObstacle(
       type,
       lane,
       z,
-      length: 13.0,
-      width: 2.35,
+      length: 14.8,
+      width: 2.72,
       minY: 0,
-      maxY: 3.35,
-      speedZ: 10.5 * speedScale, // city transit bus / express shuttle
+      maxY: 4.15,
+      speedZ: 10.5 * speedScale, // full human-scale express metro train (~4.15m roof)
       destroyed: false,
     };
   }
   if (type === 'cross_train') {
-    const slowSpeed = 1.05 * Math.min(1.42, Math.max(0.85, speedScale));
+    const entrySpeed = 16.5 + Math.min(4.5, Math.max(0, (speedScale - 1) * 3.8));
     return {
       id,
       type,
       lane: 0,
       z,
-      length: 2.55,
+      length: 3.05,
       width: 14.0,
       minY: 0,
-      maxY: 3.35,
+      maxY: 4.2,
       speedZ: 0,
       destroyed: false,
       crossDir: id % 2 === 0 ? 1 : -1,
       gapCenterX: 0,
-      gapWidth: 3.45,
-      crossSpeed: slowSpeed,
-      crossRange: LANE_WIDTH * 1.65 + 4.0,
+      gapWidth: 3.28,
+      crossSpeed: entrySpeed,
+      crossMaxSpeed: entrySpeed,
+      crossRange: LANE_WIDTH * 1.65 + 14.0,
+      targetGapX: 0,
+      crossStopped: false,
     };
   }
   if (type === 'low_barrier') {
@@ -488,8 +492,8 @@ export function createObstacle(
 }
 
 function getObstacleLength(type: ObstacleType): number {
-  if (type === 'train') return 13.0;
-  if (type === 'cross_train') return 2.55;
+  if (type === 'train') return 14.8;
+  if (type === 'cross_train') return 3.05;
   if (type === 'car') return 4.6;
   if (type === 'hover_car') return 4.5;
   if (type === 'cyber_bike') return 3.1;
@@ -860,23 +864,29 @@ function spawnTrackPattern(world: RunnerWorld, z: number): void {
         z,
         1 + roadIntensity * 0.6,
       );
-      // Pick one constant direction (left->right OR right->left) and a fair target lane for arrival
-      const startLanes: Lane[] = [-1, 0, 1];
-      const targetLane = startLanes[Math.floor(nextRandom(world) * 3)] ?? 0;
+      // Rotate across all 3 road lanes (-1 Left, 0 Center, +1 Right) so each crossing stops on a different lane!
+      const candidateLanes = LANES.filter((l) => l !== world.lastCrossTrainLane);
+      const lanePool = candidateLanes.length > 0 ? candidateLanes : LANES;
+      const targetLane = lanePool[Math.floor(nextRandom(world) * lanePool.length)] ?? 0;
+      world.lastCrossTrainLane = targetLane;
+
+      // Exact road lane center X (-3.2, 0, or +3.2) — ZERO offset!
+      const targetGapX = laneToX(targetLane);
       const dir: -1 | 1 = nextRandom(world) < 0.5 ? -1 : 1;
-      const distAhead = Math.max(20, world.player.z - z);
-      const eta = Math.min(4.0, distAhead / Math.max(18, world.player.speed));
-      const crossSpeed = crossObs.crossSpeed ?? 1.05;
-      const targetGapX = laneToX(targetLane) * 0.68;
-      // Back-calculate start gap offset so the slow one-way glide puts the jump gap near targetLane on arrival
-      const maxStartOffset = LANE_WIDTH * 1.32;
-      const rawStartGap = targetGapX - dir * crossSpeed * eta;
+      const entryDist = 15.5;
+      const entrySpeed = 16.5 + roadIntensity * 3.0;
+      crossObs.lane = targetLane;
       crossObs.crossDir = dir;
-      crossObs.gapCenterX = Math.max(-maxStartOffset, Math.min(maxStartOffset, rawStartGap));
-      crossObs.gapWidth = Math.max(3.2, 3.65 - roadIntensity * 0.35);
+      crossObs.targetGapX = targetGapX;
+      crossObs.gapCenterX = targetGapX - dir * entryDist;
+      crossObs.gapWidth = Math.max(3.16, 3.34 - roadIntensity * 0.14);
+      crossObs.crossMaxSpeed = entrySpeed;
+      crossObs.crossSpeed = entrySpeed;
+      crossObs.crossStopped = false;
+      crossObs.crossRange = Math.max(Math.abs(crossObs.gapCenterX), LANE_WIDTH * 1.65 + 14.0);
       world.obstacles.push(crossObs);
 
-      // Arcing jump coins leading directly through the glowing center gap at arrival lane!
+      // Arcing jump coins leading directly through the exact stopped road-lane gap!
       spawnCoinLine(world, targetLane, z + 5.2, 6, 2.05, true);
       const nextInterval = computeCrossTrainInterval(spawnDist, diffCfg.id);
       world.nextCrossTrainDistance = spawnDist + nextInterval;
@@ -1421,7 +1431,46 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
   for (const obs of world.obstacles) {
     if (obs.destroyed) continue;
     if (obs.type === 'cross_train') {
-      // Strictly one-directional slow realistic glide across the junction (never reverses/bounces!)
+      if (obs.targetGapX !== undefined) {
+        if (obs.crossStopped) {
+          obs.gapCenterX = obs.targetGapX;
+          obs.crossSpeed = 0;
+          continue;
+        }
+        const dir = obs.crossDir ?? 1;
+        const distAhead = p.z - obs.z;
+        const triggerDist = Math.max(82, Math.min(115, p.speed * 3.1));
+        if (distAhead > triggerDist) {
+          // Hold off-road until approaching runner can clearly see the train blast in & brake
+          obs.crossSpeed = 0;
+          continue;
+        }
+        const maxSpd = obs.crossMaxSpeed ?? 16.5;
+        const curGap = obs.gapCenterX ?? 0;
+        const remaining = (obs.targetGapX - curGap) * dir;
+        if (remaining <= 0.03) {
+          obs.gapCenterX = obs.targetGapX;
+          obs.crossSpeed = 0;
+          obs.crossStopped = true;
+          continue;
+        }
+        // High-speed entry -> smooth kinematic air-brake deceleration to a dead stop at exact targetGapX
+        const brakeZone = 7.5;
+        const speedFactor = remaining < brakeZone ? Math.max(0.14, Math.sqrt(remaining / brakeZone)) : 1.0;
+        const liveSpd = maxSpd * speedFactor;
+        const step = liveSpd * dt;
+        if (step >= remaining) {
+          obs.gapCenterX = obs.targetGapX;
+          obs.crossSpeed = 0;
+          obs.crossStopped = true;
+        } else {
+          obs.gapCenterX = curGap + dir * step;
+          obs.crossSpeed = liveSpd;
+        }
+        continue;
+      }
+
+      // Legacy fallback: strictly one-directional glide (never reverses/bounces!)
       const maxTravel = obs.crossRange ?? LANE_WIDTH * 1.65 + 4.0;
       const spd = obs.crossSpeed ?? 1.05;
       const dir = obs.crossDir ?? 1;

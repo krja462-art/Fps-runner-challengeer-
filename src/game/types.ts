@@ -190,6 +190,9 @@ export interface ObstacleEntity {
   gapWidth?: number;
   crossSpeed?: number;
   crossRange?: number;
+  targetGapX?: number;
+  crossMaxSpeed?: number;
+  crossStopped?: boolean;
 }
 
 export interface CoinEntity {

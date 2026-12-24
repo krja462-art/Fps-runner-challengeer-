@@ -5078,11 +5078,12 @@ export function buildMetroTrainGroup(assets: SharedAssets, variant = 0): THREE.G
   const expressStripeMat = new THREE.MeshPhysicalMaterial({
     color: liveryColor,
     emissive: liveryEmissive,
-    emissiveIntensity: 0.28,
-    metalness: 0.58,
-    roughness: 0.18,
+    emissiveIntensity: 0.24,
+    metalness: 0.66,
+    roughness: 0.14,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.04,
+    clearcoatRoughness: 0.025,
+    envMapIntensity: 1.9,
   });
   const cabinGlowMat = new THREE.MeshBasicMaterial({
     color: 0xbae6fd,
@@ -5465,6 +5466,8 @@ export function buildMetroTrainGroup(assets: SharedAssets, variant = 0): THREE.G
 
   batchStaticSegmentGroup(group);
 
+  // Realistic human-scale metro train (~4.1m roof towering over 1.75m runner, 2.72m wide inside 3.2m lane, circular wheels)
+  group.scale.set(1.14, 1.24, 1.24);
   group.userData.wheels = wheels;
   group.userData.flashConeMat = flashConeMat;
   group.userData.flashFlareMat = flashFlareMat;
@@ -5542,11 +5545,18 @@ function getHDTrainTexturePack(maxAnisotropy = 8, isLowMemory = false): HDTrainT
     sctx.fillStyle = '#38bdf8';
     sctx.fillRect(0, 52, 1024, 6);
 
-    // Route Branding Typography on brushed steel band
+    // Route Branding Typography & Car Number Stencil on brushed steel band
     sctx.fillStyle = '#f8fafc';
     sctx.font = 'bold 26px system-ui, -apple-system, sans-serif';
     sctx.textAlign = 'center';
     sctx.fillText('METRO EXPRESS · RGM-09', 512, 321);
+    sctx.fillStyle = '#fef3c7';
+    sctx.font = 'bold 14px monospace';
+    sctx.textAlign = 'left';
+    sctx.fillText('CAR 01 · 300 KM/H', 54, 316);
+    sctx.textAlign = 'right';
+    sctx.fillText('EXPRESS LINE', 970, 316);
+    sctx.textAlign = 'center';
 
     // 4 Illuminated Panoramic Passenger Windows with warm cabin interior, seats & LED ceiling strip
     const winXs = [52, 232, 628, 808];
@@ -5846,14 +5856,14 @@ export function buildCrossingTrainGroup(
     color: 0xffffff,
     map: texPack.sideAlbedo,
     bumpMap: texPack.sideBump,
-    bumpScale: 0.020,
+    bumpScale: 0.024,
     roughnessMap: texPack.sideRoughness,
-    roughness: 0.56,
-    metalness: 0.62,
-    clearcoat: 0.94,
-    clearcoatRoughness: 0.03,
-    reflectivity: 0.98,
-    envMapIntensity: 1.85,
+    roughness: 0.44,
+    metalness: 0.68,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.025,
+    reflectivity: 1.0,
+    envMapIntensity: 2.05,
   });
   const hazardMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
@@ -5882,31 +5892,40 @@ export function buildCrossingTrainGroup(
     metalness: 0.1,
   });
 
-  // 1. Cross-road Heavy Ballast Bed, Concrete Sleepers & Vignoles Steel I-Beam Rails
+  // 1. Wide Cross-road Heavy Ballast Bed, Concrete Sleepers & Gleaming Vignoles Steel I-Beam Rails
   const trackBed = new THREE.Group();
   const ballast = new THREE.Mesh(
-    new THREE.BoxGeometry(22.0, 0.02, 2.7),
+    new THREE.BoxGeometry(30.0, 0.02, 2.7),
     new THREE.MeshStandardMaterial({ color: 0x1e242e, roughness: 0.96, metalness: 0.04 }),
   );
   ballast.position.set(0, 0.01, 0);
   trackBed.add(ballast);
 
-  const railGeo = new THREE.BoxGeometry(22.0, 0.075, 0.11);
-  const railBaseGeo = new THREE.BoxGeometry(22.0, 0.022, 0.22);
+  const railTopSheenMat = new THREE.MeshStandardMaterial({
+    color: 0xe2e8f0,
+    metalness: 0.98,
+    roughness: 0.12,
+  });
+  const railGeo = new THREE.BoxGeometry(30.0, 0.075, 0.11);
+  const railTopGeo = new THREE.BoxGeometry(30.0, 0.012, 0.075);
+  const railBaseGeo = new THREE.BoxGeometry(30.0, 0.022, 0.22);
   for (const rz of [-0.88, 0.88]) {
     const railHead = new THREE.Mesh(railGeo, railSteelMat);
     railHead.position.set(0, 0.055, rz);
+    const railTop = new THREE.Mesh(railTopGeo, railTopSheenMat);
+    railTop.position.set(0, 0.095, rz);
     const railFoot = new THREE.Mesh(railBaseGeo, bogieMat);
     railFoot.position.set(0, 0.025, rz);
-    trackBed.add(railHead, railFoot);
+    trackBed.add(railHead, railTop, railFoot);
   }
   const sleeperGeo = new THREE.BoxGeometry(0.28, 0.036, 2.38);
   const sleeperMat = new THREE.MeshStandardMaterial({ color: 0x3b4452, roughness: 0.92, metalness: 0.06 });
-  for (let sx = -10.2; sx <= 10.2; sx += 0.88) {
+  for (let sx = -14.2; sx <= 14.2; sx += 0.88) {
     const tie = new THREE.Mesh(sleeperGeo, sleeperMat);
     tie.position.set(sx, 0.02, 0);
     trackBed.add(tie);
   }
+  trackBed.scale.set(1.0, 1.0, 1.24);
   group.add(trackBed);
 
   // Helper to construct one HD articulated bullet metro rail car facing the crossing gap
@@ -6102,9 +6121,16 @@ export function buildCrossingTrainGroup(
     cabGlass.position.set(noseDir * 1.05, 2.39, 0);
     cabGlass.rotation.z = noseDir * 0.40;
     const cabWiper = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.72, 0.04), railSteelMat);
-    cabWiper.position.set(noseDir * 1.32, 2.25, 0.16);
+    cabWiper.position.set(noseDir * 1.32, 2.25, 0.28);
     cabWiper.rotation.z = noseDir * 0.40;
-    cabWiper.rotation.x = 0.28;
+    cabWiper.rotation.x = 0.24;
+    const cabWiperL = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.72, 0.04), railSteelMat);
+    cabWiperL.position.set(noseDir * 1.32, 2.25, -0.28);
+    cabWiperL.rotation.z = noseDir * 0.40;
+    cabWiperL.rotation.x = -0.18;
+    const wiperCowl = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.09, 2.02), bogieMat);
+    wiperCowl.position.set(noseDir * 1.24, 1.90, 0);
+    noseGroup.add(cabWiperL, wiperCowl);
 
     // LED Route Destination Header above cab windshield + Twin Chrome Roof Air-Horn Trumpets
     const destFrame = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.28, 1.52), bogieMat);
@@ -6170,6 +6196,9 @@ export function buildCrossingTrainGroup(
 
   const leftCar = buildRailCar(-1);
   const rightCar = buildRailCar(1);
+  // Real human-scale bullet train proportions: uniform 1.24x keeps circular wheels & crisp textures while towering at ~4.1m body / ~5.0m pantograph!
+  leftCar.scale.setScalar(1.24);
+  rightCar.scale.setScalar(1.24);
   group.add(leftCar, rightCar);
 
   // 2. Center Jumpable Coupler Deck & Bright Glowing Cyan JUMP >> Chevron Pad
@@ -6222,30 +6251,31 @@ export function buildCrossingTrainGroup(
   const crossingBeacons: THREE.Mesh[] = [];
   for (const side of [-1, 1] as const) {
     const poleX = side * 6.45;
-    const basePlinth = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.42, 0.72), bogieMat);
-    basePlinth.position.set(poleX, 0.21, 1.38);
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.13, 4.9, 12), assets.alloyRimMat);
-    pole.position.set(poleX, 2.45, 1.38);
+    const poleZ = 1.76;
+    const basePlinth = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.44, 0.76), bogieMat);
+    basePlinth.position.set(poleX, 0.22, poleZ);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 5.75, 12), assets.alloyRimMat);
+    pole.position.set(poleX, 2.88, poleZ);
 
-    // Classic Railroad X Crossbuck Blades
-    const cb1 = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.26, 0.06), crossbuckMat);
-    cb1.position.set(poleX, 4.35, 1.48);
+    // Classic Railroad X Crossbuck Blades (scaled cleanly above tall human-scale train deck)
+    const cb1 = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.28, 0.06), crossbuckMat);
+    cb1.position.set(poleX, 5.12, poleZ + 0.10);
     cb1.rotation.z = 0.56;
-    const cb2 = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.26, 0.06), crossbuckMat);
-    cb2.position.set(poleX, 4.35, 1.50);
+    const cb2 = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.28, 0.06), crossbuckMat);
+    cb2.position.set(poleX, 5.12, poleZ + 0.12);
     cb2.rotation.z = -0.56;
 
     // Twin Hooded Red / Amber Alternating Flashing Signals
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.14, 0.16), bogieMat);
-    bar.position.set(poleX - side * 0.48, 3.55, 1.38);
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(1.52, 0.15, 0.16), bogieMat);
+    bar.position.set(poleX - side * 0.48, 4.24, poleZ);
     const lampL = new THREE.Mesh(beaconGeo, beaconMatL);
-    lampL.position.set(poleX - side * 0.22, 3.55, 1.54);
+    lampL.position.set(poleX - side * 0.22, 4.24, poleZ + 0.16);
     const hoodL = new THREE.Mesh(hoodGeo, bogieMat);
-    hoodL.position.set(poleX - side * 0.22, 3.55, 1.56);
+    hoodL.position.set(poleX - side * 0.22, 4.24, poleZ + 0.18);
     const lampR = new THREE.Mesh(beaconGeo, beaconMatR);
-    lampR.position.set(poleX - side * 0.84, 3.55, 1.54);
+    lampR.position.set(poleX - side * 0.84, 4.24, poleZ + 0.16);
     const hoodR = new THREE.Mesh(hoodGeo, bogieMat);
-    hoodR.position.set(poleX - side * 0.84, 3.55, 1.56);
+    hoodR.position.set(poleX - side * 0.84, 4.24, poleZ + 0.18);
 
     crossingBeacons.push(lampL, lampR);
     group.add(basePlinth, pole, cb1, cb2, bar, lampL, hoodL, lampR, hoodR);

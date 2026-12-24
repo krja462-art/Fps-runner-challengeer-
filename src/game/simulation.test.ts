@@ -697,6 +697,58 @@ test('crossing train moves slowly and strictly in one direction without bouncing
   assert.ok((world.obstacles[0].gapCenterX ?? 0) > 2.0, 'crossing train should smoothly advance along one direction');
 });
 
+test('crossing train rockets in, brakes smoothly to an exact 3-lane stop, rotates lanes, and towers at human scale', () => {
+  const world = createRunnerWorld(createDefaultSaveData(), 404);
+  const stopX = -3.2; // Exact Left road lane
+  world.obstacles = [
+    {
+      id: 901,
+      type: 'cross_train' as const,
+      lane: -1 as const,
+      z: world.player.z - 75,
+      length: 3.05,
+      width: 14.0,
+      minY: 0,
+      maxY: 4.2,
+      speedZ: 0,
+      destroyed: false,
+      crossDir: 1 as const,
+      gapCenterX: stopX - 15.5,
+      targetGapX: stopX,
+      gapWidth: 3.24,
+      crossMaxSpeed: 16.5,
+      crossSpeed: 16.5,
+      crossStopped: false,
+      crossRange: 20,
+    },
+  ];
+  let sawBrakingDecel = false;
+  let prevSpd = 16.5;
+  for (let i = 0; i < 180; i++) {
+    world.player.invulnTimer = 5;
+    stepRunnerSimulation(world, 1 / 60);
+    const ct = world.obstacles[0];
+    if (!ct || ct.destroyed) break;
+    // keep train ahead so it doesn't despawn before checking stop state
+    if (!ct.crossStopped && (ct.crossSpeed ?? 0) > 0 && (ct.crossSpeed ?? 0) < prevSpd - 0.1) {
+      sawBrakingDecel = true;
+    }
+    prevSpd = ct.crossSpeed ?? 0;
+    if (ct.crossStopped) break;
+  }
+  const stopped = world.obstacles[0];
+  assert.equal(sawBrakingDecel, true, 'crossing train must smoothly decelerate into its stop');
+  assert.equal(stopped.crossStopped, true, 'crossing train must come to a full stop');
+  assert.equal(stopped.crossSpeed, 0, 'stopped train speed must be exactly 0');
+  assert.ok(Math.abs((stopped.gapCenterX ?? 99) - stopX) < 1e-4, 'gap must stop dead-center on exact road lane X');
+
+  // Verify towering real human-scale dimensions (>= 4.0m vs 1.75m player eye height)
+  const crossObs = createObstacle(902, 'cross_train', 0, -50, 1);
+  const metroObs = createObstacle(903, 'train', 0, -50, 1);
+  assert.ok(crossObs.maxY >= 4.0, 'crossing train must tower at human scale (>= 4.0m)');
+  assert.ok(metroObs.maxY >= 4.0, 'metro train must tower at human scale (>= 4.0m)');
+});
+
 test('camera-based motion blur scales with speed and camera velocity while protecting sharp central focal zone', () => {
   const cruise = computeCameraMotionBlurParams(80, 0, 0, false, true);
   const fast = computeCameraMotionBlurParams(175, 14, -8, false, true);

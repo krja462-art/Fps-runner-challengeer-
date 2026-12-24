@@ -302,7 +302,7 @@ const CameraMotionBlurShader = {
     uGradeCyber: { value: 0.24 },
     uChromaticAberration: { value: 0.0 },
     uChromaticOffset: { value: new THREE.Vector2(0, 0) },
-    uSharpen: { value: 0.48 },
+    uSharpen: { value: 0.56 },
     uTexelSize: { value: new THREE.Vector2(1 / 1280, 1 / 720) },
   },
   vertexShader: /* glsl */ `
@@ -329,7 +329,7 @@ const CameraMotionBlurShader = {
 
     vec3 extractBright(vec3 c) {
       float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
-      float mask = smoothstep(0.84, 1.15, lum);
+      float mask = smoothstep(0.90, 1.22, lum);
       return c * mask;
     }
 
@@ -358,16 +358,16 @@ const CameraMotionBlurShader = {
         accum += texture2D(tDiffuse, clamp(vUv + blurVec * 0.82, 0.001, 0.999)).rgb * 0.08;
         col = accum;
       }
-      // Always apply 4-tap Contrast-Adaptive HD Sharpening across the central focal zone (never disabled while moving!)
+      // Always apply crisp Contrast-Adaptive HD Clarity Sharpening across the focal view (zero halo overshoot)
       if (uSharpen > 0.005) {
-        float sharpMask = 1.0 - peripheralMask * 0.55;
+        float sharpMask = 1.0 - peripheralMask * 0.42;
         vec3 n = texture2D(tDiffuse, clamp(vUv + vec2(0.0, uTexelSize.y), 0.001, 0.999)).rgb;
         vec3 s = texture2D(tDiffuse, clamp(vUv - vec2(0.0, uTexelSize.y), 0.001, 0.999)).rgb;
         vec3 e = texture2D(tDiffuse, clamp(vUv + vec2(uTexelSize.x, 0.0), 0.001, 0.999)).rgb;
         vec3 w = texture2D(tDiffuse, clamp(vUv - vec2(uTexelSize.x, 0.0), 0.001, 0.999)).rgb;
         vec3 avg = (n + s + e + w) * 0.25;
         vec3 detail = col - avg;
-        col = clamp(col + clamp(detail, -0.12, 0.12) * uSharpen * sharpMask, 0.0, 1.0);
+        col = clamp(col + clamp(detail, -0.10, 0.10) * uSharpen * sharpMask, 0.0, 1.0);
       }
 
       // Screen-space chromatic aberration RGB split during death impact shake
@@ -397,12 +397,12 @@ const CameraMotionBlurShader = {
       vec3 warmTint = vec3(1.028, 1.006, 0.972);
       vec3 cyberTint = mix(vec3(0.948, 1.008, 1.056), vec3(1.028, 0.994, 1.024), smoothstep(0.46, 0.90, lum));
       vec3 grade = mix(vec3(1.0), warmTint, uGradeWarmth * 0.48) * mix(vec3(1.0), cyberTint, uGradeCyber * 0.44);
-      col = mix(vec3(lum), col, 1.06);
-      col = (col - 0.5) * 1.072 + 0.5;
+      col = mix(vec3(lum), col, 1.09);
+      col = (col - 0.5) * 1.095 + 0.5;
       col *= grade;
 
-      // Subtle cinema-lens edge vignette framing the 3-lane highway
-      float vig = 1.0 - smoothstep(0.58, 1.14, r) * 0.145;
+      // Subtle cinema-lens edge vignette keeping all 3 road lanes & approaching crossing trains bright and crisp
+      float vig = 1.0 - smoothstep(0.64, 1.18, r) * 0.11;
       col = clamp(col * vig, 0.0, 1.0);
 
       gl_FragColor = vec4(col, centerSample.a);
@@ -497,6 +497,7 @@ export class RunnerEngine {
   // Vehicle headlight flash, horn & Doppler pass-by tracking
   private carHornTriggeredIds = new Set<number>();
   private crossTrainHornIds = new Set<number>();
+  private crossTrainBrakeIds = new Set<number>();
   private carPassedIds = new Set<number>();
   private carFlashTimers = new Map<number, number>();
   private lastHornTimeSec = -10;
@@ -3409,7 +3410,7 @@ export class RunnerEngine {
         const gapCenter = obs.gapCenterX ?? 0;
         const gapWidth = obs.gapWidth ?? 3.4;
         const halfGap = gapWidth * 0.5;
-        const carLen = 10.6;
+        const carLen = 10.6 * 1.24;
         const leftCar = mesh.userData.leftCar as THREE.Group | undefined;
         const rightCar = mesh.userData.rightCar as THREE.Group | undefined;
         const gapGroup = mesh.userData.gapGroup as THREE.Group | undefined;
@@ -3427,35 +3428,50 @@ export class RunnerEngine {
           jumpStripMat.opacity = 0.62 + 0.34 * Math.sin(timeSec * 8.5 + obs.id);
         }
         const crossWheels = mesh.userData.crossWheels as THREE.Object3D[] | undefined;
-        if (crossWheels && crossWheels.length > 0) {
-          const maxTravel = obs.crossRange ?? 14;
-          const moving = Math.abs(gapCenter) < maxTravel - 0.02;
-          if (moving) {
-            const crossDir = obs.crossDir ?? 1;
-            const crossSpd = obs.crossSpeed ?? 1.05;
-            const wheelSpin = (crossDir * crossSpd / 0.36) * dt;
-            for (let i = 0; i < crossWheels.length; i++) {
-              crossWheels[i].rotation.z -= wheelSpin;
-            }
+        const liveCrossSpd = obs.crossSpeed ?? 0;
+        const crossDir = obs.crossDir ?? 1;
+        const isBraking =
+          obs.targetGapX !== undefined &&
+          !obs.crossStopped &&
+          liveCrossSpd > 0.1 &&
+          Math.abs(obs.targetGapX - gapCenter) <= 7.5;
+        // Subtle realistic brake-squat lean when slamming pneumatic brakes into exact road-lane stop
+        const targetPitchZ = isBraking ? -crossDir * 0.012 : 0;
+        if (leftCar) leftCar.rotation.z += (targetPitchZ - leftCar.rotation.z) * Math.min(1, dt * 10);
+        if (rightCar) rightCar.rotation.z += (targetPitchZ - rightCar.rotation.z) * Math.min(1, dt * 10);
+
+        if (crossWheels && crossWheels.length > 0 && liveCrossSpd > 0.05 && !obs.crossStopped) {
+          const wheelSpin = ((crossDir * liveCrossSpd) / (0.36 * 1.24)) * dt;
+          for (let i = 0; i < crossWheels.length; i++) {
+            crossWheels[i].rotation.z -= wheelSpin;
           }
         }
         const blink = Math.floor(timeSec * 4.5 + obs.id) % 2 === 0;
         if (beaconMatL) beaconMatL.color.setHex(blink ? 0xff2b45 : 0x450a0a);
         if (beaconMatR) beaconMatR.color.setHex(blink ? 0x451a03 : 0xfbbf24);
 
-        // Authentic railroad crossing warning horn + rhythmic metallic crossing bell ("ding-ding")
+        // Authentic railroad crossing warning horn, pneumatic air-brake hiss on stop & rhythmic crossing bell
         if (this.gameState === 'playing' && player.alive) {
           const crossDistAhead = player.z - obs.z;
           const crossPan = THREE.MathUtils.clamp((gapCenter - player.x) / 6.0, -0.85, 0.85);
           if (
             crossDistAhead > 6 &&
-            crossDistAhead < 48 &&
+            crossDistAhead < 72 &&
             !this.crossTrainHornIds.has(obs.id)
           ) {
             this.crossTrainHornIds.add(obs.id);
             soundEngine.playTrainHorn('crossing', crossPan, obs.id);
           }
-          if (crossDistAhead > -2 && crossDistAhead < 38 && timeSec - this.lastRailBellTimeSec >= 0.68) {
+          if (
+            isBraking &&
+            crossDistAhead > 4 &&
+            crossDistAhead < 95 &&
+            !this.crossTrainBrakeIds.has(obs.id)
+          ) {
+            this.crossTrainBrakeIds.add(obs.id);
+            soundEngine.playAirBrakeHiss(crossPan);
+          }
+          if (crossDistAhead > -2 && crossDistAhead < 44 && timeSec - this.lastRailBellTimeSec >= 0.68) {
             this.lastRailBellTimeSec = timeSec;
             soundEngine.playRailCrossingBell(crossPan);
           }
@@ -3467,7 +3483,7 @@ export class RunnerEngine {
       if (obsWheels && obsWheels.length > 0) {
         // Real rolling angular velocity omega = v / r (+X rotation rolls top of tire forward toward +Z player)
         const wheelRadius =
-          obs.type === 'train' ? 0.44 : obs.type === 'cyber_bike' ? 0.34 : 0.37;
+          obs.type === 'train' ? 0.44 * 1.24 : obs.type === 'cyber_bike' ? 0.34 : 0.37;
         const linearSpeed =
           this.gameState === 'playing'
             ? Math.max(14, obs.speedZ > 0 ? obs.speedZ : player.speed * 0.65)
@@ -3691,6 +3707,7 @@ export class RunnerEngine {
         this.obstacleMeshTypes.delete(id);
         this.carHornTriggeredIds.delete(id);
         this.crossTrainHornIds.delete(id);
+        this.crossTrainBrakeIds.delete(id);
         this.carPassedIds.delete(id);
         this.carFlashTimers.delete(id);
       }
@@ -4098,6 +4115,7 @@ export class RunnerEngine {
     this.camSmoothRoll = 0;
     this.carHornTriggeredIds.clear();
     this.crossTrainHornIds.clear();
+    this.crossTrainBrakeIds.clear();
     this.carPassedIds.clear();
     this.nearMissIds.clear();
     this.jumpedObstacleIds.clear();
@@ -5388,23 +5406,24 @@ export class RunnerEngine {
         this.motionBlurStrength +=
           (blurParams.strength - this.motionBlurStrength) * (1 - Math.exp(-10 * dt));
         if (this.motionBlurPass) {
-          const peripheralBoost = speedKmh >= 96 ? Math.min(0.005, blurParams.strength * 0.25) : 0;
+          const peripheralBoost = speedKmh >= 105 ? Math.min(0.004, blurParams.strength * 0.2) : 0;
           this.motionBlurPass.uniforms.uStrength.value = peripheralBoost;
           this.motionBlurPass.uniforms.uVelocity.value.set(
-            speedKmh >= 96 ? blurParams.velX * 0.16 : 0,
-            speedKmh >= 96 ? blurParams.velY * 0.10 : 0,
+            speedKmh >= 105 ? blurParams.velX * 0.14 : 0,
+            speedKmh >= 105 ? blurParams.velY * 0.08 : 0,
           );
           this.motionBlurPass.uniforms.uCenter.value.set(0.5, 0.48);
-          this.motionBlurPass.uniforms.uFocalRadius.value = Math.max(0.56, blurParams.focalRadius);
+          this.motionBlurPass.uniforms.uFocalRadius.value = Math.max(0.60, blurParams.focalRadius);
           const isNight = this.currentActiveTimeOfDay === 'night';
           const isEvening = this.currentActiveTimeOfDay === 'evening';
+          this.motionBlurPass.uniforms.uSharpen.value = isNight ? 0.52 : 0.58;
           this.motionBlurPass.uniforms.uBloomStrength.value = isNight
-            ? 0.10
+            ? 0.09
             : isEvening
-              ? 0.07
-              : 0.05;
-          this.motionBlurPass.uniforms.uGradeWarmth.value = isEvening ? 0.44 : isNight ? 0.10 : 0.22;
-          this.motionBlurPass.uniforms.uGradeCyber.value = isNight ? 0.56 : isEvening ? 0.28 : 0.16;
+              ? 0.06
+              : 0.04;
+          this.motionBlurPass.uniforms.uGradeWarmth.value = isEvening ? 0.42 : isNight ? 0.10 : 0.20;
+          this.motionBlurPass.uniforms.uGradeCyber.value = isNight ? 0.52 : isEvening ? 0.24 : 0.14;
           this.motionBlurPass.uniforms.uChromaticAberration.value = 0;
           this.motionBlurPass.uniforms.uChromaticOffset.value.set(0, 0);
         }
