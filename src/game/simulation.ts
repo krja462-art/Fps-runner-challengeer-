@@ -1317,8 +1317,8 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
   }
 
   // Realistic strictly monotonic distance-based running speed curve (0 → 100 km/h on foot — ZERO dip ever!)
-  // Hoverboard rides at 150 km/h base (Shop Lv.1..5 scales up to 200 km/h)
-  // Nitro boost + upgrades strictly cap at 200 km/h MAX (55.56 m/s)
+  // Hoverboard rides at 120 km/h base (Shop Lv.1..5 scales up to 140 km/h)
+  // Nitro boost strictly caps at 150 km/h MAX (41.67 m/s)
   const accelScale = p.accelPerSec / 0.42;
   // Decaying standing-start kick guarantees fast, punchy launch from 0 km/h while remaining strictly monotonic at every meter
   const launchKickMps = 9.0 * Math.exp(-p.distance / 18);
@@ -1365,7 +1365,7 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
   if (p.nitroTimer > 0) {
     desiredSpeedMps = MAX_BOOSTED_SPEED_MPS;
   }
-  // Strict hard global ceiling: NEVER exceeds 200 km/h MAX!
+  // Strict hard global ceiling: NEVER exceeds 150 km/h MAX!
   desiredSpeedMps = Math.min(MAX_BOOSTED_SPEED_MPS, Math.max(0, desiredSpeedMps));
 
   if (p.nitroTimer > 0) {
@@ -1375,7 +1375,7 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
   } else if (activeZoneCfg && activeZoneCfg.speedMultiplier > 1) {
     p.speed += (desiredSpeedMps - p.speed) * (1 - Math.exp(-4.6 * dt));
   } else if (p.speed > desiredSpeedMps + 0.15) {
-    // Only coast down after Hoverboard (150–200 km/h), Nitro (200 km/h), or Zone Surge ends
+    // Only coast down after Hoverboard (120–140 km/h), Nitro (150 km/h), or Zone Surge ends
     const excessSpeed = p.speed - desiredSpeedMps;
     const easeRate = excessSpeed > 2.4 ? 3.2 : 0.85;
     p.speed += (desiredSpeedMps - p.speed) * (1 - Math.exp(-easeRate * dt));
@@ -1387,7 +1387,7 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     p.speed += (desiredSpeedMps - p.speed) * (1 - Math.exp(-5.2 * dt));
   }
 
-  // Final strict speed ceiling enforcement (never exceeds 200 km/h MAX)
+  // Final strict speed ceiling enforcement (never exceeds 150 km/h MAX)
   p.speed = Math.min(MAX_BOOSTED_SPEED_MPS, Math.max(0, p.speed));
 
   // Detect natural high-speed tier crossings (every +25 km/h) so speed increase sound FX fire dynamically
@@ -1725,7 +1725,7 @@ export function computeCrossTrainInterval(
 /**
  * Realistic strictly monotonic distance-driven running speed curve (0 → maxSpeed, capped at 100 km/h on foot):
  * Smooth athletic sprint acceleration that rises continuously from 0 to 100 km/h with ZERO dip after 50 km/h
- * (Hoverboard rides at 150 km/h base, Nitro & upgrades cap at 200 km/h MAX).
+ * (Hoverboard rides at 120–140 km/h, Nitro caps at 150 km/h MAX).
  */
 export function computeTargetSpeedForDistance(
   distance: number,
@@ -1763,7 +1763,7 @@ export function computeMotionBlurStrength(
   alive: boolean,
 ): number {
   if (!alive) return 0;
-  const speedFactor = Math.max(0, Math.min(1, (speedKmh - 55) / 145));
+  const speedFactor = Math.max(0, Math.min(1, (speedKmh - 55) / 95));
   const curved = Math.pow(speedFactor, 1.25);
   return 0.0015 + curved * 0.028 + (hoverboardActive ? 0.007 : 0);
 }
@@ -1784,7 +1784,7 @@ export function computeCameraMotionBlurParams(
   }
   const baseStrength = computeMotionBlurStrength(speedKmh, hoverboardActive, alive);
   // Crisp peripheral side-edge blur that ramps smoothly above 76 km/h without muddying the center highway
-  const highSpeedFactor = Math.max(0, Math.min(1, (speedKmh - 76) / 115));
+  const highSpeedFactor = Math.max(0, Math.min(1, (speedKmh - 70) / 80));
   const strength = Math.min(0.024, baseStrength * (0.38 + highSpeedFactor * 0.62));
   // Subtle screen-space camera motion vector for lateral lane switches and jump/slide dives
   const velX = Math.max(-0.014, Math.min(0.014, lateralCamVel * 0.00055));
@@ -1804,7 +1804,7 @@ export function computeScreenShakeIntensity(
   hoverboardActive = false,
 ): number {
   if (!alive) return 0;
-  const normalized = Math.max(0, Math.min(1, (speedKmh - 72) / 128));
+  const normalized = Math.max(0, Math.min(1, (speedKmh - 72) / 78));
   const curved = Math.pow(normalized, 1.2);
   const hoverDamp = hoverboardActive ? 0.72 : 1.0;
   return Math.max(0, Math.min(1, curved * hoverDamp));

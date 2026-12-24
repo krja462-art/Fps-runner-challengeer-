@@ -233,11 +233,11 @@ export const GameHUD = React.memo(function GameHUD({
   const trail = getTrailConfig(equippedTrail);
   const yourSummary = computeTeamSummary(squadMatch.runners, squadMatch.userTeam);
   const oppSummary = computeTeamSummary(squadMatch.runners, getOpponentTeam(squadMatch.userTeam));
-  const speedPct = Math.max(4, Math.min(100, (hud.speedKmh / 200) * 100));
+  const speedPct = Math.max(4, Math.min(100, (hud.speedKmh / 150) * 100));
   const speedBarGradient =
-    hud.nitroActive || hud.speedKmh >= 185
+    hud.nitroActive || hud.speedKmh >= 142
       ? 'from-orange-400 via-amber-300 to-cyan-300'
-      : hud.hoverboardActive || hud.speedKmh >= 145
+      : hud.hoverboardActive || hud.speedKmh >= 115
         ? 'from-amber-400 via-rose-500 to-fuchsia-400'
         : hud.speedKmh >= 85
           ? 'from-cyan-400 via-sky-300 to-amber-300'
@@ -310,7 +310,7 @@ export const GameHUD = React.memo(function GameHUD({
     0,
     Math.min(
       1,
-      Math.max(0, hud.speedKmh - 42) / 158 +
+      Math.max(0, hud.speedKmh - 42) / 108 +
         (hud.hoverboardActive ? 0.16 : 0) +
         (hud.nitroActive ? 0.25 : 0),
     ),

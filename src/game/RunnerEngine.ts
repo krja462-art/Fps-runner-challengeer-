@@ -3090,12 +3090,12 @@ export class RunnerEngine {
       }
     }
 
-    // 5. Realistic Peripheral Side-of-Camera Rushing Air / Wind Slipstream (starts gently at 20 km/h, intensifies smoothly 0→100→150→200 km/h)
+    // 5. Realistic Peripheral Side-of-Camera Rushing Air / Wind Slipstream (starts gently at 20 km/h, intensifies smoothly 0→100→120→150 km/h)
     if (this.speedStreakInstanced) {
       const p = this.world.player;
       const zoneSpeedBoost = Boolean(activeEventCfg && activeEventCfg.speedMultiplier > 1);
       const isRunningActive = this.gameState === 'playing' && p.alive && speedKmh >= 20;
-      const normRunSpeed = THREE.MathUtils.clamp((speedKmh - 20) / 145, 0, 1);
+      const normRunSpeed = THREE.MathUtils.clamp((speedKmh - 20) / 130, 0, 1);
       const streakRatio = isRunningActive
         ? THREE.MathUtils.clamp(
             0.14 +

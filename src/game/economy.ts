@@ -168,8 +168,8 @@ export const DAILY_AD_REWARD_COINS = 200;
 export const WELCOME_GIFT_COINS = 200;
 
 export const FOOT_MAX_SPEED_KMH = 100;
-export const HOVERBOARD_BASE_SPEED_KMH = 150;
-export const MAX_BOOSTED_SPEED_KMH = 200;
+export const HOVERBOARD_BASE_SPEED_KMH = 120;
+export const MAX_BOOSTED_SPEED_KMH = 150;
 export const KMH_TO_MPS = 1 / 3.6;
 export const FOOT_MAX_SPEED_MPS = +(FOOT_MAX_SPEED_KMH * KMH_TO_MPS).toFixed(4);
 export const HOVERBOARD_BASE_SPEED_MPS = +(HOVERBOARD_BASE_SPEED_KMH * KMH_TO_MPS).toFixed(4);
@@ -286,7 +286,7 @@ export function getRunnerLevelFromSave(
 /**
  * Automatically resolves difficulty tier and smoothly scales acceleration,
  * traffic intensity, obstacle gaps, and score multiplier across Runner Levels 1..100.
- * Running speed remains strictly capped at 0–100 km/h on foot (150–200 km/h with Hoverboard/Nitro).
+ * Running speed remains strictly capped at 0–100 km/h on foot (120–140 km/h on Hoverboard, 150 km/h MAX with Nitro).
  */
 export function resolveDifficultyForLevel(level: number): DifficultyConfig {
   const safeLevel = Math.max(1, Math.min(100, Math.floor(level)));
@@ -833,17 +833,17 @@ export function getStartingHoverboardCharges(level: number): number {
 
 /**
  * Target Hoverboard speed in km/h across Shop upgrade levels:
- * Lv.1 = 150 km/h (base), Lv.2 = 162, Lv.3 = 175, Lv.4 = 188, Lv.5 = 200 km/h (MAX).
+ * Lv.1 = 120 km/h (base), Lv.2 = 125, Lv.3 = 130, Lv.4 = 135, Lv.5 = 140 km/h (Nitro hits 150 km/h MAX).
  */
 export function getHoverboardSpeedKmh(level: number): number {
   const safe = clampLevel(level, 1);
-  const tiers = [150, 162, 175, 188, 200];
-  return tiers[safe - 1] ?? 150;
+  const tiers = [120, 125, 130, 135, 140];
+  return tiers[safe - 1] ?? 120;
 }
 
 /**
  * Hoverboard overdrive speed multiplier relative to 100 km/h max normal foot speed:
- * Lv.1 = 1.50x (150 km/h), Lv.2 = 1.62x (162), Lv.3 = 1.75x (175), Lv.4 = 1.88x (188), Lv.5 = 2.00x (200 MAX).
+ * Lv.1 = 1.20x (120 km/h), Lv.2 = 1.25x (125), Lv.3 = 1.30x (130), Lv.4 = 1.35x (135), Lv.5 = 1.40x (140).
  */
 export function getHoverboardSpeedMultiplier(level: number): number {
   return +(getHoverboardSpeedKmh(level) / FOOT_MAX_SPEED_KMH).toFixed(2);

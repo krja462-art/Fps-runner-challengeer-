@@ -270,9 +270,9 @@ export function ShopModal({
     {
       kind: 'boardSpeed' as const,
       title: 'Board Turbo Speed',
-      desc: 'Boosts Hoverboard speed from 150 km/h up to 200 km/h MAX (with Nitro).',
+      desc: 'Boosts Hoverboard speed from 120 km/h up to 140 km/h (Nitro hits 150 MAX).',
       level: save.boardSpeedLevel ?? 1,
-      stat: `${getHoverboardSpeedKmh(save.boardSpeedLevel ?? 1)} km/h (200 MAX)`,
+      stat: `${getHoverboardSpeedKmh(save.boardSpeedLevel ?? 1)} km/h (150 MAX)`,
       icon: <Gauge className="w-7 h-7 shrink-0 text-cyan-300" />,
     },
   ];

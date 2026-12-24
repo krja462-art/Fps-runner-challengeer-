@@ -336,10 +336,10 @@ test('sprint camera motion stays smooth and bounded without jittery vibration', 
 
 test('motion blur scales monotonically with speedKmh, boosts on hoverboard, stays gentle, and zeroes when crashed', () => {
   const slow = computeMotionBlurStrength(70, false, true);
-  const medium = computeMotionBlurStrength(125, false, true);
-  const fast = computeMotionBlurStrength(190, false, true);
-  const board = computeMotionBlurStrength(190, true, true);
-  const dead = computeMotionBlurStrength(190, false, false);
+  const medium = computeMotionBlurStrength(110, false, true);
+  const fast = computeMotionBlurStrength(145, false, true);
+  const board = computeMotionBlurStrength(145, true, true);
+  const dead = computeMotionBlurStrength(145, false, false);
 
   assert.ok(slow > 0 && medium > slow && fast > medium);
   assert.ok(board > fast && board < 0.04, `side motion blur should remain subtle (got ${board})`);
@@ -415,10 +415,10 @@ test('asymmetric jump gravity provides apex hang-time and coyote time permits br
 
 test('screen-shake intensity scales monotonically with speedKmh, damps on hoverboard, and feeds sprint camera motion', () => {
   const idle = computeScreenShakeIntensity(70, true, false);
-  const cruise = computeScreenShakeIntensity(110, true, false);
-  const fast = computeScreenShakeIntensity(185, true, false);
-  const board = computeScreenShakeIntensity(185, true, true);
-  const crashed = computeScreenShakeIntensity(185, false, false);
+  const cruise = computeScreenShakeIntensity(105, true, false);
+  const fast = computeScreenShakeIntensity(145, true, false);
+  const board = computeScreenShakeIntensity(145, true, true);
+  const crashed = computeScreenShakeIntensity(145, false, false);
 
   assert.equal(idle, 0);
   assert.ok(cruise > 0 && fast > cruise && fast <= 1);
@@ -511,9 +511,9 @@ test('computeAfterburnerIntensity stays inactive at low speeds, ramps cleanly to
   assert.equal(dead, 0);
 });
 
-test('player speed launches from 0 km/h, ramps with distance up to 100 km/h on foot, 150 km/h on hoverboard, and strictly caps at 200 km/h MAX', () => {
+test('player speed launches from 0 km/h, ramps with distance up to 100 km/h on foot, 120–140 km/h on hoverboard, and strictly caps at 150 km/h MAX', () => {
   const footMaxMps = 100 / 3.6;
-  const maxBoostedMps = 200 / 3.6;
+  const maxBoostedMps = 150 / 3.6;
 
   const s0 = computeTargetSpeedForDistance(0, 0, footMaxMps, 1.0);
   const s60 = computeTargetSpeedForDistance(60, 0, footMaxMps, 1.0);
@@ -537,7 +537,7 @@ test('player speed launches from 0 km/h, ramps with distance up to 100 km/h on f
   const footKmh = world.player.speed * 3.6;
   assert.ok(footKmh > 50 && footKmh <= 100.01, `10s foot speed (${footKmh.toFixed(1)} km/h) must stay within 0..100 km/h`);
 
-  // Base hoverboard (Lv.1) boosts smoothly toward 150 km/h
+  // Base hoverboard (Lv.1) boosts smoothly toward 120 km/h
   world.player.hoverboardCharges = 1;
   world.player.boardSpeedLevel = 1;
   world.pendingHoverboard = true;
@@ -546,18 +546,26 @@ test('player speed launches from 0 km/h, ramps with distance up to 100 km/h on f
     stepRunnerSimulation(world, 1 / 60);
   }
   const boardLv1Kmh = world.player.speed * 3.6;
-  assert.ok(boardLv1Kmh >= 145 && boardLv1Kmh <= 151, `Lv.1 hoverboard (${boardLv1Kmh.toFixed(1)} km/h) should target 150 km/h`);
+  assert.ok(boardLv1Kmh >= 117 && boardLv1Kmh <= 121, `Lv.1 hoverboard (${boardLv1Kmh.toFixed(1)} km/h) should target 120 km/h`);
 
-  // Maxed hoverboard (Lv.5) + Nitro strictly caps at 200 km/h MAX
+  // Maxed hoverboard (Lv.5) targets 140 km/h
   world.player.boardSpeedLevel = 5;
   world.player.hoverboardTimer = 10;
+  for (let i = 0; i < 180; i++) {
+    world.player.invulnTimer = 5;
+    stepRunnerSimulation(world, 1 / 60);
+  }
+  const boardLv5Kmh = world.player.speed * 3.6;
+  assert.ok(boardLv5Kmh >= 137 && boardLv5Kmh <= 141, `Lv.5 hoverboard (${boardLv5Kmh.toFixed(1)} km/h) should target 140 km/h`);
+
+  // Maxed hoverboard (Lv.5) + Nitro strictly caps at 150 km/h MAX
   world.player.nitroTimer = 6;
   for (let i = 0; i < 180; i++) {
     world.player.invulnTimer = 5;
     stepRunnerSimulation(world, 1 / 60);
   }
-  assert.ok(world.player.speed <= maxBoostedMps + 0.001, `combined speed (${(world.player.speed * 3.6).toFixed(1)} km/h) must NEVER exceed 200 km/h`);
-  assert.ok(world.player.speed * 3.6 >= 195, `maxed hoverboard + nitro should approach 200 km/h MAX`);
+  assert.ok(world.player.speed <= maxBoostedMps + 0.001, `combined speed (${(world.player.speed * 3.6).toFixed(1)} km/h) must NEVER exceed 150 km/h`);
+  assert.ok(world.player.speed * 3.6 >= 147, `maxed hoverboard + nitro should approach 150 km/h MAX`);
 });
 
 test('foot running speed increases strictly monotonically from 0 toward 100 km/h with zero drop after 50 km/h', () => {
@@ -1087,7 +1095,7 @@ test('riding hoverboard visibly increases runner speed and scales with shop boar
     `Lv1 hoverboard speed (${boardLv1World.player.speed.toFixed(2)}) should significantly exceed on-foot speed (${footWorld.player.speed.toFixed(2)})`,
   );
   assert.ok(
-    boardLv5World.player.speed > boardLv1World.player.speed * 1.16,
+    boardLv5World.player.speed > boardLv1World.player.speed * 1.12,
     `Lv5 upgraded hoverboard speed (${boardLv5World.player.speed.toFixed(2)}) should exceed Lv1 hoverboard speed (${boardLv1World.player.speed.toFixed(2)})`,
   );
 });
@@ -1430,13 +1438,13 @@ test('collectible nitro booster grants hypersonic speed burst, full invulnerabil
   assert.ok(world.player.nitroTimer > 4.0, 'nitro booster should activate multi-second hypersonic timer');
   assert.ok(world.player.invulnTimer >= world.player.nitroTimer, 'nitro booster should grant full invulnerability');
 
-  // Run 0.5s into nitro burst so hypersonic speed engages cleanly (strictly capped at 200 km/h MAX)
+  // Run 0.5s into nitro burst so hypersonic speed engages cleanly (strictly capped at 150 km/h MAX)
   for (let i = 0; i < 30; i++) {
     stepRunnerSimulation(world, 1 / 60);
   }
   assert.ok(
-    world.player.speed > baseSpeedBefore + 20 && world.player.speed <= 200 / 3.6 + 0.001,
-    `nitro speed (${(world.player.speed * 3.6).toFixed(1)} km/h) should surge strongly and cap at 200 km/h`,
+    world.player.speed > baseSpeedBefore + 20 && world.player.speed <= 150 / 3.6 + 0.001,
+    `nitro speed (${(world.player.speed * 3.6).toFixed(1)} km/h) should surge strongly and cap at 150 km/h`,
   );
 
   // Place an oncoming car directly in the player's lane during Nitro — player must smash through invulnerably!
