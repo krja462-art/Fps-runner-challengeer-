@@ -2705,34 +2705,53 @@ export class RunnerEngine {
       this.celestialRig.starsMesh.rotation.y = timeSec * 0.008;
     }
 
-    // Keep Alpine Mountain & Cascading Waterfall permanently framed straight ahead down the highway horizon
+    // Keep misty distant Alpine Mountain & Cascading Waterfall permanently framed straight ahead down the highway horizon
     if (this.mountainWaterfallRig) {
       this.mountainWaterfallRig.group.position.set(0, 0, refZ - 168);
       this.mountainWaterfallRig.update(dt, timeSec);
       const isNight = skyTheme.id === 'cyber_midnight';
       const isSunset = skyTheme.id === 'sunset_neon';
       const isMorning = skyTheme.id === 'morning_fog';
+      // Soft luminous aerial-perspective alpine rock colors (zero harsh black even at night!)
       const rockTint = isNight
-        ? 0x2f435e
+        ? 0x4d6b94
         : isSunset
-          ? 0x7a5c62
+          ? 0x8f6f82
           : isMorning
-            ? 0x8ea9c2
-            : 0x9ab3c9;
+            ? 0x7e9ec0
+            : 0x6f93b8;
       const waterTint = isNight
-        ? 0x9ec8f0
+        ? 0xcfe4ff
         : isSunset
-          ? 0xffe4cf
+          ? 0xffe9d6
           : isMorning
-            ? 0xe0f2fe
-            : 0xf0fbff;
+            ? 0xedf7ff
+            : 0xf5fcff;
       const mistTint = isNight
-        ? 0x7aa4cf
+        ? 0x6b90bf
         : isSunset
           ? 0xffcba4
-          : 0xdff2ff;
-      const skyBright = isNight ? 0.42 : isSunset ? 0.78 : isMorning ? 0.90 : 1.05;
-      this.mountainWaterfallRig.setAtmosphereTint(rockTint, waterTint, mistTint, skyBright);
+          : isMorning
+            ? 0xdcebf7
+            : 0xe3f2fd;
+      const sunGlowTint = isNight
+        ? 0xcbe2ff
+        : isSunset
+          ? 0xffc07d
+          : isMorning
+            ? 0xffe9be
+            : 0xfff6dc;
+      const skyBright = isNight ? 0.78 : isSunset ? 0.96 : isMorning ? 0.98 : 1.05;
+      this.mountainWaterfallRig.setAtmosphereTint(
+        skyTheme.horizonHex,
+        skyTheme.zenithHex,
+        rockTint,
+        waterTint,
+        mistTint,
+        sunGlowTint,
+        skyBright,
+        isNight,
+      );
     }
 
     // Animate Multi-Tier Building-Height Sky Flying Cars smoothly relative to runner Z (zero GC)

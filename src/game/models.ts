@@ -4642,402 +4642,340 @@ export interface HorizonMountainWaterfallRig {
   group: THREE.Group;
   update: (dt: number, timeSec: number) => void;
   setAtmosphereTint: (
+    horizonHex: number,
+    zenithHex: number,
     rockTintHex: number,
     waterTintHex: number,
     mistHex: number,
+    sunGlowHex: number,
     skyBrightness: number,
+    isNight: boolean,
   ) => void;
   dispose: () => void;
 }
 
 /**
- * Always-visible photorealistic Alpine Mountain & Cascading Waterfall rig anchored at the forward -Z highway horizon.
- * Features sculpted dark wet basalt gorge cliffs, snow-dusted twin peaks, carved cliff-mouth alcove,
- * multi-layer animated UV-scrolling water curtains, mid-cliff rock split foam, and rising translucent mist plumes.
+ * Always-visible photorealistic Distant Alpine Mountain & Cascading Waterfall horizon rig.
+ * Uses a single-draw-call GLSL ShaderMaterial with multi-octave ridged-fBm mountain silhouettes,
+ * soft aerial-perspective distant blur (never harsh black), natural valley mist, sunlight/moonlight
+ * ridge rim lighting, and an animated multi-layer cascading waterfall emerging organically from the gorge.
  */
 export function buildHorizonMountainWaterfallGroup(
-  maxAnisotropy = 4,
-  isLowMemory = false,
+  _maxAnisotropy = 4,
+  _isLowMemory = false,
 ): HorizonMountainWaterfallRig {
   const group = new THREE.Group();
-  const textures: THREE.Texture[] = [];
-  const geometries: THREE.BufferGeometry[] = [];
-  const materials: THREE.Material[] = [];
 
-  const rockCanvas = document.createElement('canvas');
-  const rockRes = isLowMemory ? 256 : 512;
-  rockCanvas.width = rockRes;
-  rockCanvas.height = rockRes;
-  const rctx = rockCanvas.getContext('2d');
-  if (rctx) {
-    // Rich dark alpine granite/basalt base gradient (cool slate shadow to warmer sunlit ridge top)
-    const rg = rctx.createLinearGradient(0, 0, 0, rockRes);
-    rg.addColorStop(0, '#627182');
-    rg.addColorStop(0.28, '#465466');
-    rg.addColorStop(0.65, '#333f4e');
-    rg.addColorStop(1, '#232c37');
-    rctx.fillStyle = rg;
-    rctx.fillRect(0, 0, rockRes, rockRes);
-
-    // Layered geological cliff strata & fissures
-    for (let i = 0; i < (isLowMemory ? 90 : 180); i++) {
-      const y = (i / (isLowMemory ? 90 : 180)) * rockRes;
-      const alpha = 0.08 + ((i * 37) % 100) / 500;
-      rctx.fillStyle = i % 3 === 0 ? `rgba(195,212,230,${alpha * 0.65})` : `rgba(14,20,28,${alpha})`;
-      rctx.fillRect(0, y, rockRes, 2 + (i % 5));
-    }
-    // Vertical cliff fractures & wet moss streaks
-    for (let i = 0; i < (isLowMemory ? 55 : 110); i++) {
-      const x = ((i * 97) % rockRes);
-      const h = rockRes * (0.25 + ((i * 53) % 70) / 100);
-      const w = 1 + (i % 4);
-      rctx.fillStyle = i % 5 === 0 ? 'rgba(56,94,76,0.20)' : 'rgba(10,16,24,0.24)';
-      rctx.fillRect(x, ((i * 41) % (rockRes * 0.4)), w, h);
-    }
-  }
-  const rockTex = new THREE.CanvasTexture(rockCanvas);
-  rockTex.colorSpace = THREE.SRGBColorSpace;
-  rockTex.wrapS = THREE.RepeatWrapping;
-  rockTex.wrapT = THREE.RepeatWrapping;
-  rockTex.repeat.set(3.5, 1.8);
-  rockTex.anisotropy = Math.min(8, maxAnisotropy);
-  textures.push(rockTex);
-
-  // Primary cascading waterfall texture (dense vertical silk-white aerated torrents + glacial aqua core)
-  const wfCanvas = document.createElement('canvas');
-  const wfW = isLowMemory ? 128 : 256;
-  const wfH = isLowMemory ? 256 : 512;
-  wfCanvas.width = wfW;
-  wfCanvas.height = wfH;
-  const wctx = wfCanvas.getContext('2d');
-  if (wctx) {
-    wctx.clearRect(0, 0, wfW, wfH);
-    const core = wctx.createLinearGradient(0, 0, wfW, 0);
-    core.addColorStop(0.0, 'rgba(130, 205, 240, 0.0)');
-    core.addColorStop(0.12, 'rgba(168, 224, 248, 0.52)');
-    core.addColorStop(0.32, 'rgba(225, 246, 255, 0.90)');
-    core.addColorStop(0.5, 'rgba(244, 252, 255, 0.96)');
-    core.addColorStop(0.68, 'rgba(220, 244, 255, 0.90)');
-    core.addColorStop(0.88, 'rgba(160, 218, 244, 0.48)');
-    core.addColorStop(1.0, 'rgba(120, 198, 238, 0.0)');
-    wctx.fillStyle = core;
-    wctx.fillRect(0, 0, wfW, wfH);
-
-    // High-velocity vertical whitewater ribbons (tile seamlessly along Y)
-    for (let i = 0; i < (isLowMemory ? 65 : 135); i++) {
-      const rx = wfW * (0.08 + ((i * 73) % 84) / 100);
-      const rw = 1.5 + (i % 5) * (isLowMemory ? 1.0 : 1.4);
-      const ry = (i * 89) % wfH;
-      const rh = wfH * (0.18 + ((i * 31) % 34) / 100);
-      const a = 0.28 + ((i * 19) % 52) / 100;
-      const st = wctx.createLinearGradient(0, ry, 0, ry + rh);
-      st.addColorStop(0, 'rgba(255,255,255,0)');
-      st.addColorStop(0.28, `rgba(255,255,255,${a})`);
-      st.addColorStop(0.72, `rgba(218,244,255,${a * 0.92})`);
-      st.addColorStop(1, 'rgba(255,255,255,0)');
-      wctx.fillStyle = st;
-      wctx.fillRect(rx, ry, rw, rh);
-      if (ry + rh > wfH) {
-        wctx.fillRect(rx, ry - wfH, rw, rh);
-      }
-    }
-  }
-  const waterMainTex = new THREE.CanvasTexture(wfCanvas);
-  waterMainTex.colorSpace = THREE.SRGBColorSpace;
-  waterMainTex.wrapS = THREE.ClampToEdgeWrapping;
-  waterMainTex.wrapT = THREE.RepeatWrapping;
-  waterMainTex.repeat.set(1, 1.35);
-  waterMainTex.anisotropy = Math.min(8, maxAnisotropy);
-  textures.push(waterMainTex);
-
-  // Secondary spray veil texture (breaks up vertical tiling with faster wispy water bursts)
-  const waterSprayTex = waterMainTex.clone();
-  waterSprayTex.needsUpdate = true;
-  waterSprayTex.wrapS = THREE.ClampToEdgeWrapping;
-  waterSprayTex.wrapT = THREE.RepeatWrapping;
-  waterSprayTex.repeat.set(1, 1.85);
-  waterSprayTex.offset.set(0.03, 0.37);
-  textures.push(waterSprayTex);
-
-  // Soft radial mist plume texture for plunge pool & cliff lip spray
-  const mistCanvas = document.createElement('canvas');
-  mistCanvas.width = 128;
-  mistCanvas.height = 128;
-  const mctx = mistCanvas.getContext('2d');
-  if (mctx) {
-    const mg = mctx.createRadialGradient(64, 64, 4, 64, 64, 62);
-    mg.addColorStop(0, 'rgba(240, 249, 255, 0.92)');
-    mg.addColorStop(0.45, 'rgba(210, 236, 252, 0.48)');
-    mg.addColorStop(1, 'rgba(190, 224, 248, 0.0)');
-    mctx.fillStyle = mg;
-    mctx.fillRect(0, 0, 128, 128);
-  }
-  const mistTex = new THREE.CanvasTexture(mistCanvas);
-  mistTex.colorSpace = THREE.SRGBColorSpace;
-  textures.push(mistTex);
-
-  // Sculpted materials (fog:false ensures clear visibility down the road horizon in ALL weather/times)
-  const mountainMat = new THREE.MeshBasicMaterial({
-    map: rockTex,
-    color: 0x8ea6be,
-    fog: false,
-  });
-  const ridgeBackMat = new THREE.MeshBasicMaterial({
-    color: 0x4f6885,
-    fog: false,
-  });
-  const snowCapMat = new THREE.MeshBasicMaterial({
-    color: 0xe8f2fc,
-    fog: false,
-  });
-  const gorgeDarkMat = new THREE.MeshBasicMaterial({
-    color: 0x162230,
-    fog: false,
-  });
-  const waterMainMat = new THREE.MeshBasicMaterial({
-    map: waterMainTex,
-    color: 0xe8f8ff,
-    transparent: true,
-    opacity: 0.94,
-    depthWrite: false,
-    fog: false,
-    toneMapped: false,
-  });
-  const waterSprayMat = new THREE.MeshBasicMaterial({
-    map: waterSprayTex,
-    color: 0xffffff,
-    transparent: true,
-    opacity: 0.58,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-    fog: false,
-    toneMapped: false,
-  });
-  const mistMat = new THREE.MeshBasicMaterial({
-    map: mistTex,
-    color: 0xdff2ff,
-    transparent: true,
-    opacity: 0.52,
-    depthWrite: false,
-    fog: false,
-  });
-  materials.push(
-    mountainMat,
-    ridgeBackMat,
-    snowCapMat,
-    gorgeDarkMat,
-    waterMainMat,
-    waterSprayMat,
-    mistMat,
-  );
-
-  // Helper to build rugged faceted alpine mountain peak silhouettes
-  const addPeak = (
-    x: number,
-    baseY: number,
-    z: number,
-    radius: number,
-    height: number,
-    sides: number,
-    mat: THREE.Material,
-    rotY = 0,
-    snowRatio = 0,
-  ) => {
-    const geo = new THREE.ConeGeometry(radius, height, sides, 1);
-    geometries.push(geo);
-    const peak = new THREE.Mesh(geo, mat);
-    peak.position.set(x, baseY + height * 0.5, z);
-    peak.rotation.y = rotY;
-    peak.scale.set(1.38, 1.0, 0.52);
-    peak.renderOrder = -2;
-    group.add(peak);
-
-    if (snowRatio > 0) {
-      const capH = height * snowRatio;
-      const capR = radius * snowRatio * 0.99;
-      const capGeo = new THREE.ConeGeometry(capR, capH, sides, 1);
-      geometries.push(capGeo);
-      const cap = new THREE.Mesh(capGeo, snowCapMat);
-      cap.position.set(x, baseY + height - capH * 0.5 + 0.15, z + 0.15);
-      cap.rotation.y = rotY;
-      cap.scale.set(1.38, 1.0, 0.52);
-      cap.renderOrder = -2;
-      group.add(cap);
-    }
+  const uniforms = {
+    uTime: { value: 0 },
+    uHorizonColor: { value: new THREE.Color(0xc3def2) },
+    uZenithColor: { value: new THREE.Color(0x4b93dc) },
+    uRockColor: { value: new THREE.Color(0x7c97b5) },
+    uWaterColor: { value: new THREE.Color(0xf0fbff) },
+    uMistColor: { value: new THREE.Color(0xdff2ff) },
+    uSunGlowColor: { value: new THREE.Color(0xfff1c9) },
+    uSkyBrightness: { value: 1.0 },
+    uNightFactor: { value: 0.0 },
   };
 
-  // Far atmospheric alpine ridge layer (creates deep parallax mountain valley)
-  addPeak(-88, -6, -24, 52, 62, 7, ridgeBackMat, 0.4, 0.30);
-  addPeak(-38, -6, -28, 46, 56, 7, ridgeBackMat, 1.1, 0.28);
-  addPeak(42, -6, -28, 48, 59, 7, ridgeBackMat, 0.7, 0.30);
-  addPeak(92, -6, -24, 54, 66, 7, ridgeBackMat, 1.9, 0.32);
+  const vertexShader = /* glsl */ `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `;
 
-  // Foreground majestic twin peaks flanking the carved central waterfall gorge
-  addPeak(-56, -6, -8, 38, 52, 6, mountainMat, 0.35, 0.26);
-  addPeak(-26, -6, -3, 25, 42, 6, mountainMat, 0.82, 0.18);
-  addPeak(26, -6, -3, 26, 44, 6, mountainMat, 1.45, 0.20);
-  addPeak(58, -6, -8, 40, 54, 6, mountainMat, 2.1, 0.26);
+  const fragmentShader = /* glsl */ `
+    precision highp float;
+    varying vec2 vUv;
 
-  // Central flat-topped basalt waterfall cliff wall behind the road axis (x = -19..+19)
-  const cliffWallGeo = new THREE.BoxGeometry(40, 32, 16);
-  geometries.push(cliffWallGeo);
-  const cliffWall = new THREE.Mesh(cliffWallGeo, mountainMat);
-  cliffWall.position.set(0, 12, -5.5);
-  cliffWall.renderOrder = -2;
-  group.add(cliffWall);
+    uniform float uTime;
+    uniform vec3 uHorizonColor;
+    uniform vec3 uZenithColor;
+    uniform vec3 uRockColor;
+    uniform vec3 uWaterColor;
+    uniform vec3 uMistColor;
+    uniform vec3 uSunGlowColor;
+    uniform float uSkyBrightness;
+    uniform float uNightFactor;
 
-  // Dark recessed wet rock gorge alcove right behind the falling water sheet
-  const alcoveGeo = new THREE.BoxGeometry(16.5, 29, 3.2);
-  geometries.push(alcoveGeo);
-  const alcove = new THREE.Mesh(alcoveGeo, gorgeDarkMat);
-  alcove.position.set(0, 12.2, 2.2);
-  alcove.renderOrder = -2;
-  group.add(alcove);
+    float hash21(vec2 p) {
+      p = fract(p * vec2(123.34, 456.21));
+      p += dot(p, p + 45.32);
+      return fract(p.x * p.y);
+    }
 
-  // Rocky cliff-lip overhang from which the waterfall pours straight out of the mountain
-  const lipGeo = new THREE.BoxGeometry(19.5, 3.8, 4.8);
-  geometries.push(lipGeo);
-  const cliffLip = new THREE.Mesh(lipGeo, mountainMat);
-  cliffLip.position.set(0, 27.6, 2.8);
-  cliffLip.renderOrder = -1;
-  group.add(cliffLip);
+    float hash11(float p) {
+      p = fract(p * 0.1031);
+      p *= p + 33.33;
+      p *= p + p;
+      return fract(p);
+    }
 
-  // Mid-height wet rock shelf causing natural two-tier cascade bounce at y=13.5
-  const shelfGeo = new THREE.BoxGeometry(15.2, 2.2, 2.6);
-  geometries.push(shelfGeo);
-  const midShelf = new THREE.Mesh(shelfGeo, gorgeDarkMat);
-  midShelf.position.set(0, 13.0, 3.2);
-  midShelf.renderOrder = -1;
-  group.add(midShelf);
+    float noise1D(float x) {
+      float i = floor(x);
+      float f = fract(x);
+      f = f * f * (3.0 - 2.0 * f);
+      return mix(hash11(i), hash11(i + 1.0), f);
+    }
 
-  // Multi-layer Cascading Waterfalls emerging straight out of the rock cliff
-  // Upper roar tier
-  const upperGeo = new THREE.PlaneGeometry(11.6, 15.2, 1, 1);
-  geometries.push(upperGeo);
-  const upperMain = new THREE.Mesh(upperGeo, waterMainMat);
-  upperMain.position.set(0, 20.4, 4.05);
-  upperMain.rotation.x = -0.06;
-  upperMain.renderOrder = -1;
-  group.add(upperMain);
+    float noise2D(vec2 p) {
+      vec2 i = floor(p);
+      vec2 f = fract(p);
+      f = f * f * (3.0 - 2.0 * f);
+      float a = hash21(i);
+      float b = hash21(i + vec2(1.0, 0.0));
+      float c = hash21(i + vec2(0.0, 1.0));
+      float d = hash21(i + vec2(1.0, 1.0));
+      return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+    }
 
-  const upperSpray = new THREE.Mesh(upperGeo, waterSprayMat);
-  upperSpray.position.set(0, 20.4, 4.45);
-  upperSpray.rotation.x = -0.08;
-  upperSpray.renderOrder = -1;
-  group.add(upperSpray);
+    // Ridged multifractal 1D height for authentic asymmetric alpine mountain peaks & valleys
+    float ridgedFbm1D(float x) {
+      float sum = 0.0;
+      float amp = 0.52;
+      float freq = 1.0;
+      for (int i = 0; i < 5; i++) {
+        float n = noise1D(x * freq);
+        float ridge = 1.0 - abs(n * 2.0 - 1.0);
+        ridge *= ridge;
+        sum += ridge * amp;
+        freq *= 2.07;
+        amp *= 0.48;
+      }
+      return sum;
+    }
 
-  // Lower widened plunge tier bouncing off the rocky mid-cliff ledge
-  const lowerGeo = new THREE.PlaneGeometry(14.8, 15.6, 1, 1);
-  geometries.push(lowerGeo);
-  const lowerMain = new THREE.Mesh(lowerGeo, waterMainMat);
-  lowerMain.position.set(0, 5.8, 4.85);
-  lowerMain.rotation.x = -0.07;
-  lowerMain.renderOrder = -1;
-  group.add(lowerMain);
+    float fbm2D(vec2 p) {
+      float sum = 0.0;
+      float amp = 0.5;
+      for (int i = 0; i < 4; i++) {
+        sum += noise2D(p) * amp;
+        p = p * 2.03 + vec2(17.1, 31.7);
+        amp *= 0.5;
+      }
+      return sum;
+    }
 
-  const lowerSpray = new THREE.Mesh(lowerGeo, waterSprayMat);
-  lowerSpray.position.set(0, 5.8, 5.3);
-  lowerSpray.rotation.x = -0.09;
-  lowerSpray.renderOrder = -1;
-  group.add(lowerSpray);
+    void main() {
+      vec2 uv = vUv;
+      float x = uv.x;
+      float y = uv.y;
 
-  // Bright flanking secondary side-ribbon trickle for authentic mountain gorge silhouette
-  const sideGeo = new THREE.PlaneGeometry(3.4, 24.5, 1, 1);
-  geometries.push(sideGeo);
-  const sideLeft = new THREE.Mesh(sideGeo, waterMainMat);
-  sideLeft.position.set(-10.2, 12.6, 3.6);
-  sideLeft.renderOrder = -1;
-  const sideRight = new THREE.Mesh(sideGeo, waterMainMat);
-  sideRight.position.set(10.0, 11.4, 3.4);
-  sideRight.renderOrder = -1;
-  group.add(sideLeft, sideRight);
+      // Soft horizontal fade at far left/right edges so range blends seamlessly into skyline
+      float edgeFade = smoothstep(0.0, 0.14, x) * smoothstep(1.0, 0.86, x);
+      // Soft atmospheric top fade (never cuts abruptly into sky)
+      float topFade = smoothstep(1.0, 0.72, y);
 
-  // Rising Mist Plumes at cliff crest, mid-ledge bounce, and base plunge pool
-  const mistPlumes: Array<{ mesh: THREE.Mesh; baseX: number; baseY: number; baseScale: number; phase: number }> = [];
-  const mistGeo = new THREE.PlaneGeometry(1, 1);
-  geometries.push(mistGeo);
-  const mistConfigs = [
-    { x: 0, y: 26.2, z: 4.9, s: 13.5, p: 0.0 }, // Lip burst emerging from mountain
-    { x: -3.2, y: 13.6, z: 5.5, s: 11.0, p: 1.4 }, // Mid-cliff ledge bounce left
-    { x: 3.4, y: 13.6, z: 5.6, s: 11.2, p: 2.9 }, // Mid-cliff ledge bounce right
-    { x: -5.8, y: 2.2, z: 6.4, s: 16.5, p: 0.7 }, // Base plunge mist left
-    { x: 0.0, y: 3.1, z: 6.9, s: 22.0, p: 2.1 }, // Base plunge mist center
-    { x: 5.6, y: 2.4, z: 6.5, s: 17.0, p: 3.7 }, // Base plunge mist right
-  ];
-  for (let i = 0; i < mistConfigs.length; i++) {
-    const mc = mistConfigs[i];
-    const m = new THREE.Mesh(mistGeo, mistMat);
-    m.position.set(mc.x, mc.y, mc.z);
-    m.scale.set(mc.s * 1.35, mc.s * 0.78, 1);
-    m.renderOrder = -1;
-    group.add(m);
-    mistPlumes.push({ mesh: m, baseX: mc.x, baseY: mc.y, baseScale: mc.s, phase: mc.p });
-  }
+      // Gentle backlit celestial halo emerging behind the mountain valley saddle (enhances Sun & Moon above peaks)
+      vec2 celCenter = vec2(0.50, 0.76);
+      float celDist = length((uv - celCenter) * vec2(1.85, 1.0));
+      float celGlow = exp(-celDist * 3.4) * (0.48 + 0.16 * (1.0 - uNightFactor));
+      // Subtle diagonal crepuscular shafts fanning gently down across the peaks and mist
+      float rayAngle = atan(y - celCenter.y, (x - celCenter.x) * 1.85);
+      float rayPattern = 0.5 + 0.5 * sin(rayAngle * 14.0 + uTime * 0.08);
+      float rayFade = smoothstep(0.85, 0.12, celDist) * smoothstep(0.18, 0.78, y);
+      float lightRays = pow(rayPattern, 2.8) * rayFade * mix(0.18, 0.08, uNightFactor);
 
-  // Glacial turquoise plunge basin band visible behind the far end of the highway
-  const basinGeo = new THREE.PlaneGeometry(46, 12);
-  geometries.push(basinGeo);
-  const basinMat = new THREE.MeshBasicMaterial({
-    color: 0x7dd3fc,
+      // Central U-shaped glacial valley dip framing the waterfall straight down the road axis
+      float cx = x - 0.5;
+      float valleyDip = exp(-cx * cx * 78.0);
+      float twinFlanks = exp(-pow(abs(cx) - 0.155, 2.0) * 42.0);
+      float outerPeaks = exp(-pow(abs(cx) - 0.34, 2.0) * 26.0);
+
+      // Layer 1: Far misty alpine ridge (heavily blended into sky with soft distant blur)
+      float hFar = 0.34
+        + ridgedFbm1D(x * 5.2 + 3.7) * 0.27
+        + twinFlanks * 0.14
+        + outerPeaks * 0.16
+        - valleyDip * 0.12;
+      float mFar = smoothstep(hFar + 0.032, hFar - 0.014, y); // Extra-soft feathered distant blur
+      float farRockShade = 0.72 + 0.28 * fbm2D(vec2(x * 16.0, y * 10.0));
+      vec3 colFar = mix(uRockColor * farRockShade, uHorizonColor, 0.64 + 0.12 * uNightFactor);
+      // Soft atmospheric snow glow along highest far peaks
+      float farSnow = smoothstep(hFar - 0.095, hFar - 0.015, y) * smoothstep(0.46, 0.68, hFar);
+      colFar = mix(colFar, mix(uWaterColor, uHorizonColor, 0.42), farSnow * 0.55);
+      // Delicate celestial rim kiss along far peak crests
+      float farRim = smoothstep(hFar - 0.038, hFar, y) * mFar * (0.45 + 0.45 * exp(-abs(cx) * 4.5));
+      colFar += uSunGlowColor * farRim * mix(0.28, 0.18, uNightFactor);
+
+      // Layer 2: Mid alpine range (rich cool atmospheric slate-blue with soft snow veins, zero black)
+      float hMid = 0.24
+        + ridgedFbm1D(x * 6.8 + 11.4) * 0.23
+        + twinFlanks * 0.17
+        + outerPeaks * 0.13
+        - valleyDip * 0.09;
+      float mMid = smoothstep(hMid + 0.022, hMid - 0.009, y); // Soft distant blur
+      float midNoise = fbm2D(vec2(x * 26.0 + 4.1, y * 16.0));
+      float midStrata = 0.85 + 0.15 * sin(y * 85.0 + midNoise * 4.5);
+      // Sunlit slope cue (fake topographic slope facing light)
+      float hMidSlope = (ridgedFbm1D((x + 0.006) * 6.8 + 11.4) - ridgedFbm1D((x - 0.006) * 6.8 + 11.4));
+      float midSunFace = clamp(0.54 + hMidSlope * 5.2, 0.35, 1.0);
+      vec3 midBaseRock = mix(uRockColor * 0.72, uRockColor * 1.18, midSunFace) * midStrata;
+      // Blend generously with horizon color so mid mountains ALWAYS stay hazy & natural, never black
+      vec3 colMid = mix(midBaseRock, uHorizonColor, 0.44 + 0.10 * uNightFactor);
+      float midSnow = smoothstep(0.52, 0.74, fbm2D(vec2(x * 22.0, y * 28.0)))
+        * smoothstep(hMid - 0.11, hMid - 0.015, y)
+        * smoothstep(0.32, 0.56, y);
+      colMid = mix(colMid, mix(uWaterColor, uSunGlowColor, 0.16), midSnow * 0.62);
+      // Subtle atmospheric rim highlight
+      float midRim = smoothstep(hMid - 0.026, hMid, y) * mMid;
+      colMid += uSunGlowColor * midRim * mix(0.24, 0.16, uNightFactor);
+
+      // Layer 3: Sculpted Waterfall Gorge Cliffs framing the central cascading torrent
+      float gorgeWall = smoothstep(0.028, 0.095, abs(cx));
+      float cliffPlateau = 0.365 - valleyDip * 0.045;
+      float hNear = cliffPlateau * gorgeWall
+        + (0.315 + 0.018 * (noise1D(x * 24.0) - 0.5)) * (1.0 - gorgeWall)
+        + ridgedFbm1D(x * 9.5 + 22.1) * 0.085 * gorgeWall
+        + twinFlanks * 0.095;
+      // Taper gently toward outer sides so midground peaks stay tall & heroic
+      hNear *= smoothstep(0.46, 0.14, abs(cx));
+      float mNear = smoothstep(hNear + 0.016, hNear - 0.008, y);
+
+      float nearNoise = fbm2D(vec2(x * 38.0, y * 22.0));
+      float nearFissures = fbm2D(vec2(x * 78.0, y * 14.0));
+      float wetGorge = exp(-cx * cx * 240.0); // subtle damp cool slate right behind waterfall
+      vec3 nearRock = mix(uRockColor * 0.58, uRockColor * 0.96, nearNoise);
+      nearRock *= mix(0.92, 0.78, wetGorge * 0.75);
+      // Add mossy misty alpine tint on gentle ledges (zero harsh cartoon green, pure aerial naturalism)
+      float mossMask = smoothstep(0.56, 0.78, nearFissures) * smoothstep(0.08, 0.30, y) * (1.0 - wetGorge);
+      nearRock = mix(nearRock, mix(vec3(0.30, 0.43, 0.39), uHorizonColor, 0.48), mossMask * 0.36);
+      // Distance aerial perspective softening so even the gorge cliffs look genuinely miles away
+      vec3 colNear = mix(nearRock, uHorizonColor, 0.34 + 0.09 * uNightFactor);
+
+      // Composite mountain silhouettes back -> front over luminous sky-glow base (NEVER vec3(0.0) black!)
+      vec3 color = mix(uHorizonColor, uSunGlowColor, clamp(celGlow * 0.68 + lightRays * 0.65, 0.0, 0.85));
+      float alpha = 0.0;
+
+      // Far ridge
+      color = mix(color, colFar, mFar);
+      alpha = max(alpha, mFar * 0.90);
+
+      // Mid ridge
+      color = mix(color, colMid, mMid);
+      alpha = max(alpha, mMid * 0.95);
+
+      // Near gorge cliff
+      color = mix(color, colNear, mNear);
+      alpha = max(alpha, mNear * 0.97);
+
+      // Softly-blurred multi-layer animated Cascading Waterfall pouring organically out of the mountain valley!
+      float wfLipY = 0.328;
+      float wfBaseY = 0.05;
+      float wfHalfWidth = mix(0.022, 0.036, smoothstep(wfLipY, wfBaseY, y));
+      // Gentle natural wobble down the drop
+      float wfCenterX = 0.5 + sin(y * 18.0 - uTime * 0.7) * 0.002;
+      float wfDist = abs(x - wfCenterX);
+      // Softly blurred silhouette edge so waterfall reads as distant roaring water, not a sharp sticker
+      float wfEdge = smoothstep(wfHalfWidth * 1.48, wfHalfWidth * 0.42, wfDist);
+      float wfVert = smoothstep(wfLipY + 0.025, wfLipY - 0.022, y) * smoothstep(wfBaseY - 0.02, wfBaseY + 0.06, y);
+      float wfMask = wfEdge * wfVert;
+
+      // Multi-speed vertical tumbling water ribbons + silky aerated foam
+      float flow1 = fbm2D(vec2((x - 0.5) * 160.0, y * 16.0 + uTime * 2.1));
+      float flow2 = fbm2D(vec2((x - 0.5) * 240.0 + 9.3, y * 24.0 + uTime * 3.25));
+      float ribbons = smoothstep(0.24, 0.82, flow1 * 0.62 + flow2 * 0.48);
+      // Mid-height ledge cascade foam splash around y = 0.19
+      float midBounce = exp(-pow((y - 0.19) * 16.0, 2.0)) * smoothstep(wfHalfWidth * 1.9, 0.0, wfDist);
+      // Top lip crest whitewater foam
+      float topCrest = exp(-pow((y - wfLipY) * 20.0, 2.0)) * smoothstep(wfHalfWidth * 1.6, 0.0, wfDist);
+
+      vec3 waterCoreCol = mix(uWaterColor * vec3(0.76, 0.91, 1.0), uWaterColor, ribbons);
+      // Subtle atmospheric distance fade on waterfall matching mountain haze
+      waterCoreCol = mix(waterCoreCol, uHorizonColor, 0.18 + 0.08 * uNightFactor);
+      waterCoreCol += uSunGlowColor * (topCrest * 0.35 + midBounce * 0.25);
+
+      float wfStrength = clamp(wfMask * (0.58 + 0.42 * ribbons) + midBounce * 0.45 + topCrest * 0.38, 0.0, 0.94);
+      color = mix(color, waterCoreCol, wfStrength);
+      alpha = max(alpha, wfStrength * 0.94);
+
+      // Subtle flanking secondary mountain trickle ribbons
+      float sideL = smoothstep(0.011, 0.002, abs(x - 0.454)) * smoothstep(0.31, 0.28, y) * smoothstep(0.06, 0.11, y);
+      float sideR = smoothstep(0.010, 0.002, abs(x - 0.546)) * smoothstep(0.30, 0.27, y) * smoothstep(0.06, 0.11, y);
+      float sideFlow = fbm2D(vec2(x * 220.0, y * 18.0 + uTime * 2.4));
+      float sideMask = (sideL + sideR) * (0.42 + 0.50 * sideFlow);
+      color = mix(color, mix(uWaterColor, uHorizonColor, 0.28), sideMask * 0.72);
+      alpha = max(alpha, sideMask * 0.72);
+
+      // Billowing Plunge Pool & Valley Mist (hides base seam & delivers dreamy far-distance blur feel)
+      float mistDrift1 = fbm2D(vec2(x * 9.0 + uTime * 0.045, y * 7.5 - uTime * 0.02));
+      float mistDrift2 = fbm2D(vec2(x * 15.0 - uTime * 0.032, y * 11.0 + uTime * 0.015));
+      float baseMistBand = smoothstep(0.24, 0.02, y) * (0.48 + 0.52 * mistDrift1);
+      float plungeMist = exp(-cx * cx * 62.0) * exp(-pow((y - 0.085) * 9.5, 2.0)) * (0.62 + 0.38 * mistDrift2);
+      float midValleyMist = exp(-cx * cx * 24.0) * exp(-pow((y - 0.22) * 8.0, 2.0)) * mistDrift1 * 0.36;
+      float totalMist = clamp(baseMistBand * 0.62 + plungeMist * 0.78 + midValleyMist, 0.0, 0.90);
+
+      vec3 mistTone = mix(uMistColor, uHorizonColor, 0.52);
+      color = mix(color, mistTone, totalMist * 0.86);
+      alpha = max(alpha, totalMist * 0.82 * smoothstep(0.0, 0.07, y + 0.02));
+
+      // Blend delicate lower apron seamlessly into live horizon fog color
+      float horizonSeat = smoothstep(0.11, 0.0, y);
+      color = mix(color, uHorizonColor, horizonSeat * 0.78);
+
+      // Apply soft backlit celestial halo & crepuscular rays gently across ridge atmosphere (never darkens sky!)
+      float glowAlpha = (celGlow * 0.42 + lightRays * 0.85) * topFade;
+      color = mix(color, uSunGlowColor, clamp((celGlow * 0.28 + lightRays * 0.42) * alpha, 0.0, 0.42));
+      alpha = clamp(max(alpha, glowAlpha * 0.46) * edgeFade * topFade, 0.0, 1.0);
+
+      gl_FragColor = vec4(color * (0.90 + 0.10 * uSkyBrightness), alpha);
+    }
+  `;
+
+  const geo = new THREE.PlaneGeometry(250, 96, 1, 1);
+  const mat = new THREE.ShaderMaterial({
+    uniforms,
+    vertexShader,
+    fragmentShader,
     transparent: true,
-    opacity: 0.34,
+    depthWrite: false,
     fog: false,
+    toneMapped: false,
   });
-  materials.push(basinMat);
-  const basin = new THREE.Mesh(basinGeo, basinMat);
-  basin.position.set(0, 0.25, 8.8);
-  basin.rotation.x = -Math.PI * 0.45;
-  basin.renderOrder = -2;
-  group.add(basin);
 
-  const rockColorTmp = new THREE.Color();
-  const ridgeColorTmp = new THREE.Color();
-  const snowColorTmp = new THREE.Color();
-  const waterColorTmp = new THREE.Color();
-  const mistColorTmp = new THREE.Color();
+  const mesh = new THREE.Mesh(geo, mat);
+  // Seat softly at horizon line with peaks rising gracefully above the distant highway
+  mesh.position.set(0, 39.5, 0);
+  mesh.renderOrder = -3;
+  mesh.frustumCulled = false;
+  group.add(mesh);
+
+  const hTmp = new THREE.Color();
+  const zTmp = new THREE.Color();
+  const rTmp = new THREE.Color();
+  const wTmp = new THREE.Color();
+  const mTmp = new THREE.Color();
+  const sTmp = new THREE.Color();
 
   return {
     group,
-    update: (dt: number, timeSec: number) => {
-      // Smooth continuous downward cascading flow
-      const safeDt = Math.min(0.05, Math.max(0, dt));
-      waterMainTex.offset.y = (waterMainTex.offset.y + safeDt * 0.92) % 1;
-      waterSprayTex.offset.y = (waterSprayTex.offset.y + safeDt * 1.48) % 1;
-      for (let i = 0; i < mistPlumes.length; i++) {
-        const mp = mistPlumes[i];
-        const drift = Math.sin(timeSec * 0.65 + mp.phase);
-        const swell = 1 + 0.08 * Math.sin(timeSec * 1.05 + mp.phase * 1.3);
-        mp.mesh.position.x = mp.baseX + drift * 1.1;
-        mp.mesh.position.y = mp.baseY + Math.cos(timeSec * 0.55 + mp.phase) * 0.75;
-        mp.mesh.scale.set(mp.baseScale * 1.35 * swell, mp.baseScale * 0.78 * swell, 1);
-      }
+    update: (_dt: number, timeSec: number) => {
+      uniforms.uTime.value = timeSec;
     },
     setAtmosphereTint: (
+      horizonHex: number,
+      zenithHex: number,
       rockTintHex: number,
       waterTintHex: number,
       mistHex: number,
+      sunGlowHex: number,
       skyBrightness: number,
+      isNight: boolean,
     ) => {
-      const b = THREE.MathUtils.clamp(skyBrightness, 0.28, 1.15);
-      rockColorTmp.setHex(rockTintHex);
-      ridgeColorTmp.setHex(rockTintHex).multiplyScalar(0.76);
-      snowColorTmp.setHex(waterTintHex).lerp(new THREE.Color(0xffffff), 0.35).multiplyScalar(0.72 + b * 0.28);
-      waterColorTmp.setHex(waterTintHex);
-      mistColorTmp.setHex(mistHex);
-
-      mountainMat.color.lerp(rockColorTmp, 0.18);
-      ridgeBackMat.color.lerp(ridgeColorTmp, 0.18);
-      snowCapMat.color.lerp(snowColorTmp, 0.18);
-      waterMainMat.color.lerp(waterColorTmp, 0.18);
-      waterSprayMat.color.lerp(mistColorTmp, 0.18);
-      mistMat.color.lerp(mistColorTmp, 0.18);
-      basinMat.color.lerp(waterColorTmp, 0.18);
-      mistMat.opacity = 0.36 + b * 0.20;
+      uniforms.uHorizonColor.value.lerp(hTmp.setHex(horizonHex), 0.14);
+      uniforms.uZenithColor.value.lerp(zTmp.setHex(zenithHex), 0.14);
+      uniforms.uRockColor.value.lerp(rTmp.setHex(rockTintHex), 0.14);
+      uniforms.uWaterColor.value.lerp(wTmp.setHex(waterTintHex), 0.14);
+      uniforms.uMistColor.value.lerp(mTmp.setHex(mistHex), 0.14);
+      uniforms.uSunGlowColor.value.lerp(sTmp.setHex(sunGlowHex), 0.14);
+      uniforms.uSkyBrightness.value += (THREE.MathUtils.clamp(skyBrightness, 0.45, 1.15) - uniforms.uSkyBrightness.value) * 0.14;
+      uniforms.uNightFactor.value += ((isNight ? 1.0 : 0.0) - uniforms.uNightFactor.value) * 0.14;
     },
     dispose: () => {
-      for (const tex of textures) tex.dispose();
-      for (const geo of geometries) geo.dispose();
-      for (const mat of materials) mat.dispose();
+      geo.dispose();
+      mat.dispose();
     },
   };
 }
