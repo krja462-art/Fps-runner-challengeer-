@@ -171,6 +171,13 @@ export class SoundEngine {
     cleanupTimer: number | null;
   } | null = null;
   private rainIntensity = 0;
+  private waterfallChannel: {
+    gainNode: GainNode;
+    cleanup: () => void;
+    cleanupTimer: number | null;
+  } | null = null;
+  private waterfallIntensity = 0;
+  private lastWaterfallScheduledGain = -1;
   private speedWindChannel: {
     gainNode: GainNode;
     windFilter: BiquadFilterNode;
@@ -338,6 +345,9 @@ export class SoundEngine {
           this.detachAudioUnlockListeners();
           if (this.rainIntensity > 0.01 && !this.rainChannel && !this.muted && this.sfxEnabled) {
             this.setRainAmbience(this.rainIntensity);
+          }
+          if (this.waterfallIntensity > 0.01 && !this.waterfallChannel && !this.muted && this.sfxEnabled) {
+            this.setWaterfallAmbience(this.waterfallIntensity);
           }
         }
       }).catch(() => {});
@@ -1017,9 +1027,15 @@ export class SoundEngine {
         if (ctx.state === 'running' && this.rainIntensity > 0.01 && !this.rainChannel && !this.muted && this.sfxEnabled) {
           this.setRainAmbience(this.rainIntensity);
         }
+        if (ctx.state === 'running' && this.waterfallIntensity > 0.01 && !this.waterfallChannel && !this.muted && this.sfxEnabled) {
+          this.setWaterfallAmbience(this.waterfallIntensity);
+        }
       }).catch(() => {});
     } else if (ctx && this.rainIntensity > 0.01 && !this.rainChannel && !this.muted && this.sfxEnabled) {
       this.setRainAmbience(this.rainIntensity);
+    }
+    if (ctx && ctx.state !== 'suspended' && this.waterfallIntensity > 0.01 && !this.waterfallChannel && !this.muted && this.sfxEnabled) {
+      this.setWaterfallAmbience(this.waterfallIntensity);
     }
     if (
       this.gameplayMusicRequested &&
@@ -1312,6 +1328,7 @@ export class SoundEngine {
     }
     this.stopZoneAmbience();
     this.setRainAmbience(0);
+    this.setWaterfallAmbience(0);
     this.stopSpeedWindChannel();
     this.setHoverboardHum(false, 0);
   }
@@ -1430,6 +1447,175 @@ export class SoundEngine {
 
   public getRainAmbienceIntensity(): number {
     return this.rainIntensity;
+  }
+
+  /**
+   * Smoothly controls realistic stereo multi-layer rushing Waterfall ambience sound FX
+   * (deep canyon rumble + dual stereo rushing water sheets + airy plunge-pool mist spray).
+   */
+  public setWaterfallAmbience(intensity: number): void {
+    const clamped = Math.max(0, Math.min(1, Number.isFinite(intensity) ? intensity : 0));
+    this.waterfallIntensity = clamped;
+
+    if (clamped <= 0.01) {
+      if (this.waterfallChannel) {
+        const ch = this.waterfallChannel;
+        this.waterfallChannel = null;
+        this.lastWaterfallScheduledGain = -1;
+        if (this.ctx) {
+          const now = this.ctx.currentTime;
+          try {
+            ch.gainNode.gain.cancelScheduledValues(now);
+            ch.gainNode.gain.setValueAtTime(Math.max(0.0001, ch.gainNode.gain.value), now);
+            ch.gainNode.gain.linearRampToValueAtTime(0.0001, now + 0.55);
+          } catch {
+            // Ignore teardown errors
+          }
+        }
+        if (typeof window !== 'undefined') {
+          ch.cleanupTimer = window.setTimeout(() => {
+            ch.cleanupTimer = null;
+            ch.cleanup();
+          }, 620);
+        } else {
+          ch.cleanup();
+        }
+      }
+      return;
+    }
+
+    if (this.muted || !this.sfxEnabled) return;
+    const ctx = this.ensureContext();
+    const out = this.sfxGain ?? this.masterGain;
+    if (!ctx || !out) return;
+
+    const now = ctx.currentTime;
+    const targetGain = 0.24 * clamped;
+
+    if (!this.waterfallChannel) {
+      const channelGain = ctx.createGain();
+      channelGain.gain.setValueAtTime(0.0001, now);
+      channelGain.gain.linearRampToValueAtTime(targetGain, now + 0.9);
+      channelGain.connect(out);
+
+      const noiseBuf = this.getSfxNoiseBuffer(ctx);
+      const sources: AudioBufferSourceNode[] = [];
+      const nodes: AudioNode[] = [channelGain];
+      const oscNodes: OscillatorNode[] = [];
+
+      // Layer 1: Deep distant alpine gorge bass rumble (smooth low-pass ~185 Hz + gentle natural swell LFO)
+      const rumbleSrc = ctx.createBufferSource();
+      rumbleSrc.buffer = noiseBuf;
+      rumbleSrc.loop = true;
+      const rumbleFilter = ctx.createBiquadFilter();
+      rumbleFilter.type = 'lowpass';
+      rumbleFilter.frequency.setValueAtTime(185, now);
+      rumbleFilter.Q.setValueAtTime(0.7, now);
+      const rumbleGain = ctx.createGain();
+      rumbleGain.gain.setValueAtTime(0.85, now);
+      rumbleSrc.connect(rumbleFilter);
+      rumbleFilter.connect(rumbleGain);
+      rumbleGain.connect(channelGain);
+      rumbleSrc.start(now);
+      sources.push(rumbleSrc);
+      nodes.push(rumbleFilter, rumbleGain);
+
+      // Organic slow swell LFO emulating fluctuating waterfall flow gusts
+      const swellLfo = ctx.createOscillator();
+      swellLfo.type = 'sine';
+      swellLfo.frequency.setValueAtTime(0.16, now);
+      const swellDepth = ctx.createGain();
+      swellDepth.gain.setValueAtTime(0.18, now);
+      swellLfo.connect(swellDepth);
+      swellDepth.connect(rumbleGain.gain);
+      swellLfo.start(now);
+      oscNodes.push(swellLfo);
+      nodes.push(swellDepth);
+
+      // Layer 2: Stereo dual-band rushing water cascade curtain (L ~640 Hz, R ~860 Hz)
+      const cascadeSpecs = [
+        { freq: 640, q: 0.42, gain: 0.56, pan: -0.35 },
+        { freq: 860, q: 0.46, gain: 0.52, pan: 0.35 },
+      ];
+      for (const spec of cascadeSpecs) {
+        const src = ctx.createBufferSource();
+        src.buffer = noiseBuf;
+        src.loop = true;
+        src.playbackRate?.setValueAtTime?.(spec.pan < 0 ? 0.94 : 1.04, now);
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.setValueAtTime(spec.freq, now);
+        filter.Q.setValueAtTime(spec.q, now);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(spec.gain, now);
+        src.connect(filter);
+        filter.connect(g);
+        if (typeof ctx.createStereoPanner === 'function') {
+          const panner = ctx.createStereoPanner();
+          panner.pan.setValueAtTime(spec.pan, now);
+          g.connect(panner);
+          panner.connect(channelGain);
+          nodes.push(panner);
+        } else {
+          g.connect(channelGain);
+        }
+        src.start(now);
+        sources.push(src);
+        nodes.push(filter, g);
+      }
+
+      // Layer 3: Fine misty plunge-pool spray shimmer (silky ~2850 Hz, zero harsh hiss)
+      const spraySrc = ctx.createBufferSource();
+      spraySrc.buffer = noiseBuf;
+      spraySrc.loop = true;
+      const sprayFilter = ctx.createBiquadFilter();
+      sprayFilter.type = 'bandpass';
+      sprayFilter.frequency.setValueAtTime(2850, now);
+      sprayFilter.Q.setValueAtTime(0.62, now);
+      const sprayGain = ctx.createGain();
+      sprayGain.gain.setValueAtTime(0.24, now);
+      spraySrc.connect(sprayFilter);
+      sprayFilter.connect(sprayGain);
+      sprayGain.connect(channelGain);
+      spraySrc.start(now);
+      sources.push(spraySrc);
+      nodes.push(sprayFilter, sprayGain);
+
+      let cleaned = false;
+      const cleanup = () => {
+        if (cleaned) return;
+        cleaned = true;
+        for (const s of [...sources, ...oscNodes]) {
+          try {
+            s.stop();
+          } catch {
+            // Ignore
+          }
+          try {
+            s.disconnect();
+          } catch {
+            // Ignore
+          }
+        }
+        for (const n of nodes) {
+          try {
+            n.disconnect();
+          } catch {
+            // Ignore
+          }
+        }
+      };
+
+      this.waterfallChannel = { gainNode: channelGain, cleanup, cleanupTimer: null };
+      this.lastWaterfallScheduledGain = targetGain;
+    } else if (Math.abs(targetGain - this.lastWaterfallScheduledGain) > 0.006) {
+      this.lastWaterfallScheduledGain = targetGain;
+      this.waterfallChannel.gainNode.gain.setTargetAtTime(targetGain, now, 0.35);
+    }
+  }
+
+  public getWaterfallAmbienceIntensity(): number {
+    return this.waterfallIntensity;
   }
 
   private stopSpeedWindChannel(): void {

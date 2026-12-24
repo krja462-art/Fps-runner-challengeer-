@@ -6,7 +6,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { computeTunnelAcousticLevel, soundEngine, triggerHaptic } from './audio';
-import mountainWaterfallHorizonUrl from '../assets/images/mountain_waterfall_horizon_1798114063215.jpg';
+import mountainWaterfallHorizonUrl from '../assets/images/alpine_waterfall_hd_1798116038613.jpg';
 import {
   RunnerAssetManager,
   type AssetManagerStats,
@@ -2677,8 +2677,18 @@ export class RunnerEngine {
         tunnelFogParams.tunnelRushFactor > 0.35,
       );
       soundEngine.setTunnelReverb(tunnelAcoustic);
+      const targetWaterfallSfx =
+        activeWeather === 'storm'
+          ? 0.20
+          : activeWeather === 'rain'
+            ? 0.28
+            : tunnelAcoustic > 0.35
+              ? 0.14
+              : 0.42;
+      soundEngine.setWaterfallAmbience(targetWaterfallSfx);
     } else {
       soundEngine.setRainAmbience(0);
+      soundEngine.setWaterfallAmbience(0);
       soundEngine.setTunnelReverb(0);
     }
 
@@ -5697,6 +5707,7 @@ export class RunnerEngine {
           this.motionBlurPass.uniforms.uVelocity.value.set(0, 0);
         }
         soundEngine.setRainAmbience(0);
+        soundEngine.setWaterfallAmbience(0);
         soundEngine.updateSpeedAmbience(0, false);
         soundEngine.setHoverboardHum(false, 0);
         this.updateParticles(dt);

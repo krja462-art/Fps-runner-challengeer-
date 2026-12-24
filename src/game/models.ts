@@ -4776,56 +4776,58 @@ export function buildHorizonMountainWaterfallGroup(
       float alpha = 0.0;
 
       if (uHasBackdrop > 0.5) {
-        // Sample photorealistic panoramic alpine mountain waterfall photograph
-        // Subtle crop lifts the central waterfall & peaks into optimal horizon framing
-        vec2 photoUv = vec2(x, clamp(y * 0.88 + 0.08, 0.0, 1.0));
+        // Sample ultra-HD photorealistic Swiss Alps mountain & monumental waterfall photograph
+        // Framed cleanly at existing horizon position so full jagged ridge & plunge pool sit behind highway
+        vec2 photoUv = vec2(x, clamp(y * 0.92 + 0.05, 0.0, 1.0));
         vec3 photo = texture2D(uBackdropTex, photoUv).rgb;
 
-        // Luminance-aware sky removal in the upper portion so live sky/sun/moon/clouds shine cleanly behind peaks
+        // Surgical clear-blue sky removal above mountain ridge:
+        // Strictly removes blue sky pixels ONLY — keeps white snow caps, dark cliffs, pines,
+        // white water foam, and the turquoise plunge pool 100% solid and razor-sharp HD!
+        float skyBlueExcess = photo.b - max(photo.r * 1.18, photo.g * 1.04);
+        float upperZone = smoothstep(0.46, 0.62, y);
+        float isPureSkyBlue = smoothstep(0.06, 0.19, skyBlueExcess) * upperZone;
+        float farTopClear = smoothstep(0.84, 0.97, y) * smoothstep(0.01, 0.11, photo.b - photo.r);
+        float photoSkyMask = clamp(max(isPureSkyBlue, farTopClear), 0.0, 1.0);
+
+        // Preserve crisp HD contrast, rock strata, snow glaciers & emerald river (no washed-out fog blur!)
         float lum = dot(photo, vec3(0.299, 0.587, 0.114));
-        float blueDominance = photo.b - max(photo.r * 0.92, photo.g * 0.95);
-        float photoSkyMask = smoothstep(0.46, 0.78, y) * smoothstep(0.56, 0.82, lum) * smoothstep(-0.02, 0.14, blueDominance);
-        // Protect bright snow peaks slightly lower on the ridge while clearing open upper sky
-        photoSkyMask = clamp(photoSkyMask + smoothstep(0.76, 0.96, y) * smoothstep(0.62, 0.88, lum), 0.0, 1.0);
+        vec3 graded = mix(vec3(lum), photo, mix(1.04, 0.62, uNightFactor));
+        // Subtle natural contrast punch keeps cliffs & white waterfall foam crystal-clear HD
+        graded = clamp((graded - 0.48) * mix(1.06, 0.96, uNightFactor) + 0.48, 0.0, 1.0);
+        // Gentle real-time atmospheric color grading (ZERO yellow cast!)
+        vec3 atmosTint = mix(uHorizonColor, uRockColor, 0.50);
+        graded *= mix(vec3(1.0), atmosTint * 1.12, mix(0.10, 0.56, uNightFactor));
+        // Light natural distance perspective haze only at upper ridges & very base (never blurs HD detail)
+        float distHaze = mix(0.06, 0.22, uNightFactor) + smoothstep(0.68, 0.92, y) * 0.08;
+        graded = mix(graded, uHorizonColor, clamp(distHaze, 0.0, 0.34));
+        graded *= mix(0.76, 1.03, uSkyBrightness);
 
-        // Apply natural real-world atmospheric grading (NO yellow cast!)
-        // Neutral luminance lift keeps dark gorge valleys airy & distant
-        vec3 graded = mix(vec3(lum), photo, mix(0.88, 0.56, uNightFactor));
-        // Aerial perspective tint matching current live time-of-day sky
-        vec3 atmosTint = mix(uHorizonColor, uRockColor, 0.42);
-        graded *= mix(vec3(1.0), atmosTint * 1.18, mix(0.18, 0.58, uNightFactor));
-        // Soft natural distance haze pushes mountains gently into the far horizon
-        float distHaze = mix(0.26, 0.42, uNightFactor) + smoothstep(0.56, 0.82, y) * 0.24;
-        graded = mix(graded, uHorizonColor, clamp(distHaze, 0.0, 0.62));
-        // Match real-time sky brightness naturally
-        graded *= mix(0.78, 1.04, uSkyBrightness);
+        // Crisp subtle live waterfall flow shimmer locked accurately over the central cascading waterfall
+        float wfCenter = 0.494 + sin(y * 24.0 - uTime * 1.1) * 0.0022;
+        float wfHalfW = mix(0.018, 0.044, smoothstep(0.56, 0.20, y));
+        float wfMask = smoothstep(wfHalfW * 1.45, wfHalfW * 0.28, abs(x - wfCenter))
+          * smoothstep(0.60, 0.53, y)
+          * smoothstep(0.16, 0.27, y);
+        float flowA = fbm2D(vec2((x - 0.494) * 165.0, y * 19.0 + uTime * 3.1));
+        float flowB = fbm2D(vec2((x - 0.494) * 245.0 + 5.3, y * 28.0 + uTime * 4.4));
+        float shimmer = smoothstep(0.36, 0.88, flowA * 0.56 + flowB * 0.52);
+        vec3 liveWater = mix(uWaterColor * 0.92, uWaterColor, shimmer);
+        graded = mix(graded, liveWater, wfMask * shimmer * 0.42);
 
-        // Subtle animated vertical water-shimmer right over the central photograph waterfall
-        float wfCenter = 0.506 + sin(y * 22.0 - uTime * 0.8) * 0.002;
-        float wfHalfW = mix(0.012, 0.028, smoothstep(0.54, 0.18, y));
-        float wfMask = smoothstep(wfHalfW * 1.5, wfHalfW * 0.25, abs(x - wfCenter))
-          * smoothstep(0.56, 0.48, y)
-          * smoothstep(0.12, 0.24, y);
-        float flowA = fbm2D(vec2((x - 0.5) * 180.0, y * 18.0 + uTime * 2.4));
-        float flowB = fbm2D(vec2((x - 0.5) * 260.0 + 7.1, y * 26.0 + uTime * 3.6));
-        float shimmer = smoothstep(0.32, 0.86, flowA * 0.58 + flowB * 0.50);
-        vec3 liveWater = mix(uWaterColor * 0.90, uWaterColor, shimmer);
-        graded = mix(graded, liveWater, wfMask * shimmer * 0.46);
+        // Live drifting cool mist rising right off the waterfall plunge pool
+        float mistDrift = fbm2D(vec2(x * 8.2 + uTime * 0.042, y * 6.8 - uTime * 0.022));
+        float plungeMist = exp(-pow((x - 0.494) * 7.4, 2.0)) * exp(-pow((y - 0.21) * 8.4, 2.0)) * (0.48 + 0.52 * mistDrift);
+        float lowMist = smoothstep(0.18, 0.02, y) * (0.32 + 0.40 * mistDrift);
+        vec3 mistCol = mix(uMistColor, uHorizonColor, 0.42);
+        graded = mix(graded, mistCol, clamp(plungeMist * 0.48 + lowMist * 0.42, 0.0, 0.62));
 
-        // Delicate drifting cool valley mist around the waterfall plunge pool
-        float mistDrift = fbm2D(vec2(x * 8.5 + uTime * 0.038, y * 6.5 - uTime * 0.018));
-        float plungeMist = exp(-pow((x - 0.505) * 7.8, 2.0)) * exp(-pow((y - 0.17) * 7.2, 2.0)) * (0.45 + 0.55 * mistDrift);
-        float lowMist = smoothstep(0.24, 0.02, y) * (0.35 + 0.45 * mistDrift);
-        vec3 mistCol = mix(uMistColor, uHorizonColor, 0.55);
-        graded = mix(graded, mistCol, clamp(plungeMist * 0.58 + lowMist * 0.48, 0.0, 0.72));
-
-        // Feather bottom seamlessly into road horizon fog color
-        graded = mix(uHorizonColor, graded, smoothstep(0.0, 0.16, y));
+        // Seamless bottom blend into the highway horizon fog
+        graded = mix(uHorizonColor, graded, smoothstep(0.0, 0.13, y));
 
         finalCol = graded;
-        alpha = (1.0 - photoSkyMask) * edgeFade * topFade * smoothstep(0.0, 0.07, y) * 0.96;
-        // Retain subtle atmospheric valley mist even near outer edges
-        alpha = clamp(max(alpha, lowMist * 0.24 * edgeFade * bottomSeat), 0.0, 0.96);
+        alpha = (1.0 - photoSkyMask) * edgeFade * topFade * smoothstep(0.0, 0.06, y);
+        alpha = clamp(max(alpha, plungeMist * 0.30 * edgeFade * bottomSeat), 0.0, 1.0);
       } else {
         // Lightweight natural atmospheric silhouette fallback (only shown before photo finishes loading)
         float cx = x - 0.5;
@@ -4839,7 +4841,7 @@ export function buildHorizonMountainWaterfallGroup(
     }
   `;
 
-  const geo = new THREE.PlaneGeometry(256, 102, 1, 1);
+  const geo = new THREE.PlaneGeometry(264, 108, 1, 1);
   const mat = new THREE.ShaderMaterial({
     uniforms,
     vertexShader,
@@ -4851,7 +4853,7 @@ export function buildHorizonMountainWaterfallGroup(
   });
 
   const mesh = new THREE.Mesh(geo, mat);
-  mesh.position.set(0, 41.0, 0);
+  mesh.position.set(0, 42.0, 0);
   mesh.renderOrder = -3;
   mesh.frustumCulled = false;
   group.add(mesh);
@@ -4977,11 +4979,11 @@ export function buildRealisticSkyDome(): RealisticSkyDome {
         // 2. Evening: Classic Twilight Cobalt Zenith -> Warm Rose-Violet -> Glowing Golden-Amber Sunset Horizon
         vec3 sunsetZenith = vec3(0.09, 0.14, 0.26);
         vec3 sunsetRose = vec3(0.50, 0.31, 0.34);
-        vec3 sunsetGold = vec3(0.92, 0.54, 0.26);
+        vec3 sunsetGold = vec3(0.76, 0.58, 0.54);
         vec3 eveningGrad = mix(
           mix(sunsetZenith, sunsetRose, pow(1.0 - y, 1.3)),
           sunsetGold,
-          clamp(pow(1.0 - y, 2.7) + sunAzimuthFocus * (1.0 - y) * 0.44, 0.0, 1.0)
+          clamp(pow(1.0 - y, 2.9) + sunAzimuthFocus * (1.0 - y) * 0.28, 0.0, 1.0)
         );
 
         // 3. Day: Crisp High-Contrast Photographic Sky Gradient (deep sapphire zenith -> vivid azure -> clean horizon)
@@ -5214,24 +5216,26 @@ export function buildRealisticSkyDome(): RealisticSkyDome {
           cloudCol = mix(cloudCol, cloudRain, uRainWeight * 0.82);
           skyCol = mix(skyCol, cloudCol, cloudMask);
 
-          // Layer 3C: Distant Coastal Mountain Ridge + Far Metropolitan Skyline Silhouette faded into aerial perspective
+          // Layer 3C: Distant horizon silhouettes suppressed in central alpine mountain corridor
+          // so sky directly above the HD snow peaks remains crystal-clear and uncluttered.
           float ridgeAz = atan(dir.x, -dir.z);
+          float canyonClear = smoothstep(0.38, 0.85, abs(ridgeAz));
           float ridgeH = 0.017 + 0.022 * fbm2(vec2(ridgeAz * 3.8 + 1.4, 2.3)) + 0.011 * noise2D(vec2(ridgeAz * 9.5, 4.1));
-          float ridgeMask = (1.0 - smoothstep(ridgeH - 0.004, ridgeH + 0.008, y)) * smoothstep(-0.02, 0.008, vLocalDir.y);
+          float ridgeMask = (1.0 - smoothstep(ridgeH - 0.004, ridgeH + 0.008, y)) * smoothstep(-0.02, 0.008, vLocalDir.y) * canyonClear;
           vec3 ridgeCol = mix(mix(uHorizonColor * 0.72, uThemeMid * 0.48, 0.38), uThemeHorizon, 0.44);
-          skyCol = mix(skyCol, ridgeCol, ridgeMask * 0.56);
+          skyCol = mix(skyCol, ridgeCol, ridgeMask * 0.42);
 
           float cityCell = floor(ridgeAz * 46.0);
           float cityTowerH = 0.008 + 0.026 * pow(hash21(vec2(cityCell, 11.7)), 1.6);
-          float cityMask = (1.0 - smoothstep(cityTowerH - 0.0018, cityTowerH + 0.0018, y)) * smoothstep(-0.015, 0.004, vLocalDir.y);
+          float cityMask = (1.0 - smoothstep(cityTowerH - 0.0018, cityTowerH + 0.0018, y)) * smoothstep(-0.015, 0.004, vLocalDir.y) * canyonClear;
           vec3 cityDayCol = mix(uHorizonColor * 0.64, uThemeMid * 0.45, 0.42);
           vec3 cityNightCol = vec3(0.05, 0.08, 0.14);
           float cityPin = step(0.86, hash21(vec2(cityCell, floor(y * 320.0)))) * (uNightWeight * 0.75 + uEveningWeight * 0.35);
           vec3 citySilCol = mix(cityDayCol, cityNightCol, uNightWeight) + vec3(1.0, 0.84, 0.55) * cityPin * 0.35;
-          skyCol = mix(skyCol, citySilCol, cityMask * 0.46 * (1.0 - uRainWeight * 0.45));
-          // Light crisp horizon separation (keeps sky & distant skyline razor-clear, no thick white fog)
-          float baseHaze = exp(-pow(max(0.0, y) * 26.0, 2.0)) * (0.05 + uFogMistBand * 0.30);
-          skyCol = mix(skyCol, mix(uHorizonColor, uThemeHorizon, 0.45), clamp(baseHaze, 0.0, 0.16));
+          skyCol = mix(skyCol, citySilCol, cityMask * 0.38 * (1.0 - uRainWeight * 0.45));
+          // Minimal crisp horizon separation (keeps sky & alpine peaks razor-clear, zero foggy washout)
+          float baseHaze = exp(-pow(max(0.0, y) * 32.0, 2.0)) * (0.025 + uFogMistBand * 0.22);
+          skyCol = mix(skyCol, mix(uHorizonColor, uThemeHorizon, 0.45), clamp(baseHaze, 0.0, 0.10));
         }
 
         // Storm lightning atmospheric flash

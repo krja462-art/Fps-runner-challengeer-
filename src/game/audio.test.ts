@@ -1145,4 +1145,36 @@ test('real-world train horns, crossing bell, air-brake hiss, superbike exhaust, 
   }
 });
 
+test('setWaterfallAmbience synthesizes multi-layer stereo waterfall rush and respects fadeout and SFX mute', () => {
+  const mock = installMockWebAudio();
+  const sfx = new SoundEngine();
+  try {
+    sfx.setSfxEnabled(true);
+    sfx.setMuted(false);
+    sfx.setWaterfallAmbience(0.45);
+    assert.equal(sfx.getWaterfallAmbienceIntensity(), 0.45);
+    assert.ok(mock.createdSources.length >= 4, 'waterfall ambience must layer rumble, L/R cascade, and spray noise');
+    assert.ok(mock.createdOscs.length >= 1, 'waterfall ambience must include organic flow swell LFO');
 
+    // Modulating intensity reuses existing channel without creating duplicate loops
+    const srcCount = mock.createdSources.length;
+    sfx.setWaterfallAmbience(0.28);
+    assert.equal(sfx.getWaterfallAmbienceIntensity(), 0.28);
+    assert.equal(mock.createdSources.length, srcCount);
+
+    // Zero intensity fades down and resets intensity
+    sfx.setWaterfallAmbience(0);
+    assert.equal(sfx.getWaterfallAmbienceIntensity(), 0);
+
+    // Disabled SFX prevents starting new audio graph nodes
+    sfx.setSfxEnabled(false);
+    sfx.setWaterfallAmbience(0.5);
+    assert.equal(sfx.getWaterfallAmbienceIntensity(), 0.5);
+    assert.equal(mock.createdSources.length, srcCount);
+  } finally {
+    sfx.setWaterfallAmbience(0);
+    sfx.setSfxEnabled(true);
+    sfx.setMuted(false);
+    mock.restore();
+  }
+});
