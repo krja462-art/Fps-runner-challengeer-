@@ -497,10 +497,13 @@ export class RunnerEngine {
   // Vehicle headlight flash, horn & Doppler pass-by tracking
   private carHornTriggeredIds = new Set<number>();
   private crossTrainHornIds = new Set<number>();
+  private crossTrainCloseHornIds = new Set<number>();
   private crossTrainBrakeIds = new Set<number>();
   private carPassedIds = new Set<number>();
   private carFlashTimers = new Map<number, number>();
   private lastHornTimeSec = -10;
+  private lastTrainHornTimeSec = -10;
+  private lastTrainRumbleTimeSec = -10;
   private lastRailBellTimeSec = -10;
   private lastAirBrakeTimeSec = -10;
   private lastPassByTimeSec = -10;
@@ -3450,28 +3453,45 @@ export class RunnerEngine {
         if (beaconMatL) beaconMatL.color.setHex(blink ? 0xff2b45 : 0x450a0a);
         if (beaconMatR) beaconMatR.color.setHex(blink ? 0x451a03 : 0xfbbf24);
 
-        // Authentic railroad crossing warning horn, pneumatic air-brake hiss on stop & rhythmic crossing bell
+        // Authentic railroad crossing warning horns (arrival + close warning), pneumatic air-brake hiss, steel rail rumble & rhythmic crossing bell
         if (this.gameState === 'playing' && player.alive) {
           const crossDistAhead = player.z - obs.z;
           const crossPan = THREE.MathUtils.clamp((gapCenter - player.x) / 6.0, -0.85, 0.85);
           if (
-            crossDistAhead > 6 &&
-            crossDistAhead < 72 &&
+            crossDistAhead > 10 &&
+            crossDistAhead < 110 &&
             !this.crossTrainHornIds.has(obs.id)
           ) {
             this.crossTrainHornIds.add(obs.id);
             soundEngine.playTrainHorn('crossing', crossPan, obs.id);
+          } else if (
+            crossDistAhead > 6 &&
+            crossDistAhead < 46 &&
+            !this.crossTrainCloseHornIds.has(obs.id)
+          ) {
+            this.crossTrainCloseHornIds.add(obs.id);
+            soundEngine.playTrainHorn('crossing', crossPan, obs.id + 1);
           }
           if (
             isBraking &&
             crossDistAhead > 4 &&
-            crossDistAhead < 95 &&
+            crossDistAhead < 105 &&
             !this.crossTrainBrakeIds.has(obs.id)
           ) {
             this.crossTrainBrakeIds.add(obs.id);
             soundEngine.playAirBrakeHiss(crossPan);
           }
-          if (crossDistAhead > -2 && crossDistAhead < 44 && timeSec - this.lastRailBellTimeSec >= 0.68) {
+          if (
+            crossDistAhead > 4 &&
+            crossDistAhead < 98 &&
+            (liveCrossSpd > 0.5 || crossDistAhead < 55) &&
+            timeSec - this.lastTrainRumbleTimeSec >= 0.42
+          ) {
+            this.lastTrainRumbleTimeSec = timeSec;
+            const rumbleInt = THREE.MathUtils.clamp(1 - crossDistAhead / 108, 0.32, 1.0);
+            soundEngine.playTrainApproachRumble(rumbleInt, crossPan, true);
+          }
+          if (crossDistAhead > -4 && crossDistAhead < 68 && timeSec - this.lastRailBellTimeSec >= 0.56) {
             this.lastRailBellTimeSec = timeSec;
             soundEngine.playRailCrossingBell(crossPan);
           }
@@ -3503,24 +3523,35 @@ export class RunnerEngine {
         const distAhead = player.z - obs.z;
         const laneDiff = Math.abs(obs.lane - player.targetLane);
 
-        // Trigger unmistakable double high-beam dipper flash + dual-tone warning horn when approaching close
-        if (
-          (obs.type === 'car' || obs.type === 'hover_car' || obs.type === 'train') &&
+        // Trigger unmistakable early train horn & track rumble on oncoming express trains (own cooldown so cars never block it)
+        if (obs.type === 'train') {
+          const trainPan = THREE.MathUtils.clamp((laneX - player.x) / 5.5, -0.92, 0.92);
+          if (distAhead > 6 && distAhead < 72 && !this.carHornTriggeredIds.has(obs.id)) {
+            this.carHornTriggeredIds.add(obs.id);
+            this.carFlashTimers.set(obs.id, 0.54);
+            if (timeSec - this.lastTrainHornTimeSec >= 0.55) {
+              this.lastTrainHornTimeSec = timeSec;
+              soundEngine.playTrainHorn('metro', trainPan, obs.id);
+            }
+          }
+          if (distAhead > 6 && distAhead < 68 && timeSec - this.lastTrainRumbleTimeSec >= 0.42) {
+            this.lastTrainRumbleTimeSec = timeSec;
+            const rumbleInt = THREE.MathUtils.clamp(1 - distAhead / 76, 0.30, 1.0);
+            soundEngine.playTrainApproachRumble(rumbleInt, trainPan, false);
+          }
+        } else if (
+          (obs.type === 'car' || obs.type === 'hover_car') &&
           distAhead > 7 &&
           distAhead < 36 &&
           (laneDiff === 0 || distAhead < 26) &&
           !this.carHornTriggeredIds.has(obs.id)
         ) {
+          // Trigger unmistakable double high-beam dipper flash + dual-tone warning horn when approaching close
           this.carHornTriggeredIds.add(obs.id);
           this.carFlashTimers.set(obs.id, 0.54);
           if (timeSec - this.lastHornTimeSec >= 0.65) {
             this.lastHornTimeSec = timeSec;
-            if (obs.type === 'train') {
-              const trainPan = THREE.MathUtils.clamp((laneX - player.x) / 5.5, -0.92, 0.92);
-              soundEngine.playTrainHorn('metro', trainPan, obs.id);
-            } else {
-              soundEngine.playCarHorn(obs.id);
-            }
+            soundEngine.playCarHorn(obs.id);
           }
         }
 
@@ -3711,6 +3742,7 @@ export class RunnerEngine {
         this.obstacleMeshTypes.delete(id);
         this.carHornTriggeredIds.delete(id);
         this.crossTrainHornIds.delete(id);
+        this.crossTrainCloseHornIds.delete(id);
         this.crossTrainBrakeIds.delete(id);
         this.carPassedIds.delete(id);
         this.carFlashTimers.delete(id);
@@ -4119,6 +4151,7 @@ export class RunnerEngine {
     this.camSmoothRoll = 0;
     this.carHornTriggeredIds.clear();
     this.crossTrainHornIds.clear();
+    this.crossTrainCloseHornIds.clear();
     this.crossTrainBrakeIds.clear();
     this.carPassedIds.clear();
     this.nearMissIds.clear();

@@ -28,6 +28,9 @@ import {
   computeTargetSpeedForDistance,
   createObstacle,
   createRunnerWorld,
+  CROSS_TRAIN_CLEAR_AFTER_M,
+  CROSS_TRAIN_CLEAR_BEFORE_M,
+  isOutsideCrossTrainClearZone,
   detectTrackSurfaceBrush,
   extractHUDState,
   findVaultableLowBarrier,
@@ -747,6 +750,42 @@ test('crossing train rockets in, brakes smoothly to an exact 3-lane stop, rotate
   const metroObs = createObstacle(903, 'train', 0, -50, 1);
   assert.ok(crossObs.maxY >= 4.0, 'crossing train must tower at human scale (>= 4.0m)');
   assert.ok(metroObs.maxY >= 4.0, 'metro train must tower at human scale (>= 4.0m)');
+});
+
+test('crossing train gap keeps generous obstacle-free buffer before and after, holds oncoming traffic, and pauses drone lasers', () => {
+  const crossObs = createObstacle(950, 'cross_train', 0, -100, 1);
+  assert.ok(CROSS_TRAIN_CLEAR_BEFORE_M >= 25, 'approach buffer before gap must be generous');
+  assert.ok(CROSS_TRAIN_CLEAR_AFTER_M >= 25, 'landing buffer after gap must be generous');
+
+  // Cars/barriers close in front of or behind the crossing gap are rejected
+  assert.equal(isOutsideCrossTrainClearZone(-86, 5.15, crossObs.z, crossObs.length), false);
+  assert.equal(isOutsideCrossTrainClearZone(-115, 5.15, crossObs.z, crossObs.length), false);
+  assert.equal(isOutsideCrossTrainClearZone(-100 + 38, 5.15, crossObs.z, crossObs.length), true);
+  assert.equal(isOutsideCrossTrainClearZone(-100 - 38, 5.15, crossObs.z, crossObs.length), true);
+
+  // Oncoming car behind crossing train stops at CROSS_TRAIN_CLEAR_AFTER_M instead of parking at the gap
+  const world = createRunnerWorld(createDefaultSaveData(), 505);
+  const cross = { ...createObstacle(951, 'cross_train', 0, -60, 1), crossStopped: true, targetGapX: 0, gapCenterX: 0, crossSpeed: 0 };
+  const carBehind = createObstacle(952, 'car', 0, -102, 1.2);
+  world.obstacles = [cross, carBehind];
+  world.player.z = -10;
+  world.player.distance = 200;
+  world.droneAttackCooldown = 0;
+  world.player.invulnTimer = 5;
+  for (let i = 0; i < 60; i++) {
+    stepRunnerSimulation(world, 1 / 60);
+  }
+  const expectedStopZ = cross.z - cross.length * 0.5 - carBehind.length * 0.5 - CROSS_TRAIN_CLEAR_AFTER_M;
+  assert.ok(
+    carBehind.z <= expectedStopZ + 1e-4,
+    `oncoming car (${carBehind.z.toFixed(2)}) must stop at or before crossing landing buffer (${expectedStopZ.toFixed(2)})`,
+  );
+  // Drone laser stays suppressed when approaching a crossing train
+  world.player.z = cross.z + 30;
+  world.droneAttackCooldown = 0;
+  world.droneLasers = [];
+  stepRunnerSimulation(world, 1 / 60);
+  assert.equal(world.droneLasers.length, 0, 'drone laser must not fire into an approaching crossing train gap');
 });
 
 test('camera-based motion blur scales with speed and camera velocity while protecting sharp central focal zone', () => {

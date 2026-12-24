@@ -1990,16 +1990,16 @@ export class SoundEngine {
     const ctx = this.ensureContext();
     const baseOut = this.sfxGain ?? this.masterGain;
     if (!ctx || !baseOut || this.muted || !this.sfxEnabled) return;
-    if (!this.allowSfxVoice(`train_horn_${kind}`, ctx, kind === 'crossing' ? 1.15 : 0.78)) return;
+    if (!this.allowSfxVoice(`train_horn_${kind}`, ctx, kind === 'crossing' ? 0.72 : 0.55)) return;
     const out = this.createStereoOut(ctx, baseOut, pan);
     const now = ctx.currentTime;
     const noiseBuf = this.getSfxNoiseBuffer(ctx);
 
-    // Real-world railway 3-chime horn voicings (Nathan K3LA / Shinkansen express chords)
+    // Real-world railway 3-chime horn voicings (Nathan K3LA / K5LA express chords)
     const chords: Array<[number, number, number]> =
       kind === 'crossing'
         ? [
-            [369.99, 466.16, 554.37], // F#4 + A#4 + C#5 bright crossing chime
+            [369.99, 466.16, 554.37], // F#4 + A#4 + C#5 bold crossing chime
             [329.63, 415.30, 493.88], // E4 + G#4 + B4 express chime
           ]
         : [
@@ -2011,57 +2011,65 @@ export class SoundEngine {
     const blasts =
       kind === 'crossing'
         ? [
-            { offset: 0, dur: 0.56, vol: 0.23 },
-            { offset: 0.66, dur: 0.34, vol: 0.19 },
+            { offset: 0, dur: 0.72, vol: 0.58 },
+            { offset: 0.80, dur: 0.44, vol: 0.48 },
           ]
-        : [{ offset: 0, dur: 0.68, vol: 0.25 }];
+        : [{ offset: 0, dur: 0.88, vol: 0.62 }];
 
     for (const blast of blasts) {
       const t = now + blast.offset;
       const formant = ctx.createBiquadFilter();
-      formant.type = 'bandpass';
-      formant.frequency.setValueAtTime(kind === 'crossing' ? 920 : 760, t);
-      formant.Q.setValueAtTime(0.82, t);
+      formant.type = 'lowshelf';
+      formant.frequency.setValueAtTime(340, t);
+      formant.gain?.setValueAtTime(5.5, t);
 
       const warmth = ctx.createBiquadFilter();
       warmth.type = 'lowpass';
-      warmth.frequency.setValueAtTime(kind === 'crossing' ? 2350 : 1950, t);
+      warmth.frequency.setValueAtTime(kind === 'crossing' ? 3150 : 2850, t);
+      warmth.Q.setValueAtTime(0.65, t);
 
       const gain = ctx.createGain();
       gain.gain.setValueAtTime(0.0008, t);
-      gain.gain.linearRampToValueAtTime(blast.vol, t + 0.048);
-      gain.gain.setValueAtTime(blast.vol * 0.90, t + Math.max(0.08, blast.dur - 0.11));
+      gain.gain.linearRampToValueAtTime(blast.vol, t + 0.042);
+      gain.gain.setValueAtTime(blast.vol * 0.92, t + Math.max(0.08, blast.dur - 0.13));
       gain.gain.exponentialRampToValueAtTime(0.0008, t + blast.dur);
 
-      // Slight Doppler drop across the horn duration as train closes in
-      const pitchStart = kind === 'metro' ? 1.032 : 1.012;
-      const pitchEnd = kind === 'metro' ? 0.955 : 0.986;
+      // Authentic Doppler drop across the horn duration as train closes in
+      const pitchStart = kind === 'metro' ? 1.038 : 1.014;
+      const pitchEnd = kind === 'metro' ? 0.948 : 0.984;
 
       for (let i = 0; i < chord.length; i++) {
         const osc = ctx.createOscillator();
-        osc.type = i === 0 ? 'sawtooth' : 'triangle';
+        osc.type = i === 0 ? 'sawtooth' : i === 1 ? 'sawtooth' : 'triangle';
         const baseFreq = chord[i];
         osc.frequency.setValueAtTime(baseFreq * pitchStart, t);
         osc.frequency.linearRampToValueAtTime(baseFreq * pitchEnd, t + blast.dur);
         const voiceGain = ctx.createGain();
-        voiceGain.gain.setValueAtTime(i === 0 ? 0.42 : 0.34, t);
+        voiceGain.gain.setValueAtTime(i === 0 ? 0.42 : 0.30, t);
         osc.connect(voiceGain);
         voiceGain.connect(formant);
         osc.start(t);
-        osc.stop(t + blast.dur + 0.04);
+        osc.stop(t + blast.dur + 0.05);
       }
 
       formant.connect(warmth);
       warmth.connect(gain);
       gain.connect(out);
 
-      // Soft atmospheric city-canyon echo tail (180ms behind main blast)
-      const echoGain = ctx.createGain();
-      echoGain.gain.setValueAtTime(0.24, t + 0.18);
+      // Real atmospheric city-canyon echo tail (using DelayNode when available)
       const echoFilt = ctx.createBiquadFilter();
       echoFilt.type = 'lowpass';
-      echoFilt.frequency.setValueAtTime(1180, t + 0.18);
-      gain.connect(echoFilt);
+      echoFilt.frequency.setValueAtTime(1120, t);
+      const echoGain = ctx.createGain();
+      echoGain.gain.setValueAtTime(0.26, t);
+      if (typeof ctx.createDelay === 'function') {
+        const delay = ctx.createDelay(0.6);
+        delay.delayTime.setValueAtTime(0.21, t);
+        gain.connect(delay);
+        delay.connect(echoFilt);
+      } else {
+        gain.connect(echoFilt);
+      }
       echoFilt.connect(echoGain);
       echoGain.connect(out);
 
@@ -2070,22 +2078,22 @@ export class SoundEngine {
       airSrc.buffer = noiseBuf;
       const airFilt = ctx.createBiquadFilter();
       airFilt.type = 'bandpass';
-      airFilt.frequency.setValueAtTime(1420, t);
-      airFilt.Q.setValueAtTime(1.1, t);
+      airFilt.frequency.setValueAtTime(1480, t);
+      airFilt.Q.setValueAtTime(1.0, t);
       const airGain = ctx.createGain();
       airGain.gain.setValueAtTime(0.0008, t);
-      airGain.gain.linearRampToValueAtTime(0.11, t + 0.025);
-      airGain.gain.exponentialRampToValueAtTime(0.0008, t + Math.min(0.19, blast.dur * 0.42));
+      airGain.gain.linearRampToValueAtTime(0.22, t + 0.022);
+      airGain.gain.exponentialRampToValueAtTime(0.0008, t + Math.min(0.22, blast.dur * 0.44));
       airSrc.connect(airFilt);
       airFilt.connect(airGain);
       airGain.connect(out);
       airSrc.start(t);
-      airSrc.stop(t + Math.min(0.22, blast.dur * 0.45));
+      airSrc.stop(t + Math.min(0.24, blast.dur * 0.46));
     }
   }
 
   /**
-   * Authentic metallic railroad grade-crossing warning bell ("ding-ding") for crossing trains.
+   * Authentic metallic railroad grade-crossing warning bell ("DING-DING") clearly audible over music.
    */
   public playRailCrossingBell(pan = 0): void {
     const ctx = this.ensureContext();
@@ -2095,9 +2103,10 @@ export class SoundEngine {
     const out = this.createStereoOut(ctx, baseOut, pan);
     const now = ctx.currentTime;
     const partials: Array<[number, number]> = [
-      [660, 0.042],
-      [1320, 0.018],
-      [1980, 0.008],
+      [660, 0.17],
+      [1320, 0.082],
+      [1980, 0.036],
+      [2640, 0.022],
     ];
     for (const [freq, amp] of partials) {
       const osc = ctx.createOscillator();
@@ -2105,41 +2114,111 @@ export class SoundEngine {
       osc.frequency.setValueAtTime(freq, now);
       const gain = ctx.createGain();
       gain.gain.setValueAtTime(0.0008, now);
-      gain.gain.linearRampToValueAtTime(amp, now + 0.008);
-      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.24);
+      gain.gain.linearRampToValueAtTime(amp, now + 0.006);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.36);
       osc.connect(gain);
       gain.connect(out);
       osc.start(now);
-      osc.stop(now + 0.32);
+      osc.stop(now + 0.40);
     }
   }
 
   /**
-   * Authentic pneumatic heavy-transit air-brake / suspension release hiss ("PSSSSHHHT").
+   * Heavy rhythmic steel-track approach rumble & rail-joint clack ("ta-dum ... ta-dum")
+   * so players clearly HEAR oncoming & crossing trains before they arrive.
+   */
+  public playTrainApproachRumble(intensity = 0.7, pan = 0, isCrossing = false): void {
+    const ctx = this.ensureContext();
+    const baseOut = this.sfxGain ?? this.masterGain;
+    if (!ctx || !baseOut || this.muted || !this.sfxEnabled) return;
+    if (!this.allowSfxVoice('train_rumble', ctx, 0.38)) return;
+    const out = this.createStereoOut(ctx, baseOut, pan);
+    const now = ctx.currentTime;
+    const lvl = Math.max(0.18, Math.min(1.0, Number.isFinite(intensity) ? intensity : 0.7));
+    const noiseBuf = this.getSfxNoiseBuffer(ctx);
+
+    // 1. Deep diesel-electric traction & ground-vibration track rumble
+    const rumbleSrc = ctx.createBufferSource();
+    rumbleSrc.buffer = noiseBuf;
+    const rumbleFilt = ctx.createBiquadFilter();
+    rumbleFilt.type = 'lowpass';
+    rumbleFilt.frequency.setValueAtTime(isCrossing ? 260 : 220, now);
+    rumbleFilt.Q.setValueAtTime(0.8, now);
+    const rumbleGain = ctx.createGain();
+    rumbleGain.gain.setValueAtTime(0.001, now);
+    rumbleGain.gain.linearRampToValueAtTime(0.36 * lvl, now + 0.06);
+    rumbleGain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+    rumbleSrc.connect(rumbleFilt);
+    rumbleFilt.connect(rumbleGain);
+    rumbleGain.connect(out);
+    rumbleSrc.start(now);
+    rumbleSrc.stop(now + 0.40);
+
+    // 2. Classic double steel-wheel rail-joint clack ("CLACK-clack")
+    const clackOffsets = isCrossing ? [0, 0.13] : [0, 0.11];
+    for (let i = 0; i < clackOffsets.length; i++) {
+      const t = now + clackOffsets[i];
+      const clack = ctx.createOscillator();
+      clack.type = 'triangle';
+      clack.frequency.setValueAtTime(i === 0 ? 128 : 112, t);
+      clack.frequency.exponentialRampToValueAtTime(48, t + 0.065);
+      const cGain = ctx.createGain();
+      cGain.gain.setValueAtTime(0.001, t);
+      cGain.gain.linearRampToValueAtTime((i === 0 ? 0.28 : 0.22) * lvl, t + 0.006);
+      cGain.gain.exponentialRampToValueAtTime(0.001, t + 0.075);
+      clack.connect(cGain);
+      cGain.connect(out);
+      clack.start(t);
+      clack.stop(t + 0.09);
+    }
+  }
+
+  /**
+   * Authentic pneumatic heavy-transit air-brake dump & steel brake-shoe rumble ("PSSSSHHHT").
    */
   public playAirBrakeHiss(pan = 0): void {
     const ctx = this.ensureContext();
     const baseOut = this.sfxGain ?? this.masterGain;
     if (!ctx || !baseOut || this.muted || !this.sfxEnabled) return;
-    if (!this.allowSfxVoice('air_brake', ctx, 0.9)) return;
+    if (!this.allowSfxVoice('air_brake', ctx, 0.8)) return;
     const out = this.createStereoOut(ctx, baseOut, pan);
     const now = ctx.currentTime;
+    const noiseBuf = this.getSfxNoiseBuffer(ctx);
+
     const src = ctx.createBufferSource();
-    src.buffer = this.getSfxNoiseBuffer(ctx);
+    src.buffer = noiseBuf;
     const filt = ctx.createBiquadFilter();
     filt.type = 'bandpass';
-    filt.frequency.setValueAtTime(3200, now);
-    filt.frequency.exponentialRampToValueAtTime(1450, now + 0.36);
-    filt.Q.setValueAtTime(0.85, now);
+    filt.frequency.setValueAtTime(3100, now);
+    filt.frequency.exponentialRampToValueAtTime(1180, now + 0.56);
+    filt.Q.setValueAtTime(0.75, now);
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0.0008, now);
-    gain.gain.linearRampToValueAtTime(0.12, now + 0.018);
-    gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.38);
+    gain.gain.linearRampToValueAtTime(0.34, now + 0.022);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.58);
     src.connect(filt);
     filt.connect(gain);
     gain.connect(out);
     src.start(now);
-    src.stop(now + 0.40);
+    src.stop(now + 0.60);
+
+    // Subtle heavy brake-pad friction rumble underneath
+    const padSrc = ctx.createBufferSource();
+    padSrc.buffer = noiseBuf;
+    const padFilt = ctx.createBiquadFilter();
+    padFilt.type = 'bandpass';
+    padFilt.frequency.setValueAtTime(520, now);
+    padFilt.frequency.exponentialRampToValueAtTime(220, now + 0.52);
+    padFilt.Q.setValueAtTime(1.1, now);
+    const padGain = ctx.createGain();
+    padGain.gain.setValueAtTime(0.0008, now);
+    padGain.gain.linearRampToValueAtTime(0.24, now + 0.04);
+    padGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.54);
+    padSrc.connect(padFilt);
+    padFilt.connect(padGain);
+    padGain.connect(out);
+    padSrc.start(now);
+    padSrc.stop(now + 0.56);
   }
 
   /**
@@ -2481,7 +2560,7 @@ export class SoundEngine {
     bodyFilter.Q.setValueAtTime(0.62, now);
     const bodyGain = ctx.createGain();
     bodyGain.gain.setValueAtTime(0.001, now);
-    bodyGain.gain.linearRampToValueAtTime(0.46 + tunnel * 0.10, peakT);
+    bodyGain.gain.linearRampToValueAtTime(0.68 + tunnel * 0.14, peakT);
     bodyGain.gain.exponentialRampToValueAtTime(0.001, endT);
     bodySrc.connect(bodyFilter);
     bodyFilter.connect(bodyGain);
@@ -2493,15 +2572,15 @@ export class SoundEngine {
     const boom = ctx.createOscillator();
     const boomGain = ctx.createGain();
     boom.type = 'sine';
-    boom.frequency.setValueAtTime(96, now + dur * 0.12);
-    boom.frequency.exponentialRampToValueAtTime(54, peakT);
-    boom.frequency.exponentialRampToValueAtTime(30, endT);
-    boomGain.gain.setValueAtTime(0.001, now + dur * 0.12);
-    boomGain.gain.linearRampToValueAtTime(0.32 + tunnel * 0.12, peakT);
+    boom.frequency.setValueAtTime(98, now + dur * 0.10);
+    boom.frequency.exponentialRampToValueAtTime(52, peakT);
+    boom.frequency.exponentialRampToValueAtTime(28, endT);
+    boomGain.gain.setValueAtTime(0.001, now + dur * 0.10);
+    boomGain.gain.linearRampToValueAtTime(0.52 + tunnel * 0.16, peakT);
     boomGain.gain.exponentialRampToValueAtTime(0.001, endT);
     boom.connect(boomGain);
     boomGain.connect(out);
-    boom.start(now + dur * 0.12);
+    boom.start(now + dur * 0.10);
     boom.stop(endT + 0.02);
 
     // 3. Deep steel-rail mechanical rumble (zero howling high-pitch whine)
@@ -2509,7 +2588,7 @@ export class SoundEngine {
     const tracB = ctx.createOscillator();
     tracA.type = 'triangle';
     tracB.type = 'sine';
-    const baseHz = 88 + clamped * 18;
+    const baseHz = 86 + clamped * 18;
     tracA.frequency.setValueAtTime(baseHz * dApp, now);
     tracA.frequency.exponentialRampToValueAtTime(baseHz * dCpa, peakT);
     tracA.frequency.exponentialRampToValueAtTime(baseHz * dRec * 0.84, endT);
@@ -2519,11 +2598,11 @@ export class SoundEngine {
 
     const tracFilter = ctx.createBiquadFilter();
     tracFilter.type = 'lowpass';
-    tracFilter.frequency.setValueAtTime(260 + clamped * 60, now);
+    tracFilter.frequency.setValueAtTime(280 + clamped * 70, now);
     tracFilter.frequency.exponentialRampToValueAtTime(110, endT);
     const tracGain = ctx.createGain();
     tracGain.gain.setValueAtTime(0.001, now);
-    tracGain.gain.linearRampToValueAtTime(0.085, peakT);
+    tracGain.gain.linearRampToValueAtTime(0.19, peakT);
     tracGain.gain.exponentialRampToValueAtTime(0.001, endT);
     tracA.connect(tracFilter);
     tracB.connect(tracFilter);
@@ -2541,13 +2620,30 @@ export class SoundEngine {
     hissFilt.type = 'bandpass';
     hissFilt.frequency.setValueAtTime(1650 * dCpa, peakT);
     hissFilt.frequency.exponentialRampToValueAtTime(680 * dRec, endT);
-    hissFilt.Q.setValueAtTime(1.1, peakT);
+    hissFilt.Q.setValueAtTime(1.0, peakT);
     const hissGain = ctx.createGain();
     hissGain.gain.setValueAtTime(0.001, peakT);
-    hissGain.gain.linearRampToValueAtTime(0.14 + tunnel * 0.14, peakT + 0.04);
+    hissGain.gain.linearRampToValueAtTime(0.28 + tunnel * 0.16, peakT + 0.04);
     hissGain.gain.exponentialRampToValueAtTime(0.001, endT);
     hissSrc.connect(hissFilt);
     hissFilt.connect(hissGain);
+
+    // 5. Rhythmic dual-bogie steel rail-joint clacks ("clack-clack ... clack-clack")
+    for (const frac of [0.22, 0.34, 0.56, 0.68]) {
+      const ct = now + dur * frac;
+      const clack = ctx.createOscillator();
+      clack.type = 'triangle';
+      clack.frequency.setValueAtTime(132, ct);
+      clack.frequency.exponentialRampToValueAtTime(48, ct + 0.055);
+      const cGain = ctx.createGain();
+      cGain.gain.setValueAtTime(0.001, ct);
+      cGain.gain.linearRampToValueAtTime(0.32, ct + 0.005);
+      cGain.gain.exponentialRampToValueAtTime(0.001, ct + 0.065);
+      clack.connect(cGain);
+      cGain.connect(out);
+      clack.start(ct);
+      clack.stop(ct + 0.08);
+    }
     hissGain.connect(out);
     hissSrc.start(peakT);
     hissSrc.stop(endT + 0.02);

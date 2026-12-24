@@ -511,6 +511,28 @@ function getObstacleBaseSpeed(type: ObstacleType, speedScale: number): number {
   return 0;
 }
 
+export const CROSS_TRAIN_CLEAR_BEFORE_M = 30.0;
+export const CROSS_TRAIN_CLEAR_AFTER_M = 30.0;
+
+/**
+ * Checks whether an obstacle at `obsZ` (length `obsLen`) respects the generous clear runway
+ * in front of (+Z approach) and behind (-Z landing/exit) a crossing train gap at `crossZ`.
+ */
+export function isOutsideCrossTrainClearZone(
+  obsZ: number,
+  obsLen: number,
+  crossZ: number,
+  crossLen: number,
+  beforeMargin = CROSS_TRAIN_CLEAR_BEFORE_M,
+  afterMargin = CROSS_TRAIN_CLEAR_AFTER_M,
+): boolean {
+  const halfSum = (obsLen + crossLen) * 0.5;
+  if (obsZ >= crossZ) {
+    return obsZ - crossZ >= halfSum + beforeMargin;
+  }
+  return crossZ - obsZ >= halfSum + afterMargin;
+}
+
 /**
  * Ensures a newly spawned obstacle in `lane` at `z` will NEVER collide with or pass through
  * any static barrier/banner or slower vehicle ahead/behind it in the same lane before reaching the player.
@@ -529,11 +551,35 @@ function canSpawnInLaneWithoutClipping(
   for (const other of world.obstacles) {
     if (other.destroyed) continue;
 
-    // Crossing trains span all 3 lanes — keep generous clearance so traffic never drives through them
-    if (other.type === 'cross_train' || obsType === 'cross_train') {
-      const crossMargin = (newLen + other.length) * 0.5 + 11.5;
-      if (Math.abs(z - other.z) < crossMargin) {
+    // Crossing trains span all 3 lanes — keep a generous clear runway before (+Z) and after (-Z) the gap
+    // so no car, bike, drone, train, or barrier ever blocks the jump approach or landing zone.
+    if (other.type === 'cross_train') {
+      if (!isOutsideCrossTrainClearZone(z, newLen, other.z, other.length)) {
         return false;
+      }
+      // Prevent oncoming vehicles behind the crossing train from driving into its clear zone before player arrives
+      if (newSpeed > 0 && z < other.z) {
+        const distToCross = Math.max(0, world.player.z - other.z);
+        const timeToCross = distToCross / pSpeed;
+        const projectedZ = z + newSpeed * timeToCross;
+        if (!isOutsideCrossTrainClearZone(projectedZ, newLen, other.z, other.length, 0, CROSS_TRAIN_CLEAR_AFTER_M * 0.85)) {
+          return false;
+        }
+      }
+      continue;
+    }
+
+    if (obsType === 'cross_train') {
+      if (!isOutsideCrossTrainClearZone(other.z, other.length, z, newLen)) {
+        return false;
+      }
+      if (other.speedZ > 0 && other.z < z) {
+        const distToCross = Math.max(0, world.player.z - z);
+        const timeToCross = distToCross / pSpeed;
+        const projectedOtherZ = other.z + other.speedZ * timeToCross;
+        if (!isOutsideCrossTrainClearZone(projectedOtherZ, other.length, z, newLen, 0, CROSS_TRAIN_CLEAR_AFTER_M * 0.85)) {
+          return false;
+        }
       }
       continue;
     }
@@ -888,6 +934,11 @@ function spawnTrackPattern(world: RunnerWorld, z: number): void {
 
       // Arcing jump coins leading directly through the exact stopped road-lane gap!
       spawnCoinLine(world, targetLane, z + 5.2, 6, 2.05, true);
+      // Reserve generous open runway past the crossing train before next traffic pattern spawns
+      world.nextSpawnZ = Math.min(
+        world.nextSpawnZ,
+        z - crossObs.length * 0.5 - CROSS_TRAIN_CLEAR_AFTER_M + 14,
+      );
       const nextInterval = computeCrossTrainInterval(spawnDist, diffCfg.id);
       world.nextCrossTrainDistance = spawnDist + nextInterval;
       return;
@@ -1494,7 +1545,9 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
       if (other.id === obs.id || other.destroyed) continue;
       if (other.type === 'cross_train') {
         if (other.z > obs.z) {
-          const limitZ = other.z - other.length * 0.5 - obs.length * 0.5 - 3.5;
+          // Hold oncoming traffic well behind the crossing train landing zone until the runner clears it
+          const buffer = p.z >= other.z ? CROSS_TRAIN_CLEAR_AFTER_M : 3.5;
+          const limitZ = other.z - other.length * 0.5 - obs.length * 0.5 - buffer;
           if (limitZ < maxAllowedZ) maxAllowedZ = limitZ;
         }
         continue;
@@ -1647,7 +1700,11 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     world.droneAttackCooldown = Math.max(0, world.droneAttackCooldown - dt);
 
     const isDroneBlitz = p.activeZoneEvent === 'drone_blitz';
+    const nearCrossTrain = world.obstacles.some(
+      (o) => !o.destroyed && o.type === 'cross_train' && o.z >= p.z - 52 && o.z <= p.z + 10,
+    );
     if (
+      !nearCrossTrain &&
       (p.distance >= 75 || isDroneBlitz) &&
       world.droneAttackCooldown <= 0 &&
       world.droneLasers.length === 0

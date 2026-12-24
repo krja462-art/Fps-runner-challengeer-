@@ -1101,11 +1101,17 @@ test('real-world train horns, crossing bell, air-brake hiss, superbike exhaust, 
 
     const osc2 = mock.createdOscs.length;
     sfx.playRailCrossingBell(0.2);
-    assert.ok(mock.createdOscs.length >= osc2 + 3, 'rail crossing bell should layer metallic harmonic partials');
+    assert.ok(mock.createdOscs.length >= osc2 + 4, 'rail crossing bell should layer metallic harmonic partials');
+
+    const oscRumble = mock.createdOscs.length;
+    const srcRumble = mock.createdSources.length;
+    sfx.playTrainApproachRumble(0.85, -0.3, true);
+    assert.ok(mock.createdSources.length >= srcRumble + 1, 'train approach rumble should emit deep rail vibration noise');
+    assert.ok(mock.createdOscs.length >= oscRumble + 2, 'train approach rumble should emit dual steel rail-joint clacks');
 
     const src1 = mock.createdSources.length;
     sfx.playAirBrakeHiss(-0.2);
-    assert.ok(mock.createdSources.length >= src1 + 1, 'air-brake hiss should emit filtered pneumatic noise burst');
+    assert.ok(mock.createdSources.length >= src1 + 2, 'air-brake hiss should emit pneumatic hiss + brake-pad rumble');
 
     const osc3 = mock.createdOscs.length;
     const src2 = mock.createdSources.length;
@@ -1126,6 +1132,7 @@ test('real-world train horns, crossing bell, air-brake hiss, superbike exhaust, 
     sfx.playTrainHorn('metro');
     sfx.playTrainHorn('crossing');
     sfx.playRailCrossingBell();
+    sfx.playTrainApproachRumble();
     sfx.playAirBrakeHiss();
     sfx.playBikePassBy();
     sfx.playFlyingCarPassBy();
