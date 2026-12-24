@@ -2752,7 +2752,7 @@ export class RunnerEngine {
           : isMorning
             ? 0xeef5fc
             : 0xf4f9ff;
-      const skyBright = isNight ? 0.66 : isSunset ? 0.88 : isMorning ? 0.96 : 1.02;
+      const skyBright = isNight ? 0.72 : isSunset ? 0.92 : isMorning ? 1.02 : 1.08;
       this.mountainWaterfallRig.setAtmosphereTint(
         skyTheme.horizonHex,
         skyTheme.zenithHex,
@@ -3355,15 +3355,48 @@ export class RunnerEngine {
     return buildHighBarrierGroup(this.assets, id);
   }
 
+  private applyVehicleSkinVariant(group: THREE.Group, type: ObstacleType, variant: number): void {
+    const paintMeshes = group.userData.skinPaintMeshes as THREE.Mesh[] | undefined;
+    if (!paintMeshes || paintMeshes.length === 0) return;
+
+    if (type === 'car') {
+      const mat = this.assets.carPaintMats[Math.abs(variant) % this.assets.carPaintMats.length];
+      for (let i = 0; i < paintMeshes.length; i++) paintMeshes[i].material = mat;
+    } else if (type === 'hover_car') {
+      const mat =
+        this.assets.hoverCarPaintMats[Math.abs(variant) % this.assets.hoverCarPaintMats.length];
+      for (let i = 0; i < paintMeshes.length; i++) paintMeshes[i].material = mat;
+    } else if (type === 'cyber_bike') {
+      const mat = this.assets.bikePaintMats[Math.abs(variant) % this.assets.bikePaintMats.length];
+      for (let i = 0; i < paintMeshes.length; i++) paintMeshes[i].material = mat;
+    } else if (type === 'train') {
+      const idx = Math.abs(variant) % this.assets.busShellMats.length;
+      const shellMat = this.assets.busShellMats[idx];
+      const sideMat = this.assets.busBodyMats[idx];
+      const stripeMat = this.assets.busStripeMats[idx];
+      for (let i = 0; i < paintMeshes.length; i++) paintMeshes[i].material = shellMat;
+      const sideMeshes = group.userData.skinSideMeshes as THREE.Mesh[] | undefined;
+      if (sideMeshes) {
+        for (let i = 0; i < sideMeshes.length; i++) sideMeshes[i].material = sideMat;
+      }
+      const stripeMeshes = group.userData.skinStripeMeshes as THREE.Mesh[] | undefined;
+      if (stripeMeshes) {
+        for (let i = 0; i < stripeMeshes.length; i++) stripeMeshes[i].material = stripeMat;
+      }
+    }
+  }
+
   private acquireObstacleMesh(type: ObstacleType, id: number): THREE.Group {
     const pool = this.freeObstaclePool[type];
     const pooled = pool.pop();
+    const variant = id + this.nextPoolVariant++;
     if (pooled) {
       pooled.visible = true;
       pooled.rotation.set(0, 0, 0);
+      this.applyVehicleSkinVariant(pooled, type, variant);
       return pooled;
     }
-    const created = this.createObstacleMesh(type, id + this.nextPoolVariant++);
+    const created = this.createObstacleMesh(type, variant);
     this.scene.add(created);
     return created;
   }
@@ -6203,7 +6236,7 @@ export class RunnerEngine {
     const currentEnvInt =
       typeof this.scene.environmentIntensity === 'number' ? this.scene.environmentIntensity : 0.9;
     const baseEnvInt = skyTheme ? skyTheme.environmentIntensity : preset.environmentIntensity;
-    const targetEnvInt = Math.min(this.isMobileDevice ? 0.96 : 1.12, baseEnvInt);
+    const targetEnvInt = Math.min(this.isMobileDevice ? 1.18 : 1.36, baseEnvInt);
     this.scene.environmentIntensity =
       currentEnvInt + (targetEnvInt - currentEnvInt) * alpha;
 

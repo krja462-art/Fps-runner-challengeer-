@@ -5,11 +5,15 @@ import type { HoverboardTrailConfig, PowerUpType } from './types';
 
 export interface SharedAssets {
   busBodyMat: THREE.MeshPhysicalMaterial;
+  busBodyMats: THREE.MeshPhysicalMaterial[];
   busShellMat: THREE.MeshPhysicalMaterial;
+  busShellMats: THREE.MeshPhysicalMaterial[];
+  busStripeMats: THREE.MeshPhysicalMaterial[];
   busRoofMat: THREE.MeshStandardMaterial;
   roadMat: THREE.MeshStandardMaterial;
-  carPaintMats: THREE.MeshStandardMaterial[];
-  hoverCarPaintMats: THREE.MeshStandardMaterial[];
+  carPaintMats: THREE.MeshPhysicalMaterial[];
+  bikePaintMats: THREE.MeshPhysicalMaterial[];
+  hoverCarPaintMats: THREE.MeshPhysicalMaterial[];
   carGlassMat: THREE.MeshStandardMaterial;
   carGrilleMat: THREE.MeshStandardMaterial;
   carbonFiberMat: THREE.MeshStandardMaterial;
@@ -315,49 +319,137 @@ function createCyberBikeBodyGeometry(): THREE.ExtrudeGeometry {
 }
 
 export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
-  // Vibrant Real-World Showroom Automotive Metallic & Clearcoat Paints (Cars & Bikes)
+  // Authentic Real-World Showroom Automotive Metallic & Pearl Clearcoat Paints (Cars)
   const carPaintColors = [
-    0xd9262e, // Rosso Corsa Red Metallic
-    0x0f62d8, // Electric Sapphire Blue
-    0xf4f7fb, // Glacier Pearl White
-    0x0d9468, // British Racing Emerald
-    0xf06418, // Sunset Tangerine Metallic
-    0xeab308, // Solar Speed Yellow
-    0x6d28d9, // Royal Amethyst Pearl
-    0x0891b2, // Coastal Teal Metallic
+    0xf2f5f9, // Glacier Pearl White
+    0x161b24, // Obsidian Metallic Black
+    0x9aa4b2, // Titanium Liquid Silver
+    0x525c6b, // Nardo Slate Grey
+    0x0e3b7e, // Midnight Sapphire Blue
+    0x9b111e, // Rosso Scuderia Metallic Red
+    0x0f5132, // British Racing Emerald
+    0x1c69d4, // Alpine Estoril Blue
+    0x8c5a32, // Burnt Copper Bronze
+    0xc5a880, // Champagne Quartz Metallic
+    0x164e63, // Deep Petrol Teal
+    0x6b1d34, // Burgundy Bordeaux Pearl
   ];
   const carPaintMats = carPaintColors.map(
     (hex) =>
       new THREE.MeshPhysicalMaterial({
         color: hex,
-        roughness: 0.17,
-        metalness: 0.62,
+        roughness: 0.14,
+        metalness: 0.68,
         clearcoat: 1.0,
-        clearcoatRoughness: 0.025,
+        clearcoatRoughness: 0.02,
         reflectivity: 1.0,
-        envMapIntensity: 2.0,
+        envMapIntensity: 2.25,
       }),
   );
 
-  // Vibrant Aerospace eVTOL Hypercar Metallic Finishes for Realistic Flying Cars
+  // Authentic SuperSport Factory Racing Liveries (Motorcycles / Bikes)
+  const bikePaintColors = [
+    0xb91c1c, // Ducati Rosso Corsa
+    0x1d4ed8, // Yamaha Racing Blue
+    0x15803d, // Kawasaki Lime Emerald
+    0xf3f6fa, // BMW Alpine White
+    0x2d3748, // Aprilia Matte Graphite
+    0xd9531e, // KTM Racing Orange
+    0x9aa5b1, // Suzuki Ice Silver
+    0x181c24, // Carbon Stealth Black
+  ];
+  const bikePaintMats = bikePaintColors.map(
+    (hex) =>
+      new THREE.MeshPhysicalMaterial({
+        color: hex,
+        roughness: 0.15,
+        metalness: 0.64,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.022,
+        reflectivity: 1.0,
+        envMapIntensity: 2.2,
+      }),
+  );
+
+  // Aerospace eVTOL Hypercar Metallic Finishes for Realistic Flying Cars
   const hoverCarColors = [
-    0xe11d48, // Hypercar Crimson Metallic
-    0x0284c7, // Aero Cobalt Sky Metallic
-    0xf8fafc, // Liquid Pearl Platinum
-    0x10b981, // Emerald Ion Metallic
-    0xf97316, // Papaya Aero Orange
-    0xf59e0b, // Champagne Solar Gold
+    0xe8eef5, // Liquid Platinum
+    0x8e99a6, // Porsche GT Silver
+    0x0e4f3c, // Aston Racing Green
+    0x0c3c78, // Bugatti Atlantic Blue
+    0xb84a1b, // McLaren Volcano Copper
+    0xa61c28, // Ferrari Chiaro Red
+    0x374151, // Stealth Gunmetal
+    0xf4f7fb, // Pearl Ice White
   ];
   const hoverCarPaintMats = hoverCarColors.map(
     (hex) =>
       new THREE.MeshPhysicalMaterial({
         color: hex,
-        roughness: 0.15,
-        metalness: 0.66,
+        roughness: 0.13,
+        metalness: 0.72,
         clearcoat: 1.0,
-        clearcoatRoughness: 0.02,
+        clearcoatRoughness: 0.018,
         reflectivity: 1.0,
-        envMapIntensity: 2.1,
+        envMapIntensity: 2.35,
+      }),
+  );
+
+  // International Express Coach & Metro Transit Full-Body Liveries (shell + soft-tinted cladding + express stripe)
+  const busLiveries: Array<{
+    shell: number;
+    sideTint: number;
+    stripe: number;
+    stripeEmissive: number;
+  }> = [
+    { shell: 0xeef3f8, sideTint: 0xf4f8fc, stripe: 0x0b5cab, stripeEmissive: 0x07407a }, // Pearl Arctic White + Cobalt
+    { shell: 0x162b4a, sideTint: 0xaabed8, stripe: 0xc8a24a, stripeEmissive: 0x7c5f1f }, // Executive Navy + Champagne Gold
+    { shell: 0x9e1b26, sideTint: 0xe8b6ba, stripe: 0xd8dee6, stripeEmissive: 0x475569 }, // Swiss Crimson + Brushed Silver
+    { shell: 0x144d38, sideTint: 0xacd0c2, stripe: 0xe2e8f0, stripeEmissive: 0x334155 }, // Forest Emerald + Platinum
+    { shell: 0x3b4654, sideTint: 0xbac3cf, stripe: 0x0ea5e9, stripeEmissive: 0x0369a1 }, // Graphite Titanium + Sky Cyan
+    { shell: 0x8f6b47, sideTint: 0xdfd0be, stripe: 0x1e293b, stripeEmissive: 0x0f172a }, // Champagne Bronze + Obsidian
+    { shell: 0x9a4626, sideTint: 0xe4bfa9, stripe: 0xf5f0e6, stripeEmissive: 0x57534e }, // Terracotta Transit + Ivory
+    { shell: 0x123663, sideTint: 0xa8c0dc, stripe: 0x94a3b8, stripeEmissive: 0x334155 }, // Midnight Sapphire + Chrome
+  ];
+  const busShellMats = busLiveries.map(
+    (l) =>
+      new THREE.MeshPhysicalMaterial({
+        color: l.shell,
+        roughness: 0.16,
+        metalness: 0.68,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.024,
+        reflectivity: 1.0,
+        envMapIntensity: 2.25,
+      }),
+  );
+  const busBodyMats = busLiveries.map(
+    (l) =>
+      new THREE.MeshPhysicalMaterial({
+        color: l.sideTint,
+        map: textures.busSide,
+        bumpMap: textures.busSideBump,
+        bumpScale: 0.018,
+        roughnessMap: textures.busSideRoughness,
+        roughness: 0.56,
+        metalness: 0.34,
+        clearcoat: 0.90,
+        clearcoatRoughness: 0.028,
+        reflectivity: 0.95,
+        envMapIntensity: 1.68,
+      }),
+  );
+  const busStripeMats = busLiveries.map(
+    (l) =>
+      new THREE.MeshPhysicalMaterial({
+        color: l.stripe,
+        emissive: l.stripeEmissive,
+        emissiveIntensity: 0.22,
+        metalness: 0.66,
+        roughness: 0.14,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.024,
+        envMapIntensity: 1.95,
       }),
   );
 
@@ -449,13 +541,14 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
       bumpMap: textures.busSideBump,
       bumpScale: 0.018,
       roughnessMap: textures.busSideRoughness,
-      roughness: 0.62,
-      metalness: 0.30,
-      clearcoat: 0.88,
-      clearcoatRoughness: 0.03,
-      reflectivity: 0.94,
-      envMapIntensity: 1.55,
+      roughness: 0.56,
+      metalness: 0.34,
+      clearcoat: 0.90,
+      clearcoatRoughness: 0.028,
+      reflectivity: 0.95,
+      envMapIntensity: 1.68,
     }),
+    busBodyMats,
     busShellMat: new THREE.MeshPhysicalMaterial({
       color: 0xdbe4ee,
       roughness: 0.16,
@@ -465,23 +558,26 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
       reflectivity: 1.0,
       envMapIntensity: 2.25,
     }),
+    busShellMats,
+    busStripeMats,
     busRoofMat: new THREE.MeshStandardMaterial({
-      color: 0x8e99a6,
-      roughness: 0.48,
+      color: 0x9aa4b2,
+      roughness: 0.44,
       metalness: 0.46,
-      envMapIntensity: 1.28,
+      envMapIntensity: 1.38,
     }),
     roadMat: new THREE.MeshStandardMaterial({
-      color: 0xb2bcc8,
+      color: 0xc6d0dc,
       map: textures.roadAlbedo,
       bumpMap: textures.roadBump,
       bumpScale: 0.86,
       roughnessMap: textures.roadRoughness,
-      roughness: 0.46,
+      roughness: 0.44,
       metalness: 0.28,
-      envMapIntensity: 1.58,
+      envMapIntensity: 1.65,
     }),
     carPaintMats,
+    bikePaintMats,
     hoverCarPaintMats,
     carGlassMat: new THREE.MeshPhysicalMaterial({
       color: 0x02060e,
@@ -3060,6 +3156,14 @@ export function buildModernCarGroup(assets: SharedAssets, variant: number): THRE
   group.userData.flashFlareMat = flashFlareMat;
   group.userData.flashGroundMat = flashGroundMat;
   group.userData.flashFlares = flashFlares;
+  // Collect painted meshes so pooled vehicles swap skins cleanly on reuse
+  const skinPaintMeshes: THREE.Mesh[] = [];
+  group.traverse((obj) => {
+    if (obj instanceof THREE.Mesh && obj.material === paintMat) {
+      skinPaintMeshes.push(obj);
+    }
+  });
+  group.userData.skinPaintMeshes = skinPaintMeshes;
   return group;
 }
 
@@ -4096,6 +4200,14 @@ export function buildFlyingCarGroup(
   group.userData.hoverRoot = hoverRoot;
   group.userData.rotors = rotors;
   group.userData.jets = jets;
+  // Collect painted meshes (post-batching) so pooled hover cars swap skins cleanly on reuse
+  const skinPaintMeshes: THREE.Mesh[] = [];
+  hoverRoot.traverse((obj) => {
+    if (obj instanceof THREE.Mesh && obj.material === paintMat) {
+      skinPaintMeshes.push(obj);
+    }
+  });
+  group.userData.skinPaintMeshes = skinPaintMeshes;
   return group;
 }
 
@@ -4115,7 +4227,7 @@ export function buildCyberBikeGroup(
   root.position.y = flyingMode ? 0.22 : 0;
   group.add(root);
 
-  const paintMat = assets.carPaintMats[Math.abs(variant) % assets.carPaintMats.length];
+  const paintMat = assets.bikePaintMats[Math.abs(variant) % assets.bikePaintMats.length];
   const glowMat = variant % 2 === 0 ? assets.neonCyanMat : assets.neonAmberMat;
 
   // 1. Sculpted SuperSport aerodynamic fairing chassis (nose facing oncoming +Z)
@@ -4479,6 +4591,14 @@ export function buildCyberBikeGroup(
   group.scale.setScalar(1.16);
   group.userData.wheels = wheels;
   group.userData.jets = [flame];
+  // Collect painted meshes so pooled bikes swap factory racing liveries cleanly on reuse
+  const skinPaintMeshes: THREE.Mesh[] = [];
+  root.traverse((obj) => {
+    if (obj instanceof THREE.Mesh && obj.material === paintMat) {
+      skinPaintMeshes.push(obj);
+    }
+  });
+  group.userData.skinPaintMeshes = skinPaintMeshes;
   return group;
 }
 
@@ -5313,7 +5433,12 @@ export function buildMetroTrainGroup(assets: SharedAssets, variant = 0): THREE.G
   chassis.position.set(0, 0.36, 0);
   group.add(chassis);
 
-  const hull = new THREE.Mesh(assets.coachBodyGeo, assets.busShellMat);
+  const busVariantIdx = Math.abs(variant) % assets.busShellMats.length;
+  const busShellMat = assets.busShellMats[busVariantIdx];
+  const busSideMat = assets.busBodyMats[busVariantIdx];
+  const expressStripeMat = assets.busStripeMats[busVariantIdx];
+
+  const hull = new THREE.Mesh(assets.coachBodyGeo, busShellMat);
   hull.castShadow = true;
   hull.receiveShadow = true;
   group.add(hull);
@@ -5321,37 +5446,18 @@ export function buildMetroTrainGroup(assets: SharedAssets, variant = 0): THREE.G
   // 2. Dedicated flush left/right side livery & recessed window cladding (1:1 UV-mapped, zero front/rear stretching)
   const sideGeoL = createCoachSidePanelGeometry(-1);
   const sideGeoR = createCoachSidePanelGeometry(1);
-  const sidePanelL = new THREE.Mesh(sideGeoL, assets.busBodyMat);
+  const sidePanelL = new THREE.Mesh(sideGeoL, busSideMat);
   sidePanelL.position.x = -1.186;
   sidePanelL.castShadow = true;
   sidePanelL.receiveShadow = true;
-  const sidePanelR = new THREE.Mesh(sideGeoR, assets.busBodyMat);
+  const sidePanelR = new THREE.Mesh(sideGeoR, busSideMat);
   sidePanelR.position.x = 1.186;
   sidePanelR.castShadow = true;
   sidePanelR.receiveShadow = true;
   group.add(sidePanelL, sidePanelR);
 
-  // Real-world vibrant international express transit liveries (Shinkansen Cobalt, JR Emerald, TGV Carmine, Sunset Gold)
-  const liveryPalette: Array<[number, number]> = [
-    [0x0284c7, 0x0369a1], // Shinkansen Cobalt Blue
-    [0x059669, 0x047857], // JR East Emerald Express
-    [0xdc2626, 0x991b1b], // TGV Carmine Racing Red
-    [0xd97706, 0xb45309], // Sunset Gold Express
-  ];
-  const [liveryColor, liveryEmissive] = liveryPalette[Math.abs(variant) % liveryPalette.length];
-
   // 3D anodized side window mullions, brushed-chrome express ribs, glowing route accent strips & marker lights
   const mullionGeo = new THREE.BoxGeometry(0.036, 1.02, 0.075);
-  const expressStripeMat = new THREE.MeshPhysicalMaterial({
-    color: liveryColor,
-    emissive: liveryEmissive,
-    emissiveIntensity: 0.24,
-    metalness: 0.66,
-    roughness: 0.14,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.025,
-    envMapIntensity: 1.9,
-  });
   const cabinGlowMat = new THREE.MeshBasicMaterial({
     color: 0xfef3c7,
     transparent: true,
@@ -5761,6 +5867,20 @@ export function buildMetroTrainGroup(assets: SharedAssets, variant = 0): THREE.G
   group.userData.flashFlareMat = flashFlareMat;
   group.userData.flashGroundMat = flashGroundMat;
   group.userData.flashFlares = flashFlares;
+
+  // Collect livery meshes (post-batching) so pooled buses/trains swap full-body color skins cleanly on reuse
+  const skinPaintMeshes: THREE.Mesh[] = [];
+  const skinSideMeshes: THREE.Mesh[] = [];
+  const skinStripeMeshes: THREE.Mesh[] = [];
+  group.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) return;
+    if (obj.material === busShellMat) skinPaintMeshes.push(obj);
+    else if (obj.material === busSideMat) skinSideMeshes.push(obj);
+    else if (obj.material === expressStripeMat) skinStripeMeshes.push(obj);
+  });
+  group.userData.skinPaintMeshes = skinPaintMeshes;
+  group.userData.skinSideMeshes = skinSideMeshes;
+  group.userData.skinStripeMeshes = skinStripeMeshes;
 
   return group;
 }
