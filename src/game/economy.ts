@@ -2573,7 +2573,7 @@ export function computeRunnerAchievements(save: PersistentSaveData): RunnerAchie
     { id: 'coin_baron_12k', title: 'COIN BARON', subtitle: 'Collect 12,000 lifetime highway coins', category: 'WEALTH', rarity: 'platinum', icon: 'coins', code: 'BDG-97', current: Math.min(12_000, Math.floor(save.totalCoinsCollected ?? 0)), target: 12_000, unit: 'c', unlocked: (save.totalCoinsCollected ?? 0) >= 12_000, tier: 'gold' },
     { id: 'runs_50', title: 'HALF-CENTURY RUNNER', subtitle: 'Complete 50 career expressway runs', category: 'MASTERY', rarity: 'platinum', icon: 'compass', code: 'BDG-98', current: Math.min(50, Math.floor(save.matchesPlayed ?? 0)), target: 50, unit: 'runs', unlocked: (save.matchesPlayed ?? 0) >= 50, tier: 'emerald' },
     { id: 'event_legend_30', title: 'STORM SOVEREIGN', subtitle: 'Survive 30 dynamic highway Zone Events', category: 'MASTERY', rarity: 'platinum', icon: 'shield', code: 'BDG-99', current: Math.min(30, Math.floor(save.totalEventsSurvived ?? 0)), target: 30, unit: 'events', unlocked: (save.totalEventsSurvived ?? 0) >= 30, tier: 'gold' },
-    { id: 'centurion_apex', title: 'CENTURION APEX', subtitle: 'Hit 160 km/h speed & 20+ career duel wins', category: 'MASTERY', rarity: 'mythic', icon: 'crown', code: 'BDG-100', current: Math.min(20, save.matchesWon), target: 20, unit: 'wins', unlocked: topSpeed >= 160 && save.matchesWon >= 20, tier: 'emerald' },
+    { id: 'centurion_apex', title: 'CENTURION APEX', subtitle: 'Hit 150 km/h speed & 20+ career duel wins', category: 'MASTERY', rarity: 'mythic', icon: 'crown', code: 'BDG-100', current: Math.min(20, save.matchesWon), target: 20, unit: 'wins', unlocked: topSpeed >= 150 && save.matchesWon >= 20, tier: 'emerald' },
   ];
 
   return rawAchievements.map((item) => ({

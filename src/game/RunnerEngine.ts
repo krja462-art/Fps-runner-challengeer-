@@ -3483,7 +3483,11 @@ export class RunnerEngine {
       if (obsWheels && obsWheels.length > 0) {
         // Real rolling angular velocity omega = v / r (+X rotation rolls top of tire forward toward +Z player)
         const wheelRadius =
-          obs.type === 'train' ? 0.44 * 1.24 : obs.type === 'cyber_bike' ? 0.34 : 0.37;
+          obs.type === 'train'
+            ? 0.44 * 1.24
+            : obs.type === 'cyber_bike'
+              ? 0.34 * 1.16
+              : 0.37 * 1.12;
         const linearSpeed =
           this.gameState === 'playing'
             ? Math.max(14, obs.speedZ > 0 ? obs.speedZ : player.speed * 0.65)

@@ -3052,6 +3052,8 @@ export function buildModernCarGroup(assets: SharedAssets, variant: number): THRE
   brakePool.position.set(0, 0.042, -3.15);
   group.add(brakePool);
 
+  // Realistic full-size sedan/SUV scale relative to 1.75m human eye height (y === z keeps tires circular)
+  group.scale.set(1.08, 1.12, 1.12);
   group.userData.wheels = wheels;
   group.userData.chassis = chassis;
   group.userData.flashConeMat = flashConeMat;
@@ -3233,6 +3235,8 @@ export function buildClassicDroneGroup(
   // Batch static drone chassis, booms, gimbal, skids & guards while keeping spinning rotors separate
   batchStaticSegmentGroup(hoverRoot);
 
+  // Beefier real-world heavy patrol quadcopter scale (keeps bottom clearance safe for sliding)
+  hoverRoot.scale.setScalar(1.10);
   group.userData.hoverRoot = hoverRoot;
   group.userData.rotors = rotors;
   return group;
@@ -4087,6 +4091,8 @@ export function buildFlyingCarGroup(
   // Collapse all static hull, wing, grille, nacelle & trail meshes into minimal draw calls
   batchStaticSegmentGroup(hoverRoot);
 
+  // Full-size aero coupe / flying car proportions relative to human runner
+  group.scale.set(1.08, 1.12, 1.12);
   group.userData.hoverRoot = hoverRoot;
   group.userData.rotors = rotors;
   group.userData.jets = jets;
@@ -4469,6 +4475,8 @@ export function buildCyberBikeGroup(
     group.add(brakePool);
   }
 
+  // Realistic full-size sportbike + rider proportions (~1.72m tall, uniform keeps wheels circular)
+  group.scale.setScalar(1.16);
   group.userData.wheels = wheels;
   group.userData.jets = [flame];
   return group;

@@ -4,6 +4,7 @@ import {
   Award,
   Bell,
   Check,
+  ChevronRight,
   Copy,
   Gift,
   KeyRound,
@@ -27,6 +28,7 @@ import type { CrazyGamesUser } from '../game/crazyAuth';
 import type { DailyLeaderboardRow, LobbyChatMessage } from '../game/community';
 import {
   canClaimDailyAdReward,
+  computeDailyMissions,
   computeRunnerAchievements,
   sanitizePhotoUrl,
 } from '../game/economy';
@@ -48,6 +50,7 @@ import {
 import { HardAchievementBadgeStrip } from './HardAchievementBadgeStrip';
 import { LobbyAchievementUnlockOverlay } from './LobbyAchievementUnlockOverlay';
 import { LobbyLevelUpOverlay } from './LobbyLevelUpOverlay';
+import { getDailyMissionWellClass, renderDailyMissionIcon } from './MissionsModal';
 import { DailyLeaderboardModal, LobbyChatPanel, type ChatChannelTab } from './LobbyCommunityDrawer';
 import { FriendsListModal, NotificationsModal } from './LobbySocialModals';
 import { ProfileModal, SettingsModal, type ProfileTab } from './ProfileSettingsModals';
@@ -109,6 +112,7 @@ interface TitleScreenProps {
   onToggleFullscreen?: () => void;
   onCreateRoomFromLobby?: () => void;
   onJoinRoomFromLobby?: (roomCode: string) => void;
+  onOpenMissions?: () => void;
 }
 
 type ActivePanel = 'profile' | 'settings' | 'leaderboard' | 'chat' | 'friends' | 'notifications' | null;
@@ -159,6 +163,7 @@ export function TitleScreen({
   onToggleFullscreen,
   onCreateRoomFromLobby,
   onJoinRoomFromLobby,
+  onOpenMissions,
 }: TitleScreenProps) {
   const [activePanel, setActivePanel] = useState<ActivePanel>(null);
   const [profileInitialTab, setProfileInitialTab] = useState<ProfileTab>('stats');
@@ -169,6 +174,25 @@ export function TitleScreen({
   const [lobbyRoomCodeInput, setLobbyRoomCodeInput] = useState('');
   const [copiedLobbyCode, setCopiedLobbyCode] = useState(false);
   const [copiedLobbyLink, setCopiedLobbyLink] = useState(false);
+  const [missionTickerIdx, setMissionTickerIdx] = useState(0);
+
+  const lobbyDailyMissions = React.useMemo(() => computeDailyMissions(save), [save]);
+  const lobbyClaimableTotal = React.useMemo(() => {
+    const dailyReady = lobbyDailyMissions.filter((m) => m.completed && !m.claimed).length;
+    const achReady = computeRunnerAchievements(save).filter((a) => a.unlocked && !a.claimed).length;
+    return dailyReady + achReady;
+  }, [lobbyDailyMissions, save]);
+
+  useEffect(() => {
+    if (lobbyDailyMissions.length <= 1) return;
+    const timer = window.setInterval(() => {
+      setMissionTickerIdx((prev) => (prev + 1) % lobbyDailyMissions.length);
+    }, 3600);
+    return () => window.clearInterval(timer);
+  }, [lobbyDailyMissions.length]);
+
+  const activeTickerMission =
+    lobbyDailyMissions[missionTickerIdx % Math.max(1, lobbyDailyMissions.length)] ?? null;
 
   const googlePhotoUrl = sanitizePhotoUrl(save.photoUrl || authUser?.photoURL);
   const displayAvatarPhoto = cgUser?.profilePictureUrl
@@ -577,6 +601,91 @@ export function TitleScreen({
       <div className="relative z-10 w-full max-w-5xl mx-auto flex flex-col items-center gap-2 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:items-end sm:gap-5">
         {/* Center Column: Professional Create / Join Private Room Bar + Hero START 1V1 MATCH / PLAY Button */}
         <div className="order-1 sm:order-2 pointer-events-auto w-full max-w-[340px] sm:w-auto sm:min-w-[290px] sm:max-w-none flex flex-col items-center gap-2">
+          {/* Dynamic Cycling Missions Strip Directly Above Create Room / Join Room */}
+          {onOpenMissions && activeTickerMission && (
+            <button
+              type="button"
+              data-testid="lobby-missions-ticker"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                onOpenMissions();
+              }}
+              className={`group w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl backdrop-blur-md border transition-all duration-200 cursor-pointer active:scale-[0.98] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_10px_24px_rgba(0,0,0,0.58)] ${
+                lobbyClaimableTotal > 0
+                  ? 'bg-[#0b1322]/90 border-amber-400/60 hover:border-amber-300/90'
+                  : 'bg-slate-950/82 border-white/16 hover:border-cyan-300/55'
+              }`}
+            >
+              <div
+                key={`ticker_icon_${activeTickerMission.id}`}
+                className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 transition-all duration-300 ${getDailyMissionWellClass(
+                  activeTickerMission.metric,
+                )}`}
+              >
+                {renderDailyMissionIcon(activeTickerMission, 'w-4 h-4')}
+              </div>
+
+              <div
+                key={`ticker_body_${activeTickerMission.id}`}
+                className="flex-1 min-w-0 text-left transition-opacity duration-300"
+              >
+                <div className="flex items-center justify-between gap-1.5 leading-none">
+                  <span className="text-[10px] font-black uppercase tracking-[0.08em] text-white truncate">
+                    {activeTickerMission.title}
+                  </span>
+                  {lobbyClaimableTotal > 0 ? (
+                    <span className="px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[8px] font-black uppercase tracking-wider shrink-0">
+                      Claim {lobbyClaimableTotal}
+                    </span>
+                  ) : (
+                    <span className="text-[9px] font-bold text-slate-300 tabular-nums shrink-0">
+                      {activeTickerMission.current.toLocaleString()}/{activeTickerMission.target.toLocaleString()}
+                    </span>
+                  )}
+                </div>
+                <div className="mt-1.5 flex items-center gap-1.5">
+                  <div className="flex-1 h-1 rounded-full bg-slate-800/95 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        activeTickerMission.completed && !activeTickerMission.claimed
+                          ? 'bg-amber-400'
+                          : activeTickerMission.metric === 'coins'
+                            ? 'bg-amber-400/90'
+                            : activeTickerMission.metric === 'jumps'
+                              ? 'bg-emerald-400/90'
+                              : 'bg-cyan-400'
+                      }`}
+                      style={{
+                        width: `${Math.min(
+                          100,
+                          Math.round(
+                            (activeTickerMission.current /
+                              Math.max(1, activeTickerMission.target)) *
+                              100,
+                          ),
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    {lobbyDailyMissions.map((m, idx) => (
+                      <span
+                        key={m.id}
+                        className={`h-1 rounded-full transition-all duration-200 ${
+                          idx === missionTickerIdx % lobbyDailyMissions.length
+                            ? 'w-2.5 bg-cyan-300'
+                            : 'w-1 bg-slate-600'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-cyan-300 shrink-0 transition-colors" />
+            </button>
+          )}
+
           <div
             data-testid="lobby-room-controls"
             className="w-full flex flex-col items-center gap-1.5"

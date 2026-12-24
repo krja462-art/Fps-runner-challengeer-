@@ -13,6 +13,7 @@ import { LoadingScreen } from './components/LoadingScreen';
 import { NetworkStatusBanner } from './components/NetworkStatusBanner';
 import { ExitConfirmModal, PauseModal } from './components/PauseModal';
 import { MobileControlGuideOverlay } from './components/MobileControlGuideOverlay';
+import { MissionsModal } from './components/MissionsModal';
 import { ShopModal } from './components/ShopModal';
 import { SplashScreen } from './components/SplashScreen';
 import { SquadMatchModal } from './components/SquadMatchModal';
@@ -289,6 +290,7 @@ export default function App() {
   const [hud, setHud] = useState<HUDState>(INITIAL_HUD);
   const [runStats, setRunStats] = useState<RunStats | null>(null);
   const [showShop, setShowShop] = useState(false);
+  const [showMissions, setShowMissions] = useState(false);
   const [showDailyReward, setShowDailyReward] = useState(false);
   const [showMobileGuide, setShowMobileGuide] = useState(false);
   const pendingFirstRunGuideRef = useRef(false);
@@ -3740,6 +3742,7 @@ export default function App() {
           onReturnToLogin={() => void handleReturnToLogin()}
           onStart={handleOpenMatchmaking}
           onOpenShop={handleOpenShop}
+          onOpenMissions={() => setShowMissions(true)}
           onOpenDailyReward={() => setShowDailyReward(true)}
           onToggleMute={handleToggleMute}
           onApplySettings={handleApplySettings}
@@ -3939,10 +3942,17 @@ export default function App() {
           onBuyOrEquipAvatar={handleBuyOrEquipAvatar}
           onUnequipAvatar={handleUnequipAvatar}
           onBuyOrEquipAvatarFrame={handleBuyOrEquipAvatarFrame}
-          onClaimDailyMission={handleClaimDailyMission}
-          onClaimAchievement={handleClaimAchievement}
           onWatchAdCoins={handleWatchAdCoins}
           onClose={() => setShowShop(false)}
+        />
+      )}
+
+      {showMissions && (
+        <MissionsModal
+          save={save}
+          onClaimDailyMission={handleClaimDailyMission}
+          onClaimAchievement={handleClaimAchievement}
+          onClose={() => setShowMissions(false)}
         />
       )}
 

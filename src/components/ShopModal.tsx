@@ -6,7 +6,6 @@ import {
   Frame,
   Gauge,
   Lock,
-  Trophy,
   UserCircle2,
   X,
   Zap,
@@ -20,8 +19,6 @@ import {
 } from '../game/avatarCatalog';
 import {
   AD_REWARD_COINS,
-  computeDailyMissions,
-  computeRunnerAchievements,
   getHoverboardDuration,
   getHoverboardSpeedKmh,
   getMagnetDuration,
@@ -29,7 +26,6 @@ import {
   getStartingHoverboardCharges,
   getUpgradeCost,
   MAX_UPGRADE_LEVEL,
-  type AchievementRarity,
   type UpgradeKind,
 } from '../game/economy';
 import { SHOP_RARITY_META, type ShopSkinRarity } from '../game/shopCatalog';
@@ -50,29 +46,18 @@ interface ShopModalProps {
   onBuyOrEquipAvatar: (avatarId: string) => { success: boolean; purchased: boolean };
   onUnequipAvatar?: () => { usedGooglePhoto: boolean };
   onBuyOrEquipAvatarFrame: (frameId: string) => { success: boolean; purchased: boolean };
-  onClaimDailyMission: (missionId: string) => { claimed: boolean; rewardCoins: number };
-  onClaimAchievement: (achievementId: string) => { claimed: boolean; rewardCoins: number };
   onWatchAdCoins?: () => void;
   onClose: () => void;
 }
 
-type ShopTab = 'avatars' | 'frames' | 'boosters' | 'missions';
+type ShopTab = 'avatars' | 'frames' | 'boosters';
 type CatalogSeriesFilter = 'all' | 'series1' | 'series2' | 'series3' | 'series4';
-type AchievementFilterTab = 'all' | 'claimable' | 'unlocked' | 'locked';
 
 const RARITY_TEXT_COLORS: Record<ShopSkinRarity, string> = {
   standard: 'text-slate-400',
   rare: 'text-cyan-300',
   epic: 'text-fuchsia-300',
   legendary: 'text-amber-300',
-  mythic: 'text-emerald-300',
-};
-
-const ACHIEVEMENT_RARITY_STYLES: Record<AchievementRarity, string> = {
-  bronze: 'text-orange-300',
-  silver: 'text-slate-300',
-  gold: 'text-amber-300',
-  platinum: 'text-cyan-300',
   mythic: 'text-emerald-300',
 };
 
@@ -83,14 +68,11 @@ export function ShopModal({
   onBuyOrEquipAvatar,
   onUnequipAvatar,
   onBuyOrEquipAvatarFrame,
-  onClaimDailyMission,
-  onClaimAchievement,
   onWatchAdCoins,
   onClose,
 }: ShopModalProps) {
   const [activeTab, setActiveTab] = useState<ShopTab>('avatars');
   const [seriesFilter, setSeriesFilter] = useState<CatalogSeriesFilter>('all');
-  const [achievementFilter, setAchievementFilter] = useState<AchievementFilterTab>('all');
   const [previewAvatarId, setPreviewAvatarId] = useState<string>(save.equippedAvatarId);
   const [previewFrameId, setPreviewFrameId] = useState<string>(save.equippedAvatarFrameId);
   const [purchaseToast, setPurchaseToast] = useState<string | null>(null);
@@ -180,65 +162,6 @@ export function ShopModal({
           ? `Unlocked & Equipped ${activeFrame.name}`
           : `Equipped ${activeFrame.name}`,
       );
-    }
-  };
-
-  const dailyMissions = useMemo(() => computeDailyMissions(save), [save]);
-  const achievements = useMemo(() => {
-    const list = computeRunnerAchievements(save);
-    return [...list].sort((a, b) => {
-      const aReady = a.unlocked && !a.claimed ? 2 : !a.unlocked ? 1 : 0;
-      const bReady = b.unlocked && !b.claimed ? 2 : !b.unlocked ? 1 : 0;
-      if (bReady !== aReady) return bReady - aReady;
-      return b.current / Math.max(1, b.target) - a.current / Math.max(1, a.target);
-    });
-  }, [save]);
-
-  const achievementCounts = useMemo(() => {
-    let claimable = 0;
-    let unlocked = 0;
-    let locked = 0;
-    for (const a of achievements) {
-      if (a.unlocked) {
-        unlocked += 1;
-        if (!a.claimed) claimable += 1;
-      } else {
-        locked += 1;
-      }
-    }
-    return { all: achievements.length, claimable, unlocked, locked };
-  }, [achievements]);
-
-  const filteredAchievements = useMemo(() => {
-    if (achievementFilter === 'claimable') {
-      return achievements.filter((a) => a.unlocked && !a.claimed);
-    }
-    if (achievementFilter === 'unlocked') {
-      return achievements.filter((a) => a.unlocked);
-    }
-    if (achievementFilter === 'locked') {
-      return achievements.filter((a) => !a.unlocked);
-    }
-    return achievements;
-  }, [achievementFilter, achievements]);
-
-  const claimableRewardsCount = useMemo(
-    () =>
-      dailyMissions.filter((m) => m.completed && !m.claimed).length + achievementCounts.claimable,
-    [dailyMissions, achievementCounts.claimable],
-  );
-
-  const handleClaimMissionClick = (missionId: string, title: string) => {
-    const res = onClaimDailyMission(missionId);
-    if (res.claimed) {
-      triggerToast(`Claimed +${res.rewardCoins.toLocaleString()} Coins · ${title}`);
-    }
-  };
-
-  const handleClaimAchievementClick = (achievementId: string, title: string) => {
-    const res = onClaimAchievement(achievementId);
-    if (res.claimed) {
-      triggerToast(`Claimed +${res.rewardCoins.toLocaleString()} Coins · ${title}`);
     }
   };
 
@@ -354,12 +277,12 @@ export function ShopModal({
           </div>
         </header>
 
-        {/* Clean Single-Line 4-Tab Navigation (Avatars, Frames, Boosters, Missions) */}
+        {/* Clean Single-Line 3-Tab Navigation (Avatars, Frames, Boosters) */}
         <div className="px-4 sm:px-5 py-2.5 border-b border-slate-800/80 bg-[#091223] shrink-0">
           <div
             role="tablist"
             aria-label="Shop categories"
-            className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-slate-950/90 border border-slate-800"
+            className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-950/90 border border-slate-800"
           >
             {(
               [
@@ -367,29 +290,19 @@ export function ShopModal({
                   id: 'avatars' as ShopTab,
                   label: 'Avatars',
                   count: String(AVATAR_ITEMS.length),
-                  highlightCount: false,
                   icon: <UserCircle2 className="w-4 h-4 shrink-0" />,
                 },
                 {
                   id: 'frames' as ShopTab,
                   label: 'Frames',
                   count: String(AVATAR_FRAMES.length),
-                  highlightCount: false,
                   icon: <Frame className="w-4 h-4 shrink-0" />,
                 },
                 {
                   id: 'boosters' as ShopTab,
                   label: 'Boosters',
                   count: '4',
-                  highlightCount: false,
                   icon: <Zap className="w-4 h-4 shrink-0" />,
-                },
-                {
-                  id: 'missions' as ShopTab,
-                  label: 'Missions',
-                  count: claimableRewardsCount > 0 ? `${claimableRewardsCount}` : String(dailyMissions.length),
-                  highlightCount: claimableRewardsCount > 0,
-                  icon: <Trophy className="w-4 h-4 shrink-0" />,
                 },
               ] as const
             ).map((tab) => {
@@ -415,15 +328,9 @@ export function ShopModal({
                 >
                   {tab.icon}
                   <span>{tab.label}</span>
-                  {tab.highlightCount ? (
-                    <span className="px-1.5 py-0.5 rounded-md bg-amber-400 text-slate-950 text-[10px] font-black leading-none tabular-nums">
-                      {tab.count}
-                    </span>
-                  ) : (
-                    <span className="hidden md:inline text-xs font-semibold text-slate-400 tabular-nums">
-                      ({tab.count})
-                    </span>
-                  )}
+                  <span className="hidden md:inline text-xs font-semibold text-slate-400 tabular-nums">
+                    ({tab.count})
+                  </span>
                 </button>
               );
             })}
@@ -758,7 +665,7 @@ export function ShopModal({
               )}
             </div>
           </div>
-        ) : activeTab === 'boosters' ? (
+        ) : (
           /* Clean Boosters Tab */
           <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 pb-[max(2.5rem,env(safe-area-inset-bottom))]">
             <div className="flex flex-col gap-3">
@@ -827,281 +734,6 @@ export function ShopModal({
                 );
               })}
             </div>
-          </div>
-        ) : (
-          /* Daily Missions & Claimable Achievements Tab */
-          <div
-            data-testid="shop-missions-panel"
-            className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-5 py-4 pb-[max(2.5rem,env(safe-area-inset-bottom))] flex flex-col gap-5"
-          >
-            {/* Career Stats Telemetry Strip */}
-            <div className="grid grid-cols-3 gap-2.5">
-              <div className="rounded-xl border border-slate-800 bg-slate-950/85 px-3 py-2.5">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  Total Distance
-                </div>
-                <div className="mt-0.5 text-base sm:text-lg font-black text-cyan-300 tabular-nums">
-                  {Math.round(save.totalDistance || 0).toLocaleString()} m
-                </div>
-              </div>
-              <div className="rounded-xl border border-slate-800 bg-slate-950/85 px-3 py-2.5">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  Coins Collected
-                </div>
-                <div className="mt-0.5 text-base sm:text-lg font-black text-amber-300 tabular-nums">
-                  {Math.floor(save.totalCoinsCollected ?? 0).toLocaleString()}
-                </div>
-              </div>
-              <div className="rounded-xl border border-slate-800 bg-slate-950/85 px-3 py-2.5">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  Obstacles Jumped
-                </div>
-                <div className="mt-0.5 text-base sm:text-lg font-black text-emerald-300 tabular-nums">
-                  {Math.floor(save.totalObstaclesJumped ?? 0).toLocaleString()}
-                </div>
-              </div>
-            </div>
-
-            {/* Daily Missions Section */}
-            <section className="flex flex-col gap-2.5">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-black uppercase tracking-widest text-cyan-300">
-                  Daily Missions
-                </h3>
-                <span className="text-[11px] font-semibold text-slate-400 tabular-nums">
-                  Resets Daily · {dailyMissions.filter((m) => m.claimed).length}/{dailyMissions.length} Claimed
-                </span>
-              </div>
-
-              <div className="flex flex-col gap-2.5">
-                {dailyMissions.map((m) => {
-                  const pct = Math.min(100, Math.round((m.current / Math.max(1, m.target)) * 100));
-                  const canClaim = m.completed && !m.claimed;
-                  return (
-                    <div
-                      key={m.id}
-                      data-testid={`daily-mission-${m.id}`}
-                      className={`rounded-xl border p-3.5 flex items-center justify-between gap-3 ${
-                        canClaim
-                          ? 'border-amber-400/60 bg-slate-900/95'
-                          : 'border-slate-800 bg-slate-950/75'
-                      }`}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-black text-white truncate">{m.title}</span>
-                          <span className="text-[11px] font-bold text-slate-400 tabular-nums shrink-0">
-                            {m.current.toLocaleString()}/{m.target.toLocaleString()} {m.unit}
-                          </span>
-                        </div>
-                        <p className="mt-0.5 text-xs text-slate-400 truncate">{m.subtitle}</p>
-                        <div className="mt-2 h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
-                          <div
-                            className={`h-full rounded-full transition-all ${
-                              m.claimed
-                                ? 'bg-emerald-400'
-                                : canClaim
-                                  ? 'bg-amber-400'
-                                  : 'bg-cyan-400'
-                            }`}
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        data-testid={`claim-mission-${m.id}`}
-                        disabled={!canClaim}
-                        onClick={() => handleClaimMissionClick(m.id, m.title)}
-                        className={`shrink-0 px-3.5 py-2 rounded-xl text-xs font-extrabold whitespace-nowrap transition-colors ${
-                          m.claimed
-                            ? 'bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 cursor-default'
-                            : canClaim
-                              ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 cursor-pointer'
-                              : 'bg-slate-900 border border-slate-700 text-slate-400 cursor-not-allowed'
-                        }`}
-                      >
-                        {m.claimed ? (
-                          <span className="inline-flex items-center gap-1">
-                            <Check className="w-3.5 h-3.5" />
-                            <span>Claimed</span>
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 tabular-nums">
-                            <CoinSvgIcon className="w-3.5 h-3.5" />
-                            <span>+{m.rewardCoins.toLocaleString()}</span>
-                          </span>
-                        )}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-
-            {/* Achievements Section */}
-            <section className="flex flex-col gap-2.5">
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-xs font-black uppercase tracking-widest text-amber-300">
-                    Career Achievements
-                  </h3>
-                  <span className="text-[11px] font-semibold text-slate-400 tabular-nums">
-                    {achievementCounts.unlocked}/{achievementCounts.all} Unlocked
-                  </span>
-                </div>
-
-                {/* Filter Tabs: All / Claimable / Unlocked / Locked */}
-                <div
-                  role="tablist"
-                  aria-label="Filter career achievements"
-                  data-testid="shop-achievement-filters"
-                  className="grid grid-cols-4 sm:inline-flex items-center gap-1 p-0.5 rounded-lg bg-slate-950 border border-slate-800 w-full sm:w-auto"
-                >
-                  {(
-                    [
-                      { id: 'all' as const, label: 'All', count: achievementCounts.all },
-                      {
-                        id: 'claimable' as const,
-                        label: 'Claimable',
-                        count: achievementCounts.claimable,
-                      },
-                      {
-                        id: 'unlocked' as const,
-                        label: 'Unlocked',
-                        count: achievementCounts.unlocked,
-                      },
-                      { id: 'locked' as const, label: 'Locked', count: achievementCounts.locked },
-                    ] as const
-                  ).map((f) => {
-                    const isActive = achievementFilter === f.id;
-                    const highlightClaim = f.id === 'claimable' && f.count > 0;
-                    return (
-                      <button
-                        key={f.id}
-                        type="button"
-                        role="tab"
-                        aria-selected={isActive}
-                        data-testid={`shop-ach-filter-${f.id}`}
-                        onClick={() => setAchievementFilter(f.id)}
-                        className={`px-1.5 sm:px-2.5 py-1.5 sm:py-1 rounded-md text-[10px] sm:text-[11px] font-bold text-center whitespace-nowrap transition-colors cursor-pointer ${
-                          isActive
-                            ? highlightClaim
-                              ? 'bg-amber-400/25 text-amber-200 border border-amber-400/60'
-                              : 'bg-cyan-500/25 text-white border border-cyan-400/50'
-                            : highlightClaim
-                              ? 'text-amber-300 hover:text-amber-200 border border-transparent'
-                              : 'text-slate-400 hover:text-slate-200 border border-transparent'
-                        }`}
-                      >
-                        <span>{f.label}</span>
-                        <span className="ml-1 tabular-nums opacity-85">({f.count})</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {filteredAchievements.length === 0 ? (
-                <div
-                  data-testid="shop-achievements-empty"
-                  className="rounded-xl border border-slate-800 bg-slate-950/70 px-4 py-7 text-center text-xs font-semibold text-slate-400"
-                >
-                  {achievementFilter === 'claimable'
-                    ? 'No claimable milestone rewards right now. Keep running to unlock more!'
-                    : achievementFilter === 'unlocked'
-                      ? 'No milestones unlocked yet. Complete runs to earn your first badge.'
-                      : 'Every milestone achievement is unlocked!'}
-                </div>
-              ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                {filteredAchievements.map((ach) => {
-                  const pct = Math.min(100, Math.round((ach.current / Math.max(1, ach.target)) * 100));
-                  const canClaim = ach.unlocked && !ach.claimed;
-                  return (
-                    <div
-                      key={ach.id}
-                      data-testid={`shop-achievement-${ach.id}`}
-                      className={`rounded-xl border p-3.5 flex flex-col justify-between gap-2.5 ${
-                        canClaim
-                          ? 'border-amber-400/60 bg-slate-900/95'
-                          : ach.claimed
-                            ? 'border-emerald-500/30 bg-slate-950/80'
-                            : 'border-slate-800 bg-slate-950/75'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider">
-                            <span className={ACHIEVEMENT_RARITY_STYLES[ach.rarity]}>
-                              {ach.rarity}
-                            </span>
-                            <span className="text-slate-600">·</span>
-                            <span className="text-slate-400 tabular-nums">{ach.code}</span>
-                          </div>
-                          <div className="mt-0.5 text-sm font-black text-white truncate">
-                            {ach.title}
-                          </div>
-                          <p className="mt-0.5 text-[11px] text-slate-400 line-clamp-2">
-                            {ach.subtitle}
-                          </p>
-                        </div>
-
-                        <button
-                          type="button"
-                          data-testid={`claim-achievement-${ach.id}`}
-                          disabled={!canClaim}
-                          onClick={() => handleClaimAchievementClick(ach.id, ach.title)}
-                          className={`shrink-0 px-3 py-1.5 rounded-lg text-[11px] font-extrabold whitespace-nowrap transition-colors ${
-                            ach.claimed
-                              ? 'bg-emerald-500/20 border border-emerald-400/45 text-emerald-300 cursor-default'
-                              : canClaim
-                                ? 'bg-amber-400 hover:bg-amber-300 text-slate-950 cursor-pointer'
-                                : 'bg-slate-900 border border-slate-700 text-slate-400 cursor-not-allowed'
-                          }`}
-                        >
-                          {ach.claimed ? (
-                            <span className="inline-flex items-center gap-1">
-                              <Check className="w-3 h-3" />
-                              <span>Claimed</span>
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 tabular-nums">
-                              <CoinSvgIcon className="w-3 h-3" />
-                              <span>+{ach.rewardCoins.toLocaleString()}</span>
-                            </span>
-                          )}
-                        </button>
-                      </div>
-
-                      <div>
-                        <div className="flex items-center justify-between text-[10px] font-semibold text-slate-400 tabular-nums mb-1">
-                          <span>{ach.category}</span>
-                          <span>
-                            {ach.current.toLocaleString()}/{ach.target.toLocaleString()}
-                            {ach.unit ? ` ${ach.unit}` : ''}
-                          </span>
-                        </div>
-                        <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
-                          <div
-                            className={`h-full rounded-full ${
-                              ach.claimed
-                                ? 'bg-emerald-400'
-                                : canClaim
-                                  ? 'bg-amber-400'
-                                  : 'bg-cyan-400/80'
-                            }`}
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-              )}
-            </section>
           </div>
         )}
       </div>

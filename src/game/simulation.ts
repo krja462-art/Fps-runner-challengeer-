@@ -375,11 +375,11 @@ export function createObstacle(
       type,
       lane,
       z,
-      length: 4.6,
-      width: 2.05,
+      length: 5.15,
+      width: 2.22,
       minY: 0,
-      maxY: 1.58,
-      speedZ: 9.2 * speedScale, // oncoming modern sedan
+      maxY: 1.76,
+      speedZ: 9.2 * speedScale, // full-size oncoming modern sedan (~1.76m tall)
       destroyed: false,
     };
   }
@@ -389,11 +389,11 @@ export function createObstacle(
       type,
       lane,
       z,
-      length: 4.5,
-      width: 2.15,
-      minY: 0.15,
-      maxY: 1.56,
-      speedZ: 11.6 * speedScale, // sleek modern flying cyber hover-car
+      length: 5.04,
+      width: 2.32,
+      minY: 0.16,
+      maxY: 1.75,
+      speedZ: 11.6 * speedScale, // full-size flying aero coupe (~1.75m tall)
       destroyed: false,
     };
   }
@@ -403,11 +403,11 @@ export function createObstacle(
       type,
       lane,
       z,
-      length: 3.1,
-      width: 1.35,
+      length: 3.60,
+      width: 1.56,
       minY: 0,
-      maxY: 1.48,
-      speedZ: 14.2 * speedScale, // fast futuristic cyber-bike
+      maxY: 1.72,
+      speedZ: 14.2 * speedScale, // full-size sportbike + rider (~1.72m tall)
       destroyed: false,
     };
   }
@@ -417,11 +417,11 @@ export function createObstacle(
       type,
       lane,
       z,
-      length: 2.2,
-      width: 1.95,
+      length: 2.42,
+      width: 2.15,
       minY: 1.15, // Standing collides; sliding (0.82) ducks cleanly underneath or dodge by lane!
-      maxY: 2.38,
-      speedZ: 12.4 * speedScale, // classic patrol/traffic quadcopter drone flying alongside cars
+      maxY: 2.52,
+      speedZ: 12.4 * speedScale, // heavy patrol quadcopter drone
       destroyed: false,
     };
   }
@@ -494,10 +494,10 @@ export function createObstacle(
 function getObstacleLength(type: ObstacleType): number {
   if (type === 'train') return 14.8;
   if (type === 'cross_train') return 3.05;
-  if (type === 'car') return 4.6;
-  if (type === 'hover_car') return 4.5;
-  if (type === 'cyber_bike') return 3.1;
-  if (type === 'drone') return 2.2;
+  if (type === 'car') return 5.15;
+  if (type === 'hover_car') return 5.04;
+  if (type === 'cyber_bike') return 3.60;
+  if (type === 'drone') return 2.42;
   if (type === 'high_barrier') return 1.2;
   return 1.1;
 }

@@ -489,26 +489,26 @@ export const GameHUD = React.memo(function GameHUD({
               ))}
             </div>
 
-            {/* Active Gameplay Event Docked Cleanly on Left Perimeter (NEVER blocks center camera lane view) */}
+            {/* Active Gameplay Event Docked Cleanly on Left Perimeter (Sleek Obsidian Tactical Glass) */}
             {hud.activeZoneEvent && (
               <div
                 data-testid="hud-zone-event"
                 data-zone-event-id={hud.activeZoneEvent.id}
-                className="relative flex flex-col gap-0.5 px-2 py-1.5 sm:px-2.5 sm:py-1.5 rounded-xl bg-[#050d20]/90 border shadow-[0_8px_20px_rgba(0,0,0,0.78)] overflow-hidden mt-0.5"
+                className="relative flex flex-col gap-1 px-2.5 py-1.5 rounded-xl bg-[#050a14]/86 backdrop-blur-md border border-white/14 shadow-[0_10px_24px_rgba(0,0,0,0.72)] overflow-hidden mt-0.5"
                 style={{
-                  borderColor: hud.activeZoneEvent.cssAccent,
-                  boxShadow: `0 6px 18px rgba(0,0,0,0.76), 0 0 14px ${hud.activeZoneEvent.cssAccent}45`,
+                  borderLeftWidth: '3px',
+                  borderLeftColor: hud.activeZoneEvent.cssAccent,
                 }}
               >
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-2 top-0 h-[2px]"
+                  className="pointer-events-none absolute inset-x-3 top-0 h-[1px]"
                   style={{
-                    background: `linear-gradient(90deg, transparent, ${hud.activeZoneEvent.cssAccent}, transparent)`,
+                    background: `linear-gradient(90deg, ${hud.activeZoneEvent.cssAccent}90, transparent)`,
                   }}
                 />
-                <div className="flex items-center justify-between gap-1 leading-none">
-                  <div className="flex items-center gap-1 min-w-0">
+                <div className="flex items-center justify-between gap-1.5 leading-none">
+                  <div className="flex items-center gap-1.5 min-w-0">
                     {hud.activeZoneEvent.id === 'cyber_storm' ? (
                       <Zap
                         className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0"
@@ -582,14 +582,14 @@ export const GameHUD = React.memo(function GameHUD({
                     )}
                     <span
                       data-testid="hud-zone-event-name"
-                      className="text-[9px] sm:text-[11px] font-black uppercase tracking-wide text-white truncate"
+                      className="text-[9px] sm:text-[10.5px] font-black uppercase tracking-wider text-white truncate"
                     >
                       {hud.activeZoneEvent.name}
                     </span>
                   </div>
                   <span
                     data-testid="hud-zone-event-timer"
-                    className="text-[9px] sm:text-[11px] font-black tabular-nums shrink-0"
+                    className="text-[9px] sm:text-[10.5px] font-black tabular-nums shrink-0"
                     style={{ color: hud.activeZoneEvent.cssAccent }}
                   >
                     {hud.activeZoneEvent.remainingSec.toFixed(1)}s
@@ -597,12 +597,11 @@ export const GameHUD = React.memo(function GameHUD({
                 </div>
                 <span
                   data-testid="hud-zone-event-buff"
-                  className="text-[8px] sm:text-[9px] font-extrabold uppercase tracking-wide truncate"
-                  style={{ color: hud.activeZoneEvent.cssAccent }}
+                  className="text-[8px] sm:text-[9px] font-bold uppercase tracking-wider text-slate-300 truncate"
                 >
                   {hud.activeZoneEvent.buffLabel}
                 </span>
-                <div className="w-full h-1 rounded-full bg-slate-900/95 overflow-hidden mt-0.5">
+                <div className="w-full h-1 rounded-full bg-white/10 overflow-hidden">
                   <div
                     className="h-full rounded-full transition-[width] duration-100"
                     style={{
@@ -622,36 +621,36 @@ export const GameHUD = React.memo(function GameHUD({
               </div>
             )}
 
-            {/* Live Achievement Unlocked Toast (Left-Perimeter Non-Blocking Dock) */}
+            {/* Live Achievement Unlocked Toast (Left-Perimeter Obsidian Dock) */}
             {recentAchievement && (
               <div
                 data-testid="hud-achievement-toast"
-                className="flex items-center gap-1.5 px-2 py-1.5 rounded-xl bg-[#071329]/92 border border-amber-300/85 shadow-[0_6px_18px_rgba(0,0,0,0.8),0_0_14px_rgba(250,204,21,0.3)]"
+                className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#050a14]/90 backdrop-blur-md border border-white/14 border-l-[3px] border-l-amber-400 shadow-[0_10px_22px_rgba(0,0,0,0.75)]"
               >
                 <Award className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                 <div className="flex flex-col text-left leading-tight min-w-0">
                   <span className="text-[7px] sm:text-[8px] font-black uppercase tracking-[0.14em] text-amber-300 truncate">
                     BADGE · {recentAchievement.code}
                   </span>
-                  <span className="text-[9px] sm:text-[11px] font-black uppercase tracking-wide text-white truncate">
+                  <span className="text-[9px] sm:text-[10.5px] font-black uppercase tracking-wide text-white truncate">
                     {recentAchievement.title}
                   </span>
                 </div>
               </div>
             )}
 
-            {/* Sector Distance Milestone Callout (Left-Perimeter Non-Blocking Dock) */}
+            {/* Sector Distance Milestone Callout (Left-Perimeter Obsidian Dock) */}
             {milestoneBanner !== null && !hud.activeZoneEvent && !recentAchievement && (
               <div
                 data-testid="hud-milestone-banner"
-                className="flex items-center gap-1.5 px-2 py-1.5 rounded-xl bg-[#071329]/92 border border-amber-300/80 shadow-[0_6px_16px_rgba(0,0,0,0.78)]"
+                className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#050a14]/90 backdrop-blur-md border border-white/14 border-l-[3px] border-l-cyan-400 shadow-[0_10px_22px_rgba(0,0,0,0.75)]"
               >
-                <Award className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                <Award className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
                 <div className="flex flex-col text-left leading-tight min-w-0">
                   <span className="text-[7px] sm:text-[8px] font-black uppercase tracking-[0.14em] text-cyan-300">
-                    MILESTONE
+                    SECTOR
                   </span>
-                  <span className="text-[10px] sm:text-[11px] font-black uppercase tracking-wide text-white tabular-nums truncate">
+                  <span className="text-[10px] sm:text-[10.5px] font-black uppercase tracking-wide text-white tabular-nums truncate">
                     {milestoneBanner.toLocaleString()}M CLEARED
                   </span>
                 </div>
@@ -1101,28 +1100,30 @@ export const GameHUD = React.memo(function GameHUD({
               </span>
             )}
           </div>
-          <div className="w-fit max-w-[calc(100vw-180px)] sm:max-w-none truncate px-2.5 py-1 rounded-lg bg-[#061024]/92 border border-cyan-400/45 shadow-[0_4px_14px_rgba(0,0,0,0.68)] text-[9.5px] sm:text-xs font-extrabold uppercase tracking-wide text-slate-100 whitespace-nowrap drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
+          <div className="w-fit max-w-[calc(100vw-180px)] sm:max-w-none truncate px-2.5 py-1.5 rounded-xl bg-[#050a14]/84 backdrop-blur-md border border-white/14 shadow-[0_8px_20px_rgba(0,0,0,0.68)] text-[9.5px] sm:text-[11px] font-extrabold uppercase tracking-wider text-slate-200 whitespace-nowrap">
             <span className="text-cyan-300" data-testid="hud-zone">{hud.zoneName}</span>
-            <span className="hidden sm:inline mx-1.5 text-slate-400">·</span>
-            <span className="hidden sm:inline text-amber-300" data-testid="hud-sky-theme">{hud.skyThemeName}</span>
-            <span className="hidden sm:inline mx-1.5 text-slate-400">·</span>
-            <span className="hidden sm:inline text-white" data-testid="hud-weather">{hud.activeWeather}</span>
+            <span className="hidden sm:inline mx-1.5 text-slate-600">·</span>
+            <span className="hidden sm:inline text-slate-200" data-testid="hud-sky-theme">{hud.skyThemeName}</span>
+            <span className="hidden sm:inline mx-1.5 text-slate-600">·</span>
+            <span className="hidden sm:inline text-slate-300" data-testid="hud-weather">{hud.activeWeather}</span>
           </div>
 
           {hud.nitroActive && hud.nitroRemaining > 0 && (
             <div
               data-testid="hud-nitro-bar"
-              className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-[#240d04]/96 via-[#0c1428]/96 to-[#07182d]/96 border-2 border-orange-400/90 shadow-[0_6px_18px_rgba(0,0,0,0.78),0_0_18px_rgba(255,107,26,0.45)]"
+              className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#050a14]/88 backdrop-blur-md border border-white/14 border-l-[3px] border-l-orange-400 shadow-[0_10px_22px_rgba(0,0,0,0.75)]"
             >
-              <Flame className="w-4 h-4 text-orange-400 shrink-0" />
+              <div className="w-6 h-6 rounded-lg bg-orange-500/16 border border-orange-400/40 flex items-center justify-center shrink-0">
+                <Flame className="w-3.5 h-3.5 text-orange-400" />
+              </div>
               <div className="flex-1 min-w-[116px]">
-                <div className="flex justify-between gap-2 text-[10px] font-black uppercase text-white tabular-nums">
-                  <span className="text-orange-300">NITRO · INVULN</span>
-                  <span className="text-cyan-300">{hud.nitroRemaining.toFixed(1)}s</span>
+                <div className="flex justify-between gap-2 text-[9.5px] font-black uppercase tracking-wider text-white tabular-nums">
+                  <span className="text-orange-300">NITRO</span>
+                  <span className="text-slate-200">{hud.nitroRemaining.toFixed(1)}s</span>
                 </div>
-                <div className="h-1.5 w-full bg-slate-900 rounded-sm overflow-hidden mt-0.5">
+                <div className="h-1 w-full bg-white/10 rounded-full overflow-hidden mt-1">
                   <div
-                    className="h-full bg-gradient-to-r from-orange-500 via-amber-300 to-cyan-300"
+                    className="h-full bg-gradient-to-r from-orange-400 to-amber-300 rounded-full"
                     style={{
                       width: `${Math.min(100, (hud.nitroRemaining / Math.max(0.1, hud.nitroMax)) * 100)}%`,
                     }}
@@ -1133,16 +1134,18 @@ export const GameHUD = React.memo(function GameHUD({
           )}
 
           {hud.magnetRemaining > 0 && (
-            <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#071126]/96 border border-cyan-400/75 shadow-[0_6px_16px_rgba(0,0,0,0.72)]">
-              <MagnetSvgIcon className="w-4 h-4 shrink-0" />
-              <div className="flex-1">
-                <div className="flex justify-between text-[10px] font-bold uppercase text-white tabular-nums">
-                  <span>Magnet</span>
-                  <span className="text-cyan-300">{hud.magnetRemaining.toFixed(1)}s</span>
+            <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#050a14]/88 backdrop-blur-md border border-white/14 border-l-[3px] border-l-cyan-400 shadow-[0_10px_22px_rgba(0,0,0,0.72)]">
+              <div className="w-6 h-6 rounded-lg bg-cyan-500/14 border border-cyan-400/35 flex items-center justify-center shrink-0">
+                <MagnetSvgIcon className="w-3.5 h-3.5" />
+              </div>
+              <div className="flex-1 min-w-[116px]">
+                <div className="flex justify-between gap-2 text-[9.5px] font-black uppercase tracking-wider text-white tabular-nums">
+                  <span className="text-cyan-300">Magnet</span>
+                  <span className="text-slate-200">{hud.magnetRemaining.toFixed(1)}s</span>
                 </div>
-                <div className="h-1.5 w-full bg-slate-800 rounded-sm overflow-hidden mt-0.5">
+                <div className="h-1 w-full bg-white/10 rounded-full overflow-hidden mt-1">
                   <div
-                    className="h-full bg-cyan-400"
+                    className="h-full bg-cyan-400 rounded-full"
                     style={{ width: `${Math.min(100, (hud.magnetRemaining / hud.magnetMax) * 100)}%` }}
                   />
                 </div>
@@ -1153,19 +1156,21 @@ export const GameHUD = React.memo(function GameHUD({
           {hud.multiplierRemaining > 0 && (
             <div
               key={`mult_bar_${comboPulseSeq}`}
-              className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#071126]/96 border border-amber-400/75 shadow-[0_6px_16px_rgba(0,0,0,0.72)] ${
+              className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#050a14]/88 backdrop-blur-md border border-white/14 border-l-[3px] border-l-amber-400 shadow-[0_10px_22px_rgba(0,0,0,0.72)] ${
                 comboPulseSeq > 0 ? 'hud-combo-badge-pulse' : ''
               }`}
             >
-              <MultiplierSvgIcon className="w-4 h-4 shrink-0" />
-              <div className="flex-1">
-                <div className="flex justify-between text-[10px] font-bold uppercase text-white tabular-nums">
-                  <span>2x Score & Coins</span>
-                  <span className="text-amber-300">{hud.multiplierRemaining.toFixed(1)}s</span>
+              <div className="w-6 h-6 rounded-lg bg-amber-500/14 border border-amber-400/35 flex items-center justify-center shrink-0">
+                <MultiplierSvgIcon className="w-3.5 h-3.5" />
+              </div>
+              <div className="flex-1 min-w-[116px]">
+                <div className="flex justify-between gap-2 text-[9.5px] font-black uppercase tracking-wider text-white tabular-nums">
+                  <span className="text-amber-300">2x Bonus</span>
+                  <span className="text-slate-200">{hud.multiplierRemaining.toFixed(1)}s</span>
                 </div>
-                <div className="h-1.5 w-full bg-slate-800 rounded-sm overflow-hidden mt-0.5">
+                <div className="h-1 w-full bg-white/10 rounded-full overflow-hidden mt-1">
                   <div
-                    className="h-full bg-amber-400"
+                    className="h-full bg-amber-400 rounded-full"
                     style={{ width: `${Math.min(100, (hud.multiplierRemaining / hud.multiplierMax) * 100)}%` }}
                   />
                 </div>
@@ -1174,19 +1179,21 @@ export const GameHUD = React.memo(function GameHUD({
           )}
         </div>
 
-        {/* Bottom-Right: Passive Hoverboard Shield Status */}
+        {/* Bottom-Right: Cohesive Obsidian Hoverboard Shield Status */}
         <div className="pointer-events-none">
           {hud.hoverboardActive ? (
-            <div className="flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-[#07142a]/96 border-2 border-cyan-400 shadow-[0_6px_20px_rgba(0,0,0,0.78)]">
-              <HoverboardSvgIcon className="w-5 h-5" accent={trail.cssColor} />
+            <div className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[#050a14]/88 backdrop-blur-md border border-white/14 border-r-[3px] border-r-cyan-400 shadow-[0_10px_24px_rgba(0,0,0,0.78)]">
+              <div className="w-7 h-7 rounded-lg bg-cyan-500/14 border border-cyan-400/40 flex items-center justify-center shrink-0">
+                <HoverboardSvgIcon className="w-4 h-4" accent={trail.cssColor} />
+              </div>
               <div className="w-24">
-                <div className="flex justify-between text-[10px] font-black uppercase text-white tabular-nums">
-                  <span className="text-cyan-300">Shield On</span>
-                  <span>{hud.hoverboardRemaining.toFixed(1)}s</span>
+                <div className="flex justify-between text-[9.5px] font-black uppercase tracking-wider text-white tabular-nums">
+                  <span className="text-cyan-300">Shield</span>
+                  <span className="text-slate-200">{hud.hoverboardRemaining.toFixed(1)}s</span>
                 </div>
-                <div className="h-1.5 w-full bg-slate-800 rounded-sm overflow-hidden mt-0.5">
+                <div className="h-1 w-full bg-white/10 rounded-full overflow-hidden mt-1">
                   <div
-                    className="h-full bg-cyan-400"
+                    className="h-full bg-cyan-400 rounded-full"
                     style={{
                       width: `${Math.min(100, (hud.hoverboardRemaining / hud.hoverboardMax) * 100)}%`,
                     }}
@@ -1197,19 +1204,27 @@ export const GameHUD = React.memo(function GameHUD({
           ) : (
             <div
               data-testid="hud-board-status"
-              className={`flex items-center gap-2 px-3 py-2 rounded-xl border-2 font-bold text-xs uppercase tracking-wider shadow-[0_6px_20px_rgba(0,0,0,0.75)] ${
+              className={`flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[#050a14]/86 backdrop-blur-md border font-bold text-xs uppercase tracking-wider shadow-[0_10px_22px_rgba(0,0,0,0.72)] ${
                 hud.hoverboardCharges > 0
-                  ? 'bg-[#061126]/92 border-cyan-300/85 ring-1 ring-cyan-400/25 text-white'
-                  : 'bg-[#070d1c]/90 border-slate-600/80 text-slate-400'
+                  ? 'border-white/16 border-r-[3px] border-r-cyan-400/90 text-white'
+                  : 'border-white/10 text-slate-400'
               }`}
             >
-              <HoverboardSvgIcon
-                className="w-5 h-5"
-                accent={hud.hoverboardCharges > 0 ? '#38bdf8' : '#64748b'}
-              />
+              <div
+                className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${
+                  hud.hoverboardCharges > 0
+                    ? 'bg-cyan-500/14 border-cyan-400/35'
+                    : 'bg-slate-900 border-white/10'
+                }`}
+              >
+                <HoverboardSvgIcon
+                  className="w-4 h-4"
+                  accent={hud.hoverboardCharges > 0 ? '#38bdf8' : '#64748b'}
+                />
+              </div>
               <div className="text-left leading-tight">
-                <div>Board [{hud.hoverboardCharges}]</div>
-                <div className="text-[10px] text-cyan-300/90 font-semibold">
+                <div className="text-[11px] font-black tracking-wider">Board [{hud.hoverboardCharges}]</div>
+                <div className="text-[9px] text-slate-400 font-semibold tracking-wider">
                   Space / 2x Tap
                 </div>
               </div>
@@ -1222,7 +1237,7 @@ export const GameHUD = React.memo(function GameHUD({
       {!localEliminatedWhileTeamAlive && hud.distance < 180 && (
         <div
           data-testid="hud-mini-tutorial"
-          className={`pointer-events-none fixed left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#061126]/82 border border-cyan-400/45 text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-slate-100 whitespace-nowrap shadow-[0_8px_24px_rgba(0,0,0,0.65)] transition-all duration-300 ${
+          className={`pointer-events-none fixed left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 sm:gap-2 px-3 py-1.5 rounded-xl bg-[#050a14]/82 backdrop-blur-md border border-white/14 text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-slate-100 whitespace-nowrap shadow-[0_8px_24px_rgba(0,0,0,0.68)] transition-all duration-300 ${
             hud.hoverboardActive ? 'bottom-16 sm:bottom-5' : hud.hoverboardRemaining > 0 ? 'bottom-28 sm:bottom-[124px]' : 'bottom-16 sm:bottom-5'
           }`}
           style={{ opacity: hud.distance > 140 ? Math.max(0, (180 - hud.distance) / 40) : 0.94 }}
