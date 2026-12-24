@@ -28,8 +28,10 @@ import {
   computeTargetSpeedForDistance,
   createObstacle,
   createRunnerWorld,
+  computeCrossingGateOpenTarget,
   CROSS_TRAIN_CLEAR_AFTER_M,
   CROSS_TRAIN_CLEAR_BEFORE_M,
+  CROSS_TRAIN_GATE_OPEN_DIST_M,
   isOutsideCrossTrainClearZone,
   detectTrackSurfaceBrush,
   extractHUDState,
@@ -786,6 +788,13 @@ test('crossing train gap keeps generous obstacle-free buffer before and after, h
   world.droneLasers = [];
   stepRunnerSimulation(world, 1 / 60);
   assert.equal(world.droneLasers.length, 0, 'drone laser must not fire into an approaching crossing train gap');
+
+  // Automated boom-gate barriers stay closed far ahead and lift open automatically near the crossing
+  assert.equal(computeCrossingGateOpenTarget(CROSS_TRAIN_GATE_OPEN_DIST_M + 15), 0);
+  assert.equal(computeCrossingGateOpenTarget(CROSS_TRAIN_GATE_OPEN_DIST_M - 5), 1);
+  assert.equal(computeCrossingGateOpenTarget(0), 1);
+  assert.equal(computeCrossingGateOpenTarget(-10), 1);
+  assert.equal(computeCrossingGateOpenTarget(-30), 0);
 });
 
 test('camera-based motion blur scales with speed and camera velocity while protecting sharp central focal zone', () => {

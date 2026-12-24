@@ -533,6 +533,20 @@ export function isOutsideCrossTrainClearZone(
   return crossZ - obsZ >= halfSum + afterMargin;
 }
 
+export const CROSS_TRAIN_GATE_OPEN_DIST_M = 40.0;
+
+/**
+ * Computes the target open factor (0 = closed horizontal barrier, 1 = lifted vertical open)
+ * for the automated railroad crossing boom-gate barriers on both sides of a crossing train.
+ */
+export function computeCrossingGateOpenTarget(distAhead: number): number {
+  if (!Number.isFinite(distAhead)) return 0;
+  if (distAhead <= CROSS_TRAIN_GATE_OPEN_DIST_M && distAhead >= -22) {
+    return 1;
+  }
+  return 0;
+}
+
 /**
  * Ensures a newly spawned obstacle in `lane` at `z` will NEVER collide with or pass through
  * any static barrier/banner or slower vehicle ahead/behind it in the same lane before reaching the player.

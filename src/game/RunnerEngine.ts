@@ -73,6 +73,7 @@ import {
 import {
   computeAfterburnerIntensity,
   computeCameraMotionBlurParams,
+  computeCrossingGateOpenTarget,
   computeDesktopBaseFov,
   computeFirstPersonArmsFraming,
   computePointerParallax,
@@ -3453,6 +3454,32 @@ export class RunnerEngine {
         if (beaconMatL) beaconMatL.color.setHex(blink ? 0xff2b45 : 0x450a0a);
         if (beaconMatR) beaconMatR.color.setHex(blink ? 0x451a03 : 0xfbbf24);
 
+        // Automated motorized boom-gate barriers on BOTH sides (+Z approach & -Z exit)
+        // Stay closed horizontally across the crossing while the train arrives, then lift smoothly UP (~80°) as the runner approaches!
+        const crossDistAheadForGate = player.z - obs.z;
+        const gateOpenTarget = computeCrossingGateOpenTarget(crossDistAheadForGate);
+        const curGateOpen = (mesh.userData.gateOpenProgress as number | undefined) ?? 0;
+        const nextGateOpen = curGateOpen + (gateOpenTarget - curGateOpen) * Math.min(1, dt * 5.8);
+        mesh.userData.gateOpenProgress = nextGateOpen;
+        const crossingGateArms = mesh.userData.crossingGateArms as
+          | Array<{ pivot: THREE.Group; side: -1 | 1; zSide: -1 | 1 }>
+          | undefined;
+        if (crossingGateArms && crossingGateArms.length > 0) {
+          const openAngleRad = nextGateOpen * 1.40;
+          for (let i = 0; i < crossingGateArms.length; i++) {
+            const g = crossingGateArms[i];
+            g.pivot.rotation.z = -g.side * openAngleRad;
+          }
+        }
+        const gateLampMat = mesh.userData.gateLampMat as THREE.MeshBasicMaterial | undefined;
+        if (gateLampMat) {
+          if (nextGateOpen > 0.72) {
+            gateLampMat.color.setHex(0x22c55e); // Clear/open green LED
+          } else {
+            gateLampMat.color.setHex(blink ? 0xff2238 : 0x5c0a14); // Alternating warning red LED
+          }
+        }
+
         // Authentic railroad crossing warning horns (arrival + close warning), pneumatic air-brake hiss, steel rail rumble & rhythmic crossing bell
         if (this.gameState === 'playing' && player.alive) {
           const crossDistAhead = player.z - obs.z;
@@ -3737,6 +3764,9 @@ export class RunnerEngine {
       if (!this.activeObstacleIds.has(id)) {
         mesh.visible = false;
         const obsType = this.obstacleMeshTypes.get(id);
+        if (obsType === 'cross_train') {
+          mesh.userData.gateOpenProgress = 0;
+        }
         if (obsType) this.freeObstaclePool[obsType].push(mesh);
         this.obstacleMeshes.delete(id);
         this.obstacleMeshTypes.delete(id);

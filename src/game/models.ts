@@ -457,19 +457,19 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
       envMapIntensity: 1.55,
     }),
     busShellMat: new THREE.MeshPhysicalMaterial({
-      color: 0xeef4fa,
-      roughness: 0.18,
-      metalness: 0.56,
+      color: 0xdbe4ee,
+      roughness: 0.16,
+      metalness: 0.70,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.03,
+      clearcoatRoughness: 0.024,
       reflectivity: 1.0,
-      envMapIntensity: 1.95,
+      envMapIntensity: 2.25,
     }),
     busRoofMat: new THREE.MeshStandardMaterial({
-      color: 0xbac4d0,
-      roughness: 0.44,
-      metalness: 0.34,
-      envMapIntensity: 1.12,
+      color: 0x8e99a6,
+      roughness: 0.48,
+      metalness: 0.46,
+      envMapIntensity: 1.28,
     }),
     roadMat: new THREE.MeshStandardMaterial({
       color: 0xb2bcc8,
@@ -567,48 +567,48 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
       metalness: 0.56,
     }),
     hazardMat: new THREE.MeshStandardMaterial({
-      color: 0xe6ecf2,
+      color: 0xd8dee6,
       map: textures.hazardStripe,
-      emissive: 0xf59e0b,
+      emissive: 0xd97706,
       emissiveMap: textures.hazardStripe,
-      emissiveIntensity: 0.14,
-      roughness: 0.34,
-      metalness: 0.28,
-      envMapIntensity: 1.05,
+      emissiveIntensity: 0.04,
+      roughness: 0.38,
+      metalness: 0.32,
+      envMapIntensity: 1.15,
     }),
     steelMat: new THREE.MeshStandardMaterial({
-      color: 0x8d99a8,
-      roughness: 0.32,
-      metalness: 0.86,
-      envMapIntensity: 1.25,
+      color: 0x8592a1,
+      roughness: 0.30,
+      metalness: 0.88,
+      envMapIntensity: 1.38,
     }),
     neonCyanMat: new THREE.MeshStandardMaterial({
-      color: 0x38bdf8,
-      emissive: 0x0ea5e9,
-      emissiveIntensity: 0.65,
-      roughness: 0.24,
-      metalness: 0.2,
+      color: 0x1e8bb8,
+      emissive: 0x0284c7,
+      emissiveIntensity: 0.42,
+      roughness: 0.18,
+      metalness: 0.44,
     }),
     neonAmberMat: new THREE.MeshStandardMaterial({
-      color: 0xe89b2d,
-      emissive: 0xd97706,
-      emissiveIntensity: 0.72,
-      roughness: 0.24,
-      metalness: 0.2,
+      color: 0xd98720,
+      emissive: 0xb45309,
+      emissiveIntensity: 0.48,
+      roughness: 0.18,
+      metalness: 0.42,
     }),
     neonMagentaMat: new THREE.MeshStandardMaterial({
-      color: 0xd94b64,
-      emissive: 0xbe123c,
-      emissiveIntensity: 0.62,
-      roughness: 0.26,
-      metalness: 0.2,
+      color: 0xb93852,
+      emissive: 0x9f1239,
+      emissiveIntensity: 0.40,
+      roughness: 0.20,
+      metalness: 0.40,
     }),
     neonEmeraldMat: new THREE.MeshStandardMaterial({
-      color: 0x10b981,
-      emissive: 0x059669,
-      emissiveIntensity: 0.62,
-      roughness: 0.24,
-      metalness: 0.2,
+      color: 0x0e9f6e,
+      emissive: 0x047857,
+      emissiveIntensity: 0.40,
+      roughness: 0.18,
+      metalness: 0.42,
     }),
     neonSignMats: textures.neonSigns.map(
       (tex) =>
@@ -649,20 +649,20 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
       toneMapped: false,
     }),
     coinRimMat: new THREE.MeshStandardMaterial({
-      color: 0xf8d45c,
-      emissive: 0x995e00,
-      emissiveIntensity: 0.18,
-      roughness: 0.12,
-      metalness: 0.98,
-      envMapIntensity: 2.25,
+      color: 0xeec653,
+      emissive: 0x7c4a00,
+      emissiveIntensity: 0.08,
+      roughness: 0.14,
+      metalness: 0.99,
+      envMapIntensity: 2.5,
     }),
     coinCoreMat: new THREE.MeshStandardMaterial({
-      color: 0xe2ae1d,
-      emissive: 0x704100,
-      emissiveIntensity: 0.12,
-      roughness: 0.2,
-      metalness: 0.96,
-      envMapIntensity: 2.05,
+      color: 0xcf9b1c,
+      emissive: 0x5c3400,
+      emissiveIntensity: 0.06,
+      roughness: 0.22,
+      metalness: 0.97,
+      envMapIntensity: 2.25,
     }),
     glassTowerMat: new THREE.MeshStandardMaterial({
       color: 0x8db6db,
@@ -727,11 +727,11 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
       envMapIntensity: 1.5,
     }),
     monorailMaglevMat: new THREE.MeshStandardMaterial({
-      color: 0x38bdf8,
-      emissive: 0x0ea5e9,
-      emissiveIntensity: 0.68,
-      roughness: 0.22,
-      metalness: 0.35,
+      color: 0x1e8bb8,
+      emissive: 0x0369a1,
+      emissiveIntensity: 0.42,
+      roughness: 0.20,
+      metalness: 0.52,
     }),
     terracottaMat: new THREE.MeshStandardMaterial({
       color: 0xb55e3d,
@@ -954,17 +954,17 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
       metalness: 0.42,
     }),
     safetyOrangeMat: new THREE.MeshStandardMaterial({
-      color: 0xe65314,
-      roughness: 0.56,
-      metalness: 0.06,
-      envMapIntensity: 0.9,
+      color: 0xc84b18,
+      roughness: 0.68,
+      metalness: 0.04,
+      envMapIntensity: 0.72,
     }),
     copperCoilMat: new THREE.MeshStandardMaterial({
-      color: 0xb46924,
-      emissive: 0x5c2b0a,
-      emissiveIntensity: 0.28,
-      roughness: 0.28,
-      metalness: 0.88,
+      color: 0xa45e20,
+      emissive: 0x452006,
+      emissiveIntensity: 0.16,
+      roughness: 0.26,
+      metalness: 0.92,
     }),
     dustbinGreenMat: new THREE.MeshStandardMaterial({
       color: 0x1e4d3b,
@@ -5094,9 +5094,9 @@ export function buildMetroTrainGroup(assets: SharedAssets, variant = 0): THREE.G
     envMapIntensity: 1.9,
   });
   const cabinGlowMat = new THREE.MeshBasicMaterial({
-    color: 0xbae6fd,
+    color: 0xfef3c7,
     transparent: true,
-    opacity: 0.48,
+    opacity: 0.34,
   });
   for (const side of [-1, 1] as const) {
     const rubRail = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.07, 11.35), assets.darkTrimMat);
@@ -5167,11 +5167,14 @@ export function buildMetroTrainGroup(assets: SharedAssets, variant = 0): THREE.G
   // Dorsal aerodynamic roof spine & recessed LED cyan transit beacon bar
   const roofSpine = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.09, 9.6), assets.alloyRimMat);
   roofSpine.position.set(0, 3.16, -0.18);
+  const roofBeaconBase = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.06, 0.24), assets.darkTrimMat);
+  roofBeaconBase.position.set(0, 3.14, 4.9);
   const roofBeaconBar = new THREE.Mesh(
-    new THREE.BoxGeometry(0.56, 0.055, 0.18),
-    new THREE.MeshBasicMaterial({ color: 0x38bdf8 }),
+    new THREE.BoxGeometry(0.50, 0.045, 0.14),
+    assets.neonAmberMat,
   );
-  roofBeaconBar.position.set(0, 3.15, 4.9);
+  roofBeaconBar.position.set(0, 3.17, 4.9);
+  group.add(roofBeaconBase);
   // Roof-mounted Twin Chrome Locomotive Air-Horn Trumpets (matches Nathan K3LA train horn SFX!)
   const trainHornGeo = new THREE.CylinderGeometry(0.068, 0.030, 0.42, 12);
   trainHornGeo.rotateX(Math.PI / 2);
@@ -5288,7 +5291,25 @@ export function buildMetroTrainGroup(assets: SharedAssets, variant = 0): THREE.G
   frontPlate.position.set(0, 0.54, 6.39);
   const noseBadge = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.075, 0.05), assets.alloyRimMat);
   noseBadge.position.set(0, 1.20, 6.26);
-  group.add(bumper, lowerLip, lowerAirDam, frontGrille, frontPlate, noseBadge);
+  // Heavy angled steel rail-guard deflector & twin hanging pneumatic coupler brake hoses
+  const deflector = new THREE.Mesh(new THREE.BoxGeometry(2.14, 0.18, 0.18), assets.bogieMat);
+  deflector.position.set(0, 0.28, 6.26);
+  deflector.rotation.x = 0.32;
+  const hoseGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.34, 8);
+  for (const hx of [-0.42, 0.42]) {
+    const hose = new THREE.Mesh(hoseGeo, assets.tireRubberMat);
+    hose.position.set(hx, 0.36, 6.38);
+    hose.rotation.z = hx > 0 ? -0.18 : 0.18;
+    group.add(hose);
+  }
+  // Vertical brushed-steel cab boarding grab handles flanking front body corners
+  const cabGrabGeo = new THREE.BoxGeometry(0.032, 0.72, 0.045);
+  for (const side of [-1, 1] as const) {
+    const cg = new THREE.Mesh(cabGrabGeo, assets.alloyRimMat);
+    cg.position.set(side * 1.195, 1.48, 5.54);
+    group.add(cg);
+  }
+  group.add(bumper, lowerLip, lowerAirDam, frontGrille, frontPlate, noseBadge, deflector);
 
   for (const gy of [0.96, 1.04, 1.12]) {
     const slat = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.022, 0.14), assets.alloyRimMat);
@@ -5493,6 +5514,7 @@ interface HDTrainTexturePack {
   hazardTex: THREE.CanvasTexture;
   jumpPadTex: THREE.CanvasTexture;
   crossbuckTex: THREE.CanvasTexture;
+  gateArmTex: THREE.CanvasTexture;
 }
 let _hdTrainTexCache: HDTrainTexturePack | null = null;
 
@@ -5779,7 +5801,7 @@ function getHDTrainTexturePack(maxAnisotropy = 8, isLowMemory = false): HDTrainT
   hazardTex.wrapS = THREE.RepeatWrapping;
   hazardTex.repeat.set(2, 1);
 
-  // 3. Glowing Cyan JUMP >> Approach Chevron Floor Texture
+  // 3. Sleek Road-Stenciled Tactical Jump Chevron Guide (crisp realistic asphalt marking, zero toy glow)
   const jumpCanvas = document.createElement('canvas');
   jumpCanvas.width = 512;
   jumpCanvas.height = 512;
@@ -5787,29 +5809,36 @@ function getHDTrainTexturePack(maxAnisotropy = 8, isLowMemory = false): HDTrainT
   if (jctx) {
     jctx.clearRect(0, 0, 512, 512);
     const bg = jctx.createLinearGradient(0, 512, 0, 0);
-    bg.addColorStop(0, 'rgba(6, 182, 212, 0.0)');
-    bg.addColorStop(0.65, 'rgba(34, 211, 238, 0.28)');
-    bg.addColorStop(1, 'rgba(56, 189, 248, 0.55)');
+    bg.addColorStop(0, 'rgba(14, 165, 233, 0.0)');
+    bg.addColorStop(0.55, 'rgba(14, 165, 233, 0.14)');
+    bg.addColorStop(1, 'rgba(226, 232, 240, 0.34)');
     jctx.fillStyle = bg;
-    jctx.fillRect(0, 0, 512, 512);
+    jctx.fillRect(28, 0, 456, 512);
 
-    // Double upward chevrons pointing straight through the crossing gap
-    jctx.strokeStyle = '#67e8f9';
-    jctx.lineWidth = 28;
-    jctx.lineCap = 'round';
-    jctx.lineJoin = 'round';
-    for (const cy of [150, 290, 420]) {
+    // Side painted lane border dashes
+    jctx.fillStyle = 'rgba(248, 250, 252, 0.55)';
+    for (let y = 24; y < 500; y += 64) {
+      jctx.fillRect(34, y, 10, 38);
+      jctx.fillRect(468, y, 10, 38);
+    }
+
+    // Crisp stenciled white-cyan directional chevrons pointing straight through the crossing gap
+    jctx.strokeStyle = 'rgba(224, 242, 254, 0.90)';
+    jctx.lineWidth = 22;
+    jctx.lineCap = 'butt';
+    jctx.lineJoin = 'miter';
+    for (const cy of [154, 290, 420]) {
       jctx.beginPath();
-      jctx.moveTo(96, cy + 56);
-      jctx.lineTo(256, cy - 36);
-      jctx.lineTo(416, cy + 56);
+      jctx.moveTo(114, cy + 48);
+      jctx.lineTo(256, cy - 30);
+      jctx.lineTo(398, cy + 48);
       jctx.stroke();
     }
 
-    jctx.fillStyle = '#ffffff';
-    jctx.font = '900 76px system-ui, -apple-system, sans-serif';
+    jctx.fillStyle = 'rgba(248, 250, 252, 0.94)';
+    jctx.font = '900 66px system-ui, -apple-system, sans-serif';
     jctx.textAlign = 'center';
-    jctx.fillText('JUMP', 256, 86);
+    jctx.fillText('JUMP', 256, 82);
   }
   const jumpPadTex = new THREE.CanvasTexture(jumpCanvas);
   jumpPadTex.colorSpace = THREE.SRGBColorSpace;
@@ -5826,7 +5855,7 @@ function getHDTrainTexturePack(maxAnisotropy = 8, isLowMemory = false): HDTrainT
   if (cctx) {
     cctx.fillStyle = '#f8fafc';
     cctx.fillRect(0, 0, 256, 64);
-    cctx.strokeStyle = '#dc2626';
+    cctx.strokeStyle = '#b91c1c';
     cctx.lineWidth = 8;
     cctx.strokeRect(4, 4, 248, 56);
     cctx.fillStyle = '#0f172a';
@@ -5841,7 +5870,38 @@ function getHDTrainTexturePack(maxAnisotropy = 8, isLowMemory = false): HDTrainT
   crossbuckTex.magFilter = THREE.LinearFilter;
   crossbuckTex.anisotropy = mapAniso;
 
-  _hdTrainTexCache = { sideAlbedo, sideBump, sideRoughness, hazardTex, jumpPadTex, crossbuckTex };
+  // 5. Realistic Reflective Red-and-White Diagonal Railroad Crossing Boom-Gate Arm Texture
+  const gateCanvas = document.createElement('canvas');
+  gateCanvas.width = 512;
+  gateCanvas.height = 64;
+  const gctx = gateCanvas.getContext('2d');
+  if (gctx) {
+    gctx.fillStyle = '#f1f5f9';
+    gctx.fillRect(0, 0, 512, 64);
+    gctx.fillStyle = '#c81e1e';
+    for (let x = -64; x < 576; x += 96) {
+      gctx.beginPath();
+      gctx.moveTo(x, 0);
+      gctx.lineTo(x + 48, 0);
+      gctx.lineTo(x + 18, 64);
+      gctx.lineTo(x - 30, 64);
+      gctx.closePath();
+      gctx.fill();
+    }
+    // Thin brushed-aluminum upper/lower edge trim + subtle rubber wear strip
+    gctx.fillStyle = '#475569';
+    gctx.fillRect(0, 0, 512, 6);
+    gctx.fillStyle = '#0f172a';
+    gctx.fillRect(0, 56, 512, 8);
+  }
+  const gateArmTex = new THREE.CanvasTexture(gateCanvas);
+  gateArmTex.colorSpace = THREE.SRGBColorSpace;
+  gateArmTex.generateMipmaps = true;
+  gateArmTex.minFilter = THREE.LinearMipmapLinearFilter;
+  gateArmTex.magFilter = THREE.LinearFilter;
+  gateArmTex.anisotropy = mapAniso;
+
+  _hdTrainTexCache = { sideAlbedo, sideBump, sideRoughness, hazardTex, jumpPadTex, crossbuckTex, gateArmTex };
   return _hdTrainTexCache;
 }
 
@@ -5864,14 +5924,14 @@ export function buildCrossingTrainGroup(
     color: 0xffffff,
     map: texPack.sideAlbedo,
     bumpMap: texPack.sideBump,
-    bumpScale: 0.024,
+    bumpScale: 0.032,
     roughnessMap: texPack.sideRoughness,
-    roughness: 0.44,
-    metalness: 0.68,
+    roughness: 0.34,
+    metalness: 0.78,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.025,
+    clearcoatRoughness: 0.02,
     reflectivity: 1.0,
-    envMapIntensity: 2.05,
+    envMapIntensity: 2.35,
   });
   const hazardMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
@@ -6229,15 +6289,14 @@ export function buildCrossingTrainGroup(
   const deckRibB = new THREE.Mesh(deckRibGeo, railSteelMat);
   deckRibB.position.set(0, 0.46, -0.34);
 
-  // Crisp 512x512 cyan "JUMP >>" chevron floor approach mat (clean alpha, zero milky fog halo)
+  // Crisp road-stenciled "JUMP" chevron approach guide (clean subtle asphalt marking)
   const approachPadMat = new THREE.MeshBasicMaterial({
     map: texPack.jumpPadTex,
     transparent: true,
-    opacity: 0.78,
+    opacity: 0.72,
     depthWrite: false,
-    blending: THREE.AdditiveBlending,
   });
-  const approachPad = new THREE.Mesh(new THREE.PlaneGeometry(3.15, 3.6), approachPadMat);
+  const approachPad = new THREE.Mesh(new THREE.PlaneGeometry(3.10, 3.6), approachPadMat);
   approachPad.rotation.x = -Math.PI / 2;
   approachPad.position.set(0, 0.048, 2.65);
 
@@ -6289,6 +6348,71 @@ export function buildCrossingTrainGroup(
     group.add(basePlinth, pole, cb1, cb2, bar, lampL, hoodL, lampR, hoodR);
   }
 
+  // 4. HD Motorized Automated Railroad Crossing Boom-Gate Barriers on BOTH sides (+Z approach & -Z exit)
+  // Arms sit lowered horizontally across the crossing while the train arrives, and automatically lift UP (~80°) as the runner approaches!
+  const gateArmMat = new THREE.MeshStandardMaterial({
+    map: texPack.gateArmTex,
+    roughness: 0.34,
+    metalness: 0.38,
+    envMapIntensity: 1.35,
+  });
+  const gateLampMat = new THREE.MeshBasicMaterial({ color: 0xff2238 });
+  const gateLampGeo = new THREE.SphereGeometry(0.068, 10, 8);
+  const gateCabinetGeo = new THREE.BoxGeometry(0.46, 0.92, 0.38);
+  const gatePlinthGeo = new THREE.BoxGeometry(0.68, 0.24, 0.62);
+  const gateCounterGeo = new THREE.BoxGeometry(0.86, 0.18, 0.16);
+  const gateWeightGeo = new THREE.CylinderGeometry(0.13, 0.13, 0.22, 12);
+  gateWeightGeo.rotateX(Math.PI / 2);
+  const gateArmGeo = new THREE.BoxGeometry(4.95, 0.14, 0.085);
+  const gateTipGeo = new THREE.BoxGeometry(0.24, 0.16, 0.095);
+  const gateYokeGeo = new THREE.CylinderGeometry(0.15, 0.15, 0.22, 14);
+  gateYokeGeo.rotateX(Math.PI / 2);
+
+  const crossingGateArms: Array<{ pivot: THREE.Group; side: -1 | 1; zSide: -1 | 1 }> = [];
+  for (const zSide of [-1, 1] as const) {
+    const gateZ = zSide * 2.48;
+    for (const side of [-1, 1] as const) {
+      const gx = side * 5.55;
+      const plinth = new THREE.Mesh(gatePlinthGeo, assets.concreteMat);
+      plinth.position.set(gx, 0.12, gateZ);
+      const hazardCollar = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.09, 0.48), hazardMat);
+      hazardCollar.position.set(gx, 0.27, gateZ);
+      const cabinet = new THREE.Mesh(gateCabinetGeo, assets.steelMat);
+      cabinet.position.set(gx, 0.76, gateZ);
+      cabinet.castShadow = true;
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.08, 0.42), bogieMat);
+      cap.position.set(gx, 1.24, gateZ);
+      const hub = new THREE.Mesh(gateYokeGeo, bogieMat);
+      hub.position.set(gx, 1.22, gateZ + zSide * 0.20);
+      group.add(plinth, hazardCollar, cabinet, cap, hub);
+
+      // Hinged motorized boom-arm pivot (rotates around Z to lift UP automatically!)
+      const pivot = new THREE.Group();
+      pivot.position.set(gx, 1.22, gateZ + zSide * 0.24);
+      const inward = -side; // Left (-1) reaches +X, Right (+1) reaches -X
+
+      const arm = new THREE.Mesh(gateArmGeo, gateArmMat);
+      arm.position.set(inward * 2.475, 0, 0);
+      arm.castShadow = true;
+      const tipCap = new THREE.Mesh(gateTipGeo, bogieMat);
+      tipCap.position.set(inward * 4.92, 0, 0);
+      const counterArm = new THREE.Mesh(gateCounterGeo, bogieMat);
+      counterArm.position.set(-inward * 0.43, 0, 0);
+      const counterWeight = new THREE.Mesh(gateWeightGeo, hazardMat);
+      counterWeight.position.set(-inward * 0.78, 0, 0);
+      pivot.add(arm, tipCap, counterArm, counterWeight);
+
+      // 3 crisp glowing red LED marker lamps along the reflective barrier arm
+      for (const frac of [1.45, 3.05, 4.55]) {
+        const marker = new THREE.Mesh(gateLampGeo, gateLampMat);
+        marker.position.set(inward * frac, 0.10, 0);
+        pivot.add(marker);
+      }
+      group.add(pivot);
+      crossingGateArms.push({ pivot, side, zSide });
+    }
+  }
+
   const crossWheels: THREE.Object3D[] = [];
   leftCar.traverse((obj) => {
     if (obj.userData.isCrossWheel) crossWheels.push(obj);
@@ -6304,6 +6428,8 @@ export function buildCrossingTrainGroup(
   group.userData.beaconMatL = beaconMatL;
   group.userData.beaconMatR = beaconMatR;
   group.userData.crossWheels = crossWheels;
+  group.userData.crossingGateArms = crossingGateArms;
+  group.userData.gateLampMat = gateLampMat;
 
   return group;
 }
@@ -6491,9 +6617,9 @@ export function buildHighBarrierGroup(assets: SharedAssets, variant = 0): THREE.
     sideCap.position.set(bx, 2.04, 0.02);
     group.add(sideCap);
   }
-  const ledEdgeTop = new THREE.Mesh(new THREE.BoxGeometry(2.50, 0.032, 0.04), assets.neonCyanMat);
+  const ledEdgeTop = new THREE.Mesh(new THREE.BoxGeometry(2.50, 0.028, 0.036), assets.alloyRimMat);
   ledEdgeTop.position.set(0, 2.71, 0.19);
-  const ledEdgeBot = new THREE.Mesh(new THREE.BoxGeometry(2.50, 0.032, 0.04), assets.neonCyanMat);
+  const ledEdgeBot = new THREE.Mesh(new THREE.BoxGeometry(2.50, 0.028, 0.036), assets.alloyRimMat);
   ledEdgeBot.position.set(0, 1.37, 0.19);
   group.add(panel, outerBezelTop, outerBezelBot, ledEdgeTop, ledEdgeBot);
 
@@ -6699,8 +6825,8 @@ export function buildPowerUpGroup(type: PowerUpType, assets: SharedAssets): THRE
     plasmaCore.scale.set(0.85, 1.55, 0.85);
     plasmaCore.position.set(0, 0.02, 0);
 
-    // Secondary tilted supersonic shock-ring
-    const shockRing = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.022, 8, 22), assets.neonAmberMat);
+    // Secondary tilted supersonic shock-ring (anodized steel alloy, non-cartoonish)
+    const shockRing = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.020, 8, 22), assets.alloyRimMat);
     shockRing.rotation.set(Math.PI * 0.42, 0.35, 0);
 
     nitroRig.add(clampTop, clampBot, plasmaCore, shockRing);
@@ -6711,7 +6837,7 @@ export function buildPowerUpGroup(type: PowerUpType, assets: SharedAssets): THRE
     boardGroup.rotation.set(0.28, -0.35, 0.24);
     const deck = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.06, 0.72), assets.darkTrimMat);
     const trim = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.04, 0.66), accentMat);
-    const pad = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.075, 0.44), assets.neonCyanMat);
+    const pad = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.075, 0.44), assets.alloyRimMat);
     const thrusterGeo = new THREE.CylinderGeometry(0.048, 0.062, 0.16, 10);
     thrusterGeo.rotateX(Math.PI / 2);
     const tL = new THREE.Mesh(thrusterGeo, assets.steelMat);
@@ -7414,8 +7540,8 @@ function buildStreetTree(assets: SharedAssets, seed: number): THREE.Group {
   rootGrate.position.y = 0.33;
   tree.add(planterBox, planterTrim, soilBed, rootGrate);
 
-  // Colorful classic flower clusters nestled inside the planter around the trunk
-  const flowerGeo = new THREE.DodecahedronGeometry(0.13, 0);
+  // Natural low shrub & flower tufts nestled inside the planter around the trunk
+  const flowerGeo = new THREE.IcosahedronGeometry(0.095, 1);
   const flowerOffsets: Array<[number, number]> = [
     [-0.64, -0.64],
     [0.64, -0.62],
@@ -7428,8 +7554,8 @@ function buildStreetTree(assets: SharedAssets, seed: number): THREE.Group {
     const [fx, fz] = flowerOffsets[f];
     const bloomMat = assets.flowerBloomMats[(Math.abs(seed) + f) % assets.flowerBloomMats.length];
     const bloom = new THREE.Mesh(flowerGeo, bloomMat);
-    bloom.position.set(fx, 0.39, fz);
-    bloom.scale.set(1.15, 0.78, 1.15);
+    bloom.position.set(fx, 0.37, fz);
+    bloom.scale.set(1.22, 0.58, 1.18);
     tree.add(bloom);
   }
 
