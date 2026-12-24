@@ -911,52 +911,75 @@ function spawnTrackPattern(world: RunnerWorld, z: number): void {
 
   // Deterministic distance-based Crossing Train schedule:
   // Starts strictly at 300m intervals, tightening down to 100m intervals as distance & difficulty increase.
+  // Hold normal traffic spawning while waiting for the 30m approach buffer to clear so crossing trains
+  // are ALWAYS spawned reliably instead of deadlocking against the previous row.
   const spawnDist = Math.max(0, -z);
   if (spawnDist >= world.nextCrossTrainDistance) {
     const hasNearbyCrossTrain = world.obstacles.some(
       (o) => !o.destroyed && o.type === 'cross_train' && Math.abs(o.z - z) < 52,
     );
-    if (!hasNearbyCrossTrain && canSpawnInLaneWithoutClipping(world, 'cross_train', 0, z, speedScale)) {
-      const crossObs = createObstacle(
-        world.nextEntityId++,
-        'cross_train',
-        0,
-        z,
-        1 + roadIntensity * 0.6,
-      );
-      // Rotate across all 3 road lanes (-1 Left, 0 Center, +1 Right) so each crossing stops on a different lane!
-      const candidateLanes = LANES.filter((l) => l !== world.lastCrossTrainLane);
-      const lanePool = candidateLanes.length > 0 ? candidateLanes : LANES;
-      const targetLane = lanePool[Math.floor(nextRandom(world) * lanePool.length)] ?? 0;
-      world.lastCrossTrainLane = targetLane;
-
-      // Exact road lane center X (-3.2, 0, or +3.2) — ZERO offset!
-      const targetGapX = laneToX(targetLane);
-      const dir: -1 | 1 = nextRandom(world) < 0.5 ? -1 : 1;
-      const entryDist = 15.5;
-      const entrySpeed = 16.5 + roadIntensity * 3.0;
-      crossObs.lane = targetLane;
-      crossObs.crossDir = dir;
-      crossObs.targetGapX = targetGapX;
-      crossObs.gapCenterX = targetGapX - dir * entryDist;
-      crossObs.gapWidth = Math.max(3.16, 3.34 - roadIntensity * 0.14);
-      crossObs.crossMaxSpeed = entrySpeed;
-      crossObs.crossSpeed = entrySpeed;
-      crossObs.crossStopped = false;
-      crossObs.crossRange = Math.max(Math.abs(crossObs.gapCenterX), LANE_WIDTH * 1.65 + 14.0);
-      world.obstacles.push(crossObs);
-
-      // Arcing jump coins leading directly through the exact stopped road-lane gap!
-      spawnCoinLine(world, targetLane, z + 5.2, 6, 2.05, true);
-      // Reserve generous open runway past the crossing train before next traffic pattern spawns
-      world.nextSpawnZ = Math.min(
-        world.nextSpawnZ,
-        z - crossObs.length * 0.5 - CROSS_TRAIN_CLEAR_AFTER_M + 14,
-      );
-      const nextInterval = computeCrossTrainInterval(spawnDist, diffCfg.id);
-      world.nextCrossTrainDistance = spawnDist + nextInterval;
+    if (hasNearbyCrossTrain) {
       return;
     }
+
+    const crossLen = getObstacleLength('cross_train');
+    let safeCrossZ = z;
+    for (const other of world.obstacles) {
+      if (other.destroyed || other.type === 'cross_train') continue;
+      if (other.z >= safeCrossZ) {
+        const minCrossZ =
+          other.z - (other.length + crossLen) * 0.5 - CROSS_TRAIN_CLEAR_BEFORE_M - 0.5;
+        if (minCrossZ < safeCrossZ) {
+          safeCrossZ = minCrossZ;
+        }
+      }
+    }
+
+    if (!canSpawnInLaneWithoutClipping(world, 'cross_train', 0, safeCrossZ, speedScale)) {
+      // Wait cleanly without spawning normal traffic so the next step opens the full clear zone
+      return;
+    }
+
+    const crossObs = createObstacle(
+      world.nextEntityId++,
+      'cross_train',
+      0,
+      safeCrossZ,
+      1 + roadIntensity * 0.6,
+    );
+    // Rotate across all 3 road lanes (-1 Left, 0 Center, +1 Right) so each crossing stops on a different lane!
+    const candidateLanes = LANES.filter((l) => l !== world.lastCrossTrainLane);
+    const lanePool = candidateLanes.length > 0 ? candidateLanes : LANES;
+    const targetLane = lanePool[Math.floor(nextRandom(world) * lanePool.length)] ?? 0;
+    world.lastCrossTrainLane = targetLane;
+
+    // Exact road lane center X (-3.2, 0, or +3.2) — ZERO offset!
+    const targetGapX = laneToX(targetLane);
+    const dir: -1 | 1 = nextRandom(world) < 0.5 ? -1 : 1;
+    const entryDist = 15.5;
+    const entrySpeed = 16.5 + roadIntensity * 3.0;
+    crossObs.lane = targetLane;
+    crossObs.crossDir = dir;
+    crossObs.targetGapX = targetGapX;
+    crossObs.gapCenterX = targetGapX - dir * entryDist;
+    crossObs.gapWidth = Math.max(3.16, 3.34 - roadIntensity * 0.14);
+    crossObs.crossMaxSpeed = entrySpeed;
+    crossObs.crossSpeed = entrySpeed;
+    crossObs.crossStopped = false;
+    crossObs.crossRange = Math.max(Math.abs(crossObs.gapCenterX), LANE_WIDTH * 1.65 + 14.0);
+    world.obstacles.push(crossObs);
+
+    // Arcing jump coins leading directly through the exact stopped road-lane gap!
+    spawnCoinLine(world, targetLane, safeCrossZ + 5.2, 6, 2.05, true);
+    // Reserve full open runway past the crossing train before next traffic pattern spawns
+    world.nextSpawnZ = Math.min(
+      world.nextSpawnZ,
+      safeCrossZ - crossObs.length * 0.5 - CROSS_TRAIN_CLEAR_AFTER_M,
+    );
+    const spawnedDist = Math.max(spawnDist, Math.max(0, -safeCrossZ));
+    const nextInterval = computeCrossTrainInterval(spawnedDist, diffCfg.id);
+    world.nextCrossTrainDistance = spawnedDist + nextInterval;
+    return;
   }
 
   // Pick a guaranteed clearable lane that NEVER gets blocked by an un-clearable vehicle wall

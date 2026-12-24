@@ -20,7 +20,7 @@ export interface ZoneAudioProfile {
 export const ZONE_AMBIENCE_CROSSFADE_SEC = 1.4;
 export const LOBBY_MUSIC_URL = './assets/aistudio/Sector_Cleared_e8c1280c.mp3';
 export const GAMEPLAY_MUSIC_URL = './assets/aistudio/Low_Light_in_Sector_Nine_298614ec.mp3';
-export const WIN_MUSIC_URL = './assets/aistudio/Terminal_Overdrive_32be43ed.mp3';
+export const WIN_MUSIC_URL = './assets/aistudio/Victory_Ascension_rgm.mp3';
 export const DEFEAT_MUSIC_URL = './assets/aistudio/The_Last_Handshake_1d509164.mp3';
 
 export const ZONE_AUDIO_PROFILES: Record<string, ZoneAudioProfile> = {

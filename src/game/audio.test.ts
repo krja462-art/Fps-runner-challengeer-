@@ -648,8 +648,8 @@ test('playLevelUpFanfare synthesizes celebratory multi-layer fanfare and respect
   }
 });
 
-test('SoundManager plays uploaded Win Page victory anthem (Terminal Overdrive) and respects mute/music toggle', async () => {
-  assert.equal(WIN_MUSIC_URL, './assets/aistudio/Terminal_Overdrive_32be43ed.mp3');
+test('SoundManager plays Win Page victory anthem (Victory Ascension) and respects mute/music toggle', async () => {
+  assert.equal(WIN_MUSIC_URL, './assets/aistudio/Victory_Ascension_rgm.mp3');
 
   const createdAudios: Array<{
     src: string;

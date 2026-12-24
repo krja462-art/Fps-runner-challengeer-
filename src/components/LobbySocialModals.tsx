@@ -381,130 +381,155 @@ export function FriendsListModal({
     }
   };
 
+  const onlineFriendCount = friends.filter((f) =>
+    isFriendCurrentlyOnline(presenceByUid[f.friendUid], nowMs),
+  ).length;
+
   return (
     <section
       data-testid="friends-modal"
       role="dialog"
       aria-modal="true"
       aria-label="Friends List"
-      className="fixed inset-0 z-50 pointer-events-auto flex items-center justify-center bg-[#040916]/90 p-3 sm:p-5"
+      className="fixed inset-0 z-50 pointer-events-auto flex flex-col items-center justify-between bg-[#040a18] overflow-hidden"
     >
       <LobbyPageBackdrop />
-      <div className="relative z-10 w-full max-w-lg max-h-[85vh] flex flex-col rounded-2xl bg-[#081326]/95 border border-white/18 shadow-[0_24px_64px_rgba(0,0,0,0.85)] overflow-hidden">
-        <header className="flex items-center justify-between gap-2 px-4 py-3 border-b border-white/12 bg-[#0a1830] shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <Users className="w-5 h-5 text-cyan-300 shrink-0" />
-            <div className="min-w-0 leading-tight">
-              <h2 className="text-sm sm:text-base font-black uppercase tracking-wider text-white truncate">
-                Friends List
+
+      {/* Full-Screen Centered Friends Roster Workspace */}
+      <div className="relative z-10 w-full max-w-2xl h-full flex flex-col px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(2.75rem,calc(env(safe-area-inset-bottom)+1.25rem))] sm:px-5 sm:pt-4 sm:pb-3 gap-2.5 overflow-hidden">
+        {/* Authoritative Header */}
+        <header className="flex items-center justify-between gap-3 pb-2.5 border-b border-white/10 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-cyan-500/12 border border-cyan-400/35 flex items-center justify-center shrink-0">
+              <Users className="w-5 h-5 text-cyan-300" />
+            </div>
+            <div className="min-w-0 leading-none">
+              <span className="text-[10px] font-black uppercase tracking-[0.22em] text-cyan-300/80">
+                Squad Network
+              </span>
+              <h2 className="mt-0.5 text-xl sm:text-2xl font-black uppercase tracking-[0.1em] bg-gradient-to-b from-white via-slate-100 to-slate-400 bg-clip-text text-transparent truncate">
+                FRIENDS
               </h2>
-              <p className="text-[10px] font-bold uppercase tracking-wider text-cyan-200/75">
-                {friends.length} {friends.length === 1 ? 'Friend' : 'Friends'} · Challenge to 1v1
+              <p className="mt-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400 tabular-nums">
+                {friends.length} {friends.length === 1 ? 'Friend' : 'Friends'} ·{' '}
+                <span className={onlineFriendCount > 0 ? 'text-emerald-300' : 'text-slate-400'}>
+                  {onlineFriendCount} Online
+                </span>
               </p>
             </div>
           </div>
+
           <button
             type="button"
             data-testid="close-friends-btn"
             aria-label="Close Friends List"
             onClick={onClose}
-            className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 border border-white/25 text-white flex items-center justify-center cursor-pointer shrink-0"
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#0a1426]/95 hover:bg-[#132340] border border-white/20 text-white flex items-center justify-center cursor-pointer transition-colors shrink-0"
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5" />
           </button>
         </header>
 
-        {/* Your Unique Player ID Bar */}
-        <div className="px-3.5 py-2 border-b border-cyan-400/20 bg-[#061224] flex items-center justify-between gap-2 shrink-0">
-          <div className="min-w-0 flex flex-col leading-tight">
-            <span className="text-[9px] font-black uppercase tracking-[0.16em] text-cyan-300/85">
-              Your Player ID
-            </span>
-            <span
-              data-testid="friends-my-player-id"
-              className="text-xs sm:text-sm font-black tracking-[0.14em] text-white tabular-nums truncate"
-            >
-              {isSignedInReal
-                ? myPlayerId
-                : isInsideCrazyGames()
-                  ? 'CrazyGames Profile · Guest Mode'
-                  : 'Sign in with Google to get your ID'}
-            </span>
+        {/* Unified Player ID + Add Friend Tactical Dock */}
+        <div className="rounded-xl bg-[#071122]/94 border border-white/12 p-3 flex flex-col gap-2.5 shrink-0">
+          <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/10">
+            <div className="min-w-0 flex flex-col leading-tight">
+              <span className="text-[9px] font-black uppercase tracking-[0.18em] text-slate-400">
+                Your Player ID
+              </span>
+              <span
+                data-testid="friends-my-player-id"
+                className="mt-0.5 text-xs sm:text-sm font-black tracking-[0.14em] text-white font-mono tabular-nums truncate"
+              >
+                {isSignedInReal
+                  ? myPlayerId
+                  : isInsideCrazyGames()
+                    ? 'CrazyGames Profile · Guest Mode'
+                    : 'Sign in with Google to get your ID'}
+              </span>
+            </div>
+            {isSignedInReal && (
+              <button
+                type="button"
+                data-testid="friends-copy-my-id-btn"
+                onClick={handleCopyMyId}
+                className="px-3 py-1.5 rounded-lg bg-[#0d2240] hover:bg-[#15325c] border border-cyan-400/45 text-cyan-100 text-[10px] font-black uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+              >
+                {copiedId ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
+                <span>{copiedId ? 'Copied' : 'Copy ID'}</span>
+              </button>
+            )}
           </div>
-          {isSignedInReal && (
+
+          <form
+            onSubmit={(e) => void handleAddByPlayerId(e)}
+            className="flex items-center gap-2"
+          >
+            <input
+              type="text"
+              data-testid="friends-add-input"
+              value={idInput}
+              maxLength={12}
+              onChange={(e) => {
+                setIdInput(e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, ''));
+                if (feedback) setFeedback(null);
+              }}
+              placeholder="Enter Player ID (e.g. RGM-7K4M2P)"
+              aria-label="Friend Player ID"
+              className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-[#040c1d] border border-white/15 focus:border-cyan-400/75 text-xs font-black tracking-[0.12em] uppercase text-white placeholder:tracking-normal placeholder:font-medium placeholder:text-slate-500 focus:outline-none transition-colors"
+            />
             <button
-              type="button"
-              data-testid="friends-copy-my-id-btn"
-              onClick={handleCopyMyId}
-              className="px-2.5 py-1.5 rounded-lg bg-cyan-400/18 hover:bg-cyan-400/30 border border-cyan-300/55 text-cyan-100 text-[10px] font-black uppercase tracking-wider inline-flex items-center gap-1 cursor-pointer shrink-0"
+              type="submit"
+              data-testid="friends-add-submit-btn"
+              disabled={!idInput.trim() || searching}
+              className="px-3.5 py-2 rounded-lg bg-cyan-400 hover:bg-cyan-300 disabled:opacity-45 text-slate-950 text-[11px] font-black uppercase tracking-wider inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer shrink-0 transition-colors"
             >
-              {copiedId ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
-              <span>{copiedId ? 'Copied' : 'Copy ID'}</span>
+              {searching ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <UserPlus className="w-3.5 h-3.5" />
+              )}
+              <span>{searching ? 'Finding' : 'Add ID'}</span>
             </button>
+          </form>
+
+          {feedback && (
+            <p
+              data-testid="friends-feedback-msg"
+              className={`text-[11px] font-bold px-2.5 py-1.5 rounded-lg border ${
+                feedback.kind === 'ok'
+                  ? 'text-emerald-200 bg-emerald-950/50 border-emerald-400/30'
+                  : 'text-rose-200 bg-rose-950/50 border-rose-400/30'
+              }`}
+            >
+              {feedback.text}
+            </p>
           )}
         </div>
 
-        {/* Add Real Friend by Player ID Input Row */}
-        <form
-          onSubmit={(e) => void handleAddByPlayerId(e)}
-          className="px-3.5 py-2.5 border-b border-white/10 bg-[#071122] flex items-center gap-2 shrink-0"
-        >
-          <input
-            type="text"
-            data-testid="friends-add-input"
-            value={idInput}
-            maxLength={12}
-            onChange={(e) => {
-              setIdInput(e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, ''));
-              if (feedback) setFeedback(null);
-            }}
-            placeholder="Enter Player ID (e.g. RGM-7K4M2P)"
-            aria-label="Friend Player ID"
-            className="flex-1 min-w-0 px-3 py-2 rounded-xl bg-[#040c1d] border border-cyan-500/40 focus:border-cyan-300 text-xs font-black tracking-[0.12em] uppercase text-white placeholder:tracking-normal placeholder:font-semibold placeholder:text-slate-500 focus:outline-none"
-          />
-          <button
-            type="submit"
-            data-testid="friends-add-submit-btn"
-            disabled={!idInput.trim() || searching}
-            className="px-3 py-2 rounded-xl bg-cyan-400 hover:bg-cyan-300 disabled:opacity-45 text-slate-950 text-[11px] font-black uppercase tracking-wider inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer shrink-0"
-          >
-            {searching ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <UserPlus className="w-3.5 h-3.5" />
-            )}
-            <span>{searching ? 'Finding' : 'Add ID'}</span>
-          </button>
-        </form>
-
-        {feedback && (
-          <p
-            data-testid="friends-feedback-msg"
-            className={`px-4 py-1.5 text-[11px] font-bold border-b shrink-0 ${
-              feedback.kind === 'ok'
-                ? 'text-emerald-300 bg-emerald-950/40 border-emerald-400/20'
-                : 'text-rose-200 bg-rose-950/45 border-rose-400/25'
-            }`}
-          >
-            {feedback.text}
-          </p>
-        )}
-
-        <div className="flex-1 min-h-0 overflow-y-auto p-3 flex flex-col gap-3">
+        {/* Full-Height Scrollable Roster */}
+        <div className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-3 pr-0.5">
           {/* Saved Friends */}
           <div className="flex flex-col gap-2">
-            <span className="text-[10px] font-black uppercase tracking-[0.16em] text-slate-400 px-1">
-              Your Friends ({friends.length})
-            </span>
+            <div className="flex items-center justify-between px-0.5">
+              <span className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400">
+                Your Roster ({friends.length})
+              </span>
+              {friends.length > 0 && (
+                <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-emerald-300/85 tabular-nums">
+                  {onlineFriendCount} Active Now
+                </span>
+              )}
+            </div>
 
             {friends.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-white/15 bg-[#061020] px-4 py-6 text-center flex flex-col items-center gap-1.5">
-                <Users className="w-7 h-7 text-slate-500" />
-                <p className="text-xs font-black uppercase tracking-wider text-slate-200">
+              <div className="rounded-xl border border-dashed border-white/15 bg-[#071122]/80 px-5 py-10 text-center flex flex-col items-center gap-2">
+                <Users className="w-8 h-8 text-slate-500" />
+                <p className="text-sm font-black uppercase tracking-wider text-slate-100">
                   No Friends Added Yet
                 </p>
-                <p className="text-[11px] text-slate-400 max-w-xs">
-                  Add players from Chat, Match Result cards, or enter a Player ID above to invite them for a 1v1 duel.
+                <p className="text-xs text-slate-400 max-w-sm">
+                  Add runners from World Chat, Match Results, or enter a Player ID above to invite them for a live 1v1 duel and private chat.
                 </p>
               </div>
             ) : (
@@ -559,15 +584,15 @@ export function FriendsListModal({
                     data-testid="friend-list-row"
                     className={`rounded-xl border transition-colors ${
                       isOnline
-                        ? 'bg-[#0b1f3b] border-emerald-400/45'
-                        : 'bg-[#0a1a33] border-cyan-400/25'
+                        ? 'bg-[#091c31]/95 border-emerald-400/35 border-l-2 border-l-emerald-400'
+                        : 'bg-[#081324]/92 border-white/10 hover:border-white/20'
                     }`}
                   >
-                    <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-2.5 px-3 py-2.5">
-                      <div className="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 px-3 py-2.5">
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
                         <div className="relative shrink-0">
                           <PlayerAvatarSvg
-                            className="w-11 h-11 rounded-lg shrink-0"
+                            className="w-12 h-12 rounded-xl shrink-0"
                             avatarStyle={live?.avatarId || friend.avatarId}
                             avatarId={resolvedAvatarId}
                             frameId={resolvedFrameId}
@@ -584,40 +609,43 @@ export function FriendsListModal({
                           )}
                         </div>
                         <div className="min-w-0 flex-1 leading-tight">
-                          <p
-                            data-testid="friend-list-name"
-                            className="text-xs sm:text-sm font-black uppercase tracking-wide text-white break-words whitespace-normal leading-snug"
-                          >
-                            {friend.friendName}
-                          </p>
-                          <div className="flex flex-wrap items-center gap-1.5 mt-1">
-                            <p className="text-[10px] font-bold uppercase tracking-wider text-cyan-200/80 tabular-nums whitespace-nowrap">
-                              LVL {friend.level}
-                              {friend.playerId ? ` · ${friend.playerId}` : ''}
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <p
+                              data-testid="friend-list-name"
+                              className="text-sm font-black uppercase tracking-wide text-white break-words whitespace-normal leading-snug"
+                            >
+                              {friend.friendName}
                             </p>
-                            <PlayerRankTag level={friend.level} compact />
                             {isOnline && (
                               <span
                                 data-testid="friend-online-badge"
-                                className={`px-1.5 py-0.5 rounded text-[8px] font-black uppercase tracking-[0.12em] shrink-0 whitespace-nowrap ${
+                                className={`px-1.5 py-0.5 rounded text-[9px] font-black uppercase tracking-[0.12em] shrink-0 whitespace-nowrap ${
                                   isInMatch
-                                    ? 'bg-amber-400/20 text-amber-200 border border-amber-300/50'
-                                    : 'bg-emerald-400/20 text-emerald-200 border border-emerald-300/55'
+                                    ? 'bg-amber-400/18 text-amber-200 border border-amber-300/45'
+                                    : 'bg-emerald-400/18 text-emerald-200 border border-emerald-300/45'
                                 }`}
                               >
                                 {isInMatch ? 'In Match' : 'Online'}
                               </span>
                             )}
                           </div>
+                          <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-300/80 tabular-nums whitespace-nowrap">
+                              LVL {friend.level}
+                              {friend.playerId ? ` · ${friend.playerId}` : ''}
+                            </p>
+                            <PlayerRankTag level={friend.level} compact />
+                          </div>
                         </div>
                       </div>
-                      <div className="flex items-center justify-end gap-2 shrink-0 pt-0.5 sm:pt-0">
+
+                      <div className="flex items-center justify-end gap-2 shrink-0">
                         {hasPendingInviteToThis && outgoingInvite && onCancelDirectInvite ? (
                           <button
                             type="button"
                             data-testid="friend-cancel-invite-btn"
                             onClick={() => onCancelDirectInvite(outgoingInvite.inviteId)}
-                            className="px-2.5 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/60 text-rose-100 text-[10px] font-black uppercase tracking-wider whitespace-nowrap cursor-pointer shrink-0"
+                            className="px-3 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/55 text-rose-100 text-[10px] font-black uppercase tracking-wider whitespace-nowrap cursor-pointer shrink-0"
                           >
                             Cancel Invite
                           </button>
@@ -640,10 +668,10 @@ export function FriendsListModal({
                                 setInviteMessage(DEFAULT_GAME_INVITE_MESSAGE);
                               }
                             }}
-                            className={`px-2.5 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-transform ${
+                            className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wider inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-all ${
                               canInvite
-                                ? 'bg-gradient-to-r from-cyan-400 to-amber-300 hover:from-cyan-300 hover:to-amber-200 text-slate-950 cursor-pointer active:scale-95'
-                                : 'bg-slate-800/70 border border-slate-600/40 text-slate-400 opacity-50 cursor-not-allowed'
+                                ? 'bg-cyan-400 hover:bg-cyan-300 text-slate-950 cursor-pointer active:scale-[0.98]'
+                                : 'bg-white/5 border border-white/10 text-slate-400 opacity-60 cursor-not-allowed'
                             }`}
                           >
                             <Swords className="w-3.5 h-3.5 shrink-0" />
@@ -654,7 +682,7 @@ export function FriendsListModal({
                           type="button"
                           aria-label={`Remove ${friend.friendName}`}
                           onClick={() => onRemoveFriend(friend.friendUid)}
-                          className="w-8 h-8 rounded-lg bg-white/5 hover:bg-rose-500/25 border border-white/15 hover:border-rose-400/60 text-slate-400 hover:text-rose-200 flex items-center justify-center cursor-pointer shrink-0"
+                          className="w-8 h-8 rounded-lg bg-white/5 hover:bg-rose-500/25 border border-white/12 hover:border-rose-400/55 text-slate-400 hover:text-rose-200 flex items-center justify-center cursor-pointer shrink-0 transition-colors"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -665,7 +693,7 @@ export function FriendsListModal({
                       <form
                         data-testid="friend-invite-composer"
                         onSubmit={(e) => void handleConfirmSend(e)}
-                        className="px-3 pb-2.5 pt-2 border-t border-cyan-400/20 flex items-center gap-2"
+                        className="px-3 pb-2.5 pt-2 border-t border-white/10 flex items-center gap-2"
                       >
                         <input
                           type="text"
@@ -675,13 +703,13 @@ export function FriendsListModal({
                           onChange={(e) => setInviteMessage(e.target.value)}
                           placeholder={DEFAULT_GAME_INVITE_MESSAGE}
                           aria-label="Invite message"
-                          className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[#040c1d] border border-cyan-400/45 focus:border-amber-300 text-[11px] font-semibold text-white placeholder:text-slate-500 focus:outline-none"
+                          className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[#040c1d] border border-white/15 focus:border-cyan-400/70 text-[11px] font-semibold text-white placeholder:text-slate-500 focus:outline-none"
                         />
                         <button
                           type="submit"
                           data-testid="friend-invite-send-btn"
                           disabled={isSendingThis}
-                          className="px-2.5 py-1.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 disabled:opacity-50 text-slate-950 text-[10px] font-black uppercase tracking-wider inline-flex items-center gap-1 whitespace-nowrap cursor-pointer shrink-0"
+                          className="px-3 py-1.5 rounded-lg bg-emerald-400 hover:bg-emerald-300 disabled:opacity-50 text-slate-950 text-[10px] font-black uppercase tracking-wider inline-flex items-center gap-1 whitespace-nowrap cursor-pointer shrink-0"
                         >
                           {isSendingThis ? (
                             <Loader2 className="w-3 h-3 animate-spin" />
@@ -693,7 +721,7 @@ export function FriendsListModal({
                         <button
                           type="button"
                           onClick={() => setComposingUid(null)}
-                          className="px-2 py-1.5 rounded-lg bg-white/5 hover:bg-white/15 border border-white/15 text-slate-300 text-[10px] font-bold uppercase tracking-wider cursor-pointer shrink-0"
+                          className="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/12 border border-white/12 text-slate-300 text-[10px] font-bold uppercase tracking-wider cursor-pointer shrink-0"
                         >
                           Cancel
                         </button>
@@ -708,65 +736,72 @@ export function FriendsListModal({
           {/* Suggested Active Runners */}
           {suggestions.length > 0 && (
             <div className="flex flex-col gap-2 pt-2 border-t border-white/10">
-              <span className="text-[10px] font-black uppercase tracking-[0.16em] text-slate-400 px-1">
+              <span className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400 px-0.5">
                 Active Runners
               </span>
-              {suggestions.map((runner) => {
-                const alreadyAdded = isFriendInList(friends, runner.friendUid);
-                return (
-                  <div
-                    key={runner.friendUid}
-                    className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[#071428] border border-white/12"
-                  >
-                    <PlayerAvatarSvg
-                      className="w-9 h-9 rounded-lg shrink-0"
-                      avatarStyle={runner.avatarId}
-                      avatarId={runner.equippedAvatarId}
-                      frameId={runner.equippedAvatarFrameId}
-                      photoUrl={runner.photoUrl}
-                    />
-                    <div className="min-w-0 flex-1 leading-tight">
-                      <p className="text-xs font-black uppercase tracking-wide text-slate-100 truncate">
-                        {runner.friendName}
-                      </p>
-                      <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
-                        <p className="text-[10px] font-bold text-slate-400 tabular-nums">
-                          LVL {runner.level}
-                        </p>
-                        <PlayerRankTag level={runner.level} compact />
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={alreadyAdded}
-                      onClick={() => {
-                        onAddFriend(runner);
-                        setFeedback({ kind: 'ok', text: `Added ${runner.friendName} to friends.` });
-                      }}
-                      className={`px-2.5 py-1 rounded-lg border text-[10px] font-black uppercase tracking-wider inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${
-                        alreadyAdded
-                          ? 'bg-emerald-950/60 border-emerald-400/40 text-emerald-300 cursor-default'
-                          : 'bg-cyan-500/20 hover:bg-cyan-400/35 border-cyan-300/60 text-cyan-200 cursor-pointer'
-                      }`}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {suggestions.map((runner) => {
+                  const alreadyAdded = isFriendInList(friends, runner.friendUid);
+                  return (
+                    <div
+                      key={runner.friendUid}
+                      className="flex items-center gap-2.5 px-3 py-2.5 rounded-xl bg-[#071224]/92 border border-white/10 hover:border-white/20 transition-colors"
                     >
-                      {alreadyAdded ? (
-                        <>
-                          <Check className="w-3 h-3" />
-                          <span>Added</span>
-                        </>
-                      ) : (
-                        <>
-                          <UserPlus className="w-3 h-3" />
-                          <span>Add</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
-                );
-              })}
+                      <PlayerAvatarSvg
+                        className="w-10 h-10 rounded-lg shrink-0"
+                        avatarStyle={runner.avatarId}
+                        avatarId={runner.equippedAvatarId}
+                        frameId={runner.equippedAvatarFrameId}
+                        photoUrl={runner.photoUrl}
+                      />
+                      <div className="min-w-0 flex-1 leading-tight">
+                        <p className="text-xs font-black uppercase tracking-wide text-slate-100 truncate">
+                          {runner.friendName}
+                        </p>
+                        <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                          <p className="text-[10px] font-bold text-slate-400 tabular-nums">
+                            LVL {runner.level}
+                          </p>
+                          <PlayerRankTag level={runner.level} compact />
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={alreadyAdded}
+                        onClick={() => {
+                          onAddFriend(runner);
+                          setFeedback({ kind: 'ok', text: `Added ${runner.friendName} to friends.` });
+                        }}
+                        className={`px-2.5 py-1.5 rounded-lg border text-[10px] font-black uppercase tracking-wider inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors ${
+                          alreadyAdded
+                            ? 'bg-emerald-950/60 border-emerald-400/35 text-emerald-300 cursor-default'
+                            : 'bg-cyan-500/15 hover:bg-cyan-400/25 border-cyan-400/45 text-cyan-200 cursor-pointer'
+                        }`}
+                      >
+                        {alreadyAdded ? (
+                          <>
+                            <Check className="w-3 h-3" />
+                            <span>Added</span>
+                          </>
+                        ) : (
+                          <>
+                            <UserPlus className="w-3 h-3" />
+                            <span>Add</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           )}
         </div>
+
+        {/* Clean Studio Footer */}
+        <footer className="text-center text-[9px] sm:text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400/80 shrink-0">
+          © 2026 RGM STUDIO. ALL RIGHTS RESERVED.
+        </footer>
       </div>
     </section>
   );

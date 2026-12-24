@@ -6,6 +6,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { computeTunnelAcousticLevel, soundEngine, triggerHaptic } from './audio';
+import mountainWaterfallHorizonUrl from '../assets/images/mountain_waterfall_horizon_1798114063215.jpg';
 import {
   RunnerAssetManager,
   type AssetManagerStats,
@@ -1009,6 +1010,7 @@ export class RunnerEngine {
     this.mountainWaterfallRig = buildHorizonMountainWaterfallGroup(
       this.renderer.capabilities.getMaxAnisotropy(),
       this.isMobileDevice && this.graphicsQuality === 'low',
+      mountainWaterfallHorizonUrl,
     );
     this.mountainWaterfallRig.group.position.set(0, 0, -168);
     this.scene.add(this.mountainWaterfallRig.group);
@@ -2712,36 +2714,35 @@ export class RunnerEngine {
       const isNight = skyTheme.id === 'cyber_midnight';
       const isSunset = skyTheme.id === 'sunset_neon';
       const isMorning = skyTheme.id === 'morning_fog';
-      // Soft luminous aerial-perspective alpine rock colors (zero harsh black even at night!)
       const rockTint = isNight
-        ? 0x4d6b94
+        ? 0x456084
         : isSunset
-          ? 0x8f6f82
+          ? 0x8f7a88
           : isMorning
-            ? 0x7e9ec0
-            : 0x6f93b8;
+            ? 0x8aa7c4
+            : 0x8fb0cf;
       const waterTint = isNight
-        ? 0xcfe4ff
+        ? 0xd0e4ff
         : isSunset
-          ? 0xffe9d6
+          ? 0xf3e4e0
           : isMorning
-            ? 0xedf7ff
-            : 0xf5fcff;
+            ? 0xf2f8ff
+            : 0xf7fbff;
       const mistTint = isNight
-        ? 0x6b90bf
+        ? 0x5c7ea8
         : isSunset
-          ? 0xffcba4
+          ? 0xd9c2c6
           : isMorning
             ? 0xdcebf7
-            : 0xe3f2fd;
+            : 0xe3f1fc;
       const sunGlowTint = isNight
-        ? 0xcbe2ff
+        ? 0xc4dcff
         : isSunset
-          ? 0xffc07d
+          ? 0xead0c6
           : isMorning
-            ? 0xffe9be
-            : 0xfff6dc;
-      const skyBright = isNight ? 0.78 : isSunset ? 0.96 : isMorning ? 0.98 : 1.05;
+            ? 0xeef5fc
+            : 0xf4f9ff;
+      const skyBright = isNight ? 0.66 : isSunset ? 0.88 : isMorning ? 0.96 : 1.02;
       this.mountainWaterfallRig.setAtmosphereTint(
         skyTheme.horizonHex,
         skyTheme.zenithHex,
@@ -3263,7 +3264,7 @@ export class RunnerEngine {
                 ? 0.032
                 : 0.022;
           rayMat.uniforms.uOpacity.value += (targetOp - rayMat.uniforms.uOpacity.value) * Math.min(1, dt * 3);
-          const rayHex = isNight ? 0x67e8f9 : isEvening ? 0xffa852 : 0xffe4a8;
+          const rayHex = isNight ? 0x67e8f9 : isEvening ? 0xe8c4b8 : 0xe6f2ff;
           rayMat.uniforms.uColor.value.lerp(_targetColor.setHex(rayHex), Math.min(1, dt * 3));
         }
       }

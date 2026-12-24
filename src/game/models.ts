@@ -4661,22 +4661,54 @@ export interface HorizonMountainWaterfallRig {
  * ridge rim lighting, and an animated multi-layer cascading waterfall emerging organically from the gorge.
  */
 export function buildHorizonMountainWaterfallGroup(
-  _maxAnisotropy = 4,
+  maxAnisotropy = 4,
   _isLowMemory = false,
+  backdropImageUrl?: string,
 ): HorizonMountainWaterfallRig {
   const group = new THREE.Group();
 
+  // Safe 1x1 transparent fallback texture while the real panoramic photograph loads (or in headless tests)
+  const fallbackData = new Uint8Array([198, 222, 240, 0]);
+  const fallbackTex = new THREE.DataTexture(fallbackData, 1, 1, THREE.RGBAFormat);
+  fallbackTex.needsUpdate = true;
+
   const uniforms = {
     uTime: { value: 0 },
-    uHorizonColor: { value: new THREE.Color(0xc3def2) },
-    uZenithColor: { value: new THREE.Color(0x4b93dc) },
-    uRockColor: { value: new THREE.Color(0x7c97b5) },
-    uWaterColor: { value: new THREE.Color(0xf0fbff) },
-    uMistColor: { value: new THREE.Color(0xdff2ff) },
-    uSunGlowColor: { value: new THREE.Color(0xfff1c9) },
+    uBackdropTex: { value: fallbackTex as THREE.Texture },
+    uHasBackdrop: { value: 0.0 },
+    uHorizonColor: { value: new THREE.Color(0xc8e0f2) },
+    uZenithColor: { value: new THREE.Color(0x529ae0) },
+    uRockColor: { value: new THREE.Color(0x8fb0cf) },
+    uWaterColor: { value: new THREE.Color(0xf7fbff) },
+    uMistColor: { value: new THREE.Color(0xe3f1fc) },
+    uSunGlowColor: { value: new THREE.Color(0xf4f9ff) },
     uSkyBrightness: { value: 1.0 },
     uNightFactor: { value: 0.0 },
   };
+
+  let loadedTex: THREE.Texture | null = null;
+  if (backdropImageUrl && typeof Image !== 'undefined') {
+    const loader = new THREE.TextureLoader();
+    loader.load(
+      backdropImageUrl,
+      (tex) => {
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.wrapS = THREE.ClampToEdgeWrapping;
+        tex.wrapT = THREE.ClampToEdgeWrapping;
+        tex.minFilter = THREE.LinearMipmapLinearFilter;
+        tex.magFilter = THREE.LinearFilter;
+        tex.anisotropy = Math.min(8, Math.max(1, maxAnisotropy));
+        tex.needsUpdate = true;
+        loadedTex = tex;
+        uniforms.uBackdropTex.value = tex;
+        uniforms.uHasBackdrop.value = 1.0;
+      },
+      undefined,
+      () => {
+        // Keep seamless procedural fallback if image ever fails to load
+      },
+    );
+  }
 
   const vertexShader = /* glsl */ `
     varying vec2 vUv;
@@ -4691,6 +4723,8 @@ export function buildHorizonMountainWaterfallGroup(
     varying vec2 vUv;
 
     uniform float uTime;
+    uniform sampler2D uBackdropTex;
+    uniform float uHasBackdrop;
     uniform vec3 uHorizonColor;
     uniform vec3 uZenithColor;
     uniform vec3 uRockColor;
@@ -4706,20 +4740,6 @@ export function buildHorizonMountainWaterfallGroup(
       return fract(p.x * p.y);
     }
 
-    float hash11(float p) {
-      p = fract(p * 0.1031);
-      p *= p + 33.33;
-      p *= p + p;
-      return fract(p);
-    }
-
-    float noise1D(float x) {
-      float i = floor(x);
-      float f = fract(x);
-      f = f * f * (3.0 - 2.0 * f);
-      return mix(hash11(i), hash11(i + 1.0), f);
-    }
-
     float noise2D(vec2 p) {
       vec2 i = floor(p);
       vec2 f = fract(p);
@@ -4729,22 +4749,6 @@ export function buildHorizonMountainWaterfallGroup(
       float c = hash21(i + vec2(0.0, 1.0));
       float d = hash21(i + vec2(1.0, 1.0));
       return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
-    }
-
-    // Ridged multifractal 1D height for authentic asymmetric alpine mountain peaks & valleys
-    float ridgedFbm1D(float x) {
-      float sum = 0.0;
-      float amp = 0.52;
-      float freq = 1.0;
-      for (int i = 0; i < 5; i++) {
-        float n = noise1D(x * freq);
-        float ridge = 1.0 - abs(n * 2.0 - 1.0);
-        ridge *= ridge;
-        sum += ridge * amp;
-        freq *= 2.07;
-        amp *= 0.48;
-      }
-      return sum;
     }
 
     float fbm2D(vec2 p) {
@@ -4763,168 +4767,79 @@ export function buildHorizonMountainWaterfallGroup(
       float x = uv.x;
       float y = uv.y;
 
-      // Soft horizontal fade at far left/right edges so range blends seamlessly into skyline
+      // Soft horizontal & vertical edge feathering so backdrop dissolves seamlessly into live sky dome
       float edgeFade = smoothstep(0.0, 0.14, x) * smoothstep(1.0, 0.86, x);
-      // Soft atmospheric top fade (never cuts abruptly into sky)
-      float topFade = smoothstep(1.0, 0.72, y);
+      float bottomSeat = smoothstep(0.0, 0.14, y);
+      float topFade = smoothstep(1.0, 0.78, y);
 
-      // Gentle backlit celestial halo emerging behind the mountain valley saddle (enhances Sun & Moon above peaks)
-      vec2 celCenter = vec2(0.50, 0.76);
-      float celDist = length((uv - celCenter) * vec2(1.85, 1.0));
-      float celGlow = exp(-celDist * 3.4) * (0.48 + 0.16 * (1.0 - uNightFactor));
-      // Subtle diagonal crepuscular shafts fanning gently down across the peaks and mist
-      float rayAngle = atan(y - celCenter.y, (x - celCenter.x) * 1.85);
-      float rayPattern = 0.5 + 0.5 * sin(rayAngle * 14.0 + uTime * 0.08);
-      float rayFade = smoothstep(0.85, 0.12, celDist) * smoothstep(0.18, 0.78, y);
-      float lightRays = pow(rayPattern, 2.8) * rayFade * mix(0.18, 0.08, uNightFactor);
-
-      // Central U-shaped glacial valley dip framing the waterfall straight down the road axis
-      float cx = x - 0.5;
-      float valleyDip = exp(-cx * cx * 78.0);
-      float twinFlanks = exp(-pow(abs(cx) - 0.155, 2.0) * 42.0);
-      float outerPeaks = exp(-pow(abs(cx) - 0.34, 2.0) * 26.0);
-
-      // Layer 1: Far misty alpine ridge (heavily blended into sky with soft distant blur)
-      float hFar = 0.34
-        + ridgedFbm1D(x * 5.2 + 3.7) * 0.27
-        + twinFlanks * 0.14
-        + outerPeaks * 0.16
-        - valleyDip * 0.12;
-      float mFar = smoothstep(hFar + 0.032, hFar - 0.014, y); // Extra-soft feathered distant blur
-      float farRockShade = 0.72 + 0.28 * fbm2D(vec2(x * 16.0, y * 10.0));
-      vec3 colFar = mix(uRockColor * farRockShade, uHorizonColor, 0.64 + 0.12 * uNightFactor);
-      // Soft atmospheric snow glow along highest far peaks
-      float farSnow = smoothstep(hFar - 0.095, hFar - 0.015, y) * smoothstep(0.46, 0.68, hFar);
-      colFar = mix(colFar, mix(uWaterColor, uHorizonColor, 0.42), farSnow * 0.55);
-      // Delicate celestial rim kiss along far peak crests
-      float farRim = smoothstep(hFar - 0.038, hFar, y) * mFar * (0.45 + 0.45 * exp(-abs(cx) * 4.5));
-      colFar += uSunGlowColor * farRim * mix(0.28, 0.18, uNightFactor);
-
-      // Layer 2: Mid alpine range (rich cool atmospheric slate-blue with soft snow veins, zero black)
-      float hMid = 0.24
-        + ridgedFbm1D(x * 6.8 + 11.4) * 0.23
-        + twinFlanks * 0.17
-        + outerPeaks * 0.13
-        - valleyDip * 0.09;
-      float mMid = smoothstep(hMid + 0.022, hMid - 0.009, y); // Soft distant blur
-      float midNoise = fbm2D(vec2(x * 26.0 + 4.1, y * 16.0));
-      float midStrata = 0.85 + 0.15 * sin(y * 85.0 + midNoise * 4.5);
-      // Sunlit slope cue (fake topographic slope facing light)
-      float hMidSlope = (ridgedFbm1D((x + 0.006) * 6.8 + 11.4) - ridgedFbm1D((x - 0.006) * 6.8 + 11.4));
-      float midSunFace = clamp(0.54 + hMidSlope * 5.2, 0.35, 1.0);
-      vec3 midBaseRock = mix(uRockColor * 0.72, uRockColor * 1.18, midSunFace) * midStrata;
-      // Blend generously with horizon color so mid mountains ALWAYS stay hazy & natural, never black
-      vec3 colMid = mix(midBaseRock, uHorizonColor, 0.44 + 0.10 * uNightFactor);
-      float midSnow = smoothstep(0.52, 0.74, fbm2D(vec2(x * 22.0, y * 28.0)))
-        * smoothstep(hMid - 0.11, hMid - 0.015, y)
-        * smoothstep(0.32, 0.56, y);
-      colMid = mix(colMid, mix(uWaterColor, uSunGlowColor, 0.16), midSnow * 0.62);
-      // Subtle atmospheric rim highlight
-      float midRim = smoothstep(hMid - 0.026, hMid, y) * mMid;
-      colMid += uSunGlowColor * midRim * mix(0.24, 0.16, uNightFactor);
-
-      // Layer 3: Sculpted Waterfall Gorge Cliffs framing the central cascading torrent
-      float gorgeWall = smoothstep(0.028, 0.095, abs(cx));
-      float cliffPlateau = 0.365 - valleyDip * 0.045;
-      float hNear = cliffPlateau * gorgeWall
-        + (0.315 + 0.018 * (noise1D(x * 24.0) - 0.5)) * (1.0 - gorgeWall)
-        + ridgedFbm1D(x * 9.5 + 22.1) * 0.085 * gorgeWall
-        + twinFlanks * 0.095;
-      // Taper gently toward outer sides so midground peaks stay tall & heroic
-      hNear *= smoothstep(0.46, 0.14, abs(cx));
-      float mNear = smoothstep(hNear + 0.016, hNear - 0.008, y);
-
-      float nearNoise = fbm2D(vec2(x * 38.0, y * 22.0));
-      float nearFissures = fbm2D(vec2(x * 78.0, y * 14.0));
-      float wetGorge = exp(-cx * cx * 240.0); // subtle damp cool slate right behind waterfall
-      vec3 nearRock = mix(uRockColor * 0.58, uRockColor * 0.96, nearNoise);
-      nearRock *= mix(0.92, 0.78, wetGorge * 0.75);
-      // Add mossy misty alpine tint on gentle ledges (zero harsh cartoon green, pure aerial naturalism)
-      float mossMask = smoothstep(0.56, 0.78, nearFissures) * smoothstep(0.08, 0.30, y) * (1.0 - wetGorge);
-      nearRock = mix(nearRock, mix(vec3(0.30, 0.43, 0.39), uHorizonColor, 0.48), mossMask * 0.36);
-      // Distance aerial perspective softening so even the gorge cliffs look genuinely miles away
-      vec3 colNear = mix(nearRock, uHorizonColor, 0.34 + 0.09 * uNightFactor);
-
-      // Composite mountain silhouettes back -> front over luminous sky-glow base (NEVER vec3(0.0) black!)
-      vec3 color = mix(uHorizonColor, uSunGlowColor, clamp(celGlow * 0.68 + lightRays * 0.65, 0.0, 0.85));
+      vec3 finalCol = uHorizonColor;
       float alpha = 0.0;
 
-      // Far ridge
-      color = mix(color, colFar, mFar);
-      alpha = max(alpha, mFar * 0.90);
+      if (uHasBackdrop > 0.5) {
+        // Sample photorealistic panoramic alpine mountain waterfall photograph
+        // Subtle crop lifts the central waterfall & peaks into optimal horizon framing
+        vec2 photoUv = vec2(x, clamp(y * 0.88 + 0.08, 0.0, 1.0));
+        vec3 photo = texture2D(uBackdropTex, photoUv).rgb;
 
-      // Mid ridge
-      color = mix(color, colMid, mMid);
-      alpha = max(alpha, mMid * 0.95);
+        // Luminance-aware sky removal in the upper portion so live sky/sun/moon/clouds shine cleanly behind peaks
+        float lum = dot(photo, vec3(0.299, 0.587, 0.114));
+        float blueDominance = photo.b - max(photo.r * 0.92, photo.g * 0.95);
+        float photoSkyMask = smoothstep(0.46, 0.78, y) * smoothstep(0.56, 0.82, lum) * smoothstep(-0.02, 0.14, blueDominance);
+        // Protect bright snow peaks slightly lower on the ridge while clearing open upper sky
+        photoSkyMask = clamp(photoSkyMask + smoothstep(0.76, 0.96, y) * smoothstep(0.62, 0.88, lum), 0.0, 1.0);
 
-      // Near gorge cliff
-      color = mix(color, colNear, mNear);
-      alpha = max(alpha, mNear * 0.97);
+        // Apply natural real-world atmospheric grading (NO yellow cast!)
+        // Neutral luminance lift keeps dark gorge valleys airy & distant
+        vec3 graded = mix(vec3(lum), photo, mix(0.88, 0.56, uNightFactor));
+        // Aerial perspective tint matching current live time-of-day sky
+        vec3 atmosTint = mix(uHorizonColor, uRockColor, 0.42);
+        graded *= mix(vec3(1.0), atmosTint * 1.18, mix(0.18, 0.58, uNightFactor));
+        // Soft natural distance haze pushes mountains gently into the far horizon
+        float distHaze = mix(0.26, 0.42, uNightFactor) + smoothstep(0.56, 0.82, y) * 0.24;
+        graded = mix(graded, uHorizonColor, clamp(distHaze, 0.0, 0.62));
+        // Match real-time sky brightness naturally
+        graded *= mix(0.78, 1.04, uSkyBrightness);
 
-      // Softly-blurred multi-layer animated Cascading Waterfall pouring organically out of the mountain valley!
-      float wfLipY = 0.328;
-      float wfBaseY = 0.05;
-      float wfHalfWidth = mix(0.022, 0.036, smoothstep(wfLipY, wfBaseY, y));
-      // Gentle natural wobble down the drop
-      float wfCenterX = 0.5 + sin(y * 18.0 - uTime * 0.7) * 0.002;
-      float wfDist = abs(x - wfCenterX);
-      // Softly blurred silhouette edge so waterfall reads as distant roaring water, not a sharp sticker
-      float wfEdge = smoothstep(wfHalfWidth * 1.48, wfHalfWidth * 0.42, wfDist);
-      float wfVert = smoothstep(wfLipY + 0.025, wfLipY - 0.022, y) * smoothstep(wfBaseY - 0.02, wfBaseY + 0.06, y);
-      float wfMask = wfEdge * wfVert;
+        // Subtle animated vertical water-shimmer right over the central photograph waterfall
+        float wfCenter = 0.506 + sin(y * 22.0 - uTime * 0.8) * 0.002;
+        float wfHalfW = mix(0.012, 0.028, smoothstep(0.54, 0.18, y));
+        float wfMask = smoothstep(wfHalfW * 1.5, wfHalfW * 0.25, abs(x - wfCenter))
+          * smoothstep(0.56, 0.48, y)
+          * smoothstep(0.12, 0.24, y);
+        float flowA = fbm2D(vec2((x - 0.5) * 180.0, y * 18.0 + uTime * 2.4));
+        float flowB = fbm2D(vec2((x - 0.5) * 260.0 + 7.1, y * 26.0 + uTime * 3.6));
+        float shimmer = smoothstep(0.32, 0.86, flowA * 0.58 + flowB * 0.50);
+        vec3 liveWater = mix(uWaterColor * 0.90, uWaterColor, shimmer);
+        graded = mix(graded, liveWater, wfMask * shimmer * 0.46);
 
-      // Multi-speed vertical tumbling water ribbons + silky aerated foam
-      float flow1 = fbm2D(vec2((x - 0.5) * 160.0, y * 16.0 + uTime * 2.1));
-      float flow2 = fbm2D(vec2((x - 0.5) * 240.0 + 9.3, y * 24.0 + uTime * 3.25));
-      float ribbons = smoothstep(0.24, 0.82, flow1 * 0.62 + flow2 * 0.48);
-      // Mid-height ledge cascade foam splash around y = 0.19
-      float midBounce = exp(-pow((y - 0.19) * 16.0, 2.0)) * smoothstep(wfHalfWidth * 1.9, 0.0, wfDist);
-      // Top lip crest whitewater foam
-      float topCrest = exp(-pow((y - wfLipY) * 20.0, 2.0)) * smoothstep(wfHalfWidth * 1.6, 0.0, wfDist);
+        // Delicate drifting cool valley mist around the waterfall plunge pool
+        float mistDrift = fbm2D(vec2(x * 8.5 + uTime * 0.038, y * 6.5 - uTime * 0.018));
+        float plungeMist = exp(-pow((x - 0.505) * 7.8, 2.0)) * exp(-pow((y - 0.17) * 7.2, 2.0)) * (0.45 + 0.55 * mistDrift);
+        float lowMist = smoothstep(0.24, 0.02, y) * (0.35 + 0.45 * mistDrift);
+        vec3 mistCol = mix(uMistColor, uHorizonColor, 0.55);
+        graded = mix(graded, mistCol, clamp(plungeMist * 0.58 + lowMist * 0.48, 0.0, 0.72));
 
-      vec3 waterCoreCol = mix(uWaterColor * vec3(0.76, 0.91, 1.0), uWaterColor, ribbons);
-      // Subtle atmospheric distance fade on waterfall matching mountain haze
-      waterCoreCol = mix(waterCoreCol, uHorizonColor, 0.18 + 0.08 * uNightFactor);
-      waterCoreCol += uSunGlowColor * (topCrest * 0.35 + midBounce * 0.25);
+        // Feather bottom seamlessly into road horizon fog color
+        graded = mix(uHorizonColor, graded, smoothstep(0.0, 0.16, y));
 
-      float wfStrength = clamp(wfMask * (0.58 + 0.42 * ribbons) + midBounce * 0.45 + topCrest * 0.38, 0.0, 0.94);
-      color = mix(color, waterCoreCol, wfStrength);
-      alpha = max(alpha, wfStrength * 0.94);
+        finalCol = graded;
+        alpha = (1.0 - photoSkyMask) * edgeFade * topFade * smoothstep(0.0, 0.07, y) * 0.96;
+        // Retain subtle atmospheric valley mist even near outer edges
+        alpha = clamp(max(alpha, lowMist * 0.24 * edgeFade * bottomSeat), 0.0, 0.96);
+      } else {
+        // Lightweight natural atmospheric silhouette fallback (only shown before photo finishes loading)
+        float cx = x - 0.5;
+        float ridge = 0.28 + 0.18 * fbm2D(vec2(x * 4.6, 1.2)) - exp(-cx * cx * 36.0) * 0.08;
+        float ridgeMask = smoothstep(ridge + 0.04, ridge - 0.02, y);
+        finalCol = mix(uRockColor, uHorizonColor, 0.58);
+        alpha = ridgeMask * edgeFade * topFade * 0.85;
+      }
 
-      // Subtle flanking secondary mountain trickle ribbons
-      float sideL = smoothstep(0.011, 0.002, abs(x - 0.454)) * smoothstep(0.31, 0.28, y) * smoothstep(0.06, 0.11, y);
-      float sideR = smoothstep(0.010, 0.002, abs(x - 0.546)) * smoothstep(0.30, 0.27, y) * smoothstep(0.06, 0.11, y);
-      float sideFlow = fbm2D(vec2(x * 220.0, y * 18.0 + uTime * 2.4));
-      float sideMask = (sideL + sideR) * (0.42 + 0.50 * sideFlow);
-      color = mix(color, mix(uWaterColor, uHorizonColor, 0.28), sideMask * 0.72);
-      alpha = max(alpha, sideMask * 0.72);
-
-      // Billowing Plunge Pool & Valley Mist (hides base seam & delivers dreamy far-distance blur feel)
-      float mistDrift1 = fbm2D(vec2(x * 9.0 + uTime * 0.045, y * 7.5 - uTime * 0.02));
-      float mistDrift2 = fbm2D(vec2(x * 15.0 - uTime * 0.032, y * 11.0 + uTime * 0.015));
-      float baseMistBand = smoothstep(0.24, 0.02, y) * (0.48 + 0.52 * mistDrift1);
-      float plungeMist = exp(-cx * cx * 62.0) * exp(-pow((y - 0.085) * 9.5, 2.0)) * (0.62 + 0.38 * mistDrift2);
-      float midValleyMist = exp(-cx * cx * 24.0) * exp(-pow((y - 0.22) * 8.0, 2.0)) * mistDrift1 * 0.36;
-      float totalMist = clamp(baseMistBand * 0.62 + plungeMist * 0.78 + midValleyMist, 0.0, 0.90);
-
-      vec3 mistTone = mix(uMistColor, uHorizonColor, 0.52);
-      color = mix(color, mistTone, totalMist * 0.86);
-      alpha = max(alpha, totalMist * 0.82 * smoothstep(0.0, 0.07, y + 0.02));
-
-      // Blend delicate lower apron seamlessly into live horizon fog color
-      float horizonSeat = smoothstep(0.11, 0.0, y);
-      color = mix(color, uHorizonColor, horizonSeat * 0.78);
-
-      // Apply soft backlit celestial halo & crepuscular rays gently across ridge atmosphere (never darkens sky!)
-      float glowAlpha = (celGlow * 0.42 + lightRays * 0.85) * topFade;
-      color = mix(color, uSunGlowColor, clamp((celGlow * 0.28 + lightRays * 0.42) * alpha, 0.0, 0.42));
-      alpha = clamp(max(alpha, glowAlpha * 0.46) * edgeFade * topFade, 0.0, 1.0);
-
-      gl_FragColor = vec4(color * (0.90 + 0.10 * uSkyBrightness), alpha);
+      gl_FragColor = vec4(finalCol, alpha);
     }
   `;
 
-  const geo = new THREE.PlaneGeometry(250, 96, 1, 1);
+  const geo = new THREE.PlaneGeometry(256, 102, 1, 1);
   const mat = new THREE.ShaderMaterial({
     uniforms,
     vertexShader,
@@ -4936,8 +4851,7 @@ export function buildHorizonMountainWaterfallGroup(
   });
 
   const mesh = new THREE.Mesh(geo, mat);
-  // Seat softly at horizon line with peaks rising gracefully above the distant highway
-  mesh.position.set(0, 39.5, 0);
+  mesh.position.set(0, 41.0, 0);
   mesh.renderOrder = -3;
   mesh.frustumCulled = false;
   group.add(mesh);
@@ -4976,6 +4890,8 @@ export function buildHorizonMountainWaterfallGroup(
     dispose: () => {
       geo.dispose();
       mat.dispose();
+      fallbackTex.dispose();
+      loadedTex?.dispose();
     },
   };
 }
@@ -5140,22 +5056,22 @@ export function buildRealisticSkyDome(): RealisticSkyDome {
         vec3 dir = normalize(vLocalDir);
         float y = clamp(dir.y, 0.0, 1.0);
 
-        // Smooth Theme Palette Gradient (Morning Fog / Azure Daylight / Golden Dusk / Midnight)
+        // Smooth Theme Palette Gradient (Natural Morning / Daylight / Dusk / Midnight — zero yellow wash!)
         vec3 themeGrad = mix(
           uThemeHorizon,
           mix(uThemeMid, uThemeZenith, smoothstep(0.24, 0.90, y)),
           smoothstep(0.0, 0.46, y)
         );
-        float horizonGlowBand = exp(-pow((y - 0.07) * 7.5, 2.0));
-        themeGrad += uThemeGlow * horizonGlowBand * 0.26;
+        float horizonGlowBand = exp(-pow((y - 0.06) * 10.5, 2.0));
+        themeGrad += uThemeGlow * horizonGlowBand * mix(0.055, 0.10, uEveningWeight);
         // Subtle natural atmospheric horizon mist (keeps sky crystal clear with zero milky fog washout)
         float mistAz = atan(dir.x, -dir.z);
         float mistWaveA = fbm2(vec2(mistAz * 2.4 + uTime * 0.012, y * 10.5));
-        float lowMistMask = exp(-pow(y * 12.5, 2.0)) * smoothstep(0.32, 0.88, mistWaveA) * (0.06 + uFogMistBand * 0.48);
-        float sunForwardScatter = pow(max(dot(dir, normalize(uSunDir)), 0.0), 3.0);
-        vec3 mistTint = mix(uThemeHorizon * 1.02, uThemeGlow * 1.05, sunForwardScatter * (0.24 + uEveningWeight * 0.36));
+        float lowMistMask = exp(-pow(y * 12.5, 2.0)) * smoothstep(0.32, 0.88, mistWaveA) * (0.05 + uFogMistBand * 0.38);
+        float sunForwardScatter = pow(max(dot(dir, normalize(uSunDir)), 0.0), 8.0);
+        vec3 mistTint = mix(uThemeHorizon, uThemeGlow, sunForwardScatter * (0.08 + uEveningWeight * 0.22));
         mistTint = mix(mistTint, vec3(0.14, 0.22, 0.36), uNightWeight * 0.55);
-        themeGrad = mix(themeGrad, mistTint, clamp(lowMistMask, 0.0, 0.16));
+        themeGrad = mix(themeGrad, mistTint, clamp(lowMistMask, 0.0, 0.14));
 
         vec3 skyCol = mix(vVertexSkyColor, themeGrad, clamp(uThemeBlend, 0.0, 1.0));
 
@@ -5167,31 +5083,28 @@ export function buildRealisticSkyDome(): RealisticSkyDome {
 
         float clearFactor = clamp(1.0 - uRainWeight * 0.55, 0.35, 1.0);
 
-        // 1. Physically-Inspired Rayleigh + Mie Atmospheric Scatter & Horizon Aerial Perspective
+        // 1. Clean Natural Rayleigh Atmosphere & Restrained Tight Sun Halo (no wide yellow sky bleed!)
         vec3 sunNorm = normalize(uSunDir);
         vec3 moonNorm = normalize(uMoonDir);
         float sunDot = max(dot(dir, sunNorm), 0.0);
         float antiSunDot = max(dot(dir, -sunNorm), 0.0);
-        float horizonOpticalDepth = clamp(1.0 / (y + 0.16) - 0.85, 0.0, 2.4);
-        // Clean luminous zenith + warm/cool aerial perspective scatter near horizon
-        vec3 zenithDeepen = mix(vec3(1.0), vec3(0.96, 0.98, 1.03), smoothstep(0.38, 0.95, y) * uDayWeight);
+        float horizonOpticalDepth = clamp(1.0 / (y + 0.18) - 0.85, 0.0, 2.0);
+        vec3 zenithDeepen = mix(vec3(1.0), vec3(0.95, 0.98, 1.04), smoothstep(0.38, 0.95, y) * uDayWeight);
         skyCol *= zenithDeepen;
-        vec3 rayleighScatterDay = mix(vec3(0.24, 0.42, 0.64), vec3(0.42, 0.48, 0.54), pow(sunDot, 2.0)) * horizonOpticalDepth * 0.12 * uDayWeight;
-        vec3 beltOfVenus = vec3(0.46, 0.26, 0.36) * exp(-pow((y - 0.10) * 8.5, 2.0)) * (0.42 + 0.58 * antiSunDot) * uEveningWeight * 0.44;
+        vec3 rayleighScatterDay = vec3(0.20, 0.40, 0.66) * horizonOpticalDepth * 0.08 * uDayWeight;
+        vec3 beltOfVenus = vec3(0.36, 0.24, 0.34) * exp(-pow((y - 0.10) * 9.0, 2.0)) * (0.35 + 0.55 * antiSunDot) * uEveningWeight * 0.28;
         skyCol += (rayleighScatterDay + beltOfVenus) * clearFactor;
 
-        // Forward Mie scattering aureole + crisp natural sun disc + soft atmospheric crepuscular shimmer
-        float miePhase = pow(sunDot, 5.5) * 0.16 + pow(sunDot, 26.0) * 0.20;
-        float sunTight = pow(sunDot, 210.0);
-        float rayAngle = atan(dir.y - sunNorm.y, dir.x - sunNorm.x);
-        float godRays = (0.5 + 0.5 * sin(rayAngle * 9.0 + uTime * 0.05)) * pow(sunDot, 4.5) * smoothstep(0.0, 0.24, y) * (1.0 - smoothstep(0.36, 0.70, y));
-        vec3 sunGlowDay = vec3(1.0, 0.95, 0.86) * (miePhase * 0.54 + godRays * 0.07) + vec3(1.0, 0.99, 0.94) * sunTight * 0.52;
-        vec3 sunGlowEve = vec3(0.98, 0.56, 0.26) * (miePhase * 1.15 + godRays * 0.14) + vec3(1.0, 0.86, 0.54) * sunTight * 0.72;
+        // Tight photographic solar aureole only right around the sun disc (neutral white daylight, subtle peach dusk)
+        float miePhase = pow(sunDot, 22.0) * 0.12 + pow(sunDot, 96.0) * 0.24;
+        float sunTight = pow(sunDot, 280.0);
+        vec3 sunGlowDay = vec3(0.98, 0.99, 1.0) * (miePhase * 0.48 + sunTight * 0.42);
+        vec3 sunGlowEve = vec3(0.96, 0.72, 0.56) * (miePhase * 0.65) + vec3(1.0, 0.90, 0.76) * sunTight * 0.52;
         skyCol += (sunGlowDay * uDayWeight + sunGlowEve * uEveningWeight) * clearFactor;
 
-        // Subtle warm-cool metropolitan city light-dome along the horizon at night
-        float cityGlow = exp(-pow(y * 9.5, 2.0)) * uNightWeight * 0.16;
-        skyCol += mix(vec3(0.18, 0.28, 0.44), vec3(0.32, 0.25, 0.18), exp(-y * 14.0)) * cityGlow;
+        // Subtle cool-neutral horizon glow at night
+        float cityGlow = exp(-pow(y * 10.5, 2.0)) * uNightWeight * 0.12;
+        skyCol += vec3(0.16, 0.26, 0.42) * cityGlow;
 
         // 2. Crisp Lunar Glow, Subtle Milky Way, Dual-Layer Pinpoint Stars & Distant Shooting Star
         float moonDot = max(dot(dir, moonNorm), 0.0);
@@ -5289,11 +5202,11 @@ export function buildRealisticSkyDome(): RealisticSkyDome {
           float lightSide = clamp(selfLit * 0.76 + billow * 0.24, 0.0, 1.0);
           vec3 dayShadow = vec3(0.30, 0.42, 0.58);
           vec3 dayMid = vec3(0.72, 0.80, 0.90);
-          vec3 dayLit = vec3(1.0, 0.99, 0.96);
+          vec3 dayLit = vec3(0.98, 0.99, 1.0);
           vec3 cloudDay = mix(mix(dayShadow, dayMid, smoothstep(0.0, 0.50, lightSide)), dayLit, smoothstep(0.40, 0.95, lightSide))
-            + vec3(1.0, 0.97, 0.88) * silverLining * 0.60;
-          vec3 cloudEve = mix(vec3(0.17, 0.14, 0.28), vec3(1.0, 0.68, 0.38), lightSide)
-            + vec3(1.0, 0.78, 0.44) * silverLining * 0.84;
+            + vec3(0.94, 0.97, 1.0) * silverLining * 0.48;
+          vec3 cloudEve = mix(vec3(0.18, 0.19, 0.30), vec3(0.94, 0.72, 0.60), lightSide)
+            + vec3(0.96, 0.78, 0.64) * silverLining * 0.55;
           vec3 cloudNight = mix(vec3(0.025, 0.044, 0.09), vec3(0.24, 0.36, 0.56), lightSide * 0.64 + moonGlow * 1.6);
           vec3 cloudRain = mix(vec3(0.11, 0.16, 0.24), vec3(0.38, 0.46, 0.58), lightSide * (1.0 - uNightWeight * 0.58));
 
@@ -10666,7 +10579,7 @@ export function buildVolumetricSunRaysGroup(): THREE.Group {
     side: THREE.DoubleSide,
     blending: THREE.AdditiveBlending,
     uniforms: {
-      uColor: { value: new THREE.Color(0xffd28a) },
+      uColor: { value: new THREE.Color(0xeef6ff) },
       uOpacity: { value: 0.16 },
     },
     vertexShader: `

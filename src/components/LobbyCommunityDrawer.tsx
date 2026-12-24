@@ -330,37 +330,24 @@ export function LobbyChatPanel({
 
       {/* Main Centered Chat Communications Container */}
       <div className="relative z-10 w-full max-w-2xl h-full flex flex-col px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(2.75rem,calc(env(safe-area-inset-bottom)+1.25rem))] sm:px-5 sm:pt-4 sm:pb-3 gap-2.5 overflow-hidden">
-        {/* Top Metallic Header + Right Stacked Close & Mute Buttons */}
-        <header className="relative flex items-center justify-center pt-0.5 pb-1 shrink-0 min-h-[76px] sm:min-h-[84px]">
-          <div className="flex flex-col items-center text-center leading-none px-12">
-            <span className="text-3xl sm:text-4xl font-black uppercase tracking-[0.1em] bg-gradient-to-b from-white via-slate-100 to-slate-400 bg-clip-text text-transparent drop-shadow-[0_4px_12px_rgba(0,0,0,0.95)]">
-              CHAT
+        {/* Top Header */}
+        <header className="relative flex items-center justify-between gap-3 pb-2.5 border-b border-white/10 shrink-0">
+          <div className="flex flex-col leading-none min-w-0">
+            <span className="text-[10px] font-black uppercase tracking-[0.22em] text-cyan-300/80">
+              Live Channel
             </span>
-            <h2 className="mt-0.5 text-xl sm:text-3xl font-black uppercase tracking-[0.08em] bg-gradient-to-b from-white via-slate-200 to-slate-400 bg-clip-text text-transparent drop-shadow-[0_4px_12px_rgba(0,0,0,0.95)]">
-              COMMUNICATIONS
+            <h2 className="mt-1 text-xl sm:text-2xl font-black uppercase tracking-[0.1em] bg-gradient-to-b from-white via-slate-100 to-slate-400 bg-clip-text text-transparent">
+              CHAT COMMS
             </h2>
             <span
               data-testid="chat-auto-clear-hint"
-              className="mt-1 text-[10px] font-bold uppercase tracking-[0.14em] text-cyan-200/75 whitespace-nowrap"
+              className="mt-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400 whitespace-nowrap"
             >
               Auto-clears every 24h · Live sync
             </span>
           </div>
 
-          <div className="absolute right-0 top-0 flex flex-col gap-1.5">
-            <button
-              type="button"
-              aria-label="Close Chat"
-              data-testid="close-chat-btn"
-              onClick={(e) => {
-                e.currentTarget.blur();
-                onClose();
-              }}
-              className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#0b1834]/95 hover:bg-[#142852] border-2 border-cyan-400/55 text-white flex items-center justify-center cursor-pointer shadow-[0_0_14px_rgba(34,211,238,0.22)]"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
+          <div className="flex items-center gap-2 shrink-0">
             {onToggleMute && (
               <button
                 type="button"
@@ -370,11 +357,23 @@ export function LobbyChatPanel({
                   e.currentTarget.blur();
                   onToggleMute();
                 }}
-                className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#0b1834]/95 hover:bg-[#142852] border-2 border-cyan-400/45 text-slate-200 hover:text-white flex items-center justify-center cursor-pointer shadow-[0_0_12px_rgba(0,0,0,0.55)]"
+                className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#0a1426]/95 hover:bg-[#132340] border border-white/15 text-slate-200 hover:text-white flex items-center justify-center cursor-pointer transition-colors"
               >
                 {muted ? <VolumeX className="w-4 h-4 text-rose-300" /> : <Volume2 className="w-4 h-4 text-cyan-300" />}
               </button>
             )}
+            <button
+              type="button"
+              aria-label="Close Chat"
+              data-testid="close-chat-btn"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                onClose();
+              }}
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#0a1426]/95 hover:bg-[#132340] border border-white/20 text-white flex items-center justify-center cursor-pointer transition-colors"
+            >
+              <X className="w-5 h-5" />
+            </button>
           </div>
         </header>
 
@@ -382,7 +381,7 @@ export function LobbyChatPanel({
         <div
           role="tablist"
           aria-label="Chat Channels"
-          className="grid grid-cols-2 gap-2 shrink-0 pb-1 border-b border-cyan-400/35"
+          className="grid grid-cols-2 p-1 rounded-xl bg-[#07101f]/95 border border-white/12 gap-1 shrink-0"
         >
           {(
             [
@@ -405,12 +404,12 @@ export function LobbyChatPanel({
                   setActiveTab(tabItem.id);
                   setShowEmojiPicker(false);
                 }}
-                className={`relative py-2 px-2 rounded-xl font-black uppercase tracking-[0.09em] text-xs sm:text-sm transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
+                className={`relative py-2 px-2 rounded-lg font-black uppercase tracking-[0.12em] text-xs transition-all cursor-pointer flex items-center justify-center gap-1.5 ${
                   active
                     ? tabItem.id === 'friends'
-                      ? 'bg-gradient-to-b from-emerald-500/85 via-teal-600/80 to-slate-900/95 border-2 border-emerald-300 text-white shadow-[0_0_18px_rgba(16,185,129,0.42),inset_0_1px_0_rgba(255,255,255,0.4)]'
-                      : 'bg-gradient-to-b from-sky-500/85 via-cyan-600/80 to-blue-900/95 border-2 border-cyan-300 text-white shadow-[0_0_18px_rgba(34,211,238,0.48),inset_0_1px_0_rgba(255,255,255,0.45)]'
-                    : 'bg-[#081328]/90 hover:bg-[#0e1f3f]/95 border border-cyan-500/35 text-slate-300 hover:text-white'
+                      ? 'bg-[#0c2b27] text-emerald-100 border border-emerald-400/55 shadow-[inset_0_1px_0_rgba(167,243,208,0.2)]'
+                      : 'bg-[#0d2444] text-cyan-50 border border-cyan-400/55 shadow-[inset_0_1px_0_rgba(165,243,252,0.2)]'
+                    : 'text-slate-400 hover:text-white border border-transparent'
                 }`}
               >
                 {tabItem.id === 'friends' && <Lock className="w-3.5 h-3.5 shrink-0" />}
@@ -426,24 +425,17 @@ export function LobbyChatPanel({
             {activeTab === 'friends' && (
               <div
                 data-testid="chat-friends-privacy-bar"
-                className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#071f1e]/95 border border-emerald-400/55 shadow-[0_4px_16px_rgba(0,0,0,0.42)]"
+                className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#071c1b]/95 border border-emerald-400/35"
               >
                 <div className="flex items-center gap-2 min-w-0">
-                  <div className="w-7 h-7 rounded-lg bg-emerald-500/15 border border-emerald-400/50 flex items-center justify-center shrink-0">
-                    <Lock className="w-3.5 h-3.5 text-emerald-300" />
-                  </div>
-                  <div className="min-w-0 flex flex-col leading-tight">
-                    <span className="text-[11px] sm:text-xs font-black uppercase tracking-wider text-emerald-100 truncate">
-                      Private Friends Chat
-                    </span>
-                    <span className="text-[9px] sm:text-[10px] font-semibold text-emerald-200/80 truncate">
-                      {friends.length > 0
-                        ? `Hidden from World · Visible only to your ${friends.length} friend${friends.length === 1 ? '' : 's'}`
-                        : 'Hidden from World · Add friends to chat privately'}
-                    </span>
-                  </div>
+                  <Lock className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                  <span className="text-[11px] font-semibold text-emerald-100/90 truncate">
+                    {friends.length > 0
+                      ? `Private · Visible only to your ${friends.length} friend${friends.length === 1 ? '' : 's'} (hidden from World)`
+                      : 'Private · Add friends to chat privately (hidden from World)'}
+                  </span>
                 </div>
-                <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-950/90 border border-emerald-400/40 text-[10px] font-black uppercase tracking-wider text-emerald-300 shrink-0 tabular-nums">
+                <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-emerald-300 shrink-0 tabular-nums">
                   <Users className="w-3 h-3" />
                   <span>{friends.length}</span>
                 </span>
@@ -453,12 +445,12 @@ export function LobbyChatPanel({
             {hostedRoomCode && hostedCardState?.status === 'host_waiting' && (
               <div
                 data-testid="chat-hosted-room-banner"
-                className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-gradient-to-r from-cyan-950/92 via-[#0a1d3d]/94 to-amber-950/75 border border-amber-300/65"
+                className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-[#0d1c34]/95 border border-amber-300/45"
               >
-                <div className="flex items-center gap-2 min-w-0 text-[10px] sm:text-xs font-extrabold uppercase tracking-wide text-cyan-100">
+                <div className="flex items-center gap-2 min-w-0 text-[10px] sm:text-xs font-extrabold uppercase tracking-wide text-slate-100">
                   <Swords className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                   <span className="truncate">
-                    1V1 INVITE LIVE · ROOM{' '}
+                    1V1 ROOM{' '}
                     <strong className="text-amber-300 font-mono tracking-widest">
                       {hostedRoomCode}
                     </strong>{' '}
@@ -470,7 +462,7 @@ export function LobbyChatPanel({
                     type="button"
                     data-testid="chat-cancel-hosted-btn"
                     onClick={() => void onCancelHostedRoom(hostedRoomCode)}
-                    className="px-2.5 py-1 rounded-md bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/60 text-rose-200 text-[10px] font-black uppercase tracking-wider shrink-0 cursor-pointer"
+                    className="px-2.5 py-1 rounded-md bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/55 text-rose-200 text-[10px] font-black uppercase tracking-wider shrink-0 cursor-pointer"
                   >
                     CANCEL
                   </button>
@@ -538,31 +530,14 @@ export function LobbyChatPanel({
                     key={msg.messageId}
                     data-testid="chat-invite-card"
                     data-room-code={inviteCode}
-                    className={`relative flex flex-col gap-2 rounded-2xl border-2 px-3 py-2.5 backdrop-blur-md transition-all ${
+                    className={`relative flex flex-col gap-2 rounded-xl border px-3 py-2.5 transition-all ${
                       isActiveChallenge
-                        ? 'bg-gradient-to-r from-[#07213e]/95 via-[#0d1c3d]/96 to-[#241b0b]/94 border-cyan-300/95 ring-1 ring-amber-300/45 shadow-[0_0_24px_rgba(34,211,238,0.34),inset_0_1px_0_rgba(254,240,138,0.35)]'
-                        : 'bg-[#091224]/90 border-slate-600/80 opacity-85'
+                        ? 'bg-[#0b182e]/95 border-amber-400/45 border-l-2 border-l-amber-300 shadow-[0_8px_24px_rgba(0,0,0,0.45)]'
+                        : 'bg-[#081120]/90 border-white/10 opacity-80'
                     }`}
                   >
                     <div className="flex items-center gap-2.5">
                       <div className="relative shrink-0">
-                        {isSelf && (
-                          <span
-                            aria-hidden="true"
-                            className="absolute -top-2.5 -left-2 z-10 pointer-events-none p-0.5 rounded-full bg-[#09152b] border border-amber-300/85 shadow-[0_2px_8px_rgba(250,204,21,0.55)]"
-                          >
-                            <HardAchievementBadgeStrip
-                              metrics={{
-                                level: selfLevel,
-                                bestDistance: save.bestDistance,
-                                totalDistance: save.totalDistance,
-                                matchesWon: save.matchesWon,
-                              }}
-                              size="xs"
-                              maxBadges={1}
-                            />
-                          </span>
-                        )}
                         {(() => {
                           const liveEntry = liveVisualByUid.get(msg.uid);
                           const visual = resolveCommunityAvatarAndFrame(
@@ -721,42 +696,19 @@ export function LobbyChatPanel({
 
               const isAlert = !isSelf && isAlertMessage(msg.text);
               const cardStyle = isSelf
-                ? 'bg-gradient-to-r from-[#241c12]/94 via-[#14172a]/95 to-[#0b1326]/95 border-amber-400/90 shadow-[0_0_18px_rgba(251,191,36,0.28),inset_0_1px_0_rgba(254,240,138,0.3)]'
+                ? 'bg-[#11192c]/95 border-amber-400/35 border-l-2 border-l-amber-300'
                 : isAlert
-                  ? 'bg-gradient-to-r from-[#2a1019]/94 via-[#171225]/95 to-[#0c1224]/95 border-rose-500/85 shadow-[0_0_18px_rgba(244,63,94,0.28),inset_0_1px_0_rgba(253,164,175,0.24)]'
-                  : 'bg-gradient-to-r from-[#0a1b34]/94 via-[#09152b]/95 to-[#081226]/95 border-cyan-400/75 shadow-[0_0_16px_rgba(34,211,238,0.2),inset_0_1px_0_rgba(165,243,252,0.2)]';
-
-              const avatarBorder = isSelf
-                ? 'border-amber-300/90'
-                : isAlert
-                  ? 'border-rose-400/90'
-                  : 'border-cyan-300/80';
+                  ? 'bg-[#1a1120]/95 border-rose-400/35 border-l-2 border-l-rose-400'
+                  : 'bg-[#081324]/94 border-white/10 hover:border-cyan-400/25';
 
               return (
                 <article
                   key={msg.messageId}
                   data-testid="chat-message-item"
-                  className={`relative flex items-center gap-3 rounded-2xl border-2 px-2.5 py-2 sm:px-3 sm:py-2.5 ${cardStyle}`}
+                  className={`relative flex items-center gap-3 rounded-xl border px-3 py-2.5 transition-colors ${cardStyle}`}
                 >
-                  {/* Framed Square Runner Avatar + Top Hard Achievement Badge for YOU */}
+                  {/* Clean Unobstructed Runner Avatar Frame */}
                   <div className="relative shrink-0">
-                    {isSelf && (
-                      <span
-                        aria-hidden="true"
-                        className="absolute -top-2.5 -left-2 z-10 pointer-events-none p-0.5 rounded-full bg-[#09152b] border border-amber-300/85 shadow-[0_2px_8px_rgba(250,204,21,0.55)]"
-                      >
-                        <HardAchievementBadgeStrip
-                          metrics={{
-                            level: selfLevel,
-                            bestDistance: save.bestDistance,
-                            totalDistance: save.totalDistance,
-                            matchesWon: save.matchesWon,
-                          }}
-                          size="xs"
-                          maxBadges={1}
-                        />
-                      </span>
-                    )}
                     {(() => {
                       const liveEntry = liveVisualByUid.get(msg.uid);
                       const visual = resolveCommunityAvatarAndFrame(
@@ -902,15 +854,15 @@ export function LobbyChatPanel({
           </p>
         )}
 
-        {/* Quick-Chat Speech-Bubble Preset Bar */}
-        <div className="grid grid-cols-[0.76fr_1.02fr_0.98fr_1.24fr] gap-1 sm:gap-2 shrink-0" data-testid="chat-quick-presets">
+        {/* Quick-Chat Preset Bar */}
+        <div className="grid grid-cols-[0.78fr_1.02fr_0.98fr_1.22fr] gap-1.5 shrink-0" data-testid="chat-quick-presets">
           {QUICK_CHAT_PRESETS.map((preset) => (
             <button
               key={preset}
               type="button"
               disabled={sending}
               onClick={() => handleQuickPreset(preset)}
-              className="relative px-1 sm:px-2 py-1.5 rounded-lg bg-[#081832]/92 hover:bg-[#102a54] border border-cyan-400/60 text-white text-[10px] sm:text-xs font-bold tracking-tight whitespace-nowrap cursor-pointer shadow-[0_0_10px_rgba(34,211,238,0.16)] active:scale-95 transition-transform"
+              className="px-1.5 sm:px-2 py-1.5 rounded-lg bg-[#091426]/92 hover:bg-[#102240] border border-white/12 hover:border-cyan-400/40 text-slate-200 hover:text-white text-[10px] sm:text-xs font-bold tracking-tight whitespace-nowrap cursor-pointer transition-colors"
             >
               &ldquo;{preset}&rdquo;
             </button>
@@ -919,13 +871,13 @@ export function LobbyChatPanel({
 
         {/* Optional Inline Emoji Bar */}
         {showEmojiPicker && (
-          <div className="flex items-center justify-between gap-1 px-2.5 py-1.5 rounded-xl bg-[#091833]/95 border border-cyan-400/60 shrink-0">
+          <div className="flex items-center justify-between gap-1 px-2.5 py-1.5 rounded-xl bg-[#091529]/95 border border-white/15 shrink-0">
             {QUICK_EMOJIS.map((emoji) => (
               <button
                 key={emoji}
                 type="button"
                 onClick={() => handleEmojiAppend(emoji)}
-                className="w-8 h-8 rounded-lg hover:bg-cyan-500/25 flex items-center justify-center text-base cursor-pointer"
+                className="w-8 h-8 rounded-lg hover:bg-white/10 flex items-center justify-center text-base cursor-pointer"
               >
                 {emoji}
               </button>
@@ -933,13 +885,26 @@ export function LobbyChatPanel({
           </div>
         )}
 
-        {/* Bottom Cyber-Framed Input Composer + Tall Glowing SEND Button */}
-        <form onSubmit={(e) => void handleSubmit(e)} className="flex items-stretch gap-1.5 sm:gap-2 shrink-0">
-          <div className={`flex-1 min-w-0 rounded-2xl bg-[#07152c]/95 border-2 px-3 pt-2 pb-1.5 flex flex-col gap-1.5 ${
+        {/* Bottom Message Composer */}
+        <form onSubmit={(e) => void handleSubmit(e)} className="flex items-stretch gap-2 shrink-0">
+          <div className={`flex-1 min-w-0 rounded-xl bg-[#071122]/95 border px-3 py-2 flex items-center gap-2 transition-colors ${
             activeTab === 'friends'
-              ? 'border-emerald-400/80 shadow-[0_0_18px_rgba(16,185,129,0.22),inset_0_1px_0_rgba(167,243,208,0.25)]'
-              : 'border-cyan-400/80 shadow-[0_0_18px_rgba(34,211,238,0.22),inset_0_1px_0_rgba(165,243,252,0.25)]'
+              ? 'border-emerald-400/45 focus-within:border-emerald-300/80'
+              : 'border-white/15 focus-within:border-cyan-400/70'
           }`}>
+            <button
+              type="button"
+              aria-label="Insert Emoji"
+              data-testid="chat-emoji-btn"
+              onClick={() => setShowEmojiPicker((v) => !v)}
+              className={`w-8 h-8 rounded-lg border flex items-center justify-center cursor-pointer transition-colors shrink-0 ${
+                showEmojiPicker
+                  ? 'bg-amber-400 border-amber-200 text-slate-950'
+                  : 'bg-white/5 hover:bg-white/12 border-white/12 text-amber-300'
+              }`}
+            >
+              <Smile className="w-4 h-4" />
+            </button>
             <input
               ref={inputRef}
               type="text"
@@ -954,31 +919,16 @@ export function LobbyChatPanel({
               placeholder={
                 activeTab === 'friends'
                   ? 'Message your friends privately...'
-                  : 'Type a message here...'
+                  : 'Type a message...'
               }
-              className="w-full bg-transparent text-sm sm:text-base font-medium text-white placeholder:text-slate-400/80 focus:outline-none"
+              className="flex-1 min-w-0 bg-transparent text-sm font-medium text-white placeholder:text-slate-400/75 focus:outline-none"
             />
-            <div className="flex items-center gap-2 pt-0.5">
-              <button
-                type="button"
-                aria-label="Insert Emoji"
-                data-testid="chat-emoji-btn"
-                onClick={() => setShowEmojiPicker((v) => !v)}
-                className={`w-7 h-7 rounded-lg border flex items-center justify-center cursor-pointer transition-colors ${
-                  showEmojiPicker
-                    ? 'bg-amber-400 border-amber-200 text-slate-950'
-                    : 'bg-[#0d2244] hover:bg-[#153463] border-cyan-400/60 text-amber-300'
-                }`}
-              >
-                <Smile className="w-4 h-4" />
-              </button>
-              {activeTab === 'friends' && (
-                <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-emerald-300/85">
-                  <Lock className="w-3 h-3" />
-                  <span>Friends Only</span>
-                </span>
-              )}
-            </div>
+            {activeTab === 'friends' && (
+              <span className="hidden sm:inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-emerald-300/80 shrink-0">
+                <Lock className="w-3 h-3" />
+                <span>Private</span>
+              </span>
+            )}
           </div>
 
           <button
@@ -986,18 +936,18 @@ export function LobbyChatPanel({
             data-testid="chat-send-btn"
             disabled={sending || !draft.trim()}
             aria-label="Send Message"
-            className={`px-3.5 sm:px-5 rounded-2xl disabled:opacity-90 border-2 text-white font-black text-sm sm:text-lg uppercase tracking-wider flex items-center justify-center gap-1.5 shrink-0 cursor-pointer active:scale-95 transition-transform ${
+            className={`px-4 sm:px-5 rounded-xl disabled:opacity-45 border text-slate-950 font-black text-xs sm:text-sm uppercase tracking-[0.1em] flex items-center justify-center gap-1.5 shrink-0 cursor-pointer active:scale-[0.98] transition-all ${
               activeTab === 'friends'
-                ? 'bg-gradient-to-b from-emerald-400 via-teal-600 to-emerald-900 hover:from-emerald-300 hover:via-teal-500 hover:to-emerald-800 border-emerald-200/95 shadow-[0_0_24px_rgba(16,185,129,0.45),inset_0_1px_0_rgba(255,255,255,0.45)]'
-                : 'bg-gradient-to-b from-sky-400 via-cyan-600 to-blue-800 hover:from-sky-300 hover:via-cyan-500 hover:to-blue-700 border-amber-300/95 shadow-[0_0_24px_rgba(34,211,238,0.5),inset_0_1px_0_rgba(255,255,255,0.55)]'
+                ? 'bg-emerald-400 hover:bg-emerald-300 border-emerald-200/80'
+                : 'bg-cyan-400 hover:bg-cyan-300 border-cyan-200/80'
             }`}
           >
             {sending ? (
-              <Loader2 className="w-5 h-5 animate-spin" />
+              <Loader2 className="w-4 h-4 animate-spin" />
             ) : (
               <>
                 <span>SEND</span>
-                <Send className="w-4 h-4 sm:w-5 sm:h-5 fill-cyan-200 text-cyan-100" />
+                <Send className="w-4 h-4" />
               </>
             )}
           </button>
@@ -1418,24 +1368,21 @@ export function DailyLeaderboardModal({
 
       {/* Main Centered Leaderboard Column */}
       <div className="relative z-10 w-full max-w-2xl h-full flex flex-col px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(2.75rem,calc(env(safe-area-inset-bottom)+1.25rem))] sm:px-5 sm:pt-4 sm:pb-3 gap-2.5 overflow-hidden">
-        {/* Top Header: RG Emblem | KING OF THE SECTOR / LEADERBOARD | Close X */}
-        <header className="flex items-start justify-between gap-2 shrink-0">
-          <div className="w-10 h-10 flex items-center justify-center shrink-0">
-            <RgShieldBadgeSvg className="w-9 h-9 drop-shadow-[0_2px_10px_rgba(56,189,248,0.4)]" />
-          </div>
-
-          <div className="flex flex-col items-center text-center leading-none min-w-0">
-            <span className="text-xs sm:text-base font-black uppercase tracking-[0.2em] text-slate-100 drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]">
-              KING OF THE SECTOR
-            </span>
-            <h2
-              className="mt-0.5 text-2xl sm:text-4xl font-black uppercase tracking-[0.12em] bg-gradient-to-b from-white via-slate-100 to-slate-400 bg-clip-text text-transparent drop-shadow-[0_4px_12px_rgba(0,0,0,0.9)]"
-            >
-              LEADERBOARD
-            </h2>
-            <span className="mt-1 text-[10px] sm:text-xs font-extrabold uppercase tracking-[0.18em] text-slate-300/90 whitespace-nowrap">
-              {tab === 'weekly' && weekKey ? weekKey : todayDateKey} · {resetLabel}
-            </span>
+        {/* Top Header */}
+        <header className="flex items-center justify-between gap-3 pb-2 border-b border-white/10 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <RgShieldBadgeSvg className="w-9 h-9 shrink-0 drop-shadow-[0_2px_8px_rgba(56,189,248,0.3)]" />
+            <div className="flex flex-col leading-none min-w-0">
+              <span className="text-[10px] font-black uppercase tracking-[0.22em] text-cyan-300/80">
+                King of the Sector
+              </span>
+              <h2 className="mt-0.5 text-xl sm:text-2xl font-black uppercase tracking-[0.1em] bg-gradient-to-b from-white via-slate-100 to-slate-400 bg-clip-text text-transparent">
+                LEADERBOARD
+              </h2>
+              <span className="mt-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400 whitespace-nowrap">
+                {tab === 'weekly' && weekKey ? weekKey : todayDateKey} · {resetLabel}
+              </span>
+            </div>
           </div>
 
           <button
@@ -1446,45 +1393,45 @@ export function DailyLeaderboardModal({
               e.currentTarget.blur();
               onClose();
             }}
-            className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#0c1730]/90 hover:bg-[#152548] border border-cyan-400/45 text-white flex items-center justify-center cursor-pointer shadow-[0_4px_14px_rgba(0,0,0,0.6)] shrink-0"
+            className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-[#0a1426]/95 hover:bg-[#132340] border border-white/20 text-white flex items-center justify-center cursor-pointer transition-colors shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
         </header>
 
-        {/* Top-10 Multi-Day Streak Tier Rewards + Daily / All-Time Filter Switch */}
+        {/* Streak Tier Summary + Timeframe Filter */}
         <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div
             data-testid="leaderboard-tier-rewards-strip"
-            className="flex items-center gap-1.5 flex-wrap px-2.5 py-1.5 rounded-xl bg-[#08152e]/90 border border-amber-400/35 shadow-[0_4px_14px_rgba(0,0,0,0.45)] min-w-0 flex-1"
+            className="flex items-center gap-2 flex-wrap px-2.5 py-1.5 rounded-xl bg-[#071122]/92 border border-white/10 min-w-0 flex-1"
           >
             <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider text-amber-300 shrink-0">
               <Gift className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-              <span>Top 10 Streak</span>
+              <span>Top 10</span>
             </span>
-            <div className="flex items-center gap-1 flex-wrap min-w-0">
+            <div className="flex items-center gap-2 flex-wrap min-w-0">
               {LEADERBOARD_STREAK_REWARD_TIERS.map((tier) => {
                 const isUnlocked = localRank <= 10 && localStreakDays >= tier.minDays;
                 const tierColor =
                   tier.id === 'weekly_loot_crate'
                     ? isUnlocked
-                      ? 'bg-amber-500/25 border-amber-300 text-amber-100'
-                      : 'bg-amber-950/45 border-amber-400/35 text-amber-200/85'
+                      ? 'text-amber-300'
+                      : 'text-amber-200/65'
                     : tier.id === 'elite_crate'
                       ? isUnlocked
-                        ? 'bg-cyan-500/25 border-cyan-300 text-cyan-100'
-                        : 'bg-cyan-950/45 border-cyan-400/35 text-cyan-200/85'
+                        ? 'text-cyan-300'
+                        : 'text-cyan-200/65'
                       : isUnlocked
-                        ? 'bg-emerald-500/25 border-emerald-300 text-emerald-100'
-                        : 'bg-emerald-950/45 border-emerald-400/35 text-emerald-200/85';
+                        ? 'text-emerald-300'
+                        : 'text-emerald-200/65';
                 return (
                   <span
                     key={tier.id}
                     data-testid={`tier-reward-pill-${tier.id}`}
                     title={`${tier.minDays}+ Days in Top 10: ${tier.name} (${tier.bonusSummary})`}
-                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[9px] sm:text-[10px] font-extrabold leading-none whitespace-nowrap ${tierColor}`}
+                    className={`inline-flex items-center gap-1 text-[10px] font-extrabold leading-none whitespace-nowrap ${tierColor}`}
                   >
-                    <span className="tabular-nums opacity-90">{tier.minDays}d+</span>
+                    <span className="tabular-nums opacity-85">{tier.minDays}d+</span>
                     <span>{tier.shortLabel}</span>
                   </span>
                 );
@@ -1495,7 +1442,7 @@ export function DailyLeaderboardModal({
           <div
             role="tablist"
             aria-label="Leaderboard timeframe"
-            className="inline-flex items-center p-0.5 rounded-lg bg-[#09142b]/90 border border-cyan-400/45 shadow-[0_4px_14px_rgba(0,0,0,0.5)] shrink-0"
+            className="inline-flex items-center p-1 rounded-xl bg-[#07101f]/95 border border-white/12 shrink-0"
           >
             <button
               type="button"
@@ -1503,10 +1450,10 @@ export function DailyLeaderboardModal({
               aria-selected={tab === 'daily'}
               data-testid="lb-tab-daily"
               onClick={() => setTab('daily')}
-              className={`px-2.5 sm:px-3 py-1 rounded-md text-[11px] sm:text-xs font-extrabold tracking-wide whitespace-nowrap transition-colors cursor-pointer ${
+              className={`px-2.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-extrabold tracking-wide whitespace-nowrap transition-colors cursor-pointer ${
                 tab === 'daily'
-                  ? 'bg-gradient-to-b from-sky-500 to-blue-700 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.4)]'
-                  : 'text-slate-300 hover:text-white'
+                  ? 'bg-[#0e2748] text-cyan-100 border border-cyan-400/50'
+                  : 'text-slate-400 hover:text-white border border-transparent'
               }`}
             >
               Daily
@@ -1517,10 +1464,10 @@ export function DailyLeaderboardModal({
               aria-selected={tab === 'weekly'}
               data-testid="lb-tab-weekly"
               onClick={() => setTab('weekly')}
-              className={`px-2.5 sm:px-3 py-1 rounded-md text-[11px] sm:text-xs font-extrabold tracking-wide whitespace-nowrap transition-colors cursor-pointer ${
+              className={`px-2.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-extrabold tracking-wide whitespace-nowrap transition-colors cursor-pointer ${
                 tab === 'weekly'
-                  ? 'bg-gradient-to-b from-sky-500 to-blue-700 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.4)]'
-                  : 'text-slate-300 hover:text-white'
+                  ? 'bg-[#0e2748] text-cyan-100 border border-cyan-400/50'
+                  : 'text-slate-400 hover:text-white border border-transparent'
               }`}
             >
               Weekly
@@ -1531,10 +1478,10 @@ export function DailyLeaderboardModal({
               aria-selected={tab === 'alltime'}
               data-testid="lb-tab-alltime"
               onClick={() => setTab('alltime')}
-              className={`px-2.5 sm:px-3 py-1 rounded-md text-[11px] sm:text-xs font-extrabold tracking-wide whitespace-nowrap transition-colors cursor-pointer ${
+              className={`px-2.5 sm:px-3 py-1 rounded-lg text-[11px] sm:text-xs font-extrabold tracking-wide whitespace-nowrap transition-colors cursor-pointer ${
                 tab === 'alltime'
-                  ? 'bg-gradient-to-b from-sky-500 to-blue-700 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.4)]'
-                  : 'text-slate-300 hover:text-white'
+                  ? 'bg-[#0e2748] text-cyan-100 border border-cyan-400/50'
+                  : 'text-slate-400 hover:text-white border border-transparent'
               }`}
             >
               All-Time
@@ -1902,13 +1849,13 @@ export function DailyLeaderboardModal({
                   data-testid="leaderboard-row"
                   data-trophy-tier={rowTrophy ?? 'none'}
                   data-streak-days={rowStreakDays}
-                  className={`flex items-center gap-2.5 sm:gap-3 px-3 py-2 rounded-xl border transition-all duration-150 ${
+                  className={`flex items-center gap-2.5 sm:gap-3 px-3 py-2 rounded-xl border transition-colors ${
                     isLocal
-                      ? 'bg-[#0c2648]/96 border-cyan-300 shadow-[0_0_18px_rgba(34,211,238,0.35),inset_0_1px_0_rgba(255,255,255,0.22)]'
-                      : 'bg-[#09152c]/92 border-cyan-400/40 hover:bg-[#0e1f3f]/95 hover:border-cyan-300/75 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]'
+                      ? 'bg-[#0c2340]/96 border-cyan-400/65 border-l-2 border-l-cyan-300'
+                      : 'bg-[#081222]/92 border-white/10 hover:bg-[#0d1c34]/95 hover:border-white/20'
                   }`}
                 >
-                  <span className="w-9 sm:w-11 text-sm sm:text-lg font-black text-cyan-200/90 tabular-nums shrink-0">
+                  <span className="w-9 sm:w-11 text-sm sm:text-base font-black text-slate-300 tabular-nums shrink-0">
                     #{rank}
                   </span>
 
@@ -2011,13 +1958,13 @@ export function DailyLeaderboardModal({
           )}
         </div>
 
-        {/* Pinned Bottom Glowing Cyan YOU Card (Matches Reference Image Bottom Bar) */}
+        {/* Pinned Bottom YOU Summary Card */}
         <div
           data-testid="leaderboard-you-card"
           data-trophy-tier={localTrophy ?? 'none'}
-          className="relative mt-1 rounded-2xl bg-gradient-to-r from-[#092344]/96 via-[#0c2a50]/96 to-[#081d3a]/96 border-2 border-cyan-400 px-3 py-2.5 sm:px-4 sm:py-3 shadow-[0_0_26px_rgba(34,211,238,0.42),inset_0_1px_0_rgba(255,255,255,0.35)] shrink-0"
+          className="relative mt-1 rounded-xl bg-[#091d36]/96 border border-cyan-400/55 border-l-2 border-l-cyan-300 px-3 py-2.5 sm:px-4 sm:py-3 shadow-[0_10px_28px_rgba(0,0,0,0.5)] shrink-0"
         >
-          <span className="absolute -top-3 left-3 px-2.5 py-0.5 rounded-md bg-cyan-300 text-slate-950 text-[10px] font-black uppercase tracking-wider shadow-[0_2px_8px_rgba(34,211,238,0.6)]">
+          <span className="absolute -top-2.5 left-3 px-2 py-0.5 rounded bg-cyan-300 text-slate-950 text-[9px] font-black uppercase tracking-[0.14em]">
             YOU
           </span>
 

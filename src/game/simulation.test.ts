@@ -797,6 +797,46 @@ test('crossing train gap keeps generous obstacle-free buffer before and after, h
   assert.equal(computeCrossingGateOpenTarget(-30), 0);
 });
 
+test('crossing train spawns reliably during a normal run past 300m, preserves clear buffer, and stops on a road lane', () => {
+  const world = createRunnerWorld(createDefaultSaveData(), 777);
+  world.player.invulnTimer = 999;
+
+  let spawnedCrossTrain: (typeof world.obstacles)[number] | null = null;
+  for (let i = 0; i < 60 * 35; i++) {
+    stepRunnerSimulation(world, 1 / 60);
+    const found = world.obstacles.find((o) => !o.destroyed && o.type === 'cross_train');
+    if (found) {
+      spawnedCrossTrain = found;
+      break;
+    }
+  }
+
+  assert.ok(spawnedCrossTrain, 'crossing train must actually spawn during a normal run past 300m');
+  assert.ok(
+    world.nextCrossTrainDistance > Math.max(0, -spawnedCrossTrain.z),
+    'nextCrossTrainDistance must advance after spawning a crossing train',
+  );
+  // Every other obstacle stays outside the 30m clear runway around the crossing train
+  for (const other of world.obstacles) {
+    if (other.id === spawnedCrossTrain.id || other.destroyed) continue;
+    assert.ok(
+      isOutsideCrossTrainClearZone(other.z, other.length, spawnedCrossTrain.z, spawnedCrossTrain.length),
+      `obstacle ${other.type} at z=${other.z.toFixed(1)} violates clear runway around cross_train at z=${spawnedCrossTrain.z.toFixed(1)}`,
+    );
+  }
+
+  // Advancing the player toward the crossing train triggers lateral entry & dead stop at targetGapX
+  for (let i = 0; i < 60 * 8 && !spawnedCrossTrain.crossStopped; i++) {
+    world.player.invulnTimer = 999;
+    stepRunnerSimulation(world, 1 / 60);
+  }
+  assert.equal(spawnedCrossTrain.crossStopped, true, 'spawned crossing train must cross and stop at targetGapX');
+  assert.ok(
+    Math.abs((spawnedCrossTrain.gapCenterX ?? 99) - (spawnedCrossTrain.targetGapX ?? -99)) < 0.05,
+    'stopped crossing train gap must align squarely with its target road lane',
+  );
+});
+
 test('camera-based motion blur scales with speed and camera velocity while protecting sharp central focal zone', () => {
   const cruise = computeCameraMotionBlurParams(80, 0, 0, false, true);
   const fast = computeCameraMotionBlurParams(175, 14, -8, false, true);
