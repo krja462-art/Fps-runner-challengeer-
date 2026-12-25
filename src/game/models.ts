@@ -453,16 +453,16 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
       }),
   );
 
-  // Weathered Real-World Metropolitan Architectural Brick, Limestone, Copper & Slate Facades
+  // Realistic sunlit European/Metropolitan brick, limestone, sandstone, copper & slate facades
   const classicBuildingHexes = [
-    0x9c5a44, // Weathered Terracotta Masonry
-    0x7c3e36, // Aged Heritage Red Brick
-    0x386963, // Oxidized Verdigris Copper
-    0xb5a182, // Honed Sandstone Travertine
-    0x384d6b, // Metropolitan Slate Blue
-    0xa37b4b, // Muted Ochre Limestone
-    0x496655, // Weathered Sage Stone
-    0x5d4c5c, // Dusk Plum Granite
+    0xb57258, // Sunlit Terracotta Masonry
+    0x945247, // Warm Heritage Red Brick
+    0x4d7e76, // Aged Verdigris Architectural Copper
+    0xcbc0aa, // Honed Limestone Travertine
+    0x4f6885, // Metropolitan Architectural Slate
+    0xc09b6c, // Warm Roman Ochre Stone
+    0x668070, // Natural Sage Limestone
+    0x786878, // Brushed Dusk Granite
   ];
   const classicBuildingMats = classicBuildingHexes.map(
     (hex) =>
@@ -470,23 +470,23 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
         color: hex,
         map: textures.buildingConcrete,
         bumpMap: textures.buildingConcreteBump,
-        bumpScale: 0.34,
+        bumpScale: 0.36,
         roughnessMap: textures.buildingConcreteRoughness,
         emissive: 0xffe8c2,
         emissiveMap: textures.buildingConcrete,
-        emissiveIntensity: 0.08,
-        roughness: 0.78,
-        metalness: 0.14,
-        envMapIntensity: 1.24,
+        emissiveIntensity: 0.015,
+        roughness: 0.84,
+        metalness: 0.08,
+        envMapIntensity: 0.72,
       }),
   );
 
-  // Authentic Human-Scale Street-Level Granite / Limestone Building Podiums (zero miniature upper windows)
+  // Authentic Human-Scale Street-Level Granite / Limestone Building Podiums (grounded architectural bounce)
   const podiumHexes = [
-    0xdad3c6, // Honed Limestone Travertine
-    0x9ea5b0, // Architectural Grey Granite
-    0x7c746b, // Charcoal Basalt Stone
-    0xc5a888, // Warm Roman Sandstone
+    0xd6cfc2, // Honed Limestone Travertine
+    0xa5aeb9, // Architectural Granite
+    0x7e776f, // Warm Basalt Ashlar
+    0xc4ac92, // Sunlit Roman Sandstone
   ];
   const podiumMats = podiumHexes.map(
     (hex) =>
@@ -494,14 +494,14 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
         color: hex,
         map: textures.podiumFacade,
         bumpMap: textures.podiumFacadeBump,
-        bumpScale: 0.28,
+        bumpScale: 0.24,
         roughnessMap: textures.podiumFacadeRoughness,
         emissive: 0xffdfa8,
         emissiveMap: textures.podiumFacade,
-        emissiveIntensity: 0.06,
-        roughness: 0.74,
-        metalness: 0.16,
-        envMapIntensity: 1.18,
+        emissiveIntensity: 0.012,
+        roughness: 0.80,
+        metalness: 0.10,
+        envMapIntensity: 0.68,
       }),
   );
 
@@ -567,14 +567,14 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
       envMapIntensity: 1.38,
     }),
     roadMat: new THREE.MeshStandardMaterial({
-      color: 0xc6d0dc,
+      color: 0xffffff,
       map: textures.roadAlbedo,
       bumpMap: textures.roadBump,
-      bumpScale: 0.86,
+      bumpScale: 0.18,
       roughnessMap: textures.roadRoughness,
-      roughness: 0.44,
-      metalness: 0.28,
-      envMapIntensity: 1.65,
+      roughness: 0.92,
+      metalness: 0.04,
+      envMapIntensity: 0.52,
     }),
     carPaintMats,
     bikePaintMats,
@@ -673,10 +673,10 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
       envMapIntensity: 1.15,
     }),
     steelMat: new THREE.MeshStandardMaterial({
-      color: 0x8592a1,
-      roughness: 0.30,
-      metalness: 0.88,
-      envMapIntensity: 1.38,
+      color: 0x5c6673,
+      roughness: 0.48,
+      metalness: 0.72,
+      envMapIntensity: 0.78,
     }),
     neonCyanMat: new THREE.MeshStandardMaterial({
       color: 0x1e8bb8,
@@ -760,47 +760,51 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
       metalness: 0.97,
       envMapIntensity: 2.25,
     }),
-    glassTowerMat: new THREE.MeshStandardMaterial({
-      color: 0x8db6db,
+    glassTowerMat: new THREE.MeshPhysicalMaterial({
+      color: 0xa2c6e6,
       map: textures.buildingGlass,
       bumpMap: textures.buildingGlassBump,
-      bumpScale: 0.30,
+      bumpScale: 0.32,
       roughnessMap: textures.buildingGlassRoughness,
       emissive: 0xfff0d4,
       emissiveMap: textures.buildingGlass,
-      emissiveIntensity: 0.26,
-      roughness: 0.08,
-      metalness: 0.92,
-      envMapIntensity: 2.38,
+      emissiveIntensity: 0.18,
+      roughness: 0.06,
+      metalness: 0.90,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.02,
+      envMapIntensity: 2.55,
     }),
-    glassTowerMats: [0x78a8d4, 0x58a898, 0xc4a178, 0x6b8cb8].map(
+    glassTowerMats: [0x8eb8dc, 0x70b2a4, 0xcab08a, 0x7d9bc2, 0xb8c8d8, 0x5d82a3].map(
       (hex) =>
-        new THREE.MeshStandardMaterial({
+        new THREE.MeshPhysicalMaterial({
           color: hex,
           map: textures.buildingGlass,
           bumpMap: textures.buildingGlassBump,
-          bumpScale: 0.30,
+          bumpScale: 0.32,
           roughnessMap: textures.buildingGlassRoughness,
           emissive: 0xfff0d4,
           emissiveMap: textures.buildingGlass,
-          emissiveIntensity: 0.26,
-          roughness: 0.08,
-          metalness: 0.92,
-          envMapIntensity: 2.35,
+          emissiveIntensity: 0.18,
+          roughness: 0.06,
+          metalness: 0.90,
+          clearcoat: 1.0,
+          clearcoatRoughness: 0.02,
+          envMapIntensity: 2.52,
         }),
     ),
     concreteTowerMat: new THREE.MeshStandardMaterial({
-      color: 0xd0c8bc,
+      color: 0xdcd5c8,
       map: textures.buildingConcrete,
       bumpMap: textures.buildingConcreteBump,
-      bumpScale: 0.34,
+      bumpScale: 0.36,
       roughnessMap: textures.buildingConcreteRoughness,
       emissive: 0xffe8ba,
       emissiveMap: textures.buildingConcrete,
-      emissiveIntensity: 0.08,
-      roughness: 0.80,
-      metalness: 0.10,
-      envMapIntensity: 0.95,
+      emissiveIntensity: 0.05,
+      roughness: 0.74,
+      metalness: 0.12,
+      envMapIntensity: 1.24,
     }),
     classicBuildingMats,
     podiumMats,
@@ -879,28 +883,28 @@ export function createSharedAssets(textures: ProceduralTextures): SharedAssets {
     }),
     // HD Aerospace Dark Forged Gunmetal Titanium Cyber-Mecha Armor Plating (fast single-BRDF MeshStandardMaterial)
     robotArmorMat: new THREE.MeshStandardMaterial({
-      color: 0x566173,
+      color: 0x3b4452,
       map: textures.robotArmorAlbedo,
       bumpMap: textures.robotArmorBump,
-      bumpScale: 0.032,
-      roughness: 0.30,
-      metalness: 0.90,
-      envMapIntensity: 1.15,
+      bumpScale: 0.028,
+      roughness: 0.36,
+      metalness: 0.86,
+      envMapIntensity: 0.92,
     }),
     // Matte Obsidian Carbon-Fiber Inner Exo-Chassis (crisp roughness contrast against satin gunmetal)
     robotFrameMat: new THREE.MeshStandardMaterial({
-      color: 0x0c1118,
+      color: 0x0b0f16,
       bumpMap: textures.robotArmorBump,
       bumpScale: 0.010,
-      roughness: 0.64,
-      metalness: 0.45,
+      roughness: 0.68,
+      metalness: 0.38,
     }),
     // Machined Dark Titanium Actuator Steel
     robotChromeMat: new THREE.MeshStandardMaterial({
-      color: 0x8fa0b5,
-      roughness: 0.18,
-      metalness: 0.95,
-      envMapIntensity: 1.25,
+      color: 0x6f7f94,
+      roughness: 0.26,
+      metalness: 0.92,
+      envMapIntensity: 0.96,
     }),
     moonMat: new THREE.MeshBasicMaterial({
       color: 0xffffff,
@@ -2600,6 +2604,104 @@ function buildWheelMesh(assets: SharedAssets, radius: number, width: number): TH
 let sharedCarContactShadowGeo: THREE.PlaneGeometry | null = null;
 let sharedCarContactShadowMat: THREE.MeshBasicMaterial | null = null;
 
+interface HeadlightOpticTextures {
+  beamConeTex: THREE.CanvasTexture;
+  flareTex: THREE.CanvasTexture;
+  roadWashTex: THREE.CanvasTexture;
+}
+let _headlightOpticCache: HeadlightOpticTextures | null = null;
+
+function getHeadlightOpticTextures(): HeadlightOpticTextures {
+  if (_headlightOpticCache) return _headlightOpticCache;
+
+  // 1. Axial-faded volumetric light beam cone texture (bright at lens tip, feathered to 0 in air)
+  const beamCanvas = document.createElement('canvas');
+  beamCanvas.width = 64;
+  beamCanvas.height = 256;
+  const bctx = beamCanvas.getContext('2d');
+  if (bctx) {
+    const grad = bctx.createLinearGradient(0, 0, 0, 256);
+    grad.addColorStop(0.0, 'rgba(255, 252, 240, 0.92)');
+    grad.addColorStop(0.14, 'rgba(244, 249, 255, 0.62)');
+    grad.addColorStop(0.42, 'rgba(220, 238, 255, 0.24)');
+    grad.addColorStop(0.75, 'rgba(195, 224, 255, 0.06)');
+    grad.addColorStop(1.0, 'rgba(180, 215, 255, 0.0)');
+    bctx.fillStyle = grad;
+    bctx.fillRect(0, 0, 64, 256);
+  }
+  const beamConeTex = new THREE.CanvasTexture(beamCanvas);
+  beamConeTex.colorSpace = THREE.SRGBColorSpace;
+
+  // 2. Photographic anamorphic automotive LED headlight flare (crisp star core + subtle horizontal lens streak)
+  const flareCanvas = document.createElement('canvas');
+  flareCanvas.width = 256;
+  flareCanvas.height = 128;
+  const fctx = flareCanvas.getContext('2d');
+  if (fctx) {
+    fctx.clearRect(0, 0, 256, 128);
+    // Outer soft cool-white halo
+    const halo = fctx.createRadialGradient(128, 64, 2, 128, 64, 62);
+    halo.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
+    halo.addColorStop(0.18, 'rgba(245, 250, 255, 0.72)');
+    halo.addColorStop(0.46, 'rgba(205, 228, 255, 0.20)');
+    halo.addColorStop(1.0, 'rgba(180, 215, 255, 0.0)');
+    fctx.fillStyle = halo;
+    fctx.fillRect(0, 0, 256, 128);
+
+    // Subtle horizontal optical anamorphic flare streak (real cinema camera lens look)
+    fctx.save();
+    fctx.translate(128, 64);
+    fctx.scale(1.0, 0.09);
+    const streak = fctx.createRadialGradient(0, 0, 2, 0, 0, 124);
+    streak.addColorStop(0.0, 'rgba(255, 255, 255, 0.95)');
+    streak.addColorStop(0.28, 'rgba(218, 236, 255, 0.45)');
+    streak.addColorStop(0.65, 'rgba(165, 205, 255, 0.14)');
+    streak.addColorStop(1.0, 'rgba(140, 190, 255, 0.0)');
+    fctx.fillStyle = streak;
+    fctx.beginPath();
+    fctx.arc(0, 0, 124, 0, Math.PI * 2);
+    fctx.fill();
+    fctx.restore();
+  }
+  const flareTex = new THREE.CanvasTexture(flareCanvas);
+  flareTex.colorSpace = THREE.SRGBColorSpace;
+
+  // 3. Twin projector low-beam asphalt road wash with crisp automotive cutoff pattern
+  const washCanvas = document.createElement('canvas');
+  washCanvas.width = 256;
+  washCanvas.height = 256;
+  const wctx = washCanvas.getContext('2d');
+  if (wctx) {
+    wctx.clearRect(0, 0, 256, 256);
+    for (const cx of [78, 178]) {
+      const g = wctx.createRadialGradient(cx, 214, 4, cx, 122, 114);
+      g.addColorStop(0.0, 'rgba(255, 250, 232, 0.88)');
+      g.addColorStop(0.24, 'rgba(248, 248, 255, 0.50)');
+      g.addColorStop(0.60, 'rgba(214, 232, 255, 0.16)');
+      g.addColorStop(1.0, 'rgba(180, 210, 255, 0.0)');
+      wctx.fillStyle = g;
+      wctx.beginPath();
+      wctx.ellipse(cx, 128, 68, 118, 0, 0, Math.PI * 2);
+      wctx.fill();
+    }
+    // Fade top and bottom cleanly to zero so zero rectangular plane edge ever appears
+    wctx.globalCompositeOperation = 'destination-in';
+    const mask = wctx.createLinearGradient(0, 0, 0, 256);
+    mask.addColorStop(0.0, 'rgba(0,0,0,0)');
+    mask.addColorStop(0.24, 'rgba(0,0,0,1)');
+    mask.addColorStop(0.88, 'rgba(0,0,0,1)');
+    mask.addColorStop(1.0, 'rgba(0,0,0,0)');
+    wctx.fillStyle = mask;
+    wctx.fillRect(0, 0, 256, 256);
+    wctx.globalCompositeOperation = 'source-over';
+  }
+  const roadWashTex = new THREE.CanvasTexture(washCanvas);
+  roadWashTex.colorSpace = THREE.SRGBColorSpace;
+
+  _headlightOpticCache = { beamConeTex, flareTex, roadWashTex };
+  return _headlightOpticCache;
+}
+
 export function buildModernCarGroup(assets: SharedAssets, variant: number): THREE.Group {
   const group = new THREE.Group();
   const carStyle = Math.abs(variant) % 3;
@@ -3079,30 +3181,32 @@ export function buildModernCarGroup(assets: SharedAssets, variant: number): THRE
   shadow.position.set(0, 0.015, 0);
   group.add(shadow);
 
-  // Per-car high-beam dipper flash cones, road wash projection & compact optical lens flares
+  // Realistic optical LED projector headlight cones, anamorphic lens flares & twin-beam asphalt road wash
+  const hlOptics = getHeadlightOpticTextures();
   const flashConeMat = new THREE.MeshBasicMaterial({
-    color: 0xfff8dc,
+    map: hlOptics.beamConeTex,
+    color: 0xf4f8ff,
     transparent: true,
-    opacity: 0.02,
+    opacity: 0.03,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
     toneMapped: false,
   });
   const flashFlareMat = new THREE.MeshBasicMaterial({
-    map: assets.celestialGlowTex,
-    color: 0xfff8e6,
+    map: hlOptics.flareTex,
+    color: 0xfafcff,
     transparent: true,
-    opacity: 0.075,
+    opacity: 0.14,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     toneMapped: false,
   });
   const flashGroundMat = new THREE.MeshBasicMaterial({
-    map: assets.celestialGlowTex,
-    color: 0xfff5d6,
+    map: hlOptics.roadWashTex,
+    color: 0xfff8e6,
     transparent: true,
-    opacity: 0.145,
+    opacity: 0.16,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     toneMapped: false,
@@ -3111,23 +3215,36 @@ export function buildModernCarGroup(assets: SharedAssets, variant: number): THRE
     map: assets.celestialGlowTex,
     color: 0xff2b4a,
     transparent: true,
-    opacity: 0.16,
+    opacity: 0.18,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     toneMapped: false,
   });
-  const beamConeGeo = new THREE.ConeGeometry(0.58, 5.2, 12, 1, true);
-  beamConeGeo.rotateX(-Math.PI / 2); // Tip at car headlight, opening forward along +Z toward player
-  const flareGeo = new THREE.PlaneGeometry(0.62, 0.62);
+  // Tilted ground-skimming volumetric projector beam cones (tip anchored precisely at headlight lens!)
+  const beamConeGeo = new THREE.ConeGeometry(0.68, 6.2, 16, 1, true);
+  beamConeGeo.rotateX(-Math.PI / 2); // Tip at -Z, flares forward along +Z
+  beamConeGeo.translate(0, 0, 3.1); // Pivot at lens tip!
+  const flareGeo = new THREE.PlaneGeometry(1.18, 0.56);
+  const lensCoreGeo = new THREE.SphereGeometry(0.052, 12, 10);
+  const lensCoreMat = new THREE.MeshBasicMaterial({ color: 0xf7fbff, toneMapped: false });
   const flashFlares: THREE.Mesh[] = [];
 
   for (const side of [-1, 1] as const) {
+    // Crisp glowing convex xenon projector dome inside each headlamp housing
+    const lensY = isSuvLook ? 0.55 : 0.68;
+    const lensX = side * (isSuvLook ? 0.74 : 0.68);
+    const projectorDome = new THREE.Mesh(lensCoreGeo, lensCoreMat);
+    projectorDome.scale.set(1.3, 0.9, 0.7);
+    projectorDome.position.set(lensX, lensY, 2.30);
+    chassis.add(projectorDome);
+
     const beam = new THREE.Mesh(beamConeGeo, flashConeMat);
-    beam.position.set(side * 0.68, 0.55, 4.86);
+    beam.position.set(lensX, lensY, 2.31);
+    beam.rotation.x = 0.085; // Natural low-beam downward rake onto asphalt
     chassis.add(beam);
 
     const flare = new THREE.Mesh(flareGeo, flashFlareMat);
-    flare.position.set(side * 0.68, 0.69, 2.34);
+    flare.position.set(lensX, lensY, 2.35);
     flare.userData.animated = true;
     chassis.add(flare);
     flashFlares.push(flare);
@@ -3136,16 +3253,16 @@ export function buildModernCarGroup(assets: SharedAssets, variant: number): THRE
   // Batch static meshes inside the sprung car chassis by material (cuts ~36 draw calls -> ~8!)
   batchStaticSegmentGroup(chassis);
 
-  // Ground asphalt high-beam light pool stretching ahead of the car
-  const groundPool = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 7.6), flashGroundMat);
+  // Twin-beam asphalt headlight light pool stretching crisply ahead of the car
+  const groundPool = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 9.2), flashGroundMat);
   groundPool.rotation.x = -Math.PI / 2;
-  groundPool.position.set(0, 0.045, 5.6);
+  groundPool.position.set(0, 0.048, 6.85);
   group.add(groundPool);
 
   // Subtle ruby asphalt reflection behind rear LED brake lights
-  const brakePool = new THREE.Mesh(new THREE.PlaneGeometry(2.5, 3.2), brakeGroundMat);
+  const brakePool = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 3.4), brakeGroundMat);
   brakePool.rotation.x = -Math.PI / 2;
-  brakePool.position.set(0, 0.042, -3.15);
+  brakePool.position.set(0, 0.042, -3.2);
   group.add(brakePool);
 
   // Realistic full-size sedan/SUV scale relative to 1.75m human eye height (y === z keeps tires circular)
@@ -4628,8 +4745,8 @@ export function buildCelestialRig(assets: SharedAssets): CelestialRig {
     fog: false,
     toneMapped: false,
   });
-  const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(9.2, 32, 24), sunMat);
-  sunMesh.renderOrder = -3;
+  const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(5.8, 32, 24), sunMat);
+  sunMesh.renderOrder = -4;
 
   const sunInnerGlowMat = new THREE.MeshBasicMaterial({
     color: 0xfff3cc,
@@ -4918,10 +5035,10 @@ export function buildHorizonMountainWaterfallGroup(
         // Gentle real-time atmospheric color grading (ZERO yellow cast!)
         vec3 atmosTint = mix(uHorizonColor, uRockColor, 0.50);
         graded *= mix(vec3(1.0), atmosTint * 1.12, mix(0.10, 0.56, uNightFactor));
-        // Light natural distance perspective haze only at upper ridges & very base (never blurs HD detail)
-        float distHaze = mix(0.06, 0.22, uNightFactor) + smoothstep(0.68, 0.92, y) * 0.08;
-        graded = mix(graded, uHorizonColor, clamp(distHaze, 0.0, 0.34));
-        graded *= mix(0.76, 1.03, uSkyBrightness);
+        // Natural aerial perspective blends far alpine ridge seamlessly with sky & city skyline
+        float distHaze = mix(0.16, 0.28, uNightFactor) + smoothstep(0.62, 0.94, y) * 0.16;
+        graded = mix(graded, uHorizonColor, clamp(distHaze, 0.0, 0.48));
+        graded *= mix(0.76, 1.00, uSkyBrightness);
 
         // Crisp subtle live waterfall flow shimmer locked accurately over the central cascading waterfall
         float wfCenter = 0.494 + sin(y * 24.0 - uTime * 1.1) * 0.0022;
@@ -4974,7 +5091,7 @@ export function buildHorizonMountainWaterfallGroup(
 
   const mesh = new THREE.Mesh(geo, mat);
   mesh.position.set(0, 42.0, 0);
-  mesh.renderOrder = -3;
+  mesh.renderOrder = -2;
   mesh.frustumCulled = false;
   group.add(mesh);
 
@@ -5909,60 +6026,69 @@ function getHDTrainTexturePack(maxAnisotropy = 8, isLowMemory = false): HDTrainT
   const sctx = sideCanvas.getContext('2d');
   if (sctx) {
     sctx.scale(sideScale, sideScale);
-    // Base metallic brushed stainless steel gradient
+    // Ultra-HD brushed titanium & pearl-silver multi-band reflection gradient (realistic sunlit express hull)
     const metalGrad = sctx.createLinearGradient(0, 0, 0, 512);
-    metalGrad.addColorStop(0, '#dbe4ee');
-    metalGrad.addColorStop(0.14, '#c5d2e0');
-    metalGrad.addColorStop(0.45, '#e8eef5');
-    metalGrad.addColorStop(0.70, '#9fb0c2');
-    metalGrad.addColorStop(0.88, '#667688');
-    metalGrad.addColorStop(1, '#364150');
+    metalGrad.addColorStop(0.0, '#141d2b');
+    metalGrad.addColorStop(0.08, '#b8c7d9');
+    metalGrad.addColorStop(0.18, '#eef3f8');
+    metalGrad.addColorStop(0.24, '#8b9db2');
+    metalGrad.addColorStop(0.49, '#f3f7fb');
+    metalGrad.addColorStop(0.57, '#a7b7ca');
+    metalGrad.addColorStop(0.75, '#728397');
+    metalGrad.addColorStop(0.89, '#3d4a5c');
+    metalGrad.addColorStop(1.0, '#1b232e');
     sctx.fillStyle = metalGrad;
     sctx.fillRect(0, 0, 1024, 512);
 
-    // Subtle horizontal brushed-aluminum micro-grain & corrugated lower body ribs
+    // Subtle horizontal brushed-aluminum micro-grain & fluted lower body ribs
     sctx.fillStyle = 'rgba(255,255,255,0.08)';
     for (let y = 0; y < 512; y += 3) {
       sctx.fillRect(0, y, 1024, 1);
     }
-    for (let y = 342; y < 448; y += 16) {
-      sctx.fillStyle = 'rgba(255,255,255,0.22)';
-      sctx.fillRect(0, y, 1024, 3);
-      sctx.fillStyle = 'rgba(15,23,42,0.26)';
-      sctx.fillRect(0, y + 3, 1024, 3);
+    for (let y = 344; y < 452; y += 14) {
+      sctx.fillStyle = 'rgba(255,255,255,0.24)';
+      sctx.fillRect(0, y, 1024, 2.5);
+      sctx.fillStyle = 'rgba(15,23,42,0.28)';
+      sctx.fillRect(0, y + 2.5, 1024, 2.5);
     }
 
-    // Dark tinted upper window band mask
-    sctx.fillStyle = '#0c1522';
-    sctx.fillRect(16, 118, 992, 162);
+    // Dark tinted panoramic upper window band with crisp architectural bevel mask
+    sctx.fillStyle = '#09111c';
+    sctx.fillRect(14, 114, 996, 166);
+    sctx.fillStyle = 'rgba(148, 197, 253, 0.14)';
+    sctx.fillRect(14, 116, 996, 26);
 
-    // Electric Cobalt-Blue & Warm-Gold Express Racing Stripe Livery
-    const stripeGrad = sctx.createLinearGradient(0, 290, 1024, 336);
-    stripeGrad.addColorStop(0, '#0284c7');
-    stripeGrad.addColorStop(0.5, '#0ea5e9');
-    stripeGrad.addColorStop(1, '#0369a1');
+    // Luxury Deep Sapphire, Crimson Flash & Champagne-Gold Bullet-Express Livery Stripes
+    const stripeGrad = sctx.createLinearGradient(0, 288, 1024, 336);
+    stripeGrad.addColorStop(0, '#0f2d59');
+    stripeGrad.addColorStop(0.5, '#1d4ed8');
+    stripeGrad.addColorStop(1, '#0f2d59');
     sctx.fillStyle = stripeGrad;
-    sctx.fillRect(0, 290, 1024, 42);
-    sctx.fillStyle = '#fbbf24';
-    sctx.fillRect(0, 332, 1024, 8);
+    sctx.fillRect(0, 288, 1024, 42);
+    sctx.fillStyle = '#dc2626';
+    sctx.fillRect(0, 280, 1024, 8);
+    sctx.fillStyle = '#eab308';
+    sctx.fillRect(0, 330, 1024, 7);
     sctx.fillStyle = '#0f172a';
-    sctx.fillRect(0, 282, 1024, 8);
+    sctx.fillRect(0, 337, 1024, 5);
 
-    // Roof cant-rail dark aero shoulder
-    sctx.fillStyle = '#1e293b';
-    sctx.fillRect(0, 0, 1024, 52);
-    sctx.fillStyle = '#38bdf8';
-    sctx.fillRect(0, 52, 1024, 6);
+    // Aerodynamic roof cant-rail shoulder + sleek brushed pearl fascia line
+    sctx.fillStyle = '#182230';
+    sctx.fillRect(0, 0, 1024, 50);
+    sctx.fillStyle = '#dc2626';
+    sctx.fillRect(0, 50, 1024, 5);
+    sctx.fillStyle = '#e2e8f0';
+    sctx.fillRect(0, 55, 1024, 3);
 
     // Route Branding Typography & Car Number Stencil on brushed steel band
     sctx.fillStyle = '#f8fafc';
     sctx.font = 'bold 26px system-ui, -apple-system, sans-serif';
     sctx.textAlign = 'center';
-    sctx.fillText('METRO EXPRESS · RGM-09', 512, 321);
+    sctx.fillText('TRANS-METRO EXPRESS · RGM-09', 512, 319);
     sctx.fillStyle = '#fef3c7';
     sctx.font = 'bold 14px monospace';
     sctx.textAlign = 'left';
-    sctx.fillText('CAR 01 · 300 KM/H', 54, 316);
+    sctx.fillText('CAR 01 · 320 KM/H', 54, 314);
     sctx.textAlign = 'right';
     sctx.fillText('EXPRESS LINE', 970, 316);
     sctx.textAlign = 'center';
@@ -6303,14 +6429,14 @@ export function buildCrossingTrainGroup(
     color: 0xffffff,
     map: texPack.sideAlbedo,
     bumpMap: texPack.sideBump,
-    bumpScale: 0.032,
+    bumpScale: 0.042,
     roughnessMap: texPack.sideRoughness,
-    roughness: 0.34,
-    metalness: 0.78,
+    roughness: 0.28,
+    metalness: 0.84,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.02,
+    clearcoatRoughness: 0.015,
     reflectivity: 1.0,
-    envMapIntensity: 2.35,
+    envMapIntensity: 2.6,
   });
   const hazardMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
@@ -6425,12 +6551,14 @@ export function buildCrossingTrainGroup(
     car.add(sideFaceF, sideFaceB);
 
     // 3D Stainless Extruded Beltlines, Window Mullions, Cyan Express Accent Strip & Cant-Rail Gutter
-    const expressAccentMat = new THREE.MeshStandardMaterial({
-      color: 0x0ea5e9,
-      emissive: 0x0284c7,
-      emissiveIntensity: 0.65,
-      metalness: 0.55,
-      roughness: 0.2,
+    const expressAccentMat = new THREE.MeshPhysicalMaterial({
+      color: 0xdc2626,
+      emissive: 0x7f1d1d,
+      emissiveIntensity: 0.25,
+      metalness: 0.72,
+      roughness: 0.18,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.04,
     });
     const chromeStripGeo = new THREE.BoxGeometry(bodyLen - 0.16, 0.048, 0.045);
     const accentStripGeo = new THREE.BoxGeometry(bodyLen - 0.24, 0.06, 0.036);
@@ -6599,13 +6727,37 @@ export function buildCrossingTrainGroup(
     const coupler = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.28, 0.46), bogieMat);
     coupler.position.set(noseDir * 1.60, 0.64, 0);
 
-    // Dual Bi-LED Crystal Projector Headlamps, Amber Ditch Lights & Upper Red Safety Brow Bar
-    const hlGeo = new THREE.CylinderGeometry(0.115, 0.115, 0.20, 14);
+    // Dual Bi-LED Crystal Projector Headlamps, Amber Ditch Lights, Volumetric Rail Beam Cones & Upper Red Safety Brow Bar
+    const trainOptics = getHeadlightOpticTextures();
+    const hlGeo = new THREE.CylinderGeometry(0.118, 0.118, 0.20, 16);
     hlGeo.rotateZ(Math.PI / 2);
-    const hlBezelGeo = new THREE.TorusGeometry(0.125, 0.022, 8, 16);
+    const hlBezelGeo = new THREE.TorusGeometry(0.132, 0.024, 10, 18);
     hlBezelGeo.rotateY(Math.PI / 2);
-    const ditchGeo = new THREE.CylinderGeometry(0.068, 0.068, 0.14, 10);
+    const ditchGeo = new THREE.CylinderGeometry(0.072, 0.072, 0.15, 12);
     ditchGeo.rotateZ(Math.PI / 2);
+    const trainBeamGeo = new THREE.ConeGeometry(0.76, 7.6, 16, 1, true);
+    trainBeamGeo.rotateZ(noseDir * (-Math.PI / 2));
+    trainBeamGeo.translate(noseDir * 3.8, 0, 0);
+    const trainBeamMat = new THREE.MeshBasicMaterial({
+      map: trainOptics.beamConeTex,
+      color: 0xf4f9ff,
+      transparent: true,
+      opacity: 0.18,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+    });
+    const trainFlareMat = new THREE.MeshBasicMaterial({
+      map: trainOptics.flareTex,
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.42,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    const trainFlareGeo = new THREE.PlaneGeometry(1.42, 0.68);
     for (const sz of [-0.66, 0.66]) {
       const hl = new THREE.Mesh(hlGeo, assets.headlightMat);
       hl.position.set(noseDir * 1.56, 1.18, sz);
@@ -6613,8 +6765,22 @@ export function buildCrossingTrainGroup(
       bezel.position.set(noseDir * 1.65, 1.18, sz);
       const ditch = new THREE.Mesh(ditchGeo, assets.neonAmberMat);
       ditch.position.set(noseDir * 1.52, 0.88, sz * 1.18);
-      noseGroup.add(hl, bezel, ditch);
+      const beam = new THREE.Mesh(trainBeamGeo, trainBeamMat);
+      beam.position.set(noseDir * 1.66, 1.16, sz);
+      beam.rotation.z = noseDir * -0.06;
+      const flare = new THREE.Mesh(trainFlareGeo, trainFlareMat);
+      flare.position.set(noseDir * 1.72, 1.18, sz);
+      flare.rotation.y = noseDir * (Math.PI / 2);
+      noseGroup.add(hl, bezel, ditch, beam, flare);
     }
+    // Roof-mounted high-visibility amber safety strobe dome on leading bullet cab
+    const strobeDome = new THREE.Mesh(
+      new THREE.SphereGeometry(0.11, 12, 10),
+      assets.neonAmberMat,
+    );
+    strobeDome.position.set(noseDir * 0.46, 3.36, 0);
+    noseGroup.add(strobeDome);
+
     const tailBrow = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.13, 1.78), assets.taillightMat);
     tailBrow.position.set(noseDir * 0.90, 2.75, 0);
 

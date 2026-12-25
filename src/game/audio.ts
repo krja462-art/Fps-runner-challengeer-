@@ -3446,20 +3446,21 @@ export class SoundEngine {
     if (!this.allowSfxVoice('jump', ctx, 0.08)) return;
     const now = ctx.currentTime;
     const sp = Math.max(0, Math.min(1, speedRatio));
+    const jitter = 0.94 + Math.random() * 0.12;
 
-    // 1. Grounded forefoot push-off thump + crisp kinetic rise
+    // 1. Grounded forefoot push-off thump + crisp kinetic rise (pitch-varied per jump)
     const pushOsc = ctx.createOscillator();
     const pushGain = ctx.createGain();
     pushOsc.type = 'sine';
-    pushOsc.frequency.setValueAtTime(142 + sp * 18, now);
-    pushOsc.frequency.exponentialRampToValueAtTime(420 + sp * 75, now + 0.135);
+    pushOsc.frequency.setValueAtTime((138 + sp * 20) * jitter, now);
+    pushOsc.frequency.exponentialRampToValueAtTime((390 + sp * 80) * jitter, now + 0.125);
     pushGain.gain.setValueAtTime(0.0008, now);
-    pushGain.gain.linearRampToValueAtTime(0.21, now + 0.008);
-    pushGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.165);
+    pushGain.gain.linearRampToValueAtTime(0.24, now + 0.007);
+    pushGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.155);
     pushOsc.connect(pushGain);
     pushGain.connect(out);
     pushOsc.start(now);
-    pushOsc.stop(now + 0.175);
+    pushOsc.stop(now + 0.165);
 
     // 2. Concrete tread grip launch scuff
     const gripSrc = ctx.createBufferSource();
@@ -3563,24 +3564,25 @@ export class SoundEngine {
     if (!this.allowSfxVoice('landing', ctx, 0.08)) return;
     const now = ctx.currentTime;
     const amp = Math.max(0.35, Math.min(1.15, impactStrength));
+    const jitter = 0.92 + Math.random() * 0.16;
 
-    // 1. Deep grounded heel/body absorption thud
+    // 1. Deep grounded heel/body absorption thud with organic variance
     const sub = ctx.createOscillator();
     const subFilter = ctx.createBiquadFilter();
     const subGain = ctx.createGain();
     sub.type = 'sine';
-    sub.frequency.setValueAtTime(102, now);
-    sub.frequency.exponentialRampToValueAtTime(34, now + 0.105);
+    sub.frequency.setValueAtTime(106 * jitter, now);
+    sub.frequency.exponentialRampToValueAtTime(32 * jitter, now + 0.11);
     subFilter.type = 'lowpass';
-    subFilter.frequency.setValueAtTime(260, now);
+    subFilter.frequency.setValueAtTime(240, now);
     subGain.gain.setValueAtTime(0.0008, now);
-    subGain.gain.linearRampToValueAtTime(0.28 * amp, now + 0.006);
-    subGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.125);
+    subGain.gain.linearRampToValueAtTime(0.31 * amp, now + 0.005);
+    subGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.135);
     sub.connect(subFilter);
     subFilter.connect(subGain);
     subGain.connect(out);
     sub.start(now);
-    sub.stop(now + 0.135);
+    sub.stop(now + 0.145);
 
     // 2. Secondary staggered front-foot stabilization slap (+18ms realism)
     const body = ctx.createOscillator();
@@ -3731,18 +3733,19 @@ export class SoundEngine {
     skid.buffer = this.getSfxNoiseBuffer(ctx);
     const sFilt = ctx.createBiquadFilter();
     sFilt.type = 'bandpass';
-    sFilt.frequency.setValueAtTime(2250 + sp * 450, now);
-    sFilt.frequency.exponentialRampToValueAtTime(840, now + 0.25 * durScale);
-    sFilt.Q.setValueAtTime(1.05, now);
+    const slideJitter = 0.93 + Math.random() * 0.14;
+    sFilt.frequency.setValueAtTime((2420 + sp * 520) * slideJitter, now);
+    sFilt.frequency.exponentialRampToValueAtTime(760 * slideJitter, now + 0.27 * durScale);
+    sFilt.Q.setValueAtTime(1.25, now);
     const sGain = ctx.createGain();
     sGain.gain.setValueAtTime(0.0008, now);
-    sGain.gain.linearRampToValueAtTime(0.18 + sp * 0.03, now + 0.015);
-    sGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.27 * durScale);
+    sGain.gain.linearRampToValueAtTime(0.21 + sp * 0.04, now + 0.014);
+    sGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.30 * durScale);
     skid.connect(sFilt);
     sFilt.connect(sGain);
     sGain.connect(out);
     skid.start(now);
-    skid.stop(now + 0.28 * durScale);
+    skid.stop(now + 0.31 * durScale);
   }
 
   /**

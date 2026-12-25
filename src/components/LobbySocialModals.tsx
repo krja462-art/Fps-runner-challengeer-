@@ -51,97 +51,188 @@ export function NotificationsModal({
   onDismissNotification,
   onClose,
 }: NotificationsModalProps) {
+  const [filter, setFilter] = useState<'all' | 'invites' | 'rewards'>('all');
+
+  const inviteCount = notifications.filter((n) => n.kind === 'invite').length;
+  const rewardCount = notifications.filter(
+    (n) => n.kind === 'daily_reward' || n.kind === 'welcome_gift',
+  ).length;
+  const visible = notifications.filter((n) => {
+    if (filter === 'invites') return n.kind === 'invite';
+    if (filter === 'rewards') return n.kind === 'daily_reward' || n.kind === 'welcome_gift';
+    return true;
+  });
+
   return (
     <section
       data-testid="notifications-modal"
       role="dialog"
       aria-modal="true"
       aria-label="Notifications"
-      className="fixed inset-0 z-50 pointer-events-auto flex items-center justify-center bg-[#040916]/90 p-3 sm:p-5"
+      className="fixed inset-0 z-50 pointer-events-auto flex flex-col items-center justify-between bg-[#040a18] overflow-hidden"
     >
       <LobbyPageBackdrop />
-      <div className="relative z-10 w-full max-w-md max-h-[82vh] flex flex-col rounded-2xl bg-[#081326]/95 border border-white/18 shadow-[0_24px_64px_rgba(0,0,0,0.85)] overflow-hidden">
-        <header className="flex items-center justify-between gap-2 px-4 py-3 border-b border-white/12 bg-[#0a1830] shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <Bell className="w-5 h-5 text-amber-300 shrink-0" />
-            <div className="min-w-0 leading-tight">
-              <h2 className="text-sm sm:text-base font-black uppercase tracking-wider text-white truncate">
+
+      <div className="relative z-10 w-full max-w-2xl h-full flex flex-col px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(2.75rem,calc(env(safe-area-inset-bottom)+1.25rem))] sm:px-5 sm:pt-4 sm:pb-3 gap-2.5 overflow-hidden">
+        {/* Authoritative Header */}
+        <header className="flex items-center justify-between gap-3 pb-2.5 border-b border-white/10 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="relative w-10 h-10 rounded-xl bg-amber-500/14 border border-amber-400/40 flex items-center justify-center shadow-[0_0_20px_rgba(245,158,11,0.18)] shrink-0">
+              <Bell className="w-5 h-5 text-amber-300" />
+              {notifications.length > 0 && (
+                <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-[#040a18]" />
+              )}
+            </div>
+            <div className="min-w-0 leading-none">
+              <span className="text-[10px] font-black uppercase tracking-[0.22em] text-amber-300/85">
+                Command Alerts
+              </span>
+              <h2 className="mt-0.5 text-xl sm:text-2xl font-black uppercase tracking-[0.1em] bg-gradient-to-b from-white via-slate-100 to-slate-400 bg-clip-text text-transparent truncate">
                 Notifications
               </h2>
-              <p className="text-[10px] font-bold uppercase tracking-wider text-cyan-200/75">
-                {notifications.length} active · Invites &amp; Rewards
-              </p>
             </div>
           </div>
-          <button
-            type="button"
-            data-testid="close-notifications-btn"
-            aria-label="Close Notifications"
-            onClick={onClose}
-            className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 border border-white/25 text-white flex items-center justify-center cursor-pointer shrink-0"
-          >
-            <X className="w-4 h-4" />
-          </button>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {notifications.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  notifications.forEach((item) => onDismissNotification(item.id));
+                }}
+                className="px-2.5 py-2 rounded-xl bg-white/[0.06] hover:bg-rose-500/18 border border-white/15 hover:border-rose-400/45 text-[10px] font-black uppercase tracking-[0.14em] text-slate-300 hover:text-rose-200 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                Clear All
+              </button>
+            )}
+            <button
+              type="button"
+              data-testid="close-notifications-btn"
+              aria-label="Close Notifications"
+              onClick={onClose}
+              className="w-10 h-10 rounded-xl bg-white/[0.07] hover:bg-white/[0.14] border border-white/20 text-white flex items-center justify-center cursor-pointer transition-colors shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </header>
 
-        <div className="flex-1 min-h-0 overflow-y-auto p-3 flex flex-col gap-2">
-          {notifications.length === 0 ? (
-            <div className="py-10 px-4 text-center flex flex-col items-center gap-2 text-slate-300">
-              <Bell className="w-8 h-8 text-slate-500" />
-              <p className="text-xs font-black uppercase tracking-wider text-white">
+        {/* Clean Tactical Filter Strip */}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {(
+            [
+              { id: 'all', label: 'All', count: notifications.length },
+              { id: 'invites', label: 'Invites', count: inviteCount },
+              { id: 'rewards', label: 'Rewards', count: rewardCount },
+            ] as const
+          ).map((tab) => {
+            const active = filter === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setFilter(tab.id)}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[11px] font-black uppercase tracking-[0.12em] transition-colors cursor-pointer whitespace-nowrap ${
+                  active
+                    ? 'bg-cyan-500/20 border-cyan-300/60 text-white'
+                    : 'bg-[#071022]/85 border-white/12 text-slate-400 hover:text-white hover:border-white/25'
+                }`}
+              >
+                <span>{tab.label}</span>
+                <span
+                  className={`text-[10px] font-black tabular-nums ${
+                    active ? 'text-cyan-200' : 'text-slate-500'
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Scrollable Alert Feed */}
+        <div className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-2.5 pr-0.5">
+          {visible.length === 0 ? (
+            <div className="flex-1 min-h-[220px] rounded-2xl bg-[#071022]/80 border border-white/10 p-8 text-center flex flex-col items-center justify-center gap-2.5">
+              <div className="w-12 h-12 rounded-2xl bg-white/[0.04] border border-white/12 flex items-center justify-center">
+                <Bell className="w-6 h-6 text-slate-400" />
+              </div>
+              <p className="text-sm font-black uppercase tracking-[0.14em] text-white">
                 All Caught Up
               </p>
-              <p className="text-[11px] font-medium text-slate-400 max-w-xs">
-                New 1v1 player invites, daily rewards, and friend updates appear here.
+              <p className="text-xs font-medium text-slate-400 max-w-xs leading-relaxed">
+                New 1v1 duels, daily reward drops, and friend activity alerts will appear here.
               </p>
             </div>
           ) : (
-            notifications.map((item) => {
+            visible.map((item) => {
               const isInvite = item.kind === 'invite';
               const isReward = item.kind === 'daily_reward' || item.kind === 'welcome_gift';
+              const railClass = isInvite
+                ? 'border-l-cyan-400'
+                : isReward
+                  ? 'border-l-amber-400'
+                  : 'border-l-emerald-400';
+              const iconBoxClass = isInvite
+                ? 'bg-cyan-500/16 border-cyan-300/45 text-cyan-200'
+                : isReward
+                  ? 'bg-amber-500/16 border-amber-300/45 text-amber-200'
+                  : 'bg-emerald-500/16 border-emerald-300/45 text-emerald-200';
+              const tagLabel = isInvite ? '1V1 DUEL' : isReward ? 'REWARD' : 'SQUAD';
+              const tagColor = isInvite
+                ? 'text-cyan-300'
+                : isReward
+                  ? 'text-amber-300'
+                  : 'text-emerald-300';
+
               return (
                 <article
                   key={item.id}
                   data-testid={`notification-item-${item.kind}`}
-                  className={`rounded-xl border px-3 py-2.5 flex items-start gap-2.5 ${
-                    isInvite
-                      ? 'bg-[#09203c] border-cyan-300/65'
-                      : isReward
-                        ? 'bg-[#241b0b] border-amber-300/60'
-                        : 'bg-[#0b1a30] border-white/20'
-                  }`}
+                  className={`relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#0a1529]/95 to-[#060e1f]/95 border border-white/12 border-l-[3px] ${railClass} px-3.5 py-3 shadow-[0_12px_28px_rgba(0,0,0,0.55)] flex items-start gap-3`}
                 >
+                  {/* Specular top hairline sheen */}
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent"
+                  />
+
                   <div
-                    className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 mt-0.5 ${
-                      isInvite
-                        ? 'bg-cyan-500/20 border-cyan-300/60 text-cyan-200'
-                        : isReward
-                          ? 'bg-amber-400/20 border-amber-300/60 text-amber-200'
-                          : 'bg-emerald-500/20 border-emerald-300/50 text-emerald-200'
-                    }`}
+                    className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 mt-0.5 ${iconBoxClass}`}
                   >
                     {isInvite ? (
-                      <Swords className="w-4 h-4" />
+                      <Swords className="w-4.5 h-4.5" />
                     ) : isReward ? (
-                      <Gift className="w-4 h-4" />
+                      <Gift className="w-4.5 h-4.5" />
                     ) : (
-                      <Users className="w-4 h-4" />
+                      <Users className="w-4.5 h-4.5" />
                     )}
                   </div>
 
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-black uppercase tracking-wide text-white truncate">
-                        {item.title}
-                      </span>
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span
+                          className={`text-[9px] font-black uppercase tracking-[0.18em] shrink-0 ${tagColor}`}
+                        >
+                          {tagLabel}
+                        </span>
+                        <span className="text-slate-600 text-[10px]">·</span>
+                        <span className="text-xs sm:text-sm font-black uppercase tracking-wide text-white truncate">
+                          {item.title}
+                        </span>
+                      </div>
                       <span className="text-[10px] font-bold text-slate-400 tabular-nums shrink-0">
                         {formatChatTimestamp(item.timestampMs)}
                       </span>
                     </div>
-                    <p className="mt-0.5 text-[11px] font-medium text-slate-200 leading-snug">
+
+                    <p className="mt-1 text-xs font-medium text-slate-300 leading-snug">
                       {item.message}
                     </p>
-                    <div className="mt-2 flex items-center gap-2">
+
+                    <div className="mt-2.5 flex items-center justify-between gap-2">
                       <button
                         type="button"
                         data-testid={`notification-action-${item.kind}`}
@@ -157,20 +248,21 @@ export function NotificationsModal({
                             onOpenFriends();
                           }
                         }}
-                        className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wider whitespace-nowrap cursor-pointer transition-colors ${
+                        className={`px-3 py-1.5 rounded-xl text-[10.5px] font-black uppercase tracking-[0.12em] whitespace-nowrap cursor-pointer transition-all active:scale-[0.98] ${
                           isInvite
-                            ? 'bg-cyan-400 hover:bg-cyan-300 text-slate-950'
+                            ? 'bg-gradient-to-r from-cyan-400 to-sky-400 hover:from-cyan-300 hover:to-sky-300 text-slate-950 shadow-[0_4px_16px_rgba(34,211,238,0.28)]'
                             : isReward
-                              ? 'bg-amber-400 hover:bg-amber-300 text-slate-950'
-                              : 'bg-emerald-400/20 hover:bg-emerald-400/35 border border-emerald-300/60 text-emerald-200'
+                              ? 'bg-gradient-to-r from-amber-400 to-yellow-300 hover:from-amber-300 hover:to-yellow-200 text-slate-950 shadow-[0_4px_16px_rgba(245,158,11,0.28)]'
+                              : 'bg-emerald-500/20 hover:bg-emerald-500/32 border border-emerald-300/50 text-emerald-200'
                         }`}
                       >
                         {item.actionLabel}
                       </button>
+
                       <button
                         type="button"
                         onClick={() => onDismissNotification(item.id)}
-                        className="px-2 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider text-slate-400 hover:text-white cursor-pointer whitespace-nowrap"
+                        className="px-2.5 py-1.5 rounded-xl text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400 hover:text-white hover:bg-white/[0.06] cursor-pointer whitespace-nowrap transition-colors"
                       >
                         Dismiss
                       </button>

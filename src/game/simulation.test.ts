@@ -516,9 +516,8 @@ test('computeAfterburnerIntensity stays inactive at low speeds, ramps cleanly to
   assert.equal(dead, 0);
 });
 
-test('player speed launches from 0 km/h, ramps with distance up to 100 km/h on foot, 120–140 km/h on hoverboard, and strictly caps at 150 km/h MAX', () => {
+test('player speed launches from 0 km/h, ramps with distance up to 100 km/h, and strictly caps at 100 km/h MAX under every boost', () => {
   const footMaxMps = 100 / 3.6;
-  const maxBoostedMps = 150 / 3.6;
 
   const s0 = computeTargetSpeedForDistance(0, 0, footMaxMps, 1.0);
   const s60 = computeTargetSpeedForDistance(60, 0, footMaxMps, 1.0);
@@ -542,7 +541,7 @@ test('player speed launches from 0 km/h, ramps with distance up to 100 km/h on f
   const footKmh = world.player.speed * 3.6;
   assert.ok(footKmh > 50 && footKmh <= 100.01, `10s foot speed (${footKmh.toFixed(1)} km/h) must stay within 0..100 km/h`);
 
-  // Base hoverboard (Lv.1) boosts smoothly toward 120 km/h
+  // Base hoverboard (Lv.1) boosts smoothly up to <= 100 km/h
   world.player.hoverboardCharges = 1;
   world.player.boardSpeedLevel = 1;
   world.pendingHoverboard = true;
@@ -551,9 +550,9 @@ test('player speed launches from 0 km/h, ramps with distance up to 100 km/h on f
     stepRunnerSimulation(world, 1 / 60);
   }
   const boardLv1Kmh = world.player.speed * 3.6;
-  assert.ok(boardLv1Kmh >= 117 && boardLv1Kmh <= 121, `Lv.1 hoverboard (${boardLv1Kmh.toFixed(1)} km/h) should target 120 km/h`);
+  assert.ok(boardLv1Kmh >= 85 && boardLv1Kmh <= 100.01, `Lv.1 hoverboard (${boardLv1Kmh.toFixed(1)} km/h) must stay <= 100 km/h`);
 
-  // Maxed hoverboard (Lv.5) targets 140 km/h
+  // Maxed hoverboard (Lv.5) targets 100 km/h MAX
   world.player.boardSpeedLevel = 5;
   world.player.hoverboardTimer = 10;
   for (let i = 0; i < 180; i++) {
@@ -561,16 +560,16 @@ test('player speed launches from 0 km/h, ramps with distance up to 100 km/h on f
     stepRunnerSimulation(world, 1 / 60);
   }
   const boardLv5Kmh = world.player.speed * 3.6;
-  assert.ok(boardLv5Kmh >= 137 && boardLv5Kmh <= 141, `Lv.5 hoverboard (${boardLv5Kmh.toFixed(1)} km/h) should target 140 km/h`);
+  assert.ok(boardLv5Kmh >= 97 && boardLv5Kmh <= 100.01, `Lv.5 hoverboard (${boardLv5Kmh.toFixed(1)} km/h) should target 100 km/h`);
 
-  // Maxed hoverboard (Lv.5) + Nitro strictly caps at 150 km/h MAX
+  // Maxed hoverboard (Lv.5) + Nitro STILL strictly caps at 100 km/h MAX
   world.player.nitroTimer = 6;
   for (let i = 0; i < 180; i++) {
     world.player.invulnTimer = 5;
     stepRunnerSimulation(world, 1 / 60);
   }
-  assert.ok(world.player.speed <= maxBoostedMps + 0.001, `combined speed (${(world.player.speed * 3.6).toFixed(1)} km/h) must NEVER exceed 150 km/h`);
-  assert.ok(world.player.speed * 3.6 >= 147, `maxed hoverboard + nitro should approach 150 km/h MAX`);
+  assert.ok(world.player.speed <= footMaxMps + 0.001, `combined speed (${(world.player.speed * 3.6).toFixed(1)} km/h) must NEVER exceed 100 km/h`);
+  assert.ok(world.player.speed * 3.6 >= 97, `maxed hoverboard + nitro should ride at 100 km/h MAX`);
 });
 
 test('foot running speed increases strictly monotonically from 0 toward 100 km/h with zero drop after 50 km/h', () => {
@@ -729,7 +728,7 @@ test('crossing train rockets in, brakes smoothly to an exact 3-lane stop, rotate
   ];
   let sawBrakingDecel = false;
   let prevSpd = 16.5;
-  for (let i = 0; i < 180; i++) {
+  for (let i = 0; i < 300; i++) {
     world.player.invulnTimer = 5;
     stepRunnerSimulation(world, 1 / 60);
     const ct = world.obstacles[0];
@@ -1277,7 +1276,7 @@ test('human jump, athletic hip-slide, and high-speed sprint camera shake deliver
   assert.notEqual(jumpWorld.player.jumpSide, firstJumpSide, 'consecutive jumps should alternate takeoff leg drive');
 });
 
-test('road difficulty ramps across distance and level while always keeping a fair clearable path', () => {
+test('road difficulty ramps strictly across distance (independent of level) while always keeping a fair clearable path', () => {
   const startIntensity = computeRoadDifficultyIntensity(0, 1);
   const midIntensity = computeRoadDifficultyIntensity(400, 1);
   const lateIntensity = computeRoadDifficultyIntensity(1000, 1);
@@ -1285,7 +1284,7 @@ test('road difficulty ramps across distance and level while always keeping a fai
 
   assert.equal(startIntensity, 0);
   assert.ok(midIntensity > startIntensity && lateIntensity > midIntensity);
-  assert.ok(proIntensity > midIntensity, 'higher runner level should ramp road difficulty intensity');
+  assert.equal(proIntensity, midIntensity, 'runner level must not alter distance-based road difficulty intensity');
   assert.ok(lateIntensity <= 1 && proIntensity <= 1);
 
   // Run 1200 frames (~500m+) and verify we never spawn 3 full-height vehicles at the exact same Z slice
@@ -1578,13 +1577,13 @@ test('collectible nitro booster grants hypersonic speed burst, full invulnerabil
   assert.ok(world.player.nitroTimer > 4.0, 'nitro booster should activate multi-second hypersonic timer');
   assert.ok(world.player.invulnTimer >= world.player.nitroTimer, 'nitro booster should grant full invulnerability');
 
-  // Run 0.5s into nitro burst so hypersonic speed engages cleanly (strictly capped at 150 km/h MAX)
+  // Run 0.5s into nitro burst so overdrive engages cleanly while strictly capped at 100 km/h MAX
   for (let i = 0; i < 30; i++) {
     stepRunnerSimulation(world, 1 / 60);
   }
   assert.ok(
-    world.player.speed > baseSpeedBefore + 20 && world.player.speed <= 150 / 3.6 + 0.001,
-    `nitro speed (${(world.player.speed * 3.6).toFixed(1)} km/h) should surge strongly and cap at 150 km/h`,
+    world.player.speed > baseSpeedBefore + 5 && world.player.speed <= 100 / 3.6 + 0.001,
+    `nitro speed (${(world.player.speed * 3.6).toFixed(1)} km/h) should surge strongly and strictly cap at 100 km/h`,
   );
 
   // Place an oncoming car directly in the player's lane during Nitro — player must smash through invulnerably!

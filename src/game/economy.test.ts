@@ -177,11 +177,11 @@ test('applyGameSettings always enforces HD robot hands', () => {
   assert.equal(updated.graphicsQuality, 'medium');
 });
 
-test('boardSpeed upgrade increases hoverboard speed from 120 km/h base up to 140 km/h MAX and persists in shop purchases', () => {
-  assert.equal(getHoverboardSpeedMultiplier(1), 1.2);
-  assert.equal(getHoverboardSpeedMultiplier(5), 1.4);
-  assert.equal(getHoverboardSpeedBoostPct(1), 20);
-  assert.equal(getHoverboardSpeedBoostPct(5), 40);
+test('boardSpeed upgrade increases hoverboard speed from 88 km/h base up to 100 km/h MAX and persists in shop purchases', () => {
+  assert.equal(getHoverboardSpeedMultiplier(1), 0.88);
+  assert.equal(getHoverboardSpeedMultiplier(5), 1.0);
+  assert.equal(getHoverboardSpeedBoostPct(1), -12);
+  assert.equal(getHoverboardSpeedBoostPct(5), 0);
 
   const initial = { ...createDefaultSaveData(), coins: 600 };
   const cost1 = getUpgradeCost('boardSpeed', 1);

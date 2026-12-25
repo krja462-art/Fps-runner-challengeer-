@@ -18,10 +18,10 @@ import {
   purchaseOrEquipAvatarFrame,
 } from './economy';
 
-test('avatar catalog defines 50 unique professional avatars with valid disk assets and costs', () => {
-  assert.equal(AVATAR_ITEMS.length, 50);
+test('avatar catalog defines 100 unique professional avatars with valid disk assets and costs', () => {
+  assert.equal(AVATAR_ITEMS.length, 100);
   const ids = new Set(AVATAR_ITEMS.map((a) => a.id));
-  assert.equal(ids.size, 50);
+  assert.equal(ids.size, 100);
   assert.equal(AVATAR_ITEMS[0].id, DEFAULT_AVATAR_ID);
   assert.equal(AVATAR_ITEMS[0].cost, 0);
   assert.ok(ids.has(WELCOME_GIFT_AVATAR_ID), 'Welcome gift avatar must exist in catalog');

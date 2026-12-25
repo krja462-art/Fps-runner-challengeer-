@@ -2642,12 +2642,18 @@ export default function App() {
     if (pendingFirstRunGuideRef.current) {
       pendingFirstRunGuideRef.current = false;
       launchSquadMatchInternal(true);
-      window.setTimeout(() => {
-        if (gameStateRef.current === 'playing') {
-          engineRef.current?.setPaused(true);
-          setShowMobileGuide(true);
-        }
-      }, 60);
+      const isTouch =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(pointer: coarse)').matches;
+      if (isTouch) {
+        window.setTimeout(() => {
+          if (gameStateRef.current === 'playing') {
+            engineRef.current?.setPaused(true);
+            setShowMobileGuide(true);
+          }
+        }, 60);
+      }
       return;
     }
     gameStateRef.current = 'title';
@@ -2784,9 +2790,11 @@ export default function App() {
       const alive = !localEliminatedRef.current;
 
       const prevMatch = squadMatchRef.current;
+      // Only advance AI rival once the local engine is actually running (>1m) so bots never sprint 500m ahead on slow startup frames
+      const stepDt = dist >= 1 ? 0.32 : 0;
       const nextMatch = stepSquadMatch(
         prevMatch,
-        0.32,
+        stepDt,
         dist,
         alive,
         remoteMembersRef.current,

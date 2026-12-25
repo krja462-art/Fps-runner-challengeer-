@@ -642,46 +642,41 @@ export function createProceduralTextures(
   const rctx = roadCanvas.getContext('2d')!;
   rctx.scale(hdScale, roadScaleY);
   const roadBaseGrad = rctx.createLinearGradient(0, 0, 512, 0);
-  roadBaseGrad.addColorStop(0, '#1a2029');
-  roadBaseGrad.addColorStop(0.14, '#202732');
-  roadBaseGrad.addColorStop(0.5, '#242b36');
-  roadBaseGrad.addColorStop(0.86, '#202732');
-  roadBaseGrad.addColorStop(1, '#1a2029');
+  roadBaseGrad.addColorStop(0, '#181d25');
+  roadBaseGrad.addColorStop(0.12, '#1d232c');
+  roadBaseGrad.addColorStop(0.5, '#222833');
+  roadBaseGrad.addColorStop(0.88, '#1d232c');
+  roadBaseGrad.addColorStop(1, '#181d25');
   rctx.fillStyle = roadBaseGrad;
   rctx.fillRect(0, 0, 512, 1024);
 
-  // Fine multi-scale mineral granite & basalt aggregate (high-frequency grit without CPU stall)
+  // Fine multi-scale mineral granite & basalt aggregate (high-frequency matte grit)
   for (let i = 0; i < 14000; i++) {
     const gx = hashFloat(i * 2 + 1) * 512;
     const gy = hashFloat(i * 2 + 2) * 1024;
     const tone = hashFloat(i * 3 + 7);
     rctx.fillStyle =
       tone > 0.84
-        ? 'rgba(206, 222, 240, 0.075)'
+        ? 'rgba(182, 194, 210, 0.068)'
         : tone > 0.56
-          ? 'rgba(155, 175, 200, 0.045)'
+          ? 'rgba(130, 144, 162, 0.042)'
           : tone > 0.25
-            ? 'rgba(255, 255, 255, 0.024)'
-            : 'rgba(3, 5, 9, 0.26)';
-    rctx.fillRect(gx, gy, 1.15, 1.15);
+            ? 'rgba(255, 255, 255, 0.018)'
+            : 'rgba(5, 7, 11, 0.22)';
+    rctx.fillRect(gx, gy, 1.25, 1.25);
   }
 
-  // Subtle weathered tire-track channels aligned cleanly to +/- 3.2m lanes
+  // Soft natural feathered rubber-wear tire lanes (very subtle, zero harsh stripe edges)
   const laneCenters = [112, 256, 400];
   for (const cx of laneCenters) {
-    const tireGradL = rctx.createLinearGradient(cx - 48, 0, cx - 10, 0);
-    tireGradL.addColorStop(0, 'rgba(5, 8, 13, 0)');
-    tireGradL.addColorStop(0.5, 'rgba(5, 8, 14, 0.10)');
-    tireGradL.addColorStop(1, 'rgba(5, 8, 13, 0)');
-    rctx.fillStyle = tireGradL;
-    rctx.fillRect(cx - 48, 0, 38, 1024);
-
-    const tireGradR = rctx.createLinearGradient(cx + 10, 0, cx + 48, 0);
-    tireGradR.addColorStop(0, 'rgba(5, 8, 13, 0)');
-    tireGradR.addColorStop(0.5, 'rgba(5, 8, 14, 0.10)');
-    tireGradR.addColorStop(1, 'rgba(5, 8, 13, 0)');
-    rctx.fillStyle = tireGradR;
-    rctx.fillRect(cx + 10, 0, 38, 1024);
+    const laneWear = rctx.createLinearGradient(cx - 58, 0, cx + 58, 0);
+    laneWear.addColorStop(0, 'rgba(6, 9, 14, 0)');
+    laneWear.addColorStop(0.28, 'rgba(6, 9, 14, 0.055)');
+    laneWear.addColorStop(0.5, 'rgba(6, 9, 14, 0.02)');
+    laneWear.addColorStop(0.72, 'rgba(6, 9, 14, 0.055)');
+    laneWear.addColorStop(1, 'rgba(6, 9, 14, 0)');
+    rctx.fillStyle = laneWear;
+    rctx.fillRect(cx - 58, 0, 116, 1024);
   }
 
   // Photorealistic rain-slicked longitudinal asphalt sheen streaks & subtle curbside drainage darkening
@@ -728,10 +723,18 @@ export function createProceduralTextures(
     rctx.fill();
   }
 
-  // Subtle longitudinal highway tining grooves & polished tire-track sheen for crisp HD road depth
-  for (let gx = 28; gx < 484; gx += 12) {
-    rctx.fillStyle = gx % 24 === 0 ? 'rgba(255, 255, 255, 0.028)' : 'rgba(4, 7, 12, 0.09)';
-    rctx.fillRect(gx, 0, 1.4, 1024);
+  // Organic subtle aggregate mottling (eliminates harsh vertical barcode striping)
+  for (let m = 0; m < 18; m++) {
+    const mx = 36 + hashFloat(m * 11 + 313) * 440;
+    const my = hashFloat(m * 11 + 317) * 1024;
+    const mr = 38 + hashFloat(m * 11 + 319) * 56;
+    const mg = rctx.createRadialGradient(mx, my, 4, mx, my, mr);
+    mg.addColorStop(0, m % 2 === 0 ? 'rgba(255, 255, 255, 0.022)' : 'rgba(4, 6, 10, 0.08)');
+    mg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    rctx.fillStyle = mg;
+    rctx.beginPath();
+    rctx.arc(mx, my, mr, 0, Math.PI * 2);
+    rctx.fill();
   }
 
   // Crisp transverse asphalt slab expansion joints + subtle bitumen sealant
@@ -927,31 +930,36 @@ export function createProceduralTextures(
   roughCanvas.height = 1024 * roadScaleY;
   const rgctx = roughCanvas.getContext('2d')!;
   rgctx.scale(hdScale, roadScaleY);
-  // Coarse dry asphalt base
-  rgctx.fillStyle = '#c8c8c8';
+  // Coarse matte urban asphalt roughness base (realistic 0.80-0.96 range, never mirror chrome!)
+  rgctx.fillStyle = '#dcdcdc';
   rgctx.fillRect(0, 0, 512, 1024);
   for (let i = 0; i < 8500; i++) {
     const rx = hashFloat(i * 2 + 1200) * 512;
     const ry = hashFloat(i * 2 + 1201) * 1024;
-    rgctx.fillStyle = i % 2 === 0 ? '#dfdfdf' : '#808080';
-    rgctx.fillRect(rx, ry, 1.4, 1.4);
+    rgctx.fillStyle = i % 2 === 0 ? '#ededed' : '#b8b8b8';
+    rgctx.fillRect(rx, ry, 1.5, 1.5);
   }
-  // Smooth polished wet tire tracks catching sharp realistic specular sky & headlight reflections
+  // Soft feathered gently-worn tire tracks (subtle satin variation, ZERO bright zebra mirror bands!)
   for (const cx of laneCenters) {
-    rgctx.fillStyle = 'rgba(26, 26, 26, 0.68)';
-    rgctx.fillRect(cx - 44, 0, 28, 1024);
-    rgctx.fillRect(cx + 16, 0, 28, 1024);
+    const wearGrad = rgctx.createLinearGradient(cx - 56, 0, cx + 56, 0);
+    wearGrad.addColorStop(0, 'rgba(175, 175, 175, 0)');
+    wearGrad.addColorStop(0.28, 'rgba(162, 162, 162, 0.34)');
+    wearGrad.addColorStop(0.5, 'rgba(215, 215, 215, 0)');
+    wearGrad.addColorStop(0.72, 'rgba(162, 162, 162, 0.34)');
+    wearGrad.addColorStop(1, 'rgba(175, 175, 175, 0)');
+    rgctx.fillStyle = wearGrad;
+    rgctx.fillRect(cx - 56, 0, 112, 1024);
   }
-  // Natural damp rainwater sheen bands (physically realistic specular contrast without artificial circular discs)
-  for (let i = 0; i < 24; i++) {
+  // Natural damp micro-variation patches (subtle specular depth without shiny discs)
+  for (let i = 0; i < 20; i++) {
     const px = 42 + hashFloat(i * 7 + 501) * 428;
     const py = hashFloat(i * 7 + 502) * 1024;
-    const rx = 24 + hashFloat(i * 7 + 503) * 38;
-    const ry = 110 + hashFloat(i * 7 + 504) * 180;
-    const pg = rgctx.createRadialGradient(px, py, 8, px, py, ry);
-    pg.addColorStop(0, 'rgba(40, 40, 40, 0.74)');
-    pg.addColorStop(0.55, 'rgba(84, 84, 84, 0.42)');
-    pg.addColorStop(1, 'rgba(200, 200, 200, 0)');
+    const rx = 28 + hashFloat(i * 7 + 503) * 44;
+    const ry = 85 + hashFloat(i * 7 + 504) * 140;
+    const pg = rgctx.createRadialGradient(px, py, 10, px, py, ry);
+    pg.addColorStop(0, 'rgba(138, 138, 138, 0.36)');
+    pg.addColorStop(0.6, 'rgba(176, 176, 176, 0.18)');
+    pg.addColorStop(1, 'rgba(220, 220, 220, 0)');
     rgctx.fillStyle = pg;
     rgctx.beginPath();
     rgctx.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2);
@@ -992,11 +1000,16 @@ export function createProceduralTextures(
     bctx.fillStyle = i % 3 === 0 ? '#b2b2b2' : i % 3 === 1 ? '#545454' : '#969696';
     bctx.fillRect(bx, by, 1.3, 1.3);
   }
-  // Subtle recessed wheel-track channels
+  // Very soft subtle asphalt micro-trough along lane wheel paths (no hard step ridges)
   for (const cx of laneCenters) {
-    bctx.fillStyle = 'rgba(46, 46, 46, 0.36)';
-    bctx.fillRect(cx - 42, 0, 26, 1024);
-    bctx.fillRect(cx + 16, 0, 26, 1024);
+    const trough = bctx.createLinearGradient(cx - 54, 0, cx + 54, 0);
+    trough.addColorStop(0, 'rgba(128, 128, 128, 0)');
+    trough.addColorStop(0.3, 'rgba(104, 104, 104, 0.25)');
+    trough.addColorStop(0.5, 'rgba(128, 128, 128, 0)');
+    trough.addColorStop(0.7, 'rgba(104, 104, 104, 0.25)');
+    trough.addColorStop(1, 'rgba(128, 128, 128, 0)');
+    bctx.fillStyle = trough;
+    bctx.fillRect(cx - 54, 0, 108, 1024);
   }
   // Transverse highway slab expansion grooves
   for (let jy = 128; jy < 1024; jy += 256) {

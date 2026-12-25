@@ -78,8 +78,12 @@ export function NetworkStatusBanner({ isPlaying = false }: NetworkStatusBannerPr
         data-testid="online-reconnected-banner"
         role="status"
         aria-live="polite"
-        className="fixed top-[max(0.6rem,env(safe-area-inset-top))] left-1/2 -translate-x-1/2 z-[70] pointer-events-none px-3.5 py-2 rounded-xl bg-emerald-950/95 border border-emerald-400/80 shadow-[0_10px_28px_rgba(0,0,0,0.7)] flex items-center gap-2 text-emerald-100 text-[11px] sm:text-xs font-black uppercase tracking-wider whitespace-nowrap"
+        className="fixed top-[max(0.6rem,env(safe-area-inset-top))] left-1/2 -translate-x-1/2 z-[70] pointer-events-none overflow-hidden px-4 py-2 rounded-xl bg-gradient-to-r from-[#071f1a]/96 to-[#05141a]/96 border border-emerald-400/45 border-l-[3px] border-l-emerald-400 shadow-[0_14px_32px_rgba(0,0,0,0.78)] flex items-center gap-2 text-emerald-100 text-[11px] sm:text-xs font-black uppercase tracking-wider whitespace-nowrap"
       >
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-3 top-0 h-px bg-gradient-to-r from-transparent via-emerald-300/70 to-transparent"
+        />
         <Wifi className="w-4 h-4 text-emerald-300 shrink-0" />
         <span>Back Online · Cloud Sync Restored</span>
       </div>
@@ -91,11 +95,11 @@ export function NetworkStatusBanner({ isPlaying = false }: NetworkStatusBannerPr
       data-testid="offline-network-banner"
       role="alert"
       aria-live="assertive"
-      className="fixed top-0 inset-x-0 z-[70] pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 px-3 bg-gradient-to-r from-[#2b0912]/96 via-[#3b1019]/96 to-[#2b0912]/96 border-b border-rose-400/75 shadow-[0_10px_30px_rgba(0,0,0,0.78)]"
+      className="fixed top-0 inset-x-0 z-[70] pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 px-3 bg-gradient-to-r from-[#1f0810]/96 via-[#2b0d17]/96 to-[#1f0810]/96 border-b border-rose-400/55 shadow-[0_12px_32px_rgba(0,0,0,0.82)]"
     >
       <div className="max-w-xl mx-auto flex items-center justify-between gap-2.5">
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="w-7 h-7 rounded-lg bg-rose-500/20 border border-rose-400/60 flex items-center justify-center shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-xl bg-rose-500/18 border border-rose-400/50 flex items-center justify-center shrink-0">
             <WifiOff className="w-4 h-4 text-rose-300" />
           </div>
           <div className="min-w-0 leading-tight">

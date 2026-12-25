@@ -316,7 +316,7 @@ export function LoadingScreen({
 
         {/* Clean Version & Studio Footer (Zero Watermark) */}
         <p className="text-center text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400 pt-1">
-          v1.2.0 · © 2026 RGM STUDIO. ALL RIGHTS RESERVED.
+          v1.4.0 · © 2026 RGM STUDIO
         </p>
       </footer>
     </div>

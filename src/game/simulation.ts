@@ -832,12 +832,9 @@ function resolveActiveDifficultyConfig(player: Pick<PlayerSimState, 'runnerLevel
  * Smoothly ramps road difficulty intensity (0..1) based on current run distance
  * and career runner level so highway patterns escalate without unfair walls.
  */
-export function computeRoadDifficultyIntensity(distance: number, runnerLevel: number): number {
+export function computeRoadDifficultyIntensity(distance: number, _runnerLevel: number): number {
   const safeDist = Math.max(0, Number.isFinite(distance) ? distance : 0);
-  const safeLvl = Math.max(1, Number.isFinite(runnerLevel) ? runnerLevel : 1);
-  const distFactor = Math.min(1, safeDist / 950);
-  const levelBonus = Math.min(0.28, (safeLvl - 1) * 0.028);
-  return Math.max(0, Math.min(1, distFactor * 0.8 + levelBonus));
+  return Math.max(0, Math.min(1, safeDist / 1200));
 }
 
 export function ensureSpawnedAhead(world: RunnerWorld): void {
@@ -846,14 +843,10 @@ export function ensureSpawnedAhead(world: RunnerWorld): void {
   const horizonZ = world.player.z - 165;
   while (world.nextSpawnZ > horizonZ) {
     spawnTrackPattern(world, world.nextSpawnZ);
-    const progressRatio = Math.min(
-      1,
-      Math.max(0, world.player.speed - world.player.baseSpeed) /
-        Math.max(1, world.player.maxSpeed - world.player.baseSpeed),
-    );
+    // Difficulty tightens strictly with distance (roadIntensity), never with player speed!
     const tightenedGap = Math.max(
       17.0,
-      diffCfg.gapMin - progressRatio * 5.2 - roadIntensity * 3.2,
+      diffCfg.gapMin - roadIntensity * 8.4,
     );
     const gap = tightenedGap + nextRandom(world) * (5.8 - roadIntensity * 1.6);
     world.nextSpawnZ -= gap;
@@ -956,15 +949,17 @@ function spawnTrackPattern(world: RunnerWorld, z: number): void {
     // Exact road lane center X (-3.2, 0, or +3.2) — ZERO offset!
     const targetGapX = laneToX(targetLane);
     const dir: -1 | 1 = nextRandom(world) < 0.5 ? -1 : 1;
-    const entryDist = 15.5;
-    const entrySpeed = 16.5 + roadIntensity * 3.0;
+    // Spawn crossing train completely off-track past sidewalks.
+    // Right as the runner reaches 20m from the track, it blasts across and brakes to a crisp dead stop!
+    const entryDist = 19.5;
+    const entrySpeed = 44.0 + roadIntensity * 8.0;
     crossObs.lane = targetLane;
     crossObs.crossDir = dir;
     crossObs.targetGapX = targetGapX;
     crossObs.gapCenterX = targetGapX - dir * entryDist;
     crossObs.gapWidth = Math.max(3.16, 3.34 - roadIntensity * 0.14);
     crossObs.crossMaxSpeed = entrySpeed;
-    crossObs.crossSpeed = entrySpeed;
+    crossObs.crossSpeed = 0;
     crossObs.crossStopped = false;
     crossObs.crossRange = Math.max(Math.abs(crossObs.gapCenterX), LANE_WIDTH * 1.65 + 14.0);
     world.obstacles.push(crossObs);
@@ -1463,8 +1458,8 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
   if (p.nitroTimer > 0) {
     desiredSpeedMps = MAX_BOOSTED_SPEED_MPS;
   }
-  // Strict hard global ceiling: NEVER exceeds 150 km/h MAX!
-  desiredSpeedMps = Math.min(MAX_BOOSTED_SPEED_MPS, Math.max(0, desiredSpeedMps));
+  // Strict global ceiling: NEVER exceeds 100 km/h MAX (foot, hoverboard, nitro, or zone surge)!
+  desiredSpeedMps = Math.min(FOOT_MAX_SPEED_MPS, Math.max(0, desiredSpeedMps));
 
   if (p.nitroTimer > 0) {
     p.speed += (desiredSpeedMps - p.speed) * (1 - Math.exp(-7.2 * dt));
@@ -1473,7 +1468,6 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
   } else if (activeZoneCfg && activeZoneCfg.speedMultiplier > 1) {
     p.speed += (desiredSpeedMps - p.speed) * (1 - Math.exp(-4.6 * dt));
   } else if (p.speed > desiredSpeedMps + 0.15) {
-    // Only coast down after Hoverboard (120–140 km/h), Nitro (150 km/h), or Zone Surge ends
     const excessSpeed = p.speed - desiredSpeedMps;
     const easeRate = excessSpeed > 2.4 ? 3.2 : 0.85;
     p.speed += (desiredSpeedMps - p.speed) * (1 - Math.exp(-easeRate * dt));
@@ -1485,8 +1479,8 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     p.speed += (desiredSpeedMps - p.speed) * (1 - Math.exp(-5.2 * dt));
   }
 
-  // Final strict speed ceiling enforcement (never exceeds 150 km/h MAX)
-  p.speed = Math.min(MAX_BOOSTED_SPEED_MPS, Math.max(0, p.speed));
+  // Final strict speed ceiling enforcement (never exceeds 100 km/h MAX)
+  p.speed = Math.min(FOOT_MAX_SPEED_MPS, Math.max(0, p.speed));
 
   // Detect natural high-speed tier crossings (every +25 km/h) so speed increase sound FX fire dynamically
   const liveSpeedKmh = p.speed * 3.6;
@@ -1527,13 +1521,15 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
         }
         const dir = obs.crossDir ?? 1;
         const distAhead = p.z - obs.z;
-        const triggerDist = Math.max(82, Math.min(115, p.speed * 3.1));
+        // Trigger strictly when the character is at 20m distance from the track!
+        // Train crosses rapidly from off-screen and air-brakes cleanly onto targetGapX before arrival.
+        const triggerDist = 20.0;
         if (distAhead > triggerDist) {
-          // Hold off-road until approaching runner can clearly see the train blast in & brake
+          // Stay completely hidden off-track until the 20m crossing trigger fires
           obs.crossSpeed = 0;
           continue;
         }
-        const maxSpd = obs.crossMaxSpeed ?? 16.5;
+        const maxSpd = Math.max(obs.crossMaxSpeed ?? 44.0, p.speed * 1.65 + 14.0);
         const curGap = obs.gapCenterX ?? 0;
         const remaining = (obs.targetGapX - curGap) * dir;
         if (remaining <= 0.03) {
@@ -1543,8 +1539,8 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
           continue;
         }
         // High-speed entry -> smooth kinematic air-brake deceleration to a dead stop at exact targetGapX
-        const brakeZone = 7.5;
-        const speedFactor = remaining < brakeZone ? Math.max(0.14, Math.sqrt(remaining / brakeZone)) : 1.0;
+        const brakeZone = 5.5;
+        const speedFactor = remaining < brakeZone ? Math.max(0.16, Math.sqrt(remaining / brakeZone)) : 1.0;
         const liveSpd = maxSpd * speedFactor;
         const step = liveSpd * dt;
         if (step >= remaining) {

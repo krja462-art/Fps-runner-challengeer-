@@ -121,7 +121,7 @@ function SquadMemberCard({
   return (
     <div
       data-testid={`hud-card-${side}-${runner.slot}`}
-      className={`relative flex items-center gap-2 px-2 py-1.5 sm:px-2.5 sm:py-2 rounded-xl border-2 ${cardSurface}`}
+      className={`relative flex items-center gap-2 px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-xl border ${cardSurface}`}
     >
       {/* Crisp Left/Right Pro Accent Stripe */}
       <span
@@ -233,13 +233,13 @@ export const GameHUD = React.memo(function GameHUD({
   const trail = getTrailConfig(equippedTrail);
   const yourSummary = computeTeamSummary(squadMatch.runners, squadMatch.userTeam);
   const oppSummary = computeTeamSummary(squadMatch.runners, getOpponentTeam(squadMatch.userTeam));
-  const speedPct = Math.max(4, Math.min(100, (hud.speedKmh / 150) * 100));
+  const speedPct = Math.max(4, Math.min(100, (hud.speedKmh / 100) * 100));
   const speedBarGradient =
-    hud.nitroActive || hud.speedKmh >= 142
+    hud.nitroActive || hud.speedKmh >= 94
       ? 'from-orange-400 via-amber-300 to-cyan-300'
-      : hud.hoverboardActive || hud.speedKmh >= 115
+      : hud.hoverboardActive || hud.speedKmh >= 82
         ? 'from-amber-400 via-rose-500 to-fuchsia-400'
-        : hud.speedKmh >= 85
+        : hud.speedKmh >= 60
           ? 'from-cyan-400 via-sky-300 to-amber-300'
           : 'from-sky-500 via-cyan-300 to-teal-200';
   const showImpactFlash = hitFlash === 'death' || hitFlash === 'red';
@@ -494,7 +494,7 @@ export const GameHUD = React.memo(function GameHUD({
               <div
                 data-testid="hud-zone-event"
                 data-zone-event-id={hud.activeZoneEvent.id}
-                className="relative flex flex-col gap-1 px-2.5 py-1.5 rounded-xl bg-[#050a14]/86 backdrop-blur-md border border-white/14 shadow-[0_10px_24px_rgba(0,0,0,0.72)] overflow-hidden mt-0.5"
+                className="relative flex flex-col gap-1 px-2.5 py-1.5 rounded-xl bg-[#050a14]/92 border border-white/14 shadow-[0_10px_24px_rgba(0,0,0,0.72)] overflow-hidden mt-0.5"
                 style={{
                   borderLeftWidth: '3px',
                   borderLeftColor: hud.activeZoneEvent.cssAccent,
@@ -625,14 +625,20 @@ export const GameHUD = React.memo(function GameHUD({
             {recentAchievement && (
               <div
                 data-testid="hud-achievement-toast"
-                className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#050a14]/90 backdrop-blur-md border border-white/14 border-l-[3px] border-l-amber-400 shadow-[0_10px_22px_rgba(0,0,0,0.75)]"
+                className="relative overflow-hidden flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-[#091224]/96 to-[#050a16]/96 border border-white/15 border-l-[3px] border-l-amber-400 shadow-[0_12px_26px_rgba(0,0,0,0.82)]"
               >
-                <Award className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-2 top-0 h-px bg-gradient-to-r from-transparent via-amber-300/65 to-transparent"
+                />
+                <div className="w-6 h-6 rounded-lg bg-amber-500/18 border border-amber-300/45 flex items-center justify-center shrink-0">
+                  <Award className="w-3.5 h-3.5 text-amber-300" />
+                </div>
                 <div className="flex flex-col text-left leading-tight min-w-0">
-                  <span className="text-[7px] sm:text-[8px] font-black uppercase tracking-[0.14em] text-amber-300 truncate">
+                  <span className="text-[7px] sm:text-[8px] font-black uppercase tracking-[0.16em] text-amber-300 truncate">
                     BADGE · {recentAchievement.code}
                   </span>
-                  <span className="text-[9px] sm:text-[10.5px] font-black uppercase tracking-wide text-white truncate">
+                  <span className="text-[9.5px] sm:text-[10.5px] font-black uppercase tracking-wide text-white truncate">
                     {recentAchievement.title}
                   </span>
                 </div>
@@ -643,15 +649,21 @@ export const GameHUD = React.memo(function GameHUD({
             {milestoneBanner !== null && !hud.activeZoneEvent && !recentAchievement && (
               <div
                 data-testid="hud-milestone-banner"
-                className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#050a14]/90 backdrop-blur-md border border-white/14 border-l-[3px] border-l-cyan-400 shadow-[0_10px_22px_rgba(0,0,0,0.75)]"
+                className="relative overflow-hidden flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-[#091529]/96 to-[#050a16]/96 border border-white/15 border-l-[3px] border-l-cyan-400 shadow-[0_12px_26px_rgba(0,0,0,0.82)]"
               >
-                <Award className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-2 top-0 h-px bg-gradient-to-r from-transparent via-cyan-300/65 to-transparent"
+                />
+                <div className="w-6 h-6 rounded-lg bg-cyan-500/18 border border-cyan-300/45 flex items-center justify-center shrink-0">
+                  <Award className="w-3.5 h-3.5 text-cyan-300" />
+                </div>
                 <div className="flex flex-col text-left leading-tight min-w-0">
-                  <span className="text-[7px] sm:text-[8px] font-black uppercase tracking-[0.14em] text-cyan-300">
-                    SECTOR
+                  <span className="text-[7px] sm:text-[8px] font-black uppercase tracking-[0.16em] text-cyan-300">
+                    SECTOR CLEARED
                   </span>
                   <span className="text-[10px] sm:text-[10.5px] font-black uppercase tracking-wide text-white tabular-nums truncate">
-                    {milestoneBanner.toLocaleString()}M CLEARED
+                    {milestoneBanner.toLocaleString()}M REACHED
                   </span>
                 </div>
               </div>

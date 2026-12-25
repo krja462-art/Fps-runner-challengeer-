@@ -168,8 +168,8 @@ export const DAILY_AD_REWARD_COINS = 200;
 export const WELCOME_GIFT_COINS = 200;
 
 export const FOOT_MAX_SPEED_KMH = 100;
-export const HOVERBOARD_BASE_SPEED_KMH = 120;
-export const MAX_BOOSTED_SPEED_KMH = 150;
+export const HOVERBOARD_BASE_SPEED_KMH = 100;
+export const MAX_BOOSTED_SPEED_KMH = 100;
 export const KMH_TO_MPS = 1 / 3.6;
 export const FOOT_MAX_SPEED_MPS = +(FOOT_MAX_SPEED_KMH * KMH_TO_MPS).toFixed(4);
 export const HOVERBOARD_BASE_SPEED_MPS = +(HOVERBOARD_BASE_SPEED_KMH * KMH_TO_MPS).toFixed(4);
@@ -837,13 +837,13 @@ export function getStartingHoverboardCharges(level: number): number {
  */
 export function getHoverboardSpeedKmh(level: number): number {
   const safe = clampLevel(level, 1);
-  const tiers = [120, 125, 130, 135, 140];
-  return tiers[safe - 1] ?? 120;
+  const tiers = [88, 91, 94, 97, 100];
+  return tiers[safe - 1] ?? 100;
 }
 
 /**
- * Hoverboard overdrive speed multiplier relative to 100 km/h max normal foot speed:
- * Lv.1 = 1.20x (120 km/h), Lv.2 = 1.25x (125), Lv.3 = 1.30x (130), Lv.4 = 1.35x (135), Lv.5 = 1.40x (140).
+ * Hoverboard overdrive speed multiplier relative to 100 km/h global max speed ceiling:
+ * Lv.1 = 0.88x (88 km/h), Lv.2 = 0.91x (91), Lv.3 = 0.94x (94), Lv.4 = 0.97x (97), Lv.5 = 1.00x (100).
  */
 export function getHoverboardSpeedMultiplier(level: number): number {
   return +(getHoverboardSpeedKmh(level) / FOOT_MAX_SPEED_KMH).toFixed(2);

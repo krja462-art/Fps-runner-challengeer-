@@ -309,9 +309,14 @@ export function MissionsModal({
         {claimToast && (
           <div
             data-testid="missions-toast"
-            className="pointer-events-none absolute top-16 left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded-xl bg-emerald-950/95 border border-emerald-400/70 text-emerald-200 text-xs font-extrabold whitespace-nowrap shadow-xl"
+            className="pointer-events-none absolute top-16 left-1/2 -translate-x-1/2 z-30 overflow-hidden flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-[#071f1a]/96 to-[#05141a]/96 border border-emerald-400/45 border-l-[3px] border-l-emerald-400 text-emerald-100 text-xs font-black uppercase tracking-wider whitespace-nowrap shadow-[0_14px_32px_rgba(0,0,0,0.78)]"
           >
-            {claimToast}
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-3 top-0 h-px bg-gradient-to-r from-transparent via-emerald-300/70 to-transparent"
+            />
+            <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
+            <span>{claimToast}</span>
           </div>
         )}
 

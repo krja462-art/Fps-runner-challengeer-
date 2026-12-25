@@ -21,6 +21,7 @@ import type { CrazyGamesUser } from '../game/crazyAuth';
 import { MAX_PLAYER_NAME_LENGTH, sanitizePhotoUrl } from '../game/economy';
 import type { AvatarSource, AvatarStyle, PersistentSaveData } from '../game/types';
 import { AVATAR_PORTRAITS, GoogleMarkSvg, PlayerAvatarSvg } from './GameIcons';
+import lobbyMetroBackdropImg from '../assets/images/lobby_metro_backdrop_1796398259719.jpg';
 
 interface SplashScreenProps {
   save: PersistentSaveData;
@@ -154,57 +155,45 @@ export function SplashScreen({
         soundEngine.unlock();
         soundEngine.startLobbyMusic();
       }}
-      className={`fixed inset-0 z-40 overflow-hidden bg-[#06080e] flex flex-col justify-between pb-[max(1.25rem,env(safe-area-inset-bottom))] transition-all duration-500 ease-out ${
+      className={`fixed inset-0 z-40 overflow-hidden bg-[#05080f] flex flex-col justify-between pb-[max(1.25rem,env(safe-area-inset-bottom))] transition-all duration-500 ease-out ${
         entered ? 'opacity-100 scale-100' : 'opacity-0 scale-[0.985]'
       }`}
     >
-      {/* Full-Screen Cyber Street + RGM Hero Backdrop (Watermarks & Baked Dummy UI Masked Cleanly) */}
+      {/* Full-Bleed Edge-to-Edge Widescreen Cyber-Metro Game Backdrop (Zero Black Void APK Frame) */}
       <div
         aria-hidden="true"
-        className="fixed inset-0 -z-10 pointer-events-none flex items-center justify-center overflow-hidden"
-        style={{
-          background:
-            'radial-gradient(circle at 50% 44%, rgba(34, 211, 238, 0.14) 0%, rgba(217, 70, 239, 0.08) 28%, #070910 66%, #040509 100%)',
-        }}
+        className="fixed inset-0 -z-10 pointer-events-none overflow-hidden bg-[#05080f]"
       >
         {!heroFailed && (
-          <div className="w-full max-w-[490px] h-full min-w-0 px-2 sm:px-0 flex items-center justify-center sm:[mask-image:linear-gradient(to_right,transparent_0%,black_10%,black_90%,transparent_100%)] sm:[-webkit-mask-image:linear-gradient(to_right,transparent_0%,black_10%,black_90%,transparent_100%)]">
-            <img
-              src="./assets/clean/login_backdrop.jpg"
-              alt=""
-              referrerPolicy="no-referrer"
-              onError={() => setHeroFailed(true)}
-              style={{
-                maskImage:
-                  'linear-gradient(to bottom, transparent 0%, transparent 14%, black 22.5%, black 65.5%, transparent 71%, transparent 100%)',
-                WebkitMaskImage:
-                  'linear-gradient(to bottom, transparent 0%, transparent 14%, black 22.5%, black 65.5%, transparent 71%, transparent 100%)',
-              }}
-              className="w-auto max-w-full max-h-full aspect-[1536/2752] select-none"
-            />
-          </div>
+          <img
+            src={lobbyMetroBackdropImg}
+            alt=""
+            referrerPolicy="no-referrer"
+            onError={() => setHeroFailed(true)}
+            className="w-full h-full object-cover object-center scale-[1.03] saturate-115 select-none"
+          />
         )}
-
-        {/* Top & Bottom Atmospheric Gradient Anchors */}
-        <div className="fixed inset-x-0 top-0 h-28 bg-gradient-to-b from-[#06080d] via-[#06080d]/75 to-transparent" />
-        <div className="fixed inset-x-0 bottom-0 h-64 sm:h-72 bg-gradient-to-t from-[#05060b] via-[#070911]/95 to-transparent" />
+        {/* Cinema Warm-to-Cool Contrast Scrim */}
+        <div
+          className="fixed inset-0"
+          style={{
+            background:
+              'radial-gradient(ellipse 75% 60% at 50% 42%, rgba(5, 12, 26, 0.22) 0%, rgba(5, 10, 20, 0.72) 72%, rgba(3, 6, 12, 0.94) 100%)',
+          }}
+        />
+        <div className="fixed inset-x-0 top-0 h-32 bg-gradient-to-b from-[#04070e]/90 via-[#04070e]/45 to-transparent" />
+        <div className="fixed inset-x-0 bottom-0 h-72 bg-gradient-to-t from-[#03060c] via-[#040812]/88 to-transparent" />
       </div>
 
-      {/* Top Navigation Utility Bar Matching Reference */}
-      <header className="relative z-10 w-full max-w-5xl mx-auto px-2 pt-2.5 sm:px-6 sm:pt-5 flex items-center justify-between gap-1 sm:gap-2">
-        <div className="flex items-center gap-1 sm:gap-2.5 min-w-0">
-          <button
-            type="button"
-            data-testid="splash-top-guest-btn"
-            onClick={(e) => {
-              e.currentTarget.blur();
-              onContinueAsGuest();
-            }}
-            className="min-h-[32px] sm:min-h-[38px] px-2 py-1 sm:px-3.5 sm:py-2 rounded-lg bg-[#161a24]/88 hover:bg-[#1f2636] border border-slate-400/35 hover:border-cyan-300/70 text-[10px] sm:text-xs font-extrabold uppercase tracking-tight sm:tracking-wider text-slate-100 shadow-[0_4px_14px_rgba(0,0,0,0.55)] transition-colors cursor-pointer whitespace-nowrap"
-          >
-            {t.guestPlay}
-          </button>
+      {/* Minimal In-Game Corner Utility Bar (Zero APK Toolbar Clutter) */}
+      <header className="relative z-10 w-full max-w-6xl mx-auto px-3 pt-3 sm:px-6 sm:pt-5 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="text-[11px] sm:text-xs font-black uppercase tracking-[0.26em] text-cyan-200/90 drop-shadow-[0_2px_8px_rgba(0,0,0,0.85)] whitespace-nowrap">
+            RGM STUDIO
+          </span>
+        </div>
 
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button
             type="button"
             data-testid="splash-register-btn"
@@ -212,31 +201,22 @@ export function SplashScreen({
               e.currentTarget.blur();
               setModal('register');
             }}
-            className="min-h-[32px] sm:min-h-[38px] px-2 py-1 sm:px-3.5 sm:py-2 rounded-lg bg-[#161a24]/88 hover:bg-[#1f2636] border border-slate-400/35 hover:border-cyan-300/70 text-[10px] sm:text-xs font-extrabold uppercase tracking-tight sm:tracking-wider text-slate-100 shadow-[0_4px_14px_rgba(0,0,0,0.55)] transition-colors cursor-pointer whitespace-nowrap"
+            className="min-h-[34px] px-2.5 sm:px-3 rounded-lg bg-[#090f1d]/80 hover:bg-[#131e36] border border-white/15 hover:border-cyan-300/60 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-100 transition-colors cursor-pointer whitespace-nowrap"
           >
-            {t.register}
+            Profile
           </button>
-        </div>
 
-        <div className="flex items-center gap-1 sm:gap-2.5 shrink-0">
           <button
             type="button"
             data-testid="splash-help-btn"
+            aria-label="Help and Controls"
             onClick={(e) => {
               e.currentTarget.blur();
               setModal('help');
             }}
-            className="min-h-[32px] sm:min-h-[38px] px-1.5 py-1 sm:px-3 sm:py-1.5 rounded-lg bg-[#161a24]/88 hover:bg-[#1f2636] border border-slate-400/35 hover:border-cyan-300/70 text-slate-100 shadow-[0_4px_14px_rgba(0,0,0,0.55)] flex items-center gap-1 sm:gap-1.5 transition-colors cursor-pointer"
+            className="flex items-center justify-center w-[34px] h-[34px] rounded-lg bg-[#090f1d]/80 hover:bg-[#131e36] border border-white/15 hover:border-cyan-300/60 text-slate-200 transition-colors cursor-pointer shrink-0"
           >
-            <Headphones className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-300 shrink-0" />
-            <span className="flex flex-col leading-none text-left uppercase">
-              <span className="text-[9px] sm:text-[11px] font-black tracking-tight sm:tracking-wide">
-                {t.helpTop}
-              </span>
-              <span className="text-[7px] sm:text-[9px] font-bold text-slate-400 tracking-tight sm:tracking-wider">
-                {t.helpSub}
-              </span>
-            </span>
+            <Headphones className="w-4 h-4" />
           </button>
 
           <button
@@ -247,9 +227,9 @@ export function SplashScreen({
               setLang((prev) => (prev === 'en' ? 'hi' : 'en'));
             }}
             aria-label="Toggle Language"
-            className="min-h-[32px] sm:min-h-[38px] px-1.5 py-1 sm:px-3 sm:py-2 rounded-lg bg-[#161a24]/88 hover:bg-[#1f2636] border border-slate-400/35 hover:border-cyan-300/70 text-[10px] sm:text-xs font-extrabold uppercase tracking-tight sm:tracking-wider text-slate-100 shadow-[0_4px_14px_rgba(0,0,0,0.55)] flex items-center gap-1 sm:gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+            className="min-h-[34px] px-2.5 rounded-lg bg-[#090f1d]/80 hover:bg-[#131e36] border border-white/15 hover:border-cyan-300/60 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-100 flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
           >
-            <Globe className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-slate-300 shrink-0" />
+            <Globe className="w-3.5 h-3.5 text-slate-300 shrink-0" />
             <span>{lang.toUpperCase()}</span>
             <ChevronDown className="hidden sm:block w-3 h-3 text-slate-400 shrink-0" />
           </button>
@@ -261,22 +241,37 @@ export function SplashScreen({
               onToggleMute();
             }}
             aria-label={save.muted ? 'Unmute Audio' : 'Mute Audio'}
-            className="flex items-center justify-center w-8 h-8 sm:w-[38px] sm:h-[38px] rounded-lg bg-[#161a24]/88 hover:bg-[#1f2636] border border-slate-400/35 hover:border-cyan-300/70 text-slate-100 shadow-[0_4px_14px_rgba(0,0,0,0.55)] transition-colors cursor-pointer shrink-0"
+            className="flex items-center justify-center w-[34px] h-[34px] rounded-lg bg-[#090f1d]/80 hover:bg-[#131e36] border border-white/15 hover:border-cyan-300/60 text-slate-100 transition-colors cursor-pointer shrink-0"
           >
             {save.muted ? (
-              <VolumeX className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-rose-400" />
+              <VolumeX className="w-4 h-4 text-rose-400" />
             ) : (
-              <Volume2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-cyan-300" />
+              <Volume2 className="w-4 h-4 text-cyan-300" />
             )}
           </button>
         </div>
       </header>
 
-      {/* Center Window Reserved for RGM Metallic Emblem & Neon Cyber Street */}
-      <div className="flex-1 min-h-[180px]" aria-hidden="true" />
+      {/* Bold Widescreen Game Title Centerpiece */}
+      <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-6 text-center select-none">
+        <div className="flex flex-col items-center gap-3">
+          <h1
+            className="text-6xl sm:text-8xl font-black italic tracking-[-0.04em] text-white leading-none"
+            style={{
+              textShadow:
+                '0 6px 32px rgba(0,0,0,0.85), 0 0 42px rgba(34,211,238,0.45)',
+            }}
+          >
+            RGM
+          </h1>
+          <p className="text-xs sm:text-sm font-extrabold uppercase tracking-[0.38em] text-cyan-200/95 drop-shadow-[0_2px_10px_rgba(0,0,0,0.9)]">
+            Runner Ground Mobile
+          </p>
+        </div>
+      </div>
 
-      {/* Bottom Sign-In Dock Matching Reference Layout (Zero Gemini Watermark) */}
-      <footer className="relative z-10 w-full max-w-[460px] mx-auto px-4 pb-4 sm:pb-6 flex flex-col items-center gap-3 text-center">
+      {/* Sleek Game Launch CTA Dock */}
+      <footer className="relative z-10 w-full max-w-[420px] mx-auto px-4 pb-5 sm:pb-7 flex flex-col items-center gap-2.5 text-center">
         {isSignedInAny ? (
           <>
             <div className="w-full rounded-xl bg-[#0e1320]/92 border border-cyan-400/45 px-3.5 py-2.5 flex items-center justify-between gap-3">
@@ -450,13 +445,10 @@ export function SplashScreen({
           </div>
         )}
 
-        {/* Clean Legal & Version Footer (Zero Watermark) */}
-        <div className="pt-1 text-[10px] sm:text-[11px] leading-snug text-slate-400">
-          <p>{t.terms}</p>
-          <p className="mt-0.5 font-bold tracking-wider uppercase text-slate-500">
-            v1.4.0 - RGM STUDIO
-          </p>
-        </div>
+        {/* Clean Controls Hint Footer (Replaces APK Terms Wall) */}
+        <p className="pt-1 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-300/75 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
+          ←/→ Lane · ↑ Jump · ↓ Slide · Space Hoverboard
+        </p>
       </footer>
 
       {/* Interactive Support / Register / More Login Modal */}

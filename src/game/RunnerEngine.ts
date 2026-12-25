@@ -3534,9 +3534,19 @@ export class RunnerEngine {
         const beaconMatL = mesh.userData.beaconMatL as THREE.MeshBasicMaterial | undefined;
         const beaconMatR = mesh.userData.beaconMatR as THREE.MeshBasicMaterial | undefined;
 
-        if (leftCar) leftCar.position.x = gapCenter - halfGap - carLen * 0.5;
-        if (rightCar) rightCar.position.x = gapCenter + halfGap + carLen * 0.5;
+        // Hide crossing train cars completely until the high-speed arrival trigger fires,
+        // so the train never sits visibly parked on the track as the runner approaches!
+        const trainHasEntered = Boolean(obs.crossStopped || (obs.crossSpeed ?? 0) > 0.01);
+        if (leftCar) {
+          leftCar.visible = trainHasEntered;
+          leftCar.position.x = gapCenter - halfGap - carLen * 0.5;
+        }
+        if (rightCar) {
+          rightCar.visible = trainHasEntered;
+          rightCar.position.x = gapCenter + halfGap + carLen * 0.5;
+        }
         if (gapGroup) {
+          gapGroup.visible = trainHasEntered;
           gapGroup.position.x = gapCenter;
           gapGroup.scale.x = gapWidth / 3.4;
         }
@@ -3550,11 +3560,11 @@ export class RunnerEngine {
           obs.targetGapX !== undefined &&
           !obs.crossStopped &&
           liveCrossSpd > 0.1 &&
-          Math.abs(obs.targetGapX - gapCenter) <= 7.5;
+          Math.abs(obs.targetGapX - gapCenter) <= 6.5;
         // Subtle realistic brake-squat lean when slamming pneumatic brakes into exact road-lane stop
-        const targetPitchZ = isBraking ? -crossDir * 0.012 : 0;
-        if (leftCar) leftCar.rotation.z += (targetPitchZ - leftCar.rotation.z) * Math.min(1, dt * 10);
-        if (rightCar) rightCar.rotation.z += (targetPitchZ - rightCar.rotation.z) * Math.min(1, dt * 10);
+        const targetPitchZ = isBraking ? -crossDir * 0.014 : 0;
+        if (leftCar) leftCar.rotation.z += (targetPitchZ - leftCar.rotation.z) * Math.min(1, dt * 11);
+        if (rightCar) rightCar.rotation.z += (targetPitchZ - rightCar.rotation.z) * Math.min(1, dt * 11);
 
         if (crossWheels && crossWheels.length > 0 && liveCrossSpd > 0.05 && !obs.crossStopped) {
           const wheelSpin = ((crossDir * liveCrossSpd) / (0.36 * 1.24)) * dt;
@@ -3593,19 +3603,19 @@ export class RunnerEngine {
         }
 
         // Authentic railroad crossing warning horns (arrival + close warning), pneumatic air-brake hiss, steel rail rumble & rhythmic crossing bell
-        if (this.gameState === 'playing' && player.alive) {
+        if (this.gameState === 'playing' && player.alive && trainHasEntered) {
           const crossDistAhead = player.z - obs.z;
           const crossPan = THREE.MathUtils.clamp((gapCenter - player.x) / 6.0, -0.85, 0.85);
           if (
-            crossDistAhead > 10 &&
-            crossDistAhead < 110 &&
+            crossDistAhead > 8 &&
+            crossDistAhead < 68 &&
             !this.crossTrainHornIds.has(obs.id)
           ) {
             this.crossTrainHornIds.add(obs.id);
             soundEngine.playTrainHorn('crossing', crossPan, obs.id);
           } else if (
-            crossDistAhead > 6 &&
-            crossDistAhead < 46 &&
+            crossDistAhead > 4 &&
+            crossDistAhead < 34 &&
             !this.crossTrainCloseHornIds.has(obs.id)
           ) {
             this.crossTrainCloseHornIds.add(obs.id);
@@ -3613,24 +3623,24 @@ export class RunnerEngine {
           }
           if (
             isBraking &&
-            crossDistAhead > 4 &&
-            crossDistAhead < 105 &&
+            crossDistAhead > 2 &&
+            crossDistAhead < 68 &&
             !this.crossTrainBrakeIds.has(obs.id)
           ) {
             this.crossTrainBrakeIds.add(obs.id);
             soundEngine.playAirBrakeHiss(crossPan);
           }
           if (
-            crossDistAhead > 4 &&
-            crossDistAhead < 98 &&
-            (liveCrossSpd > 0.5 || crossDistAhead < 55) &&
+            crossDistAhead > 2 &&
+            crossDistAhead < 64 &&
+            (liveCrossSpd > 0.5 || crossDistAhead < 36) &&
             timeSec - this.lastTrainRumbleTimeSec >= 0.42
           ) {
             this.lastTrainRumbleTimeSec = timeSec;
-            const rumbleInt = THREE.MathUtils.clamp(1 - crossDistAhead / 108, 0.32, 1.0);
+            const rumbleInt = THREE.MathUtils.clamp(1 - crossDistAhead / 68, 0.4, 1.0);
             soundEngine.playTrainApproachRumble(rumbleInt, crossPan, true);
           }
-          if (crossDistAhead > -4 && crossDistAhead < 68 && timeSec - this.lastRailBellTimeSec >= 0.56) {
+          if (crossDistAhead > -4 && crossDistAhead < 60 && timeSec - this.lastRailBellTimeSec >= 0.56) {
             this.lastRailBellTimeSec = timeSec;
             soundEngine.playRailCrossingBell(crossPan);
           }
@@ -3797,19 +3807,25 @@ export class RunnerEngine {
             strongestDipperZ = obs.z + (obs.type === 'train' ? 7.6 : 3.8);
           }
         }
+        const skyId = this.currentSkyThemeId ?? 'azure_daylight';
+        const isNightBeam = skyId === 'cyber_midnight';
+        const isSunsetBeam = skyId === 'sunset_neon';
+        const baseCone = isNightBeam ? 0.24 : isSunsetBeam ? 0.14 : 0.045;
+        const baseFlare = isNightBeam ? 0.48 : isSunsetBeam ? 0.34 : 0.20;
+        const baseGround = isNightBeam ? 0.36 : isSunsetBeam ? 0.22 : 0.09;
         if (flashConeMat) {
-          flashConeMat.opacity = 0.04 + flashBoost * 0.14;
+          flashConeMat.opacity = baseCone + flashBoost * (isNightBeam ? 0.26 : 0.18);
         }
         if (flashFlareMat) {
-          flashFlareMat.opacity = 0.10 + flashBoost * 0.34;
+          flashFlareMat.opacity = baseFlare + flashBoost * 0.42;
         }
         if (flashGroundMat) {
-          flashGroundMat.opacity = 0.08 + flashBoost * 0.24;
+          flashGroundMat.opacity = baseGround + flashBoost * (isNightBeam ? 0.32 : 0.22);
         }
         if (flashFlares) {
-          const s = 0.72 + flashBoost * 0.42;
+          const s = (isNightBeam ? 0.96 : 0.78) + flashBoost * 0.44;
           for (let i = 0; i < flashFlares.length; i++) {
-            flashFlares[i].scale.setScalar(s);
+            flashFlares[i].scale.set(s, s * 0.92, 1);
           }
         }
       }
