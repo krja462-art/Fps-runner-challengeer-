@@ -377,7 +377,7 @@ test('matchmaking action sound effects synthesize cleanly and respect mute state
     const afterGo = mock.createdOscs.length;
     sfx.playUiClick();
     sfx.playUiBack();
-    assert.equal(mock.createdOscs.length, afterGo + 2, 'UI click & back SFX should schedule oscillators');
+    assert.equal(mock.createdOscs.length, afterGo + 3, 'UI click (layered body + tick) & back SFX should schedule oscillators');
 
     // Muted engine must not schedule any new SFX nodes
     sfx.setMuted(true);
@@ -1178,3 +1178,51 @@ test('setWaterfallAmbience synthesizes multi-layer stereo waterfall rush and res
     mock.restore();
   }
 });
+
+test('lobby SFX suite (playUiClick, playUiBack, playChatMessage, playNotification, playBadgeEarn) synthesizes layered audio and respects mute', () => {
+  const mock = installMockWebAudio();
+  const sfx = new SoundEngine();
+  try {
+    sfx.setSfxEnabled(true);
+    sfx.setMuted(false);
+
+    const osc0 = mock.createdOscs.length;
+    sfx.playUiClick();
+    assert.ok(mock.createdOscs.length >= osc0 + 2, 'playUiClick should layer tactile body + crystalline tick');
+
+    const osc1 = mock.createdOscs.length;
+    sfx.playUiBack();
+    assert.ok(mock.createdOscs.length >= osc1 + 1, 'playUiBack should emit descending matte release tone');
+
+    const osc2 = mock.createdOscs.length;
+    sfx.playChatMessage(false);
+    assert.ok(mock.createdOscs.length >= osc2 + 2, 'incoming playChatMessage should emit dual-note glass pop');
+
+    const osc3 = mock.createdOscs.length;
+    sfx.playNotification('invite');
+    assert.ok(mock.createdOscs.length >= osc3 + 6, 'invite playNotification should emit 3-note harmonic chime');
+
+    const osc4 = mock.createdOscs.length;
+    const src4 = mock.createdSources.length;
+    sfx.playBadgeEarn('mythic');
+    assert.ok(mock.createdOscs.length >= osc4 + 9, 'playBadgeEarn should layer thump + glittering bell arpeggio');
+    assert.ok(mock.createdSources.length >= src4 + 1, 'playBadgeEarn should include metallic emblem stamp snap');
+
+    // Respects SFX mute
+    sfx.setSfxEnabled(false);
+    const blockedOsc = mock.createdOscs.length;
+    const blockedSrc = mock.createdSources.length;
+    sfx.playUiClick();
+    sfx.playUiBack();
+    sfx.playChatMessage(true);
+    sfx.playNotification('reward');
+    sfx.playBadgeEarn('gold');
+    assert.equal(mock.createdOscs.length, blockedOsc);
+    assert.equal(mock.createdSources.length, blockedSrc);
+  } finally {
+    sfx.setSfxEnabled(true);
+    sfx.setMuted(false);
+    mock.restore();
+  }
+});
+

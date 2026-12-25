@@ -705,7 +705,7 @@ export function LobbyChatPanel({
                 <article
                   key={msg.messageId}
                   data-testid="chat-message-item"
-                  className={`relative flex items-center gap-3 rounded-xl border px-3 py-2.5 transition-colors ${cardStyle}`}
+                  className={`rgm-notif-in relative flex items-center gap-3 rounded-xl border px-3 py-2.5 transition-colors ${cardStyle}`}
                 >
                   {/* Clean Unobstructed Runner Avatar Frame */}
                   <div className="relative shrink-0">

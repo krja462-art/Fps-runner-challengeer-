@@ -78,9 +78,9 @@ export function NotificationsModal({
         <header className="flex items-center justify-between gap-3 pb-2.5 border-b border-white/10 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <div className="relative w-10 h-10 rounded-xl bg-amber-500/14 border border-amber-400/40 flex items-center justify-center shadow-[0_0_20px_rgba(245,158,11,0.18)] shrink-0">
-              <Bell className="w-5 h-5 text-amber-300" />
+              <Bell className={`w-5 h-5 text-amber-300 ${notifications.length > 0 ? 'rgm-bell-ring' : ''}`} />
               {notifications.length > 0 && (
-                <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-[#040a18]" />
+                <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-[#040a18] animate-pulse" />
               )}
             </div>
             <div className="min-w-0 leading-none">
@@ -190,13 +190,19 @@ export function NotificationsModal({
                 <article
                   key={item.id}
                   data-testid={`notification-item-${item.kind}`}
-                  className={`relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#0a1529]/95 to-[#060e1f]/95 border border-white/12 border-l-[3px] ${railClass} px-3.5 py-3 shadow-[0_12px_28px_rgba(0,0,0,0.55)] flex items-start gap-3`}
+                  className={`rgm-notif-in relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#0a1529]/95 to-[#060e1f]/95 border border-white/12 border-l-[3px] ${railClass} px-3.5 py-3 shadow-[0_12px_28px_rgba(0,0,0,0.55)] flex items-start gap-3`}
                 >
-                  {/* Specular top hairline sheen */}
+                  {/* Specular top hairline sheen + subtle reward gleam sweep */}
                   <span
                     aria-hidden="true"
                     className="pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent"
                   />
+                  {isReward && (
+                    <span
+                      aria-hidden="true"
+                      className="rgm-badge-gleam pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-amber-200/14 to-transparent"
+                    />
+                  )}
 
                   <div
                     className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 mt-0.5 ${iconBoxClass}`}

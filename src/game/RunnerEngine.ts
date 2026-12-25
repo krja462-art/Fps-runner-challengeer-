@@ -6,7 +6,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { computeTunnelAcousticLevel, soundEngine, triggerHaptic } from './audio';
-import mountainWaterfallHorizonUrl from '../assets/images/alpine_waterfall_hd_1798116038613.jpg';
+import mountainWaterfallHorizonUrl from '../assets/images/alpine_waterfall_ultra_hd_1798166847517.jpg';
 import {
   RunnerAssetManager,
   type AssetManagerStats,
@@ -809,7 +809,7 @@ export class RunnerEngine {
     // Balanced studio PBR environment map (crisp metallic car, bike, gantry & hand specular reflections)
     const pmremGenerator = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environmentIntensity = 1.08;
+    this.scene.environmentIntensity = 1.12;
     pmremGenerator.dispose();
 
     // Warm golden dusk sunlight key light + cool sky / urban ground HemisphereLight fill
@@ -826,7 +826,7 @@ export class RunnerEngine {
     const shadowMapDim =
       this.graphicsQuality === 'high' && !startupMemProfile.isLowMemoryDevice ? 2048 : 1024;
     this.dirLight.shadow.mapSize.set(shadowMapDim, shadowMapDim);
-    this.dirLight.shadow.radius = 1.8;
+    this.dirLight.shadow.radius = 2.2;
     this.dirLight.shadow.camera.near = 2;
     this.dirLight.shadow.camera.far = 96;
     const d = 22;
@@ -1593,9 +1593,9 @@ export class RunnerEngine {
     const bloomH = Math.max(1, Math.floor(height * 0.25));
     this.bloomPass = new UnrealBloomPass(
       new THREE.Vector2(bloomW, bloomH),
-      0.14,
-      0.22,
-      1.38,
+      0.16,
+      0.24,
+      1.28,
     );
     this.bloomPass.setSize(bloomW, bloomH);
     this.composer.addPass(this.bloomPass);

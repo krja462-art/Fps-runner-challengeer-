@@ -930,7 +930,15 @@ export default function App() {
     const weekKey = getCurrentWeekKey();
     const unsubChat = subscribeLobbyChat(
       (messages) => {
-        setRemoteChatMessages(messages);
+        setRemoteChatMessages((prev) => {
+          if (prev.length > 0 && messages.length > prev.length) {
+            const newest = messages[messages.length - 1];
+            if (newest && newest.uid !== authUser.uid) {
+              soundEngine.playChatMessage(false);
+            }
+          }
+          return messages;
+        });
         setChatError(null);
       },
       (err) => {
@@ -1912,6 +1920,7 @@ export default function App() {
     const cleanText = sanitizeChatText(text);
     if (!cleanText) return;
     setChatError(null);
+    soundEngine.playChatMessage(true);
     const s = saveRef.current;
     const activePhoto = s.avatarSource === 'google' ? s.photoUrl : '';
 
@@ -2505,7 +2514,7 @@ export default function App() {
     (missionId: string) => {
       const res = claimDailyMissionReward(saveRef.current, missionId);
       if (res.claimed) {
-        soundEngine.playAchievementUnlock('gold');
+        soundEngine.playBadgeEarn('gold');
         updateSave(res.save);
         cgHappytime();
       }
@@ -2518,6 +2527,7 @@ export default function App() {
     (achievementId: string) => {
       const res = claimAchievementReward(saveRef.current, achievementId);
       if (res.claimed) {
+        soundEngine.playBadgeEarn(res.achievement?.rarity ?? 'gold');
         soundEngine.playAchievementUnlock(res.achievement?.rarity ?? 'gold');
         updateSave(res.save);
         cgHappytime();
@@ -3642,6 +3652,69 @@ export default function App() {
 
     return items.filter((item) => !dismissedNotificationIds.includes(item.id));
   }, [activeInviteRooms, authUser?.uid, dismissedNotificationIds, friends, save]);
+
+  // Real-time lobby notification chime when new alerts arrive after initial render
+  const seenNotifIdsRef = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const currentIds = new Set(lobbyNotifications.map((n) => n.id));
+    if (seenNotifIdsRef.current === null) {
+      seenNotifIdsRef.current = currentIds;
+      return;
+    }
+    if (gameState !== 'playing') {
+      const newAlert = lobbyNotifications.find((n) => !seenNotifIdsRef.current?.has(n.id));
+      if (newAlert) {
+        const alertKind =
+          newAlert.kind === 'invite'
+            ? 'invite'
+            : newAlert.kind === 'daily_reward' || newAlert.kind === 'welcome_gift'
+              ? 'reward'
+              : 'info';
+        soundEngine.playNotification(alertKind);
+      }
+    }
+    seenNotifIdsRef.current = currentIds;
+  }, [lobbyNotifications, gameState]);
+
+  // Global console-grade lobby button tap sound FX + tactile glass ripple effect
+  useEffect(() => {
+    if (gameState === 'playing') return undefined;
+    const handlePointerDown = (ev: PointerEvent) => {
+      const target = ev.target as HTMLElement | null;
+      if (!target) return;
+      const btn = target.closest('button, [role="button"]') as HTMLElement | null;
+      if (!btn) return;
+      if (btn.hasAttribute('disabled') || btn.getAttribute('aria-disabled') === 'true') return;
+      const label = (
+        btn.getAttribute('aria-label') ||
+        btn.getAttribute('data-testid') ||
+        btn.textContent ||
+        ''
+      ).toLowerCase();
+      const isBack =
+        label.includes('close') ||
+        label.includes('back') ||
+        label.includes('cancel') ||
+        label.includes('dismiss');
+      if (isBack) {
+        soundEngine.playUiBack();
+      } else {
+        soundEngine.playUiClick();
+      }
+      if (typeof document !== 'undefined' && ev.clientX > 0 && ev.clientY > 0) {
+        const ripple = document.createElement('span');
+        ripple.className = 'rgm-tap-ripple';
+        ripple.style.left = `${ev.clientX}px`;
+        ripple.style.top = `${ev.clientY}px`;
+        document.body.appendChild(ripple);
+        window.setTimeout(() => ripple.remove(), 460);
+      }
+    };
+    window.addEventListener('pointerdown', handlePointerDown, { passive: true, capture: true });
+    return () => {
+      window.removeEventListener('pointerdown', handlePointerDown, true);
+    };
+  }, [gameState]);
 
   // Sync leaderboard rankings onto building LCD screens outside active sprints so network updates never stall frames
   useEffect(() => {

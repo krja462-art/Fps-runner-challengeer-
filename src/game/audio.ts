@@ -4326,42 +4326,238 @@ export class SoundEngine {
     osc.stop(now + 0.12);
   }
 
+  /**
+   * Premium console-grade tactile button tap SFX (subtle warm knock + crisp glass harmonic click).
+   */
   public playUiClick(): void {
     const ctx = this.ensureContext();
     const out = this.sfxGain ?? this.masterGain;
     if (!ctx || !out || this.muted || !this.sfxEnabled) return;
+    if (!this.allowSfxVoice('ui_click', ctx, 0.045)) return;
     const now = ctx.currentTime;
 
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(620, now);
-    osc.frequency.exponentialRampToValueAtTime(920, now + 0.045);
-    gain.gain.setValueAtTime(0.16, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
-    osc.connect(gain);
-    gain.connect(out);
-    osc.start(now);
-    osc.stop(now + 0.065);
+    // 1. Tactile low-mid micro-thump (gives satisfying physical switch feel)
+    const body = ctx.createOscillator();
+    const bodyGain = ctx.createGain();
+    body.type = 'sine';
+    body.frequency.setValueAtTime(240, now);
+    body.frequency.exponentialRampToValueAtTime(118, now + 0.032);
+    bodyGain.gain.setValueAtTime(0.0008, now);
+    bodyGain.gain.linearRampToValueAtTime(0.11, now + 0.003);
+    bodyGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.038);
+    body.connect(bodyGain);
+    bodyGain.connect(out);
+    body.start(now);
+    body.stop(now + 0.042);
+
+    // 2. Crisp crystalline tick harmonic
+    const tick = ctx.createOscillator();
+    const tickFilter = ctx.createBiquadFilter();
+    const tickGain = ctx.createGain();
+    tick.type = 'triangle';
+    tick.frequency.setValueAtTime(980, now);
+    tick.frequency.exponentialRampToValueAtTime(1520, now + 0.026);
+    tickFilter.type = 'bandpass';
+    tickFilter.frequency.setValueAtTime(1950, now);
+    tickFilter.Q.setValueAtTime(1.4, now);
+    tickGain.gain.setValueAtTime(0.0008, now);
+    tickGain.gain.linearRampToValueAtTime(0.12, now + 0.002);
+    tickGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.044);
+    tick.connect(tickFilter);
+    tickFilter.connect(tickGain);
+    tickGain.connect(out);
+    tick.start(now);
+    tick.stop(now + 0.05);
   }
 
+  /**
+   * Soft matte descending glass release SFX for Back / Close / Cancel actions.
+   */
   public playUiBack(): void {
     const ctx = this.ensureContext();
     const out = this.sfxGain ?? this.masterGain;
     if (!ctx || !out || this.muted || !this.sfxEnabled) return;
+    if (!this.allowSfxVoice('ui_back', ctx, 0.055)) return;
     const now = ctx.currentTime;
 
     const osc = ctx.createOscillator();
+    const lp = ctx.createBiquadFilter();
     const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(480, now);
-    osc.frequency.exponentialRampToValueAtTime(220, now + 0.09);
-    gain.gain.setValueAtTime(0.16, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
-    osc.connect(gain);
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(560, now);
+    osc.frequency.exponentialRampToValueAtTime(240, now + 0.082);
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(1600, now);
+    lp.frequency.exponentialRampToValueAtTime(520, now + 0.085);
+    gain.gain.setValueAtTime(0.0008, now);
+    gain.gain.linearRampToValueAtTime(0.13, now + 0.004);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.095);
+    osc.connect(lp);
+    lp.connect(gain);
     gain.connect(out);
     osc.start(now);
-    osc.stop(now + 0.11);
+    osc.stop(now + 0.105);
+  }
+
+  /**
+   * Sleek modern lobby chat message pop SFX (warm glass-marimba blip).
+   * Higher/tighter chirp for own sent messages; warmer dual-note pop for incoming messages.
+   */
+  public playChatMessage(isOwn = false): void {
+    const ctx = this.ensureContext();
+    const baseOut = this.sfxGain ?? this.masterGain;
+    if (!ctx || !baseOut || this.muted || !this.sfxEnabled) return;
+    if (!this.allowSfxVoice('chat_msg', ctx, 0.11)) return;
+    const now = ctx.currentTime;
+    const out = this.createStereoOut(ctx, baseOut, isOwn ? 0.16 : -0.14);
+
+    if (isOwn) {
+      const pop = ctx.createOscillator();
+      const g = ctx.createGain();
+      pop.type = 'sine';
+      pop.frequency.setValueAtTime(587.33, now); // D5
+      pop.frequency.exponentialRampToValueAtTime(880.0, now + 0.06); // A5
+      g.gain.setValueAtTime(0.0008, now);
+      g.gain.linearRampToValueAtTime(0.11, now + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + 0.11);
+      pop.connect(g);
+      g.connect(out);
+      pop.start(now);
+      pop.stop(now + 0.12);
+      return;
+    }
+
+    const notes = [523.25, 659.25]; // C5 -> E5 soft incoming marimba pop
+    notes.forEach((freq, i) => {
+      const t = now + i * 0.055;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = i === 0 ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(freq, t);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.03, t + 0.09);
+      g.gain.setValueAtTime(0.0008, t);
+      g.gain.linearRampToValueAtTime(i === 0 ? 0.11 : 0.095, t + 0.006);
+      g.gain.exponentialRampToValueAtTime(0.0008, t + 0.14);
+      osc.connect(g);
+      g.connect(out);
+      osc.start(t);
+      osc.stop(t + 0.15);
+    });
+  }
+
+  /**
+   * Clean crystalline notification alert SFX tailored by kind (info, 1v1 invite, or reward).
+   */
+  public playNotification(kind: 'info' | 'invite' | 'reward' = 'info'): void {
+    const ctx = this.ensureContext();
+    const out = this.sfxGain ?? this.masterGain;
+    if (!ctx || !out || this.muted || !this.sfxEnabled) return;
+    if (!this.allowSfxVoice('lobby_notification', ctx, 0.28)) return;
+    const now = ctx.currentTime;
+
+    const pattern =
+      kind === 'invite'
+        ? [659.25, 880.0, 1174.66] // E5 -> A5 -> D6 urgent duel ping
+        : kind === 'reward'
+          ? [587.33, 739.99, 1108.73] // D5 -> F#5 -> C#6 warm reward chime
+          : [587.33, 880.0]; // D5 -> A5 clean lobby chime
+
+    pattern.forEach((freq, idx) => {
+      const t = now + idx * 0.072;
+      const osc = ctx.createOscillator();
+      const harmonic = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      harmonic.type = 'triangle';
+      harmonic.frequency.setValueAtTime(freq * 2, t);
+      const hg = ctx.createGain();
+      hg.gain.setValueAtTime(0.18, t);
+      g.gain.setValueAtTime(0.0008, t);
+      g.gain.linearRampToValueAtTime(kind === 'invite' ? 0.125 : 0.105, t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0008, t + (idx === pattern.length - 1 ? 0.34 : 0.18));
+      osc.connect(g);
+      harmonic.connect(hg);
+      hg.connect(g);
+      g.connect(out);
+      osc.start(t);
+      harmonic.start(t);
+      osc.stop(t + 0.36);
+      harmonic.stop(t + 0.36);
+    });
+  }
+
+  /**
+   * Gleaming metallic emblem stamp + glittering bell triad SFX for earning badges / ranks.
+   */
+  public playBadgeEarn(
+    rarity: 'bronze' | 'silver' | 'gold' | 'platinum' | 'mythic' = 'gold',
+  ): void {
+    const ctx = this.ensureContext();
+    const baseOut = this.sfxGain ?? this.masterGain;
+    if (!ctx || !baseOut || this.muted || !this.sfxEnabled) return;
+    if (!this.allowSfxVoice('badge_earn', ctx, 0.25)) return;
+    const now = ctx.currentTime;
+    const shift = rarity === 'mythic' ? 1.12 : rarity === 'platinum' ? 1.06 : rarity === 'gold' ? 1.0 : 0.94;
+
+    // 1. Metallic emblem stamp snap
+    const snapSrc = ctx.createBufferSource();
+    snapSrc.buffer = this.getSfxNoiseBuffer(ctx);
+    const snapBp = ctx.createBiquadFilter();
+    snapBp.type = 'bandpass';
+    snapBp.frequency.setValueAtTime(2800 * shift, now);
+    snapBp.Q.setValueAtTime(2.6, now);
+    const snapGain = ctx.createGain();
+    snapGain.gain.setValueAtTime(0.0008, now);
+    snapGain.gain.linearRampToValueAtTime(0.14, now + 0.005);
+    snapGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.07);
+    snapSrc.connect(snapBp);
+    snapBp.connect(snapGain);
+    snapGain.connect(baseOut);
+    snapSrc.start(now);
+    snapSrc.stop(now + 0.08);
+
+    // 2. Warm chest thump locking the badge into place
+    const thump = ctx.createOscillator();
+    const thumpGain = ctx.createGain();
+    thump.type = 'sine';
+    thump.frequency.setValueAtTime(145 * shift, now);
+    thump.frequency.exponentialRampToValueAtTime(48, now + 0.16);
+    thumpGain.gain.setValueAtTime(0.0008, now);
+    thumpGain.gain.linearRampToValueAtTime(0.17, now + 0.008);
+    thumpGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.19);
+    thump.connect(thumpGain);
+    thumpGain.connect(baseOut);
+    thump.start(now);
+    thump.stop(now + 0.2);
+
+    // 3. Stereo glittering bell arpeggio scaled by rarity
+    const notes = [659.25, 830.61, 987.77, 1318.51]; // E5 G#5 B5 E6
+    notes.forEach((n, idx) => {
+      const t = now + 0.04 + idx * 0.068;
+      const pan = idx % 2 === 0 ? -0.2 : 0.2;
+      const out = this.createStereoOut(ctx, baseOut, pan);
+      const bell = ctx.createOscillator();
+      const over = ctx.createOscillator();
+      const g = ctx.createGain();
+      const og = ctx.createGain();
+      bell.type = 'sine';
+      bell.frequency.setValueAtTime(n * shift, t);
+      over.type = 'triangle';
+      over.frequency.setValueAtTime(n * shift * 2.002, t);
+      og.gain.setValueAtTime(0.22, t);
+      g.gain.setValueAtTime(0.0008, t);
+      g.gain.linearRampToValueAtTime(0.115, t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0008, t + (idx === notes.length - 1 ? 0.52 : 0.28));
+      bell.connect(g);
+      over.connect(og);
+      og.connect(g);
+      g.connect(out);
+      bell.start(t);
+      over.start(t);
+      bell.stop(t + 0.54);
+      over.stop(t + 0.54);
+    });
   }
 
   /**
