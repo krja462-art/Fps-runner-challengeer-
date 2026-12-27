@@ -44,6 +44,7 @@ import {
   pickRandomZoneEvent,
   resolveActiveWeather,
   resolveSkyboxThemeForRun,
+  SKYBOX_THEMES,
 } from './zones';
 
 export const LANE_WIDTH = 3.2;
@@ -534,6 +535,31 @@ export function isOutsideCrossTrainClearZone(
 }
 
 export const CROSS_TRAIN_GATE_OPEN_DIST_M = 40.0;
+export const CROSS_TRAIN_MIN_TRIGGER_M = 20.0;
+export const CROSS_TRAIN_MAX_TRIGGER_M = 40.0;
+export const CROSS_TRAIN_SLOW_SPEED_MS = 12.0; // ~43 km/h slow running speed
+export const CROSS_TRAIN_FAST_SPEED_MS = 26.0; // ~94 km/h fast / hoverboard speed
+
+/**
+ * Computes the crossing-train trigger distance ahead of the runner based on live speed:
+ * - Slow running speed (<= 12 m/s): 20m trigger distance.
+ * - High speed (>= 26 m/s): 40m trigger distance.
+ * Smoothly interpolated in between for natural reaction sightlines and cinematic arrival.
+ */
+export function computeCrossTrainTriggerDistance(playerSpeedMs: number): number {
+  const safeSpd = Number.isFinite(playerSpeedMs)
+    ? Math.max(0, playerSpeedMs)
+    : CROSS_TRAIN_SLOW_SPEED_MS;
+  const t = Math.max(
+    0,
+    Math.min(
+      1,
+      (safeSpd - CROSS_TRAIN_SLOW_SPEED_MS) /
+        (CROSS_TRAIN_FAST_SPEED_MS - CROSS_TRAIN_SLOW_SPEED_MS),
+    ),
+  );
+  return CROSS_TRAIN_MIN_TRIGGER_M + (CROSS_TRAIN_MAX_TRIGGER_M - CROSS_TRAIN_MIN_TRIGGER_M) * t;
+}
 
 /**
  * Computes the target open factor (0 = closed horizontal barrier, 1 = lifted vertical open)
@@ -1521,15 +1547,13 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
         }
         const dir = obs.crossDir ?? 1;
         const distAhead = p.z - obs.z;
-        // Trigger strictly when the character is at 20m distance from the track!
-        // Train crosses rapidly from off-screen and air-brakes cleanly onto targetGapX before arrival.
-        const triggerDist = 20.0;
+        // Speed-adaptive crossing trigger: 20m at slow speed up to 40m at high speed!
+        const triggerDist = computeCrossTrainTriggerDistance(p.speed);
         if (distAhead > triggerDist) {
-          // Stay completely hidden off-track until the 20m crossing trigger fires
+          // Stay completely hidden off-track until the speed-scaled crossing trigger fires
           obs.crossSpeed = 0;
           continue;
         }
-        const maxSpd = Math.max(obs.crossMaxSpeed ?? 44.0, p.speed * 1.65 + 14.0);
         const curGap = obs.gapCenterX ?? 0;
         const remaining = (obs.targetGapX - curGap) * dir;
         if (remaining <= 0.03) {
@@ -1538,9 +1562,15 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
           obs.crossStopped = true;
           continue;
         }
-        // High-speed entry -> smooth kinematic air-brake deceleration to a dead stop at exact targetGapX
-        const brakeZone = 5.5;
-        const speedFactor = remaining < brakeZone ? Math.max(0.16, Math.sqrt(remaining / brakeZone)) : 1.0;
+        // Smooth velocity scaling matched to trigger distance so train glides across smoothly
+        // and air-brakes cleanly onto exact targetGapX before the runner arrives.
+        const speedRatio = (triggerDist - CROSS_TRAIN_MIN_TRIGGER_M) / (CROSS_TRAIN_MAX_TRIGGER_M - CROSS_TRAIN_MIN_TRIGGER_M);
+        const maxSpd = Math.max(
+          (obs.crossMaxSpeed ?? 44.0) * (0.76 + speedRatio * 0.34),
+          p.speed * 1.65 + 14.0,
+        );
+        const brakeZone = 6.2 + speedRatio * 2.2;
+        const speedFactor = remaining < brakeZone ? Math.max(0.14, Math.sqrt(remaining / brakeZone)) : 1.0;
         const liveSpd = maxSpd * speedFactor;
         const step = liveSpd * dt;
         if (step >= remaining) {
@@ -2388,7 +2418,14 @@ export function extractHUDState(
   const zoneIndex = getZoneIndexForDistance(p.distance);
   const zone = getZoneForDistance(p.distance);
   const tod = computeTimeOfDayState(timeOfDayMode, p.distance, elapsedSec, now);
-  const skyTheme = resolveSkyboxThemeForRun(now, p.distance);
+  const skyTheme =
+    timeOfDayMode === 'day'
+      ? SKYBOX_THEMES.azure_daylight
+      : timeOfDayMode === 'evening'
+        ? SKYBOX_THEMES.sunset_neon
+        : timeOfDayMode === 'night'
+          ? SKYBOX_THEMES.cyber_midnight
+          : resolveSkyboxThemeForRun(now, p.distance);
   const activeZoneEvent = buildActiveZoneEventState(
     p.activeZoneEvent,
     p.zoneEventTimer,

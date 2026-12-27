@@ -16,6 +16,9 @@ import {
   Orbit,
   Pause,
   Sparkles,
+  Sun,
+  Sunset,
+  Clock,
   Volume2,
   VolumeX,
   Zap,
@@ -27,7 +30,7 @@ import {
   type SquadMatchState,
   type SquadRunner,
 } from '../game/squadMatch';
-import type { HoverboardTrailId, HUDState } from '../game/types';
+import type { HoverboardTrailId, HUDState, TimeOfDayMode } from '../game/types';
 import {
   getVoiceStatusLabel,
   INITIAL_VOICE_CHAT_STATE,
@@ -76,6 +79,8 @@ interface GameHUDProps {
   onFastForwardMatch: () => void;
   isFullscreen?: boolean;
   onToggleFullscreen?: () => void;
+  timeOfDayMode?: TimeOfDayMode;
+  onCycleTimeOfDay?: () => void;
 }
 
 function SquadMemberCard({
@@ -229,6 +234,8 @@ export const GameHUD = React.memo(function GameHUD({
   onFastForwardMatch,
   isFullscreen = false,
   onToggleFullscreen,
+  timeOfDayMode = 'auto',
+  onCycleTimeOfDay,
 }: GameHUDProps) {
   const trail = getTrailConfig(equippedTrail);
   const yourSummary = computeTeamSummary(squadMatch.runners, squadMatch.userTeam);
@@ -852,6 +859,50 @@ export const GameHUD = React.memo(function GameHUD({
                     Pause
                   </span>
                 </button>
+
+                {/* Realistic Day / Dusk / Night / Auto Camera View Toggle */}
+                {onCycleTimeOfDay && (
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      e.currentTarget.blur();
+                      onCycleTimeOfDay();
+                    }}
+                    aria-label={`Switch Camera View (Current: ${timeOfDayMode})`}
+                    title="Switch Realistic Day / Night Camera View"
+                    data-testid="hud-camera-tod-btn"
+                    className={`flex items-center justify-center gap-1 px-2.5 sm:px-3 h-8 sm:h-9 rounded-xl border cursor-pointer shadow-[0_6px_18px_rgba(0,0,0,0.75)] transition-all ${
+                      timeOfDayMode === 'day'
+                        ? 'bg-[#0b335c]/92 hover:bg-[#10467a]/95 border-sky-200/85 text-amber-200'
+                        : timeOfDayMode === 'evening'
+                          ? 'bg-[#361b2e]/92 hover:bg-[#49243d]/95 border-orange-300/85 text-orange-200'
+                          : timeOfDayMode === 'night'
+                            ? 'bg-[#080f28]/95 hover:bg-[#101c46]/95 border-indigo-300/85 text-indigo-200'
+                            : 'bg-[#07132b]/94 hover:bg-[#13254c]/95 border-cyan-300/70 text-cyan-200'
+                    }`}
+                  >
+                    {timeOfDayMode === 'day' ? (
+                      <Sun className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-300" />
+                    ) : timeOfDayMode === 'evening' ? (
+                      <Sunset className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-orange-300" />
+                    ) : timeOfDayMode === 'night' ? (
+                      <Moon className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-indigo-300" />
+                    ) : (
+                      <Clock className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-cyan-300" />
+                    )}
+                    <span className="text-[9.5px] sm:text-[10.5px] font-black uppercase tracking-wider whitespace-nowrap">
+                      {timeOfDayMode === 'day'
+                        ? 'Day'
+                        : timeOfDayMode === 'evening'
+                          ? 'Dusk'
+                          : timeOfDayMode === 'night'
+                            ? 'Night'
+                            : 'Auto'}
+                    </span>
+                  </button>
+                )}
 
                 {onToggleFullscreen && (
                   <button

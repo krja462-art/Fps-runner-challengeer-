@@ -9,6 +9,14 @@ import {
   WELCOME_GIFT_FRAME_ID,
 } from './avatarCatalog';
 import {
+  getLevelExclusiveAvatarById,
+  getLevelExclusiveFrameById,
+  isLevelExclusiveAvatarId,
+  isLevelExclusiveFrameId,
+  resolveRewardForLevel,
+  type LevelUpRewardItem,
+} from './levelRewards';
+import {
   BOARD_SKINS,
   DEFAULT_BOARD_SKIN_ID,
   DEFAULT_HANDS_SKIN_ID,
@@ -463,6 +471,7 @@ export function createDefaultSaveData(): PersistentSaveData {
     todayObstaclesJumped: 0,
     claimedDailyMissionIds: [],
     claimedAchievementIds: [],
+    claimedLevelRewards: [],
   };
 }
 
@@ -529,7 +538,9 @@ export function loadSaveData(): PersistentSaveData {
 
     const validAvatars = Array.isArray(parsed.unlockedAvatars)
       ? parsed.unlockedAvatars.filter(
-          (id): id is string => typeof id === 'string' && AVATAR_ITEMS.some((a) => a.id === id),
+          (id): id is string =>
+            typeof id === 'string' &&
+            (AVATAR_ITEMS.some((a) => a.id === id) || isLevelExclusiveAvatarId(id)),
         )
       : [...defaults.unlockedAvatars];
     if (!validAvatars.includes(DEFAULT_AVATAR_ID)) {
@@ -542,7 +553,9 @@ export function loadSaveData(): PersistentSaveData {
 
     const validAvatarFrames = Array.isArray(parsed.unlockedAvatarFrames)
       ? parsed.unlockedAvatarFrames.filter(
-          (id): id is string => typeof id === 'string' && AVATAR_FRAMES.some((f) => f.id === id),
+          (id): id is string =>
+            typeof id === 'string' &&
+            (AVATAR_FRAMES.some((f) => f.id === id) || isLevelExclusiveFrameId(id)),
         )
       : [...defaults.unlockedAvatarFrames];
     if (!validAvatarFrames.includes(DEFAULT_AVATAR_FRAME_ID)) {
@@ -589,6 +602,17 @@ export function loadSaveData(): PersistentSaveData {
         : [];
     const claimedAchievementIds = Array.isArray(parsed.claimedAchievementIds)
       ? parsed.claimedAchievementIds.filter((id): id is string => typeof id === 'string')
+      : [];
+    const claimedLevelRewards = Array.isArray(parsed.claimedLevelRewards)
+      ? Array.from(
+          new Set(
+            parsed.claimedLevelRewards
+              .map((lv) => Number(lv))
+              .filter((lv) => Number.isFinite(lv) && lv >= 2),
+          ),
+        )
+          .map((lv) => Math.floor(lv))
+          .sort((a, b) => a - b)
       : [];
 
     const bestDistance =
@@ -746,6 +770,7 @@ export function loadSaveData(): PersistentSaveData {
       todayObstaclesJumped,
       claimedDailyMissionIds,
       claimedAchievementIds,
+      claimedLevelRewards,
     };
   } catch {
     return defaults;
@@ -1023,6 +1048,21 @@ export function purchaseOrEquipAvatar(
   save: PersistentSaveData,
   avatarId: string,
 ): { save: PersistentSaveData; success: boolean; purchased: boolean } {
+  const exclusiveItem = getLevelExclusiveAvatarById(avatarId);
+  if (exclusiveItem) {
+    if (!save.unlockedAvatars.includes(avatarId)) {
+      return { save, success: false, purchased: false };
+    }
+    return {
+      save: {
+        ...save,
+        equippedAvatarId: avatarId,
+        avatarSource: 'preset',
+      },
+      success: true,
+      purchased: false,
+    };
+  }
   const item = AVATAR_ITEMS.find((a) => a.id === avatarId);
   if (!item) {
     return { save, success: false, purchased: false };
@@ -1091,6 +1131,20 @@ export function purchaseOrEquipAvatarFrame(
   save: PersistentSaveData,
   frameId: string,
 ): { save: PersistentSaveData; success: boolean; purchased: boolean } {
+  const exclusiveFrame = getLevelExclusiveFrameById(frameId);
+  if (exclusiveFrame) {
+    if (!save.unlockedAvatarFrames.includes(frameId)) {
+      return { save, success: false, purchased: false };
+    }
+    return {
+      save: {
+        ...save,
+        equippedAvatarFrameId: frameId,
+      },
+      success: true,
+      purchased: false,
+    };
+  }
   const frame = AVATAR_FRAMES.find((f) => f.id === frameId);
   if (!frame) {
     return { save, success: false, purchased: false };
@@ -3046,6 +3100,15 @@ export function mergeCloudAndLocalSave(
     cloud.claimedAchievementIds,
     [],
   );
+  const claimedLevelRewards = Array.from(
+    new Set([
+      ...(Array.isArray(local.claimedLevelRewards) ? local.claimedLevelRewards : []),
+      ...(Array.isArray(cloud.claimedLevelRewards) ? cloud.claimedLevelRewards : []),
+    ]),
+  )
+    .map((lv) => Math.floor(Number(lv)))
+    .filter((lv) => Number.isFinite(lv) && lv >= 2)
+    .sort((a, b) => a - b);
 
   const matchMap = new Map<string, MatchHistoryItem>();
   const addMatch = (m: unknown) => {
@@ -3134,6 +3197,7 @@ export function mergeCloudAndLocalSave(
     todayObstaclesJumped,
     claimedDailyMissionIds,
     claimedAchievementIds,
+    claimedLevelRewards,
     coins: Math.max(nonNegInt(local.coins), nonNegInt(cloud.coins)),
     highScore,
     bestDistance,
@@ -3206,4 +3270,61 @@ export function mergeCloudAndLocalSave(
     ),
   };
 }
+
+/**
+ * Idempotently unlocks every unclaimed Career Level reward in 2..targetLevel:
+ * - Exclusive Level-Up Avatars (never sold in Shop)
+ * - Exclusive Level-Up Avatar Frames (never sold in Shop)
+ * - Escalating Coin Vault Bonuses
+ */
+export function claimPendingLevelRewards(
+  save: PersistentSaveData,
+  targetLevel: number,
+): { save: PersistentSaveData; rewards: LevelUpRewardItem[] } {
+  const safeTarget = Math.max(1, Math.floor(targetLevel));
+  if (safeTarget < 2) {
+    return { save, rewards: [] };
+  }
+  const claimedSet = new Set<number>(
+    Array.isArray(save.claimedLevelRewards) ? save.claimedLevelRewards : [],
+  );
+  const rewards: LevelUpRewardItem[] = [];
+  let nextCoins = save.coins;
+  let nextAvatars = save.unlockedAvatars;
+  let nextFrames = save.unlockedAvatarFrames;
+
+  for (let lv = 2; lv <= safeTarget; lv++) {
+    if (claimedSet.has(lv)) continue;
+    const reward = resolveRewardForLevel(lv);
+    claimedSet.add(lv);
+    rewards.push(reward);
+    if (reward.kind === 'avatar' && reward.avatar) {
+      if (!nextAvatars.includes(reward.avatar.id)) {
+        nextAvatars = [...nextAvatars, reward.avatar.id];
+      }
+    } else if (reward.kind === 'frame' && reward.frame) {
+      if (!nextFrames.includes(reward.frame.id)) {
+        nextFrames = [...nextFrames, reward.frame.id];
+      }
+    } else if (reward.kind === 'coins' && reward.coinAmount) {
+      nextCoins += reward.coinAmount;
+    }
+  }
+
+  if (rewards.length === 0) {
+    return { save, rewards: [] };
+  }
+
+  return {
+    save: {
+      ...save,
+      coins: nextCoins,
+      unlockedAvatars: nextAvatars,
+      unlockedAvatarFrames: nextFrames,
+      claimedLevelRewards: Array.from(claimedSet).sort((a, b) => a - b),
+    },
+    rewards,
+  };
+}
+
 

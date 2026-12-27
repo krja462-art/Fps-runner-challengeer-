@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronRight, ChevronsUp, X } from 'lucide-react';
+import { Check, ChevronRight, ChevronsUp, Coins, Shield, Sparkles, X } from 'lucide-react';
 import { soundEngine } from '../game/audio';
 import { triggerLevelUpHaptic } from '../game/haptics';
 import { resolveDifficultyForLevel } from '../game/economy';
+import { resolveRewardForLevel, type LevelUpRewardItem } from '../game/levelRewards';
+import { AvatarFrameSvg } from './AvatarFrameArt';
 import type { HapticIntensity } from '../game/types';
 
 const SEEN_RUNNER_LEVEL_KEY = 'rgm_seen_runner_level_v1';
@@ -35,6 +37,7 @@ interface LevelUpCelebrationState {
   difficultyLabel: string;
   difficultyTagline: string;
   totalDistanceKm: number;
+  reward: LevelUpRewardItem;
 }
 
 interface LobbyLevelUpOverlayProps {
@@ -43,13 +46,14 @@ interface LobbyLevelUpOverlayProps {
   hapticsEnabled?: boolean;
   hapticIntensity?: HapticIntensity;
   onActiveChange?: (active: boolean) => void;
+  onEquipLevelReward?: (kind: 'avatar' | 'frame', id: string) => void;
 }
 
 /**
  * Full-Screen Professional Lobby Career Level-Up Celebration Takeover.
- * Fires whenever the runner ascends to a higher Career Level upon entering or updating the Lobby,
- * featuring an animated hexagonal level crest, dual kinetic shockwave rings, difficulty tier callout,
- * and heroic multi-layer Web Audio fanfare.
+ * Unveils each level's unique rotating reward (Exclusive Level-Up Avatar NOT in Shop,
+ * Exclusive Level-Up Avatar Frame NOT in Shop, or Escalating Coin Vault Bonus)
+ * with tailored metallic gleam effects, live artwork previews, and layered Web Audio SFX.
  */
 export function LobbyLevelUpOverlay({
   runnerLevel,
@@ -57,8 +61,10 @@ export function LobbyLevelUpOverlay({
   hapticsEnabled = true,
   hapticIntensity = 'medium',
   onActiveChange,
+  onEquipLevelReward,
 }: LobbyLevelUpOverlayProps) {
   const [celebration, setCelebration] = useState<LevelUpCelebrationState | null>(null);
+  const [rewardEquipped, setRewardEquipped] = useState(false);
   const seenLevelRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -79,6 +85,7 @@ export function LobbyLevelUpOverlay({
       seenLevelRef.current = safeLevel;
       writeSeenRunnerLevel(safeLevel);
       const diffCfg = resolveDifficultyForLevel(safeLevel);
+      setRewardEquipped(false);
       setCelebration({
         fromLevel,
         toLevel: safeLevel,
@@ -86,22 +93,29 @@ export function LobbyLevelUpOverlay({
         difficultyLabel: diffCfg.label,
         difficultyTagline: diffCfg.tagline,
         totalDistanceKm,
+        reward: resolveRewardForLevel(safeLevel),
       });
     }
   }, [runnerLevel, totalDistanceKm]);
 
   // Programmatic preview trigger for QA without adding any visible debug controls
   useEffect(() => {
-    const onPreview = () => {
-      const nextLv = Math.max(2, runnerLevel + 1);
-      const diffCfg = resolveDifficultyForLevel(nextLv);
+    const onPreview = (ev: Event) => {
+      const custom = ev as CustomEvent<{ level?: number }>;
+      const requestedLv =
+        typeof custom.detail?.level === 'number' && Number.isFinite(custom.detail.level)
+          ? Math.max(2, Math.floor(custom.detail.level))
+          : Math.max(2, runnerLevel + 1);
+      const diffCfg = resolveDifficultyForLevel(requestedLv);
+      setRewardEquipped(false);
       setCelebration({
-        fromLevel: Math.max(1, nextLv - 1),
-        toLevel: nextLv,
-        tierIndex: Math.min(6, Math.max(2, nextLv)),
+        fromLevel: Math.max(1, requestedLv - 1),
+        toLevel: requestedLv,
+        tierIndex: Math.min(6, Math.max(2, requestedLv)),
         difficultyLabel: diffCfg.label,
         difficultyTagline: diffCfg.tagline,
         totalDistanceKm,
+        reward: resolveRewardForLevel(requestedLv),
       });
     };
     window.addEventListener('rgm:lobby-levelup-preview', onPreview);
@@ -116,23 +130,85 @@ export function LobbyLevelUpOverlay({
     if (!celebration) return;
     soundEngine.unlock();
     soundEngine.playLevelUpFanfare(celebration.tierIndex);
+
+    const timers: number[] = [];
+    if (celebration.reward.kind === 'coins') {
+      // Cascading golden coin chimes matching the Coin Vault burst
+      timers.push(window.setTimeout(() => soundEngine.playCoin(3), 180));
+      timers.push(window.setTimeout(() => soundEngine.playCoin(5), 310));
+      timers.push(window.setTimeout(() => soundEngine.playCoin(7), 440));
+    } else {
+      // Metallic emblem stamp + glittering crystalline bell triad for exclusive Avatar / Frame unlocks
+      const audioRarity =
+        celebration.reward.rarity === 'mythic'
+          ? 'mythic'
+          : celebration.reward.rarity === 'legendary'
+            ? 'platinum'
+            : celebration.reward.rarity === 'epic'
+              ? 'gold'
+              : celebration.reward.rarity === 'rare'
+                ? 'silver'
+                : 'bronze';
+      timers.push(
+        window.setTimeout(
+          () => soundEngine.playBadgeEarn(audioRarity),
+          240,
+        ),
+      );
+    }
+
     if (hapticsEnabled && hapticIntensity !== 'off') {
       triggerLevelUpHaptic(
         {
           kind: 'level',
           tierIndex: celebration.tierIndex,
-          accentTheme: 'gold',
+          accentTheme: celebration.reward.kind === 'coins' ? 'gold' : 'cyan',
         },
         { enabled: hapticsEnabled, intensity: hapticIntensity },
       );
     }
+
+    return () => {
+      timers.forEach((t) => window.clearTimeout(t));
+    };
   }, [celebration, hapticsEnabled, hapticIntensity]);
 
   const handleClose = useCallback(() => {
     setCelebration(null);
   }, []);
 
+  const handleEquip = useCallback(() => {
+    if (!celebration || rewardEquipped) return;
+    const { reward } = celebration;
+    const audioRarity =
+      reward.rarity === 'mythic'
+        ? 'mythic'
+        : reward.rarity === 'legendary'
+          ? 'platinum'
+          : reward.rarity === 'epic'
+            ? 'gold'
+            : reward.rarity === 'rare'
+              ? 'silver'
+              : 'bronze';
+    if (reward.kind === 'avatar' && reward.avatar) {
+      soundEngine.playBadgeEarn(audioRarity);
+      onEquipLevelReward?.('avatar', reward.avatar.id);
+      setRewardEquipped(true);
+    } else if (reward.kind === 'frame' && reward.frame) {
+      soundEngine.playBadgeEarn(audioRarity);
+      onEquipLevelReward?.('frame', reward.frame.id);
+      setRewardEquipped(true);
+    }
+  }, [celebration, onEquipLevelReward, rewardEquipped]);
+
   if (!celebration) return null;
+
+  const { reward } = celebration;
+  const accent = reward.accentHex;
+  const rarityLabel = reward.rarity.toUpperCase();
+  const canEquip =
+    (reward.kind === 'avatar' && Boolean(reward.avatar)) ||
+    (reward.kind === 'frame' && Boolean(reward.frame));
 
   return (
     <div
@@ -140,10 +216,9 @@ export function LobbyLevelUpOverlay({
       aria-modal="true"
       aria-label={`Level Up! Reached Level ${celebration.toLevel}`}
       data-testid="lobby-levelup-overlay"
-      className="ach-backdrop-fade fixed inset-0 z-[62] w-screen h-[100dvh] flex flex-col items-center justify-center px-5 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2.25rem,env(safe-area-inset-bottom))] overflow-hidden"
+      className="ach-backdrop-fade fixed inset-0 z-[62] w-screen h-[100dvh] flex flex-col items-center justify-center px-5 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.75rem,env(safe-area-inset-bottom))] overflow-hidden"
       style={{
-        background:
-          'radial-gradient(circle at 50% 34%, rgba(250,204,21,0.34), rgba(6,182,212,0.14) 36%, rgba(4,9,21,0.96) 70%)',
+        background: `radial-gradient(circle at 50% 34%, ${accent}44, rgba(6,182,212,0.14) 38%, rgba(4,9,21,0.96) 72%)`,
       }}
     >
       {/* Top-right touch-safe close button */}
@@ -157,114 +232,142 @@ export function LobbyLevelUpOverlay({
         <X className="w-5 h-5" />
       </button>
 
-      {/* Rotating golden-cyan energy rays */}
+      {/* Rotating rarity-tinted energy rays */}
       <div
         aria-hidden="true"
-        className="daily-claim-rays pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[150vmax] h-[150vmax] opacity-35"
+        className="daily-claim-rays pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[150vmax] h-[150vmax] opacity-30"
         style={{
-          background:
-            'conic-gradient(from 0deg, rgba(250,204,21,0.48), transparent 16%, rgba(34,211,238,0.34), transparent 34%, rgba(250,204,21,0.48), transparent 52%, rgba(34,211,238,0.34), transparent 72%, rgba(250,204,21,0.48), transparent 90%)',
+          background: `conic-gradient(from 0deg, ${accent}78, transparent 16%, rgba(34,211,238,0.34), transparent 34%, ${accent}78, transparent 52%, rgba(34,211,238,0.34), transparent 72%, ${accent}78, transparent 90%)`,
         }}
       />
 
-      {/* Center heroic promotion stage */}
-      <div className="ach-fullscreen-pop relative z-10 w-full max-w-lg flex flex-col items-center text-center">
-        <div className="flex items-center justify-center gap-2 text-xs sm:text-sm font-black uppercase tracking-[0.28em] text-amber-300">
+      {/* Center heroic promotion & exclusive reward stage */}
+      <div className="ach-fullscreen-pop relative z-10 w-full max-w-md flex flex-col items-center text-center">
+        <div
+          className="flex items-center justify-center gap-2 text-xs font-black uppercase tracking-[0.28em]"
+          style={{ color: accent }}
+        >
           <ChevronsUp className="w-4 h-4 shrink-0" />
-          <span>Runner Level Up</span>
+          <span>Runner Level {celebration.toLevel} Unlocked</span>
         </div>
 
-        {/* Hexagonal Level Crest Emblem with dual expanding shockwave rings */}
-        <div className="relative mt-6 mb-6 flex items-center justify-center">
-          <div
-            aria-hidden="true"
-            className="ach-ring-expand pointer-events-none absolute w-40 h-40 sm:w-48 sm:h-48 rounded-full border-2 border-amber-300/85"
-          />
-          <div
-            aria-hidden="true"
-            className="ach-ring-expand-delayed pointer-events-none absolute w-40 h-40 sm:w-48 sm:h-48 rounded-full border border-cyan-300/75"
-          />
-
-          <div className="relative w-36 h-36 sm:w-44 sm:h-44 flex items-center justify-center drop-shadow-[0_0_40px_rgba(250,204,21,0.52)]">
-            <svg viewBox="0 0 120 120" className="w-full h-full" aria-hidden="true">
-              <defs>
-                <linearGradient id="lvlCrestRim" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stopColor="#fef9c3" />
-                  <stop offset="50%" stopColor="#facc15" />
-                  <stop offset="100%" stopColor="#22d3ee" />
-                </linearGradient>
-                <linearGradient id="lvlCrestCore" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#1e293b" />
-                  <stop offset="100%" stopColor="#050b18" />
-                </linearGradient>
-              </defs>
-              <polygon
-                points="60,5 108,32 108,88 60,115 12,88 12,32"
-                fill="url(#lvlCrestCore)"
-                stroke="url(#lvlCrestRim)"
-                strokeWidth="4.5"
-                strokeLinejoin="round"
-              />
-              <polygon
-                points="60,15 99,37 99,83 60,105 21,83 21,37"
-                fill="none"
-                stroke="#fde047"
-                strokeOpacity="0.45"
-                strokeWidth="1.5"
-              />
-              <polyline
-                points="44,36 60,24 76,36"
-                fill="none"
-                stroke="#fde047"
-                strokeWidth="3.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-            <div className="absolute inset-0 flex flex-col items-center justify-center pt-3">
-              <span className="text-[11px] font-black uppercase tracking-[0.24em] text-amber-300">
-                LEVEL
-              </span>
-              <span className="text-4xl sm:text-5xl font-black italic tracking-tight text-white tabular-nums leading-none drop-shadow-[0_2px_12px_rgba(0,0,0,0.85)]">
-                {celebration.toLevel}
-              </span>
-            </div>
-          </div>
-
-          <span
-            aria-hidden="true"
-            className="levelup-chevron-rise pointer-events-none absolute -left-5 top-6 text-amber-300 text-sm font-black"
-          >
-            ▲
-          </span>
-          <span
-            aria-hidden="true"
-            className="levelup-chevron-rise pointer-events-none absolute -right-5 bottom-6 text-cyan-300 text-sm font-black"
-            style={{ animationDelay: '0.45s' }}
-          >
-            ▲
-          </span>
-        </div>
-
-        {/* Clean promotion comparison & career metrics */}
-        <div className="flex items-center justify-center gap-2.5 text-sm sm:text-base font-extrabold tabular-nums text-slate-200">
-          <span className="text-slate-400">LVL {celebration.fromLevel}</span>
-          <span aria-hidden="true" className="text-amber-300">→</span>
-          <span className="text-amber-200">LVL {celebration.toLevel}</span>
-          <span aria-hidden="true" className="text-slate-600">·</span>
-          <span className="text-cyan-200">{celebration.difficultyLabel} Pace</span>
-        </div>
-
-        <h2 className="mt-2.5 text-3xl sm:text-4xl font-black italic uppercase tracking-wide leading-tight bg-gradient-to-b from-white via-yellow-100 to-amber-300 bg-clip-text text-transparent drop-shadow-[0_4px_20px_rgba(0,0,0,0.85)] text-balance">
-          Level {celebration.toLevel} Achieved
+        <h2 className="mt-1.5 text-3xl sm:text-4xl font-black italic uppercase tracking-wide leading-tight bg-gradient-to-b from-white via-yellow-100 to-amber-300 bg-clip-text text-transparent drop-shadow-[0_4px_20px_rgba(0,0,0,0.85)]">
+          LVL {celebration.fromLevel} → LVL {celebration.toLevel}
         </h2>
 
-        <p className="mt-2.5 max-w-md text-sm sm:text-base font-medium text-slate-200 leading-relaxed">
-          {celebration.difficultyTagline} · {celebration.totalDistanceKm.toLocaleString()} km logged across your career runs.
+        {/* Exclusive Level Reward Showcase Card */}
+        <div
+          data-testid={`levelup-reward-${reward.kind}`}
+          className="relative overflow-hidden mt-5 w-full rounded-2xl bg-[#071124]/92 border px-5 py-5 flex flex-col items-center shadow-[0_24px_60px_rgba(0,0,0,0.72)]"
+          style={{ borderColor: `${accent}66` }}
+        >
+          {/* Metallic sheen sweep */}
+          <span
+            aria-hidden="true"
+            className="rgm-badge-gleam pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/18 to-transparent"
+          />
+
+          <div
+            className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.24em]"
+            style={{ color: accent }}
+          >
+            <Sparkles className="w-3.5 h-3.5 shrink-0" />
+            <span>
+              {rarityLabel} ·{' '}
+              {reward.kind === 'avatar'
+                ? 'Level-Exclusive Avatar'
+                : reward.kind === 'frame'
+                  ? 'Level-Exclusive Frame'
+                  : 'Level Coin Vault'}
+            </span>
+          </div>
+
+          {/* Visual artwork preview per reward kind */}
+          <div className="relative mt-4 mb-3 flex items-center justify-center">
+            <div
+              aria-hidden="true"
+              className="ach-ring-expand pointer-events-none absolute w-36 h-36 rounded-full border-2"
+              style={{ borderColor: `${accent}b0` }}
+            />
+            {reward.kind === 'avatar' && reward.avatar && (
+              <div
+                className="relative w-32 h-32 sm:w-36 sm:h-36 rounded-2xl overflow-hidden border-2 shadow-[0_0_38px_rgba(0,0,0,0.8)]"
+                style={{ borderColor: accent, boxShadow: `0 0 36px ${accent}55` }}
+              >
+                <img
+                  src={reward.avatar.imageUrl}
+                  alt={reward.avatar.name}
+                  className="w-full h-full object-cover"
+                />
+              </div>
+            )}
+
+            {reward.kind === 'frame' && reward.frame && (
+              <div className="relative w-32 h-32 sm:w-36 sm:h-36 flex items-center justify-center">
+                <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl bg-slate-900/90 border border-white/10 flex flex-col items-center justify-center text-white">
+                  <Shield className="w-9 h-9" style={{ color: accent }} />
+                  <span className="mt-1 text-[10px] font-black tracking-[0.2em] text-slate-300">
+                    LVL {celebration.toLevel}
+                  </span>
+                </div>
+                <div className="pointer-events-none absolute inset-0">
+                  <AvatarFrameSvg frame={reward.frame} className="w-full h-full" />
+                </div>
+              </div>
+            )}
+
+            {reward.kind === 'coins' && (
+              <div
+                className="relative w-32 h-32 sm:w-36 sm:h-36 rounded-full bg-gradient-to-br from-amber-300 via-yellow-400 to-amber-600 border-4 border-amber-100/80 flex flex-col items-center justify-center shadow-[0_0_48px_rgba(250,204,21,0.58)]"
+              >
+                <Coins className="w-10 h-10 text-slate-950" />
+                <span className="mt-0.5 text-2xl font-black italic tracking-tight text-slate-950 tabular-nums leading-none">
+                  +{reward.coinAmount?.toLocaleString()}
+                </span>
+              </div>
+            )}
+          </div>
+
+          <h3 className="text-xl sm:text-2xl font-black uppercase tracking-wide text-white">
+            {reward.title}
+          </h3>
+          <p className="mt-1 text-xs font-semibold text-slate-300">
+            {reward.subtitle}
+          </p>
+        </div>
+
+        <p className="mt-3 text-xs font-semibold text-slate-300 tabular-nums">
+          {celebration.difficultyLabel} Pace · {celebration.totalDistanceKm.toLocaleString()} km Career Distance
         </p>
 
-        {/* High-contrast Continue action */}
-        <div className="mt-7 w-full max-w-xs">
+        {/* Action buttons: Equip Now (for exclusive Avatar/Frame) + Continue */}
+        <div className="mt-5 w-full max-w-xs flex flex-col gap-2.5">
+          {canEquip && onEquipLevelReward && (
+            <button
+              type="button"
+              data-testid="lobby-levelup-equip-btn"
+              onClick={handleEquip}
+              disabled={rewardEquipped}
+              className={`w-full py-3 px-6 rounded-xl font-black text-xs uppercase tracking-[0.18em] flex items-center justify-center gap-1.5 cursor-pointer transition-all active:scale-[0.98] ${
+                rewardEquipped
+                  ? 'bg-emerald-500/20 border border-emerald-400/60 text-emerald-200 cursor-default'
+                  : 'bg-cyan-500/18 hover:bg-cyan-500/30 border border-cyan-300/60 text-cyan-100'
+              }`}
+            >
+              {rewardEquipped ? (
+                <>
+                  <Check className="w-4 h-4 shrink-0" />
+                  <span>Equipped on Profile</span>
+                </>
+              ) : (
+                <>
+                  <Sparkles className="w-4 h-4 shrink-0" />
+                  <span>Equip Now</span>
+                </>
+              )}
+            </button>
+          )}
+
           <button
             type="button"
             data-testid="lobby-levelup-continue-btn"
