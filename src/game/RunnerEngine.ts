@@ -13,6 +13,15 @@ import {
 } from './assetManager';
 import { InfiniteTrackGenerator } from './infiniteTrackGenerator';
 import {
+  CITY_GLB_SCALE,
+  CITY_GLB_URL,
+  computeCityTileIndices,
+  loadCityGlbRig,
+  updateCityGlbAtmosphere,
+  type CityGlbRig,
+} from './cityGlbLoader';
+import { buildCityLaneTrafficRig, type CityLaneTrafficRig } from './cityLaneTraffic';
+import {
   buildBillboardAdPool,
   detectRuntimeRegionProfile,
   pickRandomizedBillboardAd,
@@ -487,6 +496,14 @@ export class RunnerEngine {
 
   private trackGenerator!: InfiniteTrackGenerator;
   private trackSegments: THREE.Group[] = [];
+  private cityGlbRig: CityGlbRig | null = null;
+  private cityGlbActive = false;
+  private cityGlbLoading = true;
+  private cityGlbGroup = new THREE.Group();
+  private cityGlbTiles = new Map<number, THREE.Group>();
+  private cityGlbTilePool: THREE.Group[] = [];
+  private cityLaneTrafficRig: CityLaneTrafficRig | null = null;
+  private readonly cityGlbSkylineOffsetZ = -28;
   private clouds: CloudDriftAgent[] = [];
   private groundPlane!: THREE.Mesh;
 
@@ -1052,6 +1069,13 @@ export class RunnerEngine {
     });
     this.trackGenerator.reset(0);
     this.trackSegments = this.trackGenerator.getActiveSegments();
+    // Hide the old procedural city immediately while full-size City.glb downloads so it never flashes
+    for (const seg of this.trackSegments) {
+      seg.visible = false;
+    }
+    this.cityGlbGroup.name = 'city-glb-world-root';
+    this.scene.add(this.cityGlbGroup);
+    void this.initCityGlbWorld();
 
     // Sky dome shader handles multi-altitude cirrus & volumetric cumulus clouds natively (zero plastic clay puff meshes)
 
@@ -1987,7 +2011,109 @@ export class RunnerEngine {
     }
   }
 
+  private getActiveTimeOfDayForCity(): 'day' | 'dusk' | 'night' {
+    if (this.timeOfDayMode === 'day') return 'day';
+    if (this.timeOfDayMode === 'evening') return 'dusk';
+    if (this.timeOfDayMode === 'night') return 'night';
+    const theme = SKYBOX_THEMES[this.currentSkyThemeId];
+    if (theme?.mappedTimeOfDay === 'night') return 'night';
+    if (theme?.mappedTimeOfDay === 'evening') return 'dusk';
+    return 'day';
+  }
+
+  private async initCityGlbWorld(): Promise<void> {
+    this.cityGlbLoading = true;
+    try {
+      const rig = await loadCityGlbRig(this.renderer, CITY_GLB_URL, CITY_GLB_SCALE);
+      if (this.disposed) {
+        rig.dispose();
+        return;
+      }
+      this.cityGlbRig = rig;
+      this.cityGlbActive = true;
+      this.cityGlbLoading = false;
+      this.cityGlbGroup.add(rig.skylineGroup);
+      this.cityGlbGroup.add(rig.startCapGroup);
+      if (!this.cityLaneTrafficRig) {
+        this.cityLaneTrafficRig = buildCityLaneTrafficRig();
+        applyWorldCurveToObject(this.cityLaneTrafficRig.group, this.curveUniforms, true);
+        this.cityGlbGroup.add(this.cityLaneTrafficRig.group);
+      }
+      applyWorldCurveToObject(rig.corridorTemplate, this.curveUniforms, true);
+      applyWorldCurveToObject(rig.skylineGroup, this.curveUniforms, true);
+      applyWorldCurveToObject(rig.startCapGroup, this.curveUniforms, true);
+      for (const seg of this.trackSegments) {
+        seg.visible = false;
+      }
+      const refZ =
+        this.gameState === 'playing' || this.gameState === 'paused' || this.gameState === 'gameover'
+          ? this.world.player.z
+          : this.titleTourZ;
+      this.syncCityGlbTiles(refZ);
+      this.cityLaneTrafficRig.update(
+        refZ,
+        0,
+        this.world.player.speed,
+        this.getActiveTimeOfDayForCity(),
+      );
+      updateCityGlbAtmosphere(rig, {
+        timeOfDay: this.getActiveTimeOfDayForCity(),
+        wetness:
+          this.currentActiveWeather === 'storm'
+            ? 1
+            : this.currentActiveWeather === 'rain'
+              ? 0.72
+              : 0,
+      });
+      console.info('[CityGLB] Full-size City.glb active (endless 5-tile mode).');
+    } catch (err) {
+      this.cityGlbLoading = false;
+      for (const seg of this.trackSegments) {
+        seg.visible = true;
+      }
+      console.warn('[CityGLB] Failed to load City.glb; keeping procedural city fallback.', err);
+    }
+  }
+
+  private syncCityGlbTiles(refZ: number): void {
+    const rig = this.cityGlbRig;
+    if (!rig || !this.cityGlbActive) return;
+
+    const range = computeCityTileIndices(refZ, rig.tileWorldLength, 1, 3);
+    const keepSet = new Set(range.indices);
+
+    for (const [idx, tile] of this.cityGlbTiles.entries()) {
+      if (!keepSet.has(idx)) {
+        tile.visible = false;
+        this.cityGlbGroup.remove(tile);
+        this.cityGlbTiles.delete(idx);
+        this.cityGlbTilePool.push(tile);
+      }
+    }
+
+    for (const idx of range.indices) {
+      let tile = this.cityGlbTiles.get(idx);
+      if (!tile) {
+        tile = this.cityGlbTilePool.pop() ?? rig.corridorTemplate.clone(true);
+        tile.name = `city-glb-tile-${idx}`;
+        tile.position.set(0, 0, idx * rig.tileWorldLength);
+        tile.visible = true;
+        this.cityGlbGroup.add(tile);
+        this.cityGlbTiles.set(idx, tile);
+      } else {
+        tile.position.set(0, 0, idx * rig.tileWorldLength);
+        tile.visible = true;
+      }
+    }
+
+    rig.skylineGroup.position.set(0, 0, refZ + this.cityGlbSkylineOffsetZ);
+    rig.startCapGroup.visible = refZ > -120;
+  }
+
   private applyDistrictToSegment(seg: THREE.Group, distanceMeters: number): void {
+    if (this.cityGlbActive || this.cityGlbLoading) {
+      seg.visible = false;
+    }
     const zone = getZoneForDistance(distanceMeters);
     const pMat = seg.userData.districtPrimaryMat as THREE.MeshStandardMaterial | undefined;
     const sMat = seg.userData.districtSecondaryMat as THREE.MeshStandardMaterial | undefined;
@@ -2739,8 +2865,19 @@ export class RunnerEngine {
     this.skyDome.uniforms.uThemeMid.value.lerp(_targetColor.setHex(skyTheme.midHex), blend);
     this.skyDome.uniforms.uThemeHorizon.value.lerp(_targetColor.setHex(skyTheme.horizonHex), blend);
     this.skyDome.uniforms.uThemeGlow.value.lerp(_targetColor.setHex(skyTheme.glowAccentHex), blend);
+    // Crystal-clear open-world sky: strip milky horizon fog band except subtle moisture during rain/storm
+    const clearMistTarget =
+      activeWeather === 'storm'
+        ? 0.18
+        : activeWeather === 'rain'
+          ? 0.14
+          : activeWeather === 'fog'
+            ? 0.22
+            : 0.0;
     this.skyDome.uniforms.uFogMistBand.value +=
-      (skyTheme.fogMistBand - this.skyDome.uniforms.uFogMistBand.value) * blend;
+      (Math.min(clearMistTarget, skyTheme.fogMistBand * 0.35 + clearMistTarget) -
+        this.skyDome.uniforms.uFogMistBand.value) *
+      blend;
     this.skyDome.uniforms.uThemeBlend.value +=
       (1.0 - this.skyDome.uniforms.uThemeBlend.value) * blend;
 
@@ -2756,27 +2893,33 @@ export class RunnerEngine {
     const fog = this.scene.fog as THREE.FogExp2;
     const weatherFogFloor =
       activeWeather === 'fog'
-        ? 0.00082
+        ? 0.00048
         : activeWeather === 'storm'
-          ? 0.00068
+          ? 0.00042
           : activeWeather === 'rain'
-            ? 0.00056
+            ? 0.00032
             : activeWeather === 'snow'
-              ? 0.00058
-              : 0;
-    const baseFogDensity = Math.max(skyTheme.fogDensity, weatherFogFloor);
+              ? 0.00030
+              : 0.00010;
+    const baseFogDensity = Math.max(skyTheme.fogDensity * 0.24, weatherFogFloor);
     const targetFogDensity = Math.min(
-      activeWeather === 'fog' ? 0.00112 : 0.00082,
+      activeWeather === 'fog' ? 0.00052 : activeWeather === 'storm' ? 0.00045 : 0.00024,
       baseFogDensity * skyPreset.fogDensityMultiplier,
     );
     // Compute proximity to the nearest metro Neon Gate / tunnel section for depth-based volumetric tunnel fog
     let nearestTunnelDist = Number.POSITIVE_INFINITY;
-    for (let i = 0; i < this.trackSegments.length; i++) {
-      const seg = this.trackSegments[i];
-      const ng = seg.userData.neonGate as THREE.Group | undefined;
-      if (ng && ng.visible) {
-        const dz = Math.abs(seg.position.z - refZ);
-        if (dz < nearestTunnelDist) nearestTunnelDist = dz;
+    if (!this.cityGlbActive && !this.cityGlbLoading) {
+      for (let i = 0; i < this.trackSegments.length; i++) {
+        const seg = this.trackSegments[i];
+        const ng = seg.userData.neonGate as THREE.Group | undefined;
+        if (ng && ng.visible) {
+          const dz = Math.abs(seg.position.z - refZ);
+          if (dz < nearestTunnelDist) nearestTunnelDist = dz;
+        }
+      }
+    } else {
+      for (let i = 0; i < this.trackSegments.length; i++) {
+        this.trackSegments[i].visible = false;
       }
     }
     const tunnelProximity = THREE.MathUtils.clamp(1 - nearestTunnelDist / 44, 0, 1);
@@ -2785,8 +2928,8 @@ export class RunnerEngine {
       speedKmh,
       tunnelProximity,
     );
-    const eventFogExtra = activeEventCfg ? 0.00018 * eventBlend : 0;
-    fog.density += (Math.min(0.00165, tunnelFogParams.sceneFogDensity + eventFogExtra) - fog.density) * blend;
+    const eventFogExtra = activeEventCfg ? 0.00008 * eventBlend : 0;
+    fog.density += (Math.min(0.00062, tunnelFogParams.sceneFogDensity + eventFogExtra) - fog.density) * blend;
     if (activeEventCfg && eventBlend > 0.02) {
       fog.color.lerp(_targetColor.setHex(activeEventCfg.fogTintHex), 0.58 * eventBlend * Math.min(1, dt * 4.5));
       this.skyDome.uniforms.uThemeGlow.value.lerp(
@@ -2814,7 +2957,27 @@ export class RunnerEngine {
     }
 
     this.groundMat.color.lerp(_targetColor.setHex(zone.groundHex), blend);
-    if (skyTheme.mappedTimeOfDay === 'night' || tod.nightWeight > 0.25) {
+    if (this.cityGlbActive) {
+      const mappedCityTod: 'day' | 'dusk' | 'night' =
+        skyTheme.mappedTimeOfDay === 'night'
+          ? 'night'
+          : skyTheme.mappedTimeOfDay === 'evening'
+            ? 'dusk'
+            : 'day';
+      const cityWetness =
+        activeWeather === 'storm' ? 1 : activeWeather === 'rain' ? 0.72 : 0;
+      updateCityGlbAtmosphere(this.cityGlbRig, {
+        timeOfDay: mappedCityTod,
+        wetness: cityWetness,
+        fogColor: fog.color,
+      });
+      this.groundMat.color.lerp(
+        _todColor.setHex(
+          mappedCityTod === 'night' ? 0x0b1020 : mappedCityTod === 'dusk' ? 0x26202a : 0x3b424d,
+        ),
+        0.55 * blend,
+      );
+    } else if (skyTheme.mappedTimeOfDay === 'night' || tod.nightWeight > 0.25) {
       this.groundMat.color.lerp(_todColor.setHex(0x0b1020), 0.45 * blend);
     }
 
@@ -3684,10 +3847,25 @@ export class RunnerEngine {
     // 1. Advance Three.js InfiniteTrackGenerator (spawns segments ahead of camera & removes segments behind player)
     this.trackGenerator.update(refZ);
     this.trackSegments = this.trackGenerator.getActiveSegments();
+    if (this.cityGlbActive) {
+      this.syncCityGlbTiles(refZ);
+      this.cityLaneTrafficRig?.update(
+        refZ,
+        dt,
+        this.world.player.speed,
+        this.getActiveTimeOfDayForCity(),
+      );
+    }
+    if (this.cityGlbActive || this.cityGlbLoading) {
+      for (const seg of this.trackSegments) {
+        seg.visible = false;
+      }
+    }
     for (const seg of this.trackSegments) {
       // Keep segments locked at exact world X=0 / yaw=0 so GPU shader curves vertices with zero seams
       seg.position.x = 0;
       seg.rotation.y = 0;
+      if (this.cityGlbActive || this.cityGlbLoading) continue;
 
       // Distance-cull secondary segment animations behind camera or beyond 120m to save CPU matrix work
       if (seg.position.z > refZ + 18 || seg.position.z < refZ - 122) continue;
@@ -4589,6 +4767,10 @@ export class RunnerEngine {
     this.clearDynamicMeshes();
     this.trackGenerator.reset(0);
     this.trackSegments = this.trackGenerator.getActiveSegments();
+    if (this.cityGlbActive || this.cityGlbLoading) {
+      for (const seg of this.trackSegments) seg.visible = false;
+      if (this.cityGlbActive) this.syncCityGlbTiles(0);
+    }
     this.world = createRunnerWorld(this.saveData, Math.floor(Math.random() * 999999) + 1);
     this.syncActiveArmsRig();
     this.snapAtmosphere = true;
@@ -4780,6 +4962,10 @@ export class RunnerEngine {
     this.titleTourZ = 0;
     this.trackGenerator.reset(0);
     this.trackSegments = this.trackGenerator.getActiveSegments();
+    if (this.cityGlbActive || this.cityGlbLoading) {
+      for (const seg of this.trackSegments) seg.visible = false;
+      if (this.cityGlbActive) this.syncCityGlbTiles(0);
+    }
     this.hoverboardMesh.visible = false;
     this.robotArms.group.visible = false;
     this.robotLegs.group.visible = false;
@@ -5861,10 +6047,10 @@ export class RunnerEngine {
           camPtrParallax.lookX +
           curveCam.lookAheadX +
           (laneToX(p.targetLane) - p.x) * 0.18;
-        const speedHorizonDip = speedRatio * 0.105;
+        const speedHorizonDip = speedRatio * 0.078;
         const targetLookY =
-          eyeY * 0.97 -
-          0.012 -
+          eyeY * 0.985 -
+          0.008 -
           speedHorizonDip +
           camPtrParallax.lookY +
           curveCam.lookAheadY +
@@ -5885,12 +6071,12 @@ export class RunnerEngine {
 
         // Forward athletic chest-lean pushes camera slightly downrange at high speed for visceral forward rush
         const forwardLeanZ =
-          (isSprintingGround ? -0.18 * Math.min(1.25, speedRatio) : 0) -
-          (p.nitroSpeedBlend || 0) * 0.16 +
+          (isSprintingGround ? -0.20 * Math.min(1.25, speedRatio) : 0) -
+          (p.nitroSpeedBlend || 0) * 0.18 +
           boardCamBackZ;
         const lookAheadDist = THREE.MathUtils.lerp(
-          24.5 + speedRatio * 9.5,
-          21.0 + speedRatio * 6.0,
+          27.5 + speedRatio * 10.5,
+          23.5 + speedRatio * 7.0,
           this.hoverboardCamPullback,
         );
         this.camera.position.set(
@@ -6728,6 +6914,14 @@ export class RunnerEngine {
     this.renderer.domElement.removeEventListener('webglcontextrestored', this.handleWebGLContextRestored);
 
     this.clearDynamicMeshes();
+    this.cityGlbTiles.clear();
+    this.cityGlbTilePool = [];
+    this.cityLaneTrafficRig?.dispose();
+    this.cityLaneTrafficRig = null;
+    this.cityGlbGroup.clear();
+    this.cityGlbRig?.dispose();
+    this.cityGlbRig = null;
+    this.cityGlbActive = false;
     this.trackGenerator?.dispose();
     this.textureManager.dispose(false);
     this.assetManager?.dispose();

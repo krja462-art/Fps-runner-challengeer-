@@ -860,7 +860,7 @@ function resolveActiveDifficultyConfig(player: Pick<PlayerSimState, 'runnerLevel
  */
 export function computeRoadDifficultyIntensity(distance: number, _runnerLevel: number): number {
   const safeDist = Math.max(0, Number.isFinite(distance) ? distance : 0);
-  return Math.max(0, Math.min(1, safeDist / 1200));
+  return Math.max(0, Math.min(1, safeDist / 820));
 }
 
 export function ensureSpawnedAhead(world: RunnerWorld): void {
@@ -871,10 +871,10 @@ export function ensureSpawnedAhead(world: RunnerWorld): void {
     spawnTrackPattern(world, world.nextSpawnZ);
     // Difficulty tightens strictly with distance (roadIntensity), never with player speed!
     const tightenedGap = Math.max(
-      17.0,
-      diffCfg.gapMin - roadIntensity * 8.4,
+      14.5,
+      diffCfg.gapMin - roadIntensity * 9.8,
     );
-    const gap = tightenedGap + nextRandom(world) * (5.8 - roadIntensity * 1.6);
+    const gap = tightenedGap + nextRandom(world) * (4.6 - roadIntensity * 1.4);
     world.nextSpawnZ -= gap;
   }
 
@@ -923,9 +923,9 @@ function spawnTrackPattern(world: RunnerWorld, z: number): void {
   const roadIntensity = computeRoadDifficultyIntensity(world.player.distance, world.player.runnerLevel);
   const isTrafficFrenzy = world.player.activeZoneEvent === 'traffic_frenzy';
   const speedScale =
-    (1 + progress * 0.42 + roadIntensity * 0.14) *
+    (1 + progress * 0.52 + roadIntensity * 0.22) *
     diffCfg.trafficSpeedScale *
-    (isTrafficFrenzy ? 1.24 : 1);
+    (isTrafficFrenzy ? 1.28 : 1);
   const roll = nextRandom(world);
 
   // Deterministic distance-based Crossing Train schedule:
@@ -1011,8 +1011,8 @@ function spawnTrackPattern(world: RunnerWorld, z: number): void {
   const twoLanes =
     roll <
     Math.min(
-      0.9,
-      diffCfg.twoLaneBaseChance + progress * 0.34 + roadIntensity * 0.18 + (isTrafficFrenzy ? 0.14 : 0),
+      0.94,
+      diffCfg.twoLaneBaseChance + progress * 0.42 + roadIntensity * 0.22 + (isTrafficFrenzy ? 0.14 : 0),
     );
   const blockedLanes = LANES.filter((l) => l !== safeLane);
 
@@ -1032,12 +1032,12 @@ function spawnTrackPattern(world: RunnerWorld, z: number): void {
         createObstacle(world.nextEntityId++, chosen.type, targetLane, chosen.spawnZ, speedScale),
       );
 
-      // Staggered Split-Lane Weave Wave (after 135m): add an offset oncoming car/drone in an adjacent lane
-      if (world.player.distance > 135 && nextRandom(world) < 0.38 + roadIntensity * 0.34) {
+      // Staggered Split-Lane Weave Wave (after 80m): add an offset oncoming car/drone in an adjacent lane
+      if (world.player.distance > 80 && nextRandom(world) < 0.48 + roadIntensity * 0.34) {
         const adjacentLanes = LANES.filter((l) => l !== targetLane);
         const weaveLane = adjacentLanes[Math.floor(nextRandom(world) * adjacentLanes.length)];
-        const weaveZ = z - 12.8;
-        const weaveSpeed = speedScale * (1 + roadIntensity * 0.1);
+        const weaveZ = z - 12.2;
+        const weaveSpeed = speedScale * (1 + roadIntensity * 0.14);
         const weavePick = pickSafeObstacleForLane(world, weaveLane, weaveZ, weaveSpeed, nextRandom(world) * 0.65);
         if (weavePick) {
           world.obstacles.push(
@@ -1071,9 +1071,9 @@ function spawnTrackPattern(world: RunnerWorld, z: number): void {
       }
     });
 
-    // Triple-Lane Parkour Action Gate (unlocked after 95m): 3rd lane carries a jumpable low_barrier or slideable high_barrier
-    const actionGateChance = Math.min(0.72, 0.28 + roadIntensity * 0.44);
-    if (world.player.distance > 95 && nextRandom(world) < actionGateChance) {
+    // Triple-Lane Parkour Action Gate (unlocked after 65m): 3rd lane carries a jumpable low_barrier or slideable high_barrier
+    const actionGateChance = Math.min(0.80, 0.36 + roadIntensity * 0.44);
+    if (world.player.distance > 65 && nextRandom(world) < actionGateChance) {
       const hurdleType: ObstacleType = nextRandom(world) < 0.54 ? 'low_barrier' : 'high_barrier';
       if (canSpawnInLaneWithoutClipping(world, hurdleType, safeLane, z, 1)) {
         world.obstacles.push(createObstacle(world.nextEntityId++, hurdleType, safeLane, z, 1));

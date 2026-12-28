@@ -5323,14 +5323,14 @@ export function buildRealisticSkyDome(): RealisticSkyDome {
         );
         float horizonGlowBand = exp(-pow((y - 0.06) * 10.5, 2.0));
         themeGrad += uThemeGlow * horizonGlowBand * mix(0.055, 0.10, uEveningWeight);
-        // Subtle natural atmospheric horizon mist (keeps sky crystal clear with zero milky fog washout)
+        // Crisp open-world atmosphere (horizon mist stripped so sky & skyline stay razor sharp)
         float mistAz = atan(dir.x, -dir.z);
         float mistWaveA = fbm2(vec2(mistAz * 2.4 + uTime * 0.012, y * 10.5));
-        float lowMistMask = exp(-pow(y * 12.5, 2.0)) * smoothstep(0.32, 0.88, mistWaveA) * (0.05 + uFogMistBand * 0.38);
+        float lowMistMask = exp(-pow(y * 16.0, 2.0)) * smoothstep(0.45, 0.92, mistWaveA) * (uFogMistBand * 0.14);
         float sunForwardScatter = pow(max(dot(dir, normalize(uSunDir)), 0.0), 8.0);
-        vec3 mistTint = mix(uThemeHorizon, uThemeGlow, sunForwardScatter * (0.08 + uEveningWeight * 0.22));
+        vec3 mistTint = mix(uThemeHorizon, uThemeGlow, sunForwardScatter * (0.10 + uEveningWeight * 0.24));
         mistTint = mix(mistTint, vec3(0.14, 0.22, 0.36), uNightWeight * 0.55);
-        themeGrad = mix(themeGrad, mistTint, clamp(lowMistMask, 0.0, 0.14));
+        themeGrad = mix(themeGrad, mistTint, clamp(lowMistMask, 0.0, 0.05));
 
         vec3 skyCol = mix(vVertexSkyColor, themeGrad, clamp(uThemeBlend, 0.0, 1.0));
 
@@ -5348,10 +5348,10 @@ export function buildRealisticSkyDome(): RealisticSkyDome {
         float sunDot = max(dot(dir, sunNorm), 0.0);
         float antiSunDot = max(dot(dir, -sunNorm), 0.0);
         float horizonOpticalDepth = clamp(1.0 / (y + 0.18) - 0.85, 0.0, 2.0);
-        vec3 zenithDeepen = mix(vec3(1.0), vec3(0.95, 0.98, 1.04), smoothstep(0.38, 0.95, y) * uDayWeight);
+        vec3 zenithDeepen = mix(vec3(1.0), vec3(0.84, 0.94, 1.12), smoothstep(0.28, 0.92, y) * uDayWeight);
         skyCol *= zenithDeepen;
-        vec3 rayleighScatterDay = vec3(0.20, 0.40, 0.66) * horizonOpticalDepth * 0.08 * uDayWeight;
-        vec3 beltOfVenus = vec3(0.46, 0.22, 0.38) * exp(-pow((y - 0.11) * 7.8, 2.0)) * (0.35 + 0.55 * antiSunDot) * uEveningWeight * 0.34;
+        vec3 rayleighScatterDay = vec3(0.14, 0.38, 0.72) * horizonOpticalDepth * 0.11 * uDayWeight;
+        vec3 beltOfVenus = vec3(0.52, 0.24, 0.42) * exp(-pow((y - 0.11) * 7.8, 2.0)) * (0.35 + 0.55 * antiSunDot) * uEveningWeight * 0.40;
         skyCol += (rayleighScatterDay + beltOfVenus) * clearFactor;
 
         // Photographic solar aureole: crisp neutral white at noon, vivid molten golden-coral scattering at dusk
