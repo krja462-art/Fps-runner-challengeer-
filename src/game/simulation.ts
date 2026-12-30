@@ -44,7 +44,6 @@ import {
   pickRandomZoneEvent,
   resolveActiveWeather,
   resolveSkyboxThemeForRun,
-  SKYBOX_THEMES,
 } from './zones';
 
 export const LANE_WIDTH = 3.2;
@@ -432,11 +431,11 @@ export function createObstacle(
       type,
       lane,
       z,
-      length: 14.8,
-      width: 2.72,
+      length: 12.6,
+      width: 2.66,
       minY: 0,
       maxY: 4.15,
-      speedZ: 10.5 * speedScale, // full human-scale express metro train (~4.15m roof)
+      speedZ: 10.5 * speedScale, // full human-scale urban transit bus (~12.4m long)
       destroyed: false,
     };
   }
@@ -493,7 +492,7 @@ export function createObstacle(
 }
 
 function getObstacleLength(type: ObstacleType): number {
-  if (type === 'train') return 14.8;
+  if (type === 'train') return 12.6;
   if (type === 'cross_train') return 3.05;
   if (type === 'car') return 5.15;
   if (type === 'hover_car') return 5.04;
@@ -535,31 +534,6 @@ export function isOutsideCrossTrainClearZone(
 }
 
 export const CROSS_TRAIN_GATE_OPEN_DIST_M = 40.0;
-export const CROSS_TRAIN_MIN_TRIGGER_M = 20.0;
-export const CROSS_TRAIN_MAX_TRIGGER_M = 40.0;
-export const CROSS_TRAIN_SLOW_SPEED_MS = 12.0; // ~43 km/h slow running speed
-export const CROSS_TRAIN_FAST_SPEED_MS = 26.0; // ~94 km/h fast / hoverboard speed
-
-/**
- * Computes the crossing-train trigger distance ahead of the runner based on live speed:
- * - Slow running speed (<= 12 m/s): 20m trigger distance.
- * - High speed (>= 26 m/s): 40m trigger distance.
- * Smoothly interpolated in between for natural reaction sightlines and cinematic arrival.
- */
-export function computeCrossTrainTriggerDistance(playerSpeedMs: number): number {
-  const safeSpd = Number.isFinite(playerSpeedMs)
-    ? Math.max(0, playerSpeedMs)
-    : CROSS_TRAIN_SLOW_SPEED_MS;
-  const t = Math.max(
-    0,
-    Math.min(
-      1,
-      (safeSpd - CROSS_TRAIN_SLOW_SPEED_MS) /
-        (CROSS_TRAIN_FAST_SPEED_MS - CROSS_TRAIN_SLOW_SPEED_MS),
-    ),
-  );
-  return CROSS_TRAIN_MIN_TRIGGER_M + (CROSS_TRAIN_MAX_TRIGGER_M - CROSS_TRAIN_MIN_TRIGGER_M) * t;
-}
 
 /**
  * Computes the target open factor (0 = closed horizontal barrier, 1 = lifted vertical open)
@@ -860,7 +834,7 @@ function resolveActiveDifficultyConfig(player: Pick<PlayerSimState, 'runnerLevel
  */
 export function computeRoadDifficultyIntensity(distance: number, _runnerLevel: number): number {
   const safeDist = Math.max(0, Number.isFinite(distance) ? distance : 0);
-  return Math.max(0, Math.min(1, safeDist / 820));
+  return Math.max(0, Math.min(1, safeDist / 1200));
 }
 
 export function ensureSpawnedAhead(world: RunnerWorld): void {
@@ -871,10 +845,10 @@ export function ensureSpawnedAhead(world: RunnerWorld): void {
     spawnTrackPattern(world, world.nextSpawnZ);
     // Difficulty tightens strictly with distance (roadIntensity), never with player speed!
     const tightenedGap = Math.max(
-      14.5,
-      diffCfg.gapMin - roadIntensity * 9.8,
+      17.0,
+      diffCfg.gapMin - roadIntensity * 8.4,
     );
-    const gap = tightenedGap + nextRandom(world) * (4.6 - roadIntensity * 1.4);
+    const gap = tightenedGap + nextRandom(world) * (5.8 - roadIntensity * 1.6);
     world.nextSpawnZ -= gap;
   }
 
@@ -893,21 +867,17 @@ function pickSafeObstacleForLane(
   preferredRoll: number,
 ): { type: ObstacleType; spawnZ: number } | null {
   const preferred: ObstacleType =
-    preferredRoll < 0.24
+    preferredRoll < 0.36
       ? 'car'
-      : preferredRoll < 0.39
-        ? 'drone'
-        : preferredRoll < 0.53
-          ? 'hover_car'
-          : preferredRoll < 0.66
-            ? 'cyber_bike'
-            : preferredRoll < 0.78
-              ? 'train'
-              : preferredRoll < 0.89
-                ? 'low_barrier'
-                : 'high_barrier';
+      : preferredRoll < 0.58
+        ? 'train'
+        : preferredRoll < 0.74
+          ? 'drone'
+          : preferredRoll < 0.87
+            ? 'low_barrier'
+            : 'high_barrier';
 
-  const candidates: ObstacleType[] = [preferred, 'drone', 'low_barrier', 'high_barrier', 'car', 'hover_car', 'cyber_bike'];
+  const candidates: ObstacleType[] = [preferred, 'car', 'drone', 'low_barrier', 'high_barrier', 'train'];
   for (const cand of candidates) {
     const spawnZ = z - (cand === 'train' ? 4 : 0);
     if (canSpawnInLaneWithoutClipping(world, cand, lane, spawnZ, speedScale)) {
@@ -923,9 +893,9 @@ function spawnTrackPattern(world: RunnerWorld, z: number): void {
   const roadIntensity = computeRoadDifficultyIntensity(world.player.distance, world.player.runnerLevel);
   const isTrafficFrenzy = world.player.activeZoneEvent === 'traffic_frenzy';
   const speedScale =
-    (1 + progress * 0.52 + roadIntensity * 0.22) *
+    (1 + progress * 0.42 + roadIntensity * 0.14) *
     diffCfg.trafficSpeedScale *
-    (isTrafficFrenzy ? 1.28 : 1);
+    (isTrafficFrenzy ? 1.24 : 1);
   const roll = nextRandom(world);
 
   // Deterministic distance-based Crossing Train schedule:
@@ -1011,8 +981,8 @@ function spawnTrackPattern(world: RunnerWorld, z: number): void {
   const twoLanes =
     roll <
     Math.min(
-      0.94,
-      diffCfg.twoLaneBaseChance + progress * 0.42 + roadIntensity * 0.22 + (isTrafficFrenzy ? 0.14 : 0),
+      0.9,
+      diffCfg.twoLaneBaseChance + progress * 0.34 + roadIntensity * 0.18 + (isTrafficFrenzy ? 0.14 : 0),
     );
   const blockedLanes = LANES.filter((l) => l !== safeLane);
 
@@ -1032,12 +1002,12 @@ function spawnTrackPattern(world: RunnerWorld, z: number): void {
         createObstacle(world.nextEntityId++, chosen.type, targetLane, chosen.spawnZ, speedScale),
       );
 
-      // Staggered Split-Lane Weave Wave (after 80m): add an offset oncoming car/drone in an adjacent lane
-      if (world.player.distance > 80 && nextRandom(world) < 0.48 + roadIntensity * 0.34) {
+      // Staggered Split-Lane Weave Wave (after 135m): add an offset oncoming car/drone in an adjacent lane
+      if (world.player.distance > 135 && nextRandom(world) < 0.38 + roadIntensity * 0.34) {
         const adjacentLanes = LANES.filter((l) => l !== targetLane);
         const weaveLane = adjacentLanes[Math.floor(nextRandom(world) * adjacentLanes.length)];
-        const weaveZ = z - 12.2;
-        const weaveSpeed = speedScale * (1 + roadIntensity * 0.14);
+        const weaveZ = z - 12.8;
+        const weaveSpeed = speedScale * (1 + roadIntensity * 0.1);
         const weavePick = pickSafeObstacleForLane(world, weaveLane, weaveZ, weaveSpeed, nextRandom(world) * 0.65);
         if (weavePick) {
           world.obstacles.push(
@@ -1071,9 +1041,9 @@ function spawnTrackPattern(world: RunnerWorld, z: number): void {
       }
     });
 
-    // Triple-Lane Parkour Action Gate (unlocked after 65m): 3rd lane carries a jumpable low_barrier or slideable high_barrier
-    const actionGateChance = Math.min(0.80, 0.36 + roadIntensity * 0.44);
-    if (world.player.distance > 65 && nextRandom(world) < actionGateChance) {
+    // Triple-Lane Parkour Action Gate (unlocked after 95m): 3rd lane carries a jumpable low_barrier or slideable high_barrier
+    const actionGateChance = Math.min(0.72, 0.28 + roadIntensity * 0.44);
+    if (world.player.distance > 95 && nextRandom(world) < actionGateChance) {
       const hurdleType: ObstacleType = nextRandom(world) < 0.54 ? 'low_barrier' : 'high_barrier';
       if (canSpawnInLaneWithoutClipping(world, hurdleType, safeLane, z, 1)) {
         world.obstacles.push(createObstacle(world.nextEntityId++, hurdleType, safeLane, z, 1));
@@ -1547,13 +1517,15 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
         }
         const dir = obs.crossDir ?? 1;
         const distAhead = p.z - obs.z;
-        // Speed-adaptive crossing trigger: 20m at slow speed up to 40m at high speed!
-        const triggerDist = computeCrossTrainTriggerDistance(p.speed);
+        // Trigger strictly when the character is at 20m distance from the track!
+        // Train crosses rapidly from off-screen and air-brakes cleanly onto targetGapX before arrival.
+        const triggerDist = 20.0;
         if (distAhead > triggerDist) {
-          // Stay completely hidden off-track until the speed-scaled crossing trigger fires
+          // Stay completely hidden off-track until the 20m crossing trigger fires
           obs.crossSpeed = 0;
           continue;
         }
+        const maxSpd = Math.max(obs.crossMaxSpeed ?? 44.0, p.speed * 1.65 + 14.0);
         const curGap = obs.gapCenterX ?? 0;
         const remaining = (obs.targetGapX - curGap) * dir;
         if (remaining <= 0.03) {
@@ -1562,15 +1534,9 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
           obs.crossStopped = true;
           continue;
         }
-        // Smooth velocity scaling matched to trigger distance so train glides across smoothly
-        // and air-brakes cleanly onto exact targetGapX before the runner arrives.
-        const speedRatio = (triggerDist - CROSS_TRAIN_MIN_TRIGGER_M) / (CROSS_TRAIN_MAX_TRIGGER_M - CROSS_TRAIN_MIN_TRIGGER_M);
-        const maxSpd = Math.max(
-          (obs.crossMaxSpeed ?? 44.0) * (0.76 + speedRatio * 0.34),
-          p.speed * 1.65 + 14.0,
-        );
-        const brakeZone = 6.2 + speedRatio * 2.2;
-        const speedFactor = remaining < brakeZone ? Math.max(0.14, Math.sqrt(remaining / brakeZone)) : 1.0;
+        // High-speed entry -> smooth kinematic air-brake deceleration to a dead stop at exact targetGapX
+        const brakeZone = 5.5;
+        const speedFactor = remaining < brakeZone ? Math.max(0.16, Math.sqrt(remaining / brakeZone)) : 1.0;
         const liveSpd = maxSpd * speedFactor;
         const step = liveSpd * dt;
         if (step >= remaining) {
@@ -2418,14 +2384,7 @@ export function extractHUDState(
   const zoneIndex = getZoneIndexForDistance(p.distance);
   const zone = getZoneForDistance(p.distance);
   const tod = computeTimeOfDayState(timeOfDayMode, p.distance, elapsedSec, now);
-  const skyTheme =
-    timeOfDayMode === 'day'
-      ? SKYBOX_THEMES.azure_daylight
-      : timeOfDayMode === 'evening'
-        ? SKYBOX_THEMES.sunset_neon
-        : timeOfDayMode === 'night'
-          ? SKYBOX_THEMES.cyber_midnight
-          : resolveSkyboxThemeForRun(now, p.distance);
+  const skyTheme = resolveSkyboxThemeForRun(now, p.distance);
   const activeZoneEvent = buildActiveZoneEventState(
     p.activeZoneEvent,
     p.zoneEventTimer,

@@ -57,7 +57,7 @@ const RETURN_LOBBY_STAGES: LoadingStage[] = [
 
 const STARTUP_LOAD_DURATION_MS = 1150;
 const RETURN_LOBBY_DURATION_MS = 550;
-const PRELOAD_FAILSAFE_MS = 3500;
+const PRELOAD_FAILSAFE_MS = 45000;
 
 export function LoadingScreen({
   save,
@@ -122,7 +122,18 @@ export function LoadingScreen({
             assetDone = true;
             setActiveAssetStatus('');
           } else if (mode === 'startup' && snap.currentAssetLabel) {
-            setActiveAssetStatus(`CACHING ${snap.currentAssetLabel.toUpperCase()}...`);
+            const label = snap.currentAssetLabel.toUpperCase();
+            setActiveAssetStatus(
+              label.includes('DOWNLOADING') ||
+                label.includes('BUILDING') ||
+                label.includes('PARSING') ||
+                label.includes('PREPARING') ||
+                label.includes('MERGING') ||
+                label.includes('UPLOADING') ||
+                label.includes('COMPILING')
+                ? label
+                : `CACHING ${label}...`,
+            );
           }
         }),
       )

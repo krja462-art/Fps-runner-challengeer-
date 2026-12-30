@@ -172,7 +172,6 @@ export interface PersistentSaveData {
   todayObstaclesJumped?: number;
   claimedDailyMissionIds?: string[];
   claimedAchievementIds?: string[];
-  claimedLevelRewards?: number[];
 }
 
 export interface ObstacleEntity {

@@ -148,7 +148,6 @@ import {
   claimAchievementReward,
   claimDailyAdReward,
   claimDailyMissionReward,
-  claimPendingLevelRewards,
   claimWelcomeAvatarBundle,
   claimWelcomeCoinBonus,
   clearGoogleAvatarOnSignOut,
@@ -249,13 +248,13 @@ const INITIAL_HUD: HUDState = {
   nitroRemaining: 0,
   nitroMax: 4.6,
   invulnActive: false,
-  zoneName: 'Daylight City',
-  zoneSubtitle: 'Sunlit Town Highway',
+  zoneName: 'Cyber Downtown',
+  zoneSubtitle: 'Golden Dusk Metro Core',
   zoneIndex: 0,
-  activeWeather: 'clear',
-  activeTimeOfDay: 'day',
-  skyThemeId: 'azure_daylight',
-  skyThemeName: 'Azure Daylight',
+  activeWeather: 'rain',
+  activeTimeOfDay: resolveRealTimeTimeOfDay(),
+  skyThemeId: INITIAL_SKY_THEME.id,
+  skyThemeName: INITIAL_SKY_THEME.name,
   activeZoneEvent: null,
   difficulty: 'chill',
 };
@@ -489,7 +488,7 @@ export default function App() {
       ...next,
       difficulty: resolveDifficultyForLevel(autoLevel).id,
       weatherMode: 'auto',
-      timeOfDay: next.timeOfDay ?? 'auto',
+      timeOfDay: 'auto',
     };
     saveRef.current = normalized;
     setGlobalHapticIntensity(normalized.hapticIntensity ?? 'medium');
@@ -3087,18 +3086,6 @@ export default function App() {
     void toggleFullscreen().then((active) => setIsFullscreen(active));
   }, []);
 
-  const handleCycleTimeOfDay = useCallback(() => {
-    const order = ['day', 'evening', 'night', 'auto'] as const;
-    const current = saveRef.current.timeOfDay ?? 'auto';
-    const nextIdx = (order.indexOf(current) + 1) % order.length;
-    const nextMode = order[nextIdx];
-    engineRef.current?.setTimeOfDayMode(nextMode, true);
-    updateSave({
-      ...saveRef.current,
-      timeOfDay: nextMode,
-    });
-  }, [updateSave]);
-
   useEffect(() => {
     const unsubscribe = subscribeFullscreenChange((active) => {
       setIsFullscreen(active);
@@ -3264,8 +3251,11 @@ export default function App() {
     };
   }, []);
 
-  // Skybox, lighting, and celestial transitions are synchronized directly inside RunnerEngine.updateDistrictAndWeather
-  // (and flushed immediately on instant DAY/DUSK/NIGHT/AUTO toggles) to prevent stale HUD overrides.
+  // Dynamically update Three.js skybox whenever HUD timeOfDay or weather changes ('day', 'night', 'rain', etc.)
+  useEffect(() => {
+    if (gameState !== 'playing' && gameState !== 'title') return;
+    engineRef.current?.updateSkyboxForHUD(hud.activeTimeOfDay, hud.activeWeather, 0.45);
+  }, [gameState, hud.activeTimeOfDay, hud.activeWeather]);
 
   // Mount Three.js RunnerEngine once
   useEffect(() => {
@@ -3686,17 +3676,6 @@ export default function App() {
     seenNotifIdsRef.current = currentIds;
   }, [lobbyNotifications, gameState]);
 
-  // Automatically unlock and persist exclusive Level-Up Avatar, Frame, or Coin rewards on Lobby entry
-  useEffect(() => {
-    if (gameState !== 'title') return;
-    const currentLv = computeRunnerLevel(save.totalDistance);
-    if (currentLv < 2) return;
-    const res = claimPendingLevelRewards(saveRef.current, currentLv);
-    if (res.rewards.length > 0) {
-      updateSave(res.save);
-    }
-  }, [gameState, save.totalDistance, updateSave]);
-
   // Global console-grade lobby button tap sound FX + tactile glass ripple effect
   useEffect(() => {
     if (gameState === 'playing') return undefined;
@@ -3881,13 +3860,6 @@ export default function App() {
               }
             });
           }}
-          onEquipLevelReward={(kind, id) => {
-            if (kind === 'avatar') {
-              handleBuyOrEquipAvatar(id);
-            } else {
-              handleBuyOrEquipAvatarFrame(id);
-            }
-          }}
         />
       )}
 
@@ -3951,8 +3923,6 @@ export default function App() {
           onFastForwardMatch={handleFastForwardMatch}
           isFullscreen={isFullscreen}
           onToggleFullscreen={canUseFullscreen ? handleToggleFullscreen : undefined}
-          timeOfDayMode={save.timeOfDay ?? 'auto'}
-          onCycleTimeOfDay={handleCycleTimeOfDay}
         />
       )}
 

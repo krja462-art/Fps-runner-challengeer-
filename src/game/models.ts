@@ -251,7 +251,6 @@ function createWBeamRailGeometry(): THREE.ExtrudeGeometry {
 
   const geo = new THREE.ExtrudeGeometry(wShape, {
     depth: 1.0,
-    steps: 16,
     bevelEnabled: false,
     curveSegments: 1,
   });
@@ -4236,44 +4235,43 @@ export function buildFlyingCarGroup(
     shadow.position.set(0, 0.015, 0);
     group.add(shadow);
 
-    const hlOptics = getHeadlightOpticTextures();
     const flashConeMat = new THREE.MeshBasicMaterial({
-      map: hlOptics.beamConeTex,
-      color: 0xe6f4ff,
+      color: 0xe0f7ff,
       transparent: true,
-      opacity: 0.04,
+      opacity: 0.1,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       side: THREE.DoubleSide,
+      toneMapped: false,
     });
     const flashFlareMat = new THREE.MeshBasicMaterial({
-      map: hlOptics.flareTex,
-      color: 0xf4f9ff,
+      map: assets.celestialGlowTex,
+      color: 0xffffff,
       transparent: true,
-      opacity: 0.14,
+      opacity: 0.16,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
+      toneMapped: false,
     });
     const flashGroundMat = new THREE.MeshBasicMaterial({
-      map: hlOptics.roadWashTex,
-      color: 0xd9f2ff,
+      map: assets.celestialGlowTex,
+      color: 0xccf4ff,
       transparent: true,
-      opacity: 0.14,
+      opacity: 0.11,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
+      toneMapped: false,
     });
-    const beamGeo = new THREE.ConeGeometry(0.66, 6.4, 14, 1, true);
+    const beamGeo = new THREE.ConeGeometry(1.12, 7.2, 12, 1, true);
     beamGeo.rotateX(-Math.PI / 2);
-    beamGeo.translate(0, 0, 3.2);
-    const flareGeo = new THREE.PlaneGeometry(0.96, 0.44);
+    const flareGeo = new THREE.PlaneGeometry(1.15, 1.15);
     const flashFlares: THREE.Mesh[] = [];
     for (const side of [-1, 1] as const) {
       const beam = new THREE.Mesh(beamGeo, flashConeMat);
-      beam.position.set(side * 0.72, 0.66, 2.34);
-      beam.rotation.x = 0.08;
+      beam.position.set(side * 0.72, 0.66, 5.8);
       hoverRoot.add(beam);
       const flare = new THREE.Mesh(flareGeo, flashFlareMat);
-      flare.position.set(side * 0.72, 0.66, 2.36);
+      flare.position.set(side * 0.72, 0.66, 2.34);
       flare.userData.animated = true;
       hoverRoot.add(flare);
       flashFlares.push(flare);
@@ -4724,8 +4722,6 @@ export function buildCyberBikeGroup(
 export interface CelestialRig {
   group: THREE.Group;
   sunGroup: THREE.Group;
-  sunMat: THREE.MeshBasicMaterial;
-  sunInnerGlowMat: THREE.MeshBasicMaterial;
   sunHaloMat: THREE.MeshBasicMaterial;
   moonGroup: THREE.Group;
   moonHaloMat: THREE.MeshBasicMaterial;
@@ -4871,8 +4867,6 @@ export function buildCelestialRig(assets: SharedAssets): CelestialRig {
   return {
     group,
     sunGroup,
-    sunMat,
-    sunInnerGlowMat,
     sunHaloMat,
     moonGroup,
     moonHaloMat,
@@ -5227,27 +5221,27 @@ export function buildRealisticSkyDome(): RealisticSkyDome {
         float midBand = smoothstep(0.05, 0.62, y);
         float sunAzimuthFocus = pow(max(dot(dir, normalize(uSunDir)), 0.0), 2.4);
 
-        // 1. Night: Rich Velvet Midnight Sapphire -> Crisp Starlit Indigo Horizon
-        vec3 spaceZenith = vec3(0.005, 0.011, 0.038);
-        vec3 spaceMid = vec3(0.015, 0.032, 0.092);
-        vec3 spaceHorizon = vec3(0.038, 0.072, 0.160);
-        vec3 nightGrad = mix(spaceHorizon, mix(spaceMid, spaceZenith, midBand), smoothstep(0.0, 0.50, y));
+        // 1. Night: Crisp Clear Deep Midnight Sapphire -> Starlit Indigo Horizon
+        vec3 spaceZenith = vec3(0.008, 0.016, 0.052);
+        vec3 spaceMid = vec3(0.020, 0.042, 0.112);
+        vec3 spaceHorizon = vec3(0.046, 0.088, 0.185);
+        vec3 nightGrad = mix(spaceHorizon, mix(spaceMid, spaceZenith, midBand), smoothstep(0.0, 0.48, y));
 
-        // 2. Evening: Cinematic Twilight Cobalt Zenith -> Warm Rose-Violet -> Luminous Sunset Horizon
-        vec3 sunsetZenith = vec3(0.065, 0.115, 0.245);
-        vec3 sunsetRose = vec3(0.54, 0.29, 0.34);
-        vec3 sunsetGold = vec3(0.86, 0.56, 0.42);
+        // 2. Evening: Classic Twilight Cobalt Zenith -> Warm Rose-Violet -> Glowing Golden-Amber Sunset Horizon
+        vec3 sunsetZenith = vec3(0.09, 0.14, 0.26);
+        vec3 sunsetRose = vec3(0.50, 0.31, 0.34);
+        vec3 sunsetGold = vec3(0.76, 0.58, 0.54);
         vec3 eveningGrad = mix(
           mix(sunsetZenith, sunsetRose, pow(1.0 - y, 1.3)),
           sunsetGold,
-          clamp(pow(1.0 - y, 2.8) + sunAzimuthFocus * (1.0 - y) * 0.32, 0.0, 1.0)
+          clamp(pow(1.0 - y, 2.9) + sunAzimuthFocus * (1.0 - y) * 0.28, 0.0, 1.0)
         );
 
-        // 3. Day: Photographic Open-World Sky (deep Rayleigh sapphire -> vivid cerulean -> crisp azure horizon)
-        vec3 dayZenith = vec3(0.016, 0.135, 0.47);
-        vec3 daySky = vec3(0.115, 0.41, 0.84);
-        vec3 dayHorizon = vec3(0.66, 0.84, 0.98);
-        vec3 dayGrad = mix(mix(dayZenith, daySky, horizonBand * 0.82), dayHorizon, pow(1.0 - y, 3.25));
+        // 3. Day: Crisp High-Contrast Photographic Sky Gradient (deep sapphire zenith -> vivid azure -> clean horizon)
+        vec3 dayZenith = vec3(0.036, 0.18, 0.49);
+        vec3 daySky = vec3(0.18, 0.45, 0.78);
+        vec3 dayHorizon = vec3(0.62, 0.78, 0.92);
+        vec3 dayGrad = mix(mix(dayZenith, daySky, horizonBand * 0.80), dayHorizon, pow(1.0 - y, 3.8));
 
         vVertexSkyColor = dayGrad * uDayWeight + eveningGrad * uEveningWeight + nightGrad * uNightWeight;
 
@@ -5297,125 +5291,134 @@ export function buildRealisticSkyDome(): RealisticSkyDome {
         mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
         for (int i = 0; i < 4; i++) {
           val += amp * noise2D(p);
-          p = rot * p * 2.07 + vec2(13.1, 7.7);
+          p = rot * p * 2.08 + vec2(13.1, 7.7);
           amp *= 0.49;
         }
         return val;
       }
 
-      float fbm2(vec2 p) {
+      float fbm3(vec2 p) {
+        float val = 0.0;
+        float amp = 0.55;
         mat2 rot = mat2(0.80, 0.60, -0.60, 0.80);
-        float v = 0.64 * noise2D(p);
-        p = rot * p * 2.05 + vec2(13.1, 7.7);
-        v += 0.36 * noise2D(p);
-        return v;
+        for (int i = 0; i < 3; i++) {
+          val += amp * noise2D(p);
+          p = rot * p * 2.05 + vec2(9.2, 11.4);
+          amp *= 0.48;
+        }
+        return val;
       }
 
       void main() {
         vec3 dir = normalize(vLocalDir);
         float y = clamp(dir.y, 0.0, 1.0);
 
-        // Smooth Theme Palette Gradient (Natural Morning / Daylight / Dusk / Midnight — zero yellow wash!)
+        // Smooth Theme Palette Gradient (Authentic Atmospheric Depth)
         vec3 themeGrad = mix(
           uThemeHorizon,
-          mix(uThemeMid, uThemeZenith, smoothstep(0.24, 0.90, y)),
-          smoothstep(0.0, 0.46, y)
+          mix(uThemeMid, uThemeZenith, smoothstep(0.18, 0.86, y)),
+          smoothstep(0.0, 0.48, y)
         );
-        float horizonGlowBand = exp(-pow((y - 0.06) * 10.5, 2.0));
-        themeGrad += uThemeGlow * horizonGlowBand * mix(0.055, 0.10, uEveningWeight);
-        // Crisp open-world atmosphere (horizon mist stripped so sky & skyline stay razor sharp)
+        float horizonGlowBand = exp(-pow((y - 0.05) * 8.5, 2.0));
+        themeGrad += uThemeGlow * horizonGlowBand * mix(0.08, 0.16, uEveningWeight);
+
+        // Soft real-world horizon atmospheric haze band (separates distant skyscrapers naturally)
         float mistAz = atan(dir.x, -dir.z);
-        float mistWaveA = fbm2(vec2(mistAz * 2.4 + uTime * 0.012, y * 10.5));
-        float lowMistMask = exp(-pow(y * 16.0, 2.0)) * smoothstep(0.45, 0.92, mistWaveA) * (uFogMistBand * 0.14);
-        float sunForwardScatter = pow(max(dot(dir, normalize(uSunDir)), 0.0), 8.0);
-        vec3 mistTint = mix(uThemeHorizon, uThemeGlow, sunForwardScatter * (0.10 + uEveningWeight * 0.24));
-        mistTint = mix(mistTint, vec3(0.14, 0.22, 0.36), uNightWeight * 0.55);
-        themeGrad = mix(themeGrad, mistTint, clamp(lowMistMask, 0.0, 0.05));
+        float mistWaveA = fbm3(vec2(mistAz * 2.6 + uTime * 0.008, y * 9.5));
+        float lowMistMask = exp(-pow(y * 10.5, 2.0)) * smoothstep(0.28, 0.88, mistWaveA) * (0.07 + uFogMistBand * 0.42);
+        vec3 sunNorm = normalize(uSunDir);
+        vec3 moonNorm = normalize(uMoonDir);
+        float sunForwardScatter = pow(max(dot(dir, sunNorm), 0.0), 6.0);
+        vec3 mistTint = mix(uThemeHorizon, uThemeGlow, sunForwardScatter * (0.14 + uEveningWeight * 0.28));
+        mistTint = mix(mistTint, vec3(0.18, 0.26, 0.42), uNightWeight * 0.62);
+        themeGrad = mix(themeGrad, mistTint, clamp(lowMistMask, 0.0, 0.22));
 
         vec3 skyCol = mix(vVertexSkyColor, themeGrad, clamp(uThemeBlend, 0.0, 1.0));
 
-        // Rain/Overcast crisp atmospheric steel-blue tint (preserves clarity without muddy washout)
-        vec3 rainZenith = mix(vec3(0.16, 0.24, 0.34), vec3(0.03, 0.05, 0.10), uNightWeight);
-        vec3 rainHorizon = mix(vec3(0.36, 0.44, 0.54), vec3(0.07, 0.11, 0.18), uNightWeight);
+        // Rain / Overcast crisp steel-blue storm deck
+        vec3 rainZenith = mix(vec3(0.15, 0.22, 0.32), vec3(0.035, 0.055, 0.11), uNightWeight);
+        vec3 rainHorizon = mix(vec3(0.38, 0.46, 0.56), vec3(0.09, 0.13, 0.22), uNightWeight);
         vec3 rainSky = mix(rainHorizon, rainZenith, smoothstep(0.0, 0.68, y));
-        skyCol = mix(skyCol, rainSky, clamp(uRainWeight * 0.56 + uOvercastWeight * 0.18, 0.0, 0.72));
+        skyCol = mix(skyCol, rainSky, clamp(uRainWeight * 0.58 + uOvercastWeight * 0.20, 0.0, 0.74));
 
         float clearFactor = clamp(1.0 - uRainWeight * 0.55, 0.35, 1.0);
 
-        // 1. Clean Natural Rayleigh Atmosphere & Restrained Tight Sun Halo (no wide yellow sky bleed!)
-        vec3 sunNorm = normalize(uSunDir);
-        vec3 moonNorm = normalize(uMoonDir);
+        // 1. Photographic Rayleigh Scattering, Twilight Belt of Venus & Tight Solar Aureole
         float sunDot = max(dot(dir, sunNorm), 0.0);
         float antiSunDot = max(dot(dir, -sunNorm), 0.0);
-        float horizonOpticalDepth = clamp(1.0 / (y + 0.18) - 0.85, 0.0, 2.0);
-        vec3 zenithDeepen = mix(vec3(1.0), vec3(0.84, 0.94, 1.12), smoothstep(0.28, 0.92, y) * uDayWeight);
+        float moonDot = max(dot(dir, moonNorm), 0.0);
+        float horizonOpticalDepth = clamp(1.0 / (y + 0.16) - 0.82, 0.0, 2.2);
+
+        vec3 zenithDeepen = mix(vec3(1.0), vec3(0.88, 0.94, 1.05), smoothstep(0.32, 0.92, y) * uDayWeight);
         skyCol *= zenithDeepen;
-        vec3 rayleighScatterDay = vec3(0.14, 0.38, 0.72) * horizonOpticalDepth * 0.11 * uDayWeight;
-        vec3 beltOfVenus = vec3(0.52, 0.24, 0.42) * exp(-pow((y - 0.11) * 7.8, 2.0)) * (0.35 + 0.55 * antiSunDot) * uEveningWeight * 0.40;
+        vec3 rayleighScatterDay = vec3(0.18, 0.42, 0.74) * horizonOpticalDepth * 0.095 * uDayWeight;
+        vec3 beltOfVenus = vec3(0.42, 0.24, 0.36) * exp(-pow((y - 0.09) * 8.0, 2.0)) * (0.35 + 0.55 * antiSunDot) * uEveningWeight * 0.32;
         skyCol += (rayleighScatterDay + beltOfVenus) * clearFactor;
 
-        // Photographic solar aureole: crisp neutral white at noon, vivid molten golden-coral scattering at dusk
-        float mieWide = pow(sunDot, 7.5) * 0.26;
-        float miePhase = pow(sunDot, 20.0) * 0.22 + pow(sunDot, 84.0) * 0.34;
-        float sunTight = pow(sunDot, 260.0);
-        vec3 sunGlowDay = vec3(0.98, 0.99, 1.0) * (miePhase * 0.44 + sunTight * 0.42);
-        vec3 sunGlowEve = vec3(0.98, 0.44, 0.18) * (mieWide * 0.72)
-          + vec3(1.0, 0.68, 0.32) * (miePhase * 0.85)
-          + vec3(1.0, 0.94, 0.78) * (sunTight * 0.78);
+        // Clean physical Mie forward-scattering halo around sun
+        float mieWide = pow(sunDot, 10.0) * 0.09;
+        float mieMid = pow(sunDot, 36.0) * 0.18;
+        float sunTight = pow(sunDot, 280.0) * 0.52;
+        vec3 sunGlowDay = vec3(1.0, 0.98, 0.94) * (mieWide + mieMid + sunTight) * 0.75;
+        vec3 sunGlowEve = vec3(0.98, 0.62, 0.42) * (mieWide * 1.15 + mieMid * 0.95) + vec3(1.0, 0.88, 0.70) * sunTight * 0.85;
         skyCol += (sunGlowDay * uDayWeight + sunGlowEve * uEveningWeight) * clearFactor;
 
-        // Subtle cool-neutral horizon glow at night
-        float cityGlow = exp(-pow(y * 10.5, 2.0)) * uNightWeight * 0.12;
-        skyCol += vec3(0.16, 0.26, 0.42) * cityGlow;
+        // Authentic subtle urban light-dome glow at night horizon (replaces flat black void)
+        float urbanGlow = exp(-pow(y * 5.8, 2.0)) * uNightWeight;
+        skyCol += mix(vec3(0.08, 0.14, 0.26), vec3(0.18, 0.19, 0.28), 0.38) * urbanGlow * 0.85;
 
-        // 2. Crisp Lunar Glow, Subtle Milky Way, Dual-Layer Pinpoint Stars & Distant Shooting Star
-        float moonDot = max(dot(dir, moonNorm), 0.0);
-        float moonGlow = pow(moonDot, 24.0) * 0.17 + pow(moonDot, 120.0) * 0.30;
-        float moonRingHalo = exp(-pow((acos(clamp(moonDot, 0.0, 1.0)) - 0.14) * 32.0, 2.0)) * 0.055;
-        skyCol += vec3(0.76, 0.86, 1.0) * (moonGlow + moonRingHalo) * (uNightWeight + uEveningWeight * 0.22) * clearFactor;
+        // 2. Photographic Lunar Halo, High-Res Milky Way Galactic Band & Crisp Spectral Starfield
+        float moonGlow = pow(moonDot, 16.0) * 0.14 + pow(moonDot, 90.0) * 0.28;
+        float moonRingHalo = exp(-pow((acos(clamp(moonDot, 0.0, 1.0)) - 0.14) * 28.0, 2.0)) * 0.05;
+        skyCol += vec3(0.76, 0.86, 1.0) * (moonGlow + moonRingHalo) * (uNightWeight + uEveningWeight * 0.24) * clearFactor;
 
-        if ((uNightWeight > 0.04 || uEveningWeight > 0.25) && dir.y > 0.02) {
-          float starVis = clamp(uNightWeight + uEveningWeight * 0.24, 0.0, 1.0);
-          float starClarity = clamp(1.0 - uRainWeight * 0.62, 0.32, 1.0);
-          float milkyBand = exp(-pow((dir.x * 0.65 + dir.y * 0.75 - 0.34) * 4.2, 2.0));
-          float dust = fbm2(dir.xz * 4.5 + vec2(2.4, 5.1));
-          float dustCore = smoothstep(0.36, 0.86, dust);
-          skyCol += vec3(0.14, 0.22, 0.40) * milkyBand * dustCore * uNightWeight * 0.44 * starClarity;
+        if ((uNightWeight > 0.04 || uEveningWeight > 0.22) && dir.y > 0.02) {
+          float starVis = clamp(uNightWeight + uEveningWeight * 0.26, 0.0, 1.0);
+          float starClarity = clamp(1.0 - uRainWeight * 0.65, 0.28, 1.0);
 
-          // Layer A: Crisp bright hero stars with warm/cool spectral tint
-          vec2 starGridA = (dir.xz / (dir.y + 0.35)) * 78.0;
+          // Tilted Milky Way galactic core with dark dust rift
+          float milkyDist = dir.x * 0.62 + dir.y * 0.72 - 0.32;
+          float milkyBand = exp(-pow(milkyDist * 3.8, 2.0));
+          float riftMask = 1.0 - exp(-pow((milkyDist + 0.015) * 18.0, 2.0)) * 0.55;
+          float dust = fbm4(dir.xz * 4.2 + vec2(2.4, 5.1));
+          float dustCore = smoothstep(0.32, 0.84, dust);
+          vec3 milkyCol = mix(vec3(0.14, 0.24, 0.44), vec3(0.28, 0.36, 0.56), dustCore);
+          skyCol += milkyCol * milkyBand * dustCore * riftMask * uNightWeight * 0.52 * starClarity;
+
+          // Layer A: Crisp bright spectral hero stars
+          vec2 starGridA = (dir.xz / (dir.y + 0.35)) * 88.0;
           vec2 starIdA = floor(starGridA);
           vec2 starFA = fract(starGridA) - 0.5;
           float seedA = hash21(starIdA);
-          if (seedA > 0.952) {
-            vec2 jitterA = (vec2(hash21(starIdA + vec2(1.3, 4.7)), hash21(starIdA + vec2(7.9, 2.1))) - 0.5) * 0.52;
+          if (seedA > 0.946) {
+            vec2 jitterA = (vec2(hash21(starIdA + vec2(1.3, 4.7)), hash21(starIdA + vec2(7.9, 2.1))) - 0.5) * 0.54;
             float distA = length(starFA - jitterA);
-            float pinA = smoothstep(0.072, 0.011, distA);
-            float twinkleA = 0.72 + 0.28 * sin(uTime * 2.9 + seedA * 140.0);
-            vec3 tintA = mix(vec3(0.84, 0.92, 1.0), vec3(1.0, 0.94, 0.78), fract(seedA * 17.3));
-            skyCol += tintA * pinA * 1.48 * twinkleA * starVis * starClarity * smoothstep(0.02, 0.16, y);
+            float pinA = smoothstep(0.068, 0.009, distA);
+            float twinkleA = 0.76 + 0.24 * sin(uTime * 2.6 + seedA * 140.0);
+            vec3 tintA = mix(vec3(0.78, 0.89, 1.0), vec3(1.0, 0.92, 0.76), fract(seedA * 17.3));
+            skyCol += tintA * pinA * 1.55 * twinkleA * starVis * starClarity * smoothstep(0.02, 0.14, y);
           }
 
-          // Layer B: Fine crisp background starfield
-          vec2 starGridB = (dir.xz / (dir.y + 0.35)) * 165.0;
+          // Layer B: Fine dense pinpoint background stars
+          vec2 starGridB = (dir.xz / (dir.y + 0.35)) * 185.0;
           vec2 starIdB = floor(starGridB);
           vec2 starFB = fract(starGridB) - 0.5;
           float seedB = hash21(starIdB + vec2(31.7, 19.3));
-          if (seedB > 0.938) {
+          if (seedB > 0.928) {
             vec2 jitterB = (vec2(hash21(starIdB + vec2(2.9, 6.1)), hash21(starIdB + vec2(5.3, 8.7))) - 0.5) * 0.55;
             float distB = length(starFB - jitterB);
-            float pinB = smoothstep(0.065, 0.009, distB);
-            float twinkleB = 0.68 + 0.32 * sin(uTime * 2.2 + seedB * 210.0);
-            skyCol += vec3(0.92, 0.96, 1.0) * pinB * 1.08 * twinkleB * starVis * starClarity * smoothstep(0.03, 0.18, y);
+            float pinB = smoothstep(0.058, 0.008, distB);
+            float twinkleB = 0.72 + 0.28 * sin(uTime * 2.1 + seedB * 210.0);
+            skyCol += vec3(0.90, 0.95, 1.0) * pinB * 1.05 * twinkleB * starVis * starClarity * smoothstep(0.03, 0.16, y);
           }
 
-          // Layer C: Subtle natural distant shooting star gliding periodically across clear night skies
+          // Layer C: Occasional subtle shooting star gliding across clear night skies
           if (uNightWeight > 0.55 && dir.z < -0.2) {
             float meteorCycle = fract(uTime * 0.085);
             float meteorEpoch = floor(uTime * 0.085);
-            if (meteorCycle < 0.11) {
-              float mProg = meteorCycle / 0.11;
-              vec2 mStart = vec2(mix(-0.42, 0.42, hash21(vec2(meteorEpoch, 3.7))), mix(0.38, 0.68, hash21(vec2(meteorEpoch, 9.1))));
+            if (meteorCycle < 0.10) {
+              float mProg = meteorCycle / 0.10;
+              vec2 mStart = vec2(mix(-0.40, 0.40, hash21(vec2(meteorEpoch, 3.7))), mix(0.40, 0.70, hash21(vec2(meteorEpoch, 9.1))));
               vec2 mVel = vec2(mix(-0.26, 0.26, hash21(vec2(meteorEpoch, 5.2))), -0.18);
               vec2 mHead = mStart + mVel * mProg;
               vec2 skyProj = vec2(dir.x / max(0.25, -dir.z), dir.y);
@@ -5423,94 +5426,98 @@ export function buildRealisticSkyDome(): RealisticSkyDome {
               vec2 mDir = normalize(mVel);
               float along = dot(rel, -mDir);
               float perp = length(rel + mDir * along);
-              float trail = smoothstep(0.0045, 0.0005, perp) * smoothstep(0.0, 0.015, along) * (1.0 - smoothstep(0.015, 0.13, along));
+              float trail = smoothstep(0.0042, 0.0005, perp) * smoothstep(0.0, 0.015, along) * (1.0 - smoothstep(0.015, 0.13, along));
               float fadeEnv = sin(mProg * 3.14159);
               skyCol += vec3(0.88, 0.95, 1.0) * trail * fadeEnv * 1.35 * uNightWeight * starClarity;
             }
           }
         }
 
-        // 3. HD Realistic Animated Open-World Sky Deck (Wind-Shear Evolving Cumulus + High Cirrus Wisps + Crepuscular Rays)
-        if (dir.y > 0.008) {
-          float windSpeed = 1.05 + uRainWeight * 1.25;
-          float horizonFade = smoothstep(0.014, 0.125, y);
-          float celestialClear = 1.0 - smoothstep(0.986, 0.9985, max(sunDot * (uDayWeight + uEveningWeight), moonDot * uNightWeight)) * 0.72;
+        // 3. Cinema-HD Dual-Layer Volumetric Clouds (visible day, golden sunset, AND moonlit night!)
+        if (dir.y > 0.015) {
+          float windSpeed = 0.9 + uRainWeight * 1.2;
+          float horizonFade = smoothstep(0.015, 0.11, y);
+          float celestialClear = 1.0 - smoothstep(0.986, 0.9985, max(sunDot * (uDayWeight + uEveningWeight), moonDot * uNightWeight)) * 0.80;
 
-          vec2 skyPlane = dir.xz / (dir.y + 0.17);
+          // Layer 3A: High-altitude wispy cirrus / ice-crystal streaks visible down street canyon
+          vec2 cirrusUv = dir.xz / (dir.y + 0.28) * 1.45 + vec2(uTime * 0.004 * windSpeed, -uTime * 0.006 * windSpeed);
+          vec2 cirrusWarp = vec2(fbm3(cirrusUv * 0.8 + vec2(1.7, 4.2)), fbm3(cirrusUv * 0.8 - vec2(3.1, 2.3)));
+          float cirrusRaw = fbm3(cirrusUv * vec2(2.4, 0.95) + cirrusWarp * 0.65);
+          float cirrusMask = smoothstep(0.50, 0.82, cirrusRaw) * horizonFade * celestialClear * (0.28 + uEveningWeight * 0.26 + uNightWeight * 0.16);
+          vec3 cirrusDay = vec3(0.96, 0.98, 1.0);
+          vec3 cirrusEve = mix(vec3(0.95, 0.68, 0.56), vec3(0.98, 0.82, 0.72), sunDot);
+          vec3 cirrusNight = mix(vec3(0.18, 0.27, 0.44), vec3(0.42, 0.56, 0.78), moonGlow * 1.4 + 0.25);
+          vec3 cirrusCol = cirrusDay * uDayWeight + cirrusEve * uEveningWeight + cirrusNight * uNightWeight;
+          skyCol = mix(skyCol, cirrusCol, clamp(cirrusMask, 0.0, 0.52));
 
-          // Layer 3A: High-altitude sweeping silk cirrus wisps gliding across upper sky
-          vec2 cirrusWarp = vec2(sin(uTime * 0.14 + skyPlane.y * 1.4), cos(uTime * 0.11 + skyPlane.x * 1.1)) * 0.045;
-          vec2 cirrusUv = skyPlane * vec2(0.55, 1.45) + cirrusWarp + vec2(uTime * 0.011 * windSpeed, -uTime * 0.014 * windSpeed);
-          float cirrusNoise = fbm2(cirrusUv * 1.85 + vec2(4.2, -2.1));
-          float cirrusMask = smoothstep(0.52, 0.84, cirrusNoise) * smoothstep(0.08, 0.34, y) * (1.0 - uOvercastWeight * 0.5) * 0.32;
-          vec3 cirrusCol = mix(vec3(0.97, 0.99, 1.0), vec3(0.99, 0.82, 0.68), uEveningWeight * 0.85);
-          cirrusCol = mix(cirrusCol, vec3(0.26, 0.36, 0.54), uNightWeight * 0.88);
-          skyCol = mix(skyCol, cirrusCol, cirrusMask * clearFactor);
+          // Layer 3B: Sculpted domain-warped cumulus / stratocumulus cloud deck with Beer-Lambert shadows
+          vec2 cloudUv = dir.xz / (dir.y + 0.18) * 0.92 + vec2(uTime * 0.0075 * windSpeed, -uTime * 0.011 * windSpeed);
+          vec2 warp = vec2(
+            noise2D(cloudUv * 1.35 + vec2(0.0, uTime * 0.002)),
+            noise2D(cloudUv * 1.35 + vec2(5.2, 1.3))
+          );
+          vec2 warpedUv = cloudUv + (warp - 0.5) * 0.28;
+          float cBase = fbm4(warpedUv * 1.15);
+          float cBillow = 1.0 - abs(noise2D(warpedUv * 2.9 + vec2(3.1, -1.7)) * 2.0 - 1.0);
+          float baseDensity = cBase * 0.74 + cBillow * 0.28;
 
-          // Layer 3B: Sculpted photorealistic cumulus clouds with rolling boil advection & sunlit crowns
-          vec2 cloudUv = skyPlane * 0.88 + vec2(uTime * 0.022 * windSpeed, -uTime * 0.028 * windSpeed);
-          vec2 billowWarp = vec2(
-            fbm2(cloudUv * 0.75 + vec2(uTime * 0.026, -uTime * 0.018)) - 0.5,
-            fbm2(cloudUv * 0.75 + vec2(-uTime * 0.020, uTime * 0.024) + vec2(5.2, 1.7)) - 0.5
-          ) * 0.18;
-          vec2 cloudEvalUv = cloudUv + billowWarp;
-          float cMacro = fbm4(cloudEvalUv * 1.02);
-          float cPuff = fbm2(cloudEvalUv * 2.45 + vec2(3.1 + uTime * 0.015, -1.7));
-          float cRidge = 1.0 - abs(noise2D(cloudEvalUv * 4.2 + vec2(-1.8 - uTime * 0.012, 5.4)) * 2.0 - 1.0);
-          float baseDensity = cMacro * 0.64 + cPuff * 0.26 + cRidge * 0.10;
-
-          float cloudLow = mix(0.45, 0.27, uOvercastWeight);
-          float cloudHigh = mix(0.66, 0.49, uOvercastWeight);
+          float cloudLow = mix(0.43, 0.26, uOvercastWeight);
+          float cloudHigh = mix(0.67, 0.50, uOvercastWeight);
           float cloudDensity = smoothstep(cloudLow, cloudHigh, baseDensity);
           cloudDensity = cloudDensity * (1.22 - 0.22 * cloudDensity);
 
+          // Directional shadow sample toward sun / moon for sculpted 3D top-vs-base lighting
           vec2 lightDir2D = normalize(mix(sunNorm.xz, moonNorm.xz, uNightWeight) + vec2(0.001, 0.001));
-          float cLight = fbm2((cloudEvalUv + lightDir2D * 0.095) * 1.08);
-          float selfLit = clamp(0.64 + (baseDensity - cLight) * 3.1, 0.0, 1.0);
+          float cLight = fbm3((warpedUv + lightDir2D * 0.11) * 1.15);
+          float selfLit = clamp(0.60 + (baseDensity - cLight) * 3.4, 0.0, 1.0);
+          float beerAtten = exp(-cloudDensity * 1.35);
 
           float hgG = 0.72;
           float hgForward = (1.0 - hgG * hgG) / pow(max(0.18, 1.0 + hgG * hgG - 2.0 * hgG * sunDot), 1.5);
-          float silverLining = clamp(hgForward * 0.18, 0.0, 1.25) * smoothstep(0.06, 0.40, cloudDensity) * (1.0 - smoothstep(0.58, 0.94, cloudDensity)) * (uDayWeight + uEveningWeight * 1.3) * clearFactor;
+          float silverLining = clamp(hgForward * 0.20, 0.0, 1.4) * smoothstep(0.05, 0.40, cloudDensity) * (1.0 - smoothstep(0.58, 0.94, cloudDensity)) * (uDayWeight + uEveningWeight * 1.35) * clearFactor;
 
-          float cloudMask = clamp(cloudDensity, 0.0, 1.0) * horizonFade * celestialClear * clamp((0.95 - uNightWeight * 0.28) + uOvercastWeight * 0.08, 0.42, 0.97);
+          float cloudOpacity = clamp(cloudDensity, 0.0, 1.0) * horizonFade * celestialClear * clamp(0.92 - uNightWeight * 0.18 + uOvercastWeight * 0.12, 0.46, 0.96);
 
-          float lightSide = clamp(selfLit * 0.78 + cPuff * 0.22, 0.0, 1.0);
-          vec3 dayShadow = vec3(0.38, 0.52, 0.72);
-          vec3 dayMid = vec3(0.80, 0.89, 0.98);
-          vec3 dayLit = vec3(1.0, 0.995, 0.98);
-          vec3 cloudDay = mix(mix(dayShadow, dayMid, smoothstep(0.0, 0.44, lightSide)), dayLit, smoothstep(0.38, 0.90, lightSide))
-            + vec3(1.0, 0.99, 0.96) * silverLining * 0.52;
-          vec3 cloudEve = mix(vec3(0.18, 0.18, 0.34), vec3(1.0, 0.72, 0.54), lightSide)
-            + vec3(1.0, 0.80, 0.60) * silverLining * 0.66;
-          vec3 cloudNight = mix(vec3(0.018, 0.032, 0.072), vec3(0.19, 0.30, 0.50), lightSide * 0.62 + moonGlow * 1.65);
-          vec3 cloudRain = mix(vec3(0.10, 0.15, 0.22), vec3(0.38, 0.46, 0.58), lightSide * (1.0 - uNightWeight * 0.58));
+          float lightSide = clamp(selfLit * 0.72 + cBillow * 0.20 + beerAtten * 0.16, 0.0, 1.0);
+          vec3 dayShadow = vec3(0.32, 0.44, 0.60);
+          vec3 dayMid = vec3(0.76, 0.83, 0.92);
+          vec3 dayLit = vec3(0.99, 0.99, 1.0);
+          vec3 cloudDay = mix(mix(dayShadow, dayMid, smoothstep(0.0, 0.48, lightSide)), dayLit, smoothstep(0.42, 0.94, lightSide))
+            + vec3(0.98, 0.99, 1.0) * silverLining * 0.46;
 
+          vec3 cloudEve = mix(vec3(0.19, 0.18, 0.30), vec3(0.96, 0.72, 0.56), lightSide)
+            + vec3(1.0, 0.78, 0.58) * silverLining * 0.62;
+
+          // Realistic night clouds: cool moonlight silver-blue rims + soft urban slate undersides
+          vec3 nightBase = vec3(0.075, 0.115, 0.20);
+          vec3 nightCityBounce = vec3(0.16, 0.18, 0.27) * (1.0 - smoothstep(0.0, 0.65, y)) * 0.55;
+          vec3 nightMoonRim = vec3(0.34, 0.48, 0.72) * (lightSide * 0.75 + moonGlow * 1.6);
+          vec3 cloudNight = mix(nightBase + nightCityBounce, nightMoonRim, smoothstep(0.22, 0.92, lightSide));
+
+          vec3 cloudRain = mix(vec3(0.12, 0.16, 0.24), vec3(0.40, 0.48, 0.60), lightSide * (1.0 - uNightWeight * 0.56));
           vec3 cloudCol = cloudDay * uDayWeight + cloudEve * uEveningWeight + cloudNight * uNightWeight;
           cloudCol = mix(cloudCol, cloudRain, uRainWeight * 0.82);
-          skyCol = mix(skyCol, cloudCol, cloudMask);
+          skyCol = mix(skyCol, cloudCol, cloudOpacity);
 
-          // Layer 3B-Rays: Subtle animated volumetric crepuscular sunbeams fanning through drifting clouds
-          float rayAngle = atan(dir.x - sunNorm.x * 0.65, max(0.05, dir.y - sunNorm.y * 0.35 + 0.22));
-          float rayBands = pow(max(0.0, sin(rayAngle * 14.0 + uTime * 0.28) * 0.5 + 0.5), 3.2)
-            * pow(max(0.0, cos(rayAngle * 7.0 - uTime * 0.19) * 0.5 + 0.5), 2.0);
-          float rayMask = rayBands * pow(sunDot, 3.2) * (1.0 - cloudMask * 0.55) * smoothstep(0.04, 0.26, y) * (1.0 - smoothstep(0.55, 0.92, y));
-          vec3 rayCol = mix(vec3(1.0, 0.96, 0.86), vec3(1.0, 0.72, 0.48), uEveningWeight);
-          skyCol += rayCol * rayMask * (uDayWeight * 0.13 + uEveningWeight * 0.18) * clearFactor;
-
-          // Layer 3C: Seamless 360-degree distant open-world city horizon silhouette (zero mountain blocker!)
+          // Layer 3C: Subtle distant horizon silhouettes outside central city street canyon
           float ridgeAz = atan(dir.x, -dir.z);
-          float cityCell = floor(ridgeAz * 52.0);
-          float cityTowerH = 0.004 + 0.022 * pow(hash21(vec2(cityCell, 11.7)), 1.75);
-          float cityMask = (1.0 - smoothstep(cityTowerH - 0.0018, cityTowerH + 0.0018, y)) * smoothstep(-0.015, 0.003, vLocalDir.y);
-          vec3 cityDayCol = mix(uHorizonColor * 0.78, uThemeMid * 0.68, 0.36);
+          float canyonClear = smoothstep(0.38, 0.85, abs(ridgeAz));
+          float ridgeH = 0.017 + 0.022 * fbm3(vec2(ridgeAz * 3.8 + 1.4, 2.3)) + 0.011 * noise2D(vec2(ridgeAz * 9.5, 4.1));
+          float ridgeMask = (1.0 - smoothstep(ridgeH - 0.004, ridgeH + 0.008, y)) * smoothstep(-0.02, 0.008, vLocalDir.y) * canyonClear;
+          vec3 ridgeCol = mix(mix(uHorizonColor * 0.72, uThemeMid * 0.48, 0.38), uThemeHorizon, 0.44);
+          skyCol = mix(skyCol, ridgeCol, ridgeMask * 0.42);
+
+          float cityCell = floor(ridgeAz * 46.0);
+          float cityTowerH = 0.008 + 0.026 * pow(hash21(vec2(cityCell, 11.7)), 1.6);
+          float cityMask = (1.0 - smoothstep(cityTowerH - 0.0018, cityTowerH + 0.0018, y)) * smoothstep(-0.015, 0.004, vLocalDir.y) * canyonClear;
+          vec3 cityDayCol = mix(uHorizonColor * 0.64, uThemeMid * 0.45, 0.42);
           vec3 cityNightCol = vec3(0.05, 0.08, 0.14);
           float cityPin = step(0.86, hash21(vec2(cityCell, floor(y * 320.0)))) * (uNightWeight * 0.75 + uEveningWeight * 0.35);
           vec3 citySilCol = mix(cityDayCol, cityNightCol, uNightWeight) + vec3(1.0, 0.84, 0.55) * cityPin * 0.35;
-          skyCol = mix(skyCol, citySilCol, cityMask * 0.42 * (1.0 - uRainWeight * 0.35));
+          skyCol = mix(skyCol, citySilCol, cityMask * 0.38 * (1.0 - uRainWeight * 0.45));
 
-          // Soft realistic aerial perspective horizon glow uniting road & open sky seamlessly
-          float baseHaze = exp(-pow(max(0.0, y) * 18.0, 1.8)) * (0.14 + uFogMistBand * 0.26);
-          skyCol = mix(skyCol, mix(uHorizonColor, uThemeHorizon, 0.5), clamp(baseHaze, 0.0, 0.34));
+          float baseHaze = exp(-pow(max(0.0, y) * 28.0, 2.0)) * (0.04 + uFogMistBand * 0.24);
+          skyCol = mix(skyCol, mix(uHorizonColor, uThemeHorizon, 0.45), clamp(baseHaze, 0.0, 0.14));
         }
 
         // Storm lightning atmospheric flash
@@ -5527,9 +5534,8 @@ export function buildRealisticSkyDome(): RealisticSkyDome {
     `,
   });
 
-  // Render skybox at end of opaque pass (renderOrder = 100, depthWrite = false, depthTest = true)
-  // so hardware Early-Z skips ~70% of sky pixels occluded by road, cars & skyscrapers.
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(235, 36, 22), mat);
+  // High-segment dome prevents polygonal horizon banding; Early-Z skips occluded sky pixels
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(235, 64, 40), mat);
   mesh.frustumCulled = false;
   mesh.renderOrder = 100;
   return { mesh, uniforms };
@@ -5967,51 +5973,50 @@ export function buildMetroTrainGroup(assets: SharedAssets, variant = 0): THREE.G
   shadow.position.set(0, 0.015, 0);
   group.add(shadow);
 
-  const busHlOptics = getHeadlightOpticTextures();
   const flashConeMat = new THREE.MeshBasicMaterial({
-    map: busHlOptics.beamConeTex,
-    color: 0xfff7e2,
+    color: 0xfff5cc,
     transparent: true,
-    opacity: 0.03,
+    opacity: 0.055,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
+    toneMapped: false,
   });
   const flashFlareMat = new THREE.MeshBasicMaterial({
-    map: busHlOptics.flareTex,
-    color: 0xfefdf7,
-    transparent: true,
-    opacity: 0.11,
-    blending: THREE.AdditiveBlending,
-    depthWrite: false,
-  });
-  const flashGroundMat = new THREE.MeshBasicMaterial({
-    map: busHlOptics.roadWashTex,
-    color: 0xfff3c8,
+    map: assets.celestialGlowTex,
+    color: 0xffffff,
     transparent: true,
     opacity: 0.12,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
+    toneMapped: false,
   });
-  const busBeamGeo = new THREE.ConeGeometry(0.76, 6.8, 14, 1, true);
+  const flashGroundMat = new THREE.MeshBasicMaterial({
+    map: assets.celestialGlowTex,
+    color: 0xfff0b3,
+    transparent: true,
+    opacity: 0.13,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  const busBeamGeo = new THREE.ConeGeometry(1.35, 8.8, 12, 1, true);
   busBeamGeo.rotateX(-Math.PI / 2);
-  busBeamGeo.translate(0, 0, 3.4);
-  const busFlareGeo = new THREE.PlaneGeometry(1.06, 0.48);
+  const busFlareGeo = new THREE.PlaneGeometry(1.3, 1.3);
   const flashFlares: THREE.Mesh[] = [];
   for (const side of [-1, 1] as const) {
     const beam = new THREE.Mesh(busBeamGeo, flashConeMat);
-    beam.position.set(side * 0.85, 0.88, 6.24);
-    beam.rotation.x = 0.08;
+    beam.position.set(side * 0.85, 0.88, 10.6);
     group.add(beam);
     const flare = new THREE.Mesh(busFlareGeo, flashFlareMat);
-    flare.position.set(side * 0.85, 0.94, 6.32);
+    flare.position.set(side * 0.85, 0.95, 6.38);
     flare.userData.animated = true;
     group.add(flare);
     flashFlares.push(flare);
   }
-  const groundPool = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 9.2), flashGroundMat);
+  const groundPool = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 9.6), flashGroundMat);
   groundPool.rotation.x = -Math.PI / 2;
-  groundPool.position.set(0, 0.045, 10.6);
+  groundPool.position.set(0, 0.045, 10.8);
   group.add(groundPool);
 
   batchStaticSegmentGroup(group);
@@ -8143,46 +8148,33 @@ function buildStreetTree(assets: SharedAssets, seed: number): THREE.Group {
     tree.add(bloom);
   }
 
-  // 2. Soft grounded ambient canopy shadow cast beneath the tree across the footpath
-  const canopyShadow = new THREE.Mesh(assets.shadowGeo, assets.shadowMat);
-  canopyShadow.rotation.x = -Math.PI / 2;
-  canopyShadow.scale.set(6.8, 6.8, 1);
-  canopyShadow.position.set(0.35, 0.035, 0.25);
-  tree.add(canopyShadow);
-
-  // 3. Tall, mature real-world root-flared furrowed bark trunk (rises ~2.2x taller than before)
-  const treeScaleH = 1.48 + (Math.abs(seed) % 3) * 0.14;
+  // 2. Root-flared gnarled bark trunk
   const trunk = new THREE.Mesh(createTreeTrunkLathe(), assets.treeBarkMat);
-  trunk.scale.set(1.28, treeScaleH, 1.28);
   trunk.position.y = 0.24;
-  trunk.castShadow = true;
-  trunk.receiveShadow = true;
   tree.add(trunk);
 
-  // 4. 5 spreading forked primary wooden boughs + secondary structural twigs reaching up into the wide crown
-  const branchGeo = new THREE.CylinderGeometry(0.068, 0.135, 2.25, 7);
-  const twigGeo = new THREE.CylinderGeometry(0.032, 0.062, 1.38, 6);
-  const limbBaseY = 3.25 * (treeScaleH / 1.55);
-  for (let b = 0; b < 5; b++) {
-    const yaw = (b * Math.PI * 2) / 5 + (seed % 7) * 0.38;
+  // 3. 3 Forked primary wooden limbs + secondary structural twigs reaching into crown
+  const branchGeo = new THREE.CylinderGeometry(0.048, 0.095, 1.48, 7);
+  const twigGeo = new THREE.CylinderGeometry(0.024, 0.045, 0.92, 6);
+  for (let b = 0; b < 3; b++) {
+    const yaw = (b * Math.PI * 2) / 3 + (seed % 5) * 0.45;
     const branchPivot = new THREE.Group();
-    branchPivot.position.set(0, limbBaseY, 0);
+    branchPivot.position.set(0, 2.15, 0);
     branchPivot.rotation.y = yaw;
-    branchPivot.rotation.z = 0.56 + (b % 2) * 0.10;
+    branchPivot.rotation.z = 0.62;
     const limb = new THREE.Mesh(branchGeo, assets.treeBarkMat);
-    limb.position.y = 1.05;
-    limb.castShadow = true;
+    limb.position.y = 0.68;
     const twigL = new THREE.Mesh(twigGeo, assets.treeBarkMat);
-    twigL.position.set(0.36, 1.92, 0.22);
-    twigL.rotation.set(0.34, 0.24, -0.46);
+    twigL.position.set(0.24, 1.24, 0.16);
+    twigL.rotation.set(0.32, 0.2, -0.45);
     const twigR = new THREE.Mesh(twigGeo, assets.treeBarkMat);
-    twigR.position.set(-0.30, 1.80, -0.24);
-    twigR.rotation.set(-0.30, -0.22, 0.44);
+    twigR.position.set(-0.2, 1.18, -0.18);
+    twigR.rotation.set(-0.28, -0.2, 0.42);
     branchPivot.add(limb, twigL, twigR);
     tree.add(branchPivot);
   }
 
-  // 5. Lush HD multi-tier botanical leaf crown (firmly grounded & static — zero sliding/swaying!)
+  // 4. Natural multi-tier botanical leaf clusters (detail=2 smooth organic silhouette, zero cartoon spheres)
   const canopyGeo = new THREE.IcosahedronGeometry(1, 2);
   const posAttr = canopyGeo.attributes.position;
   for (let i = 0; i < posAttr.count; i++) {
@@ -8190,37 +8182,34 @@ function buildStreetTree(assets: SharedAssets, seed: number): THREE.Group {
     const vy = posAttr.getY(i);
     const vz = posAttr.getZ(i);
     const n =
-      Math.sin(vx * 6.8 + vy * 5.2 + seed) * Math.cos(vz * 6.1 - vy * 4.4) * 0.11 +
-      Math.sin(vx * 13.0 - vz * 11.0) * 0.045;
+      Math.sin(vx * 6.8 + vy * 5.2 + seed) * Math.cos(vz * 6.1 - vy * 4.4) * 0.10 +
+      Math.sin(vx * 13.0 - vz * 11.0) * 0.04;
     const s = 1.0 + n;
     posAttr.setXYZ(i, vx * s, vy * s, vz * s);
   }
   canopyGeo.computeVertexNormals();
 
-  const crownBaseY = 4.95 * (treeScaleH / 1.55);
   const clusters = [
-    { x: 0.0, y: 0.45, z: 0.0, sx: 2.35, sy: 1.05, sz: 2.25, hi: false },
-    { x: -1.72, y: 0.12, z: 0.92, sx: 1.65, sy: 0.95, sz: 1.58, hi: false },
-    { x: 1.78, y: 0.22, z: -0.82, sx: 1.70, sy: 0.98, sz: 1.62, hi: false },
-    { x: 0.65, y: 0.08, z: 1.68, sx: 1.55, sy: 0.92, sz: 1.58, hi: false },
-    { x: -0.78, y: 0.24, z: -1.58, sx: 1.62, sy: 0.95, sz: 1.52, hi: false },
-    { x: -1.42, y: 0.85, z: -1.08, sx: 1.48, sy: 0.86, sz: 1.42, hi: false },
-    { x: 1.42, y: 0.80, z: 1.12, sx: 1.52, sy: 0.86, sz: 1.40, hi: false },
-    { x: -1.02, y: 1.55, z: 0.68, sx: 1.56, sy: 0.92, sz: 1.48, hi: true },
-    { x: 1.10, y: 1.62, z: -0.52, sx: 1.52, sy: 0.90, sz: 1.50, hi: true },
-    { x: -0.22, y: 2.32, z: -0.24, sx: 1.46, sy: 0.86, sz: 1.42, hi: true },
-    { x: 0.54, y: 2.08, z: 0.58, sx: 1.38, sy: 0.82, sz: 1.38, hi: true },
-    { x: 0.24, y: 1.32, z: -1.12, sx: 1.42, sy: 0.84, sz: 1.36, hi: true },
+    { x: 0.0, y: 3.38, z: 0.0, sx: 1.48, sy: 0.66, sz: 1.42, hi: false },
+    { x: -1.06, y: 3.16, z: 0.60, sx: 1.08, sy: 0.62, sz: 1.02, hi: false },
+    { x: 1.10, y: 3.22, z: -0.50, sx: 1.12, sy: 0.64, sz: 1.06, hi: false },
+    { x: 0.40, y: 3.12, z: 1.04, sx: 1.02, sy: 0.60, sz: 1.04, hi: false },
+    { x: -0.50, y: 3.24, z: -0.98, sx: 1.06, sy: 0.61, sz: 0.98, hi: false },
+    { x: -0.88, y: 3.56, z: -0.68, sx: 0.92, sy: 0.54, sz: 0.92, hi: false },
+    { x: 0.88, y: 3.52, z: 0.68, sx: 0.94, sy: 0.54, sz: 0.90, hi: false },
+    { x: -0.64, y: 3.92, z: 0.44, sx: 0.98, sy: 0.58, sz: 0.92, hi: true },
+    { x: 0.70, y: 3.98, z: -0.32, sx: 0.94, sy: 0.56, sz: 0.96, hi: true },
+    { x: -0.14, y: 4.38, z: -0.16, sx: 0.90, sy: 0.52, sz: 0.88, hi: true },
+    { x: 0.36, y: 4.24, z: 0.38, sx: 0.84, sy: 0.50, sz: 0.86, hi: true },
+    { x: 0.16, y: 3.78, z: -0.70, sx: 0.88, sy: 0.54, sz: 0.86, hi: true },
   ];
 
-  // Statically attached directly to the tree group (batched cleanly, zero sliding/swinging motion!)
   for (let c = 0; c < clusters.length; c++) {
     const cl = clusters[c];
     const leaf = new THREE.Mesh(canopyGeo, cl.hi ? palette.highlight : palette.base);
-    leaf.position.set(cl.x, crownBaseY + cl.y, cl.z);
+    leaf.position.set(cl.x, cl.y, cl.z);
     leaf.scale.set(cl.sx, cl.sy, cl.sz);
-    leaf.rotation.set(((seed + c) % 4) * 0.26, ((seed + c) % 7) * 0.62, 0.12);
-    leaf.castShadow = true;
+    leaf.rotation.set(((seed + c) % 4) * 0.28, ((seed + c) % 7) * 0.62, 0.14);
     leaf.receiveShadow = true;
     tree.add(leaf);
   }
@@ -8456,11 +8445,11 @@ function buildRealisticBuilding(
   giantLcd.position.set(-roadSide * (width * 0.5 + 1.25), Math.min(height * 0.52 + 5.2, 13.8), 0.2);
   bGroup.add(giantLcd);
 
-  // Deep grounded ambient contact shadow skirt extending naturally past the skyscraper podium
+  // Soft grounded ambient shadow skirt beneath skyscraper podium
   const podiumShadow = new THREE.Mesh(assets.shadowGeo, assets.shadowMat);
   podiumShadow.rotation.x = -Math.PI / 2;
-  podiumShadow.scale.set(width + 5.8, depth + 5.2, 1);
-  podiumShadow.position.set(-roadSide * 1.1, 0.188, 0);
+  podiumShadow.scale.set(width + 3.2, depth + 3.2, 1);
+  podiumShadow.position.set(0, 0.195, 0);
   bGroup.add(podiumShadow);
 
   // Primary colorful architectural shaft with limestone stringcourse cornices & steel pilasters
@@ -9009,11 +8998,10 @@ export function batchStaticSegmentGroup(
   const animatedElevators: THREE.Mesh[] = [];
   const animatedRotors: THREE.Mesh[] = [];
   const animatedBeacons: THREE.Mesh[] = [];
-  const animatedFoliageSet = new Set<THREE.Object3D>();
 
   group.traverse((obj) => {
     if (!(obj instanceof THREE.Mesh)) return;
-    // Skip any mesh marked animated OR living inside an animated ancestor sub-group (rotors, wheels, strobes, wind-swaying foliage)
+    // Skip any mesh marked animated OR living inside an animated ancestor sub-group (rotors, wheels, strobes)
     let cursor: THREE.Object3D | null = obj;
     while (cursor && cursor !== group) {
       if (cursor.userData?.animated) {
@@ -9021,8 +9009,6 @@ export function batchStaticSegmentGroup(
           if (obj.userData.animKind === 'elevator') animatedElevators.push(obj);
           else if (obj.userData.animKind === 'rotor') animatedRotors.push(obj);
           else if (obj.userData.animKind === 'beacon') animatedBeacons.push(obj);
-        } else if (cursor.userData.animKind === 'foliage') {
-          animatedFoliageSet.add(cursor);
         }
         return;
       }
@@ -9118,7 +9104,6 @@ export function batchStaticSegmentGroup(
   group.userData.animatedElevators = animatedElevators;
   group.userData.animatedRotors = animatedRotors;
   group.userData.animatedBeacons = animatedBeacons;
-  group.userData.animatedFoliage = Array.from(animatedFoliageSet);
 }
 
 export function buildCloudCluster(assets: SharedAssets, seed: number): THREE.Group {
@@ -9395,8 +9380,8 @@ export function buildTrackSegmentGroup(
   const roadMat = assets.roadMat;
   group.userData.roadMat = roadMat;
 
-  // 1. 3-Lane Weathered Charcoal Asphalt Highway Surface (subdivided along Z for seamless GPU road curvature)
-  const road = new THREE.Mesh(new THREE.PlaneGeometry(11.4, segmentLength, 4, 24), roadMat);
+  // 1. 3-Lane Weathered Charcoal Asphalt Highway Surface (thermoplastic painted shoulders & dashes baked cleanly in roadAlbedo)
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(11.4, segmentLength), roadMat);
   road.rotation.x = -Math.PI / 2;
   road.receiveShadow = true;
   group.add(road);
@@ -9463,7 +9448,7 @@ export function buildTrackSegmentGroup(
   }
 
   // 2. Raised Weathered Concrete Road Curbs, Expansion Joints & Highway Delineator Reflector Tabs
-  const curbGeo = new THREE.BoxGeometry(0.55, 0.32, segmentLength, 1, 1, 16);
+  const curbGeo = new THREE.BoxGeometry(0.55, 0.32, segmentLength);
   const curbL = new THREE.Mesh(curbGeo, assets.concreteMat);
   curbL.position.set(-5.95, 0.14, 0);
   curbL.receiveShadow = true;
@@ -9569,7 +9554,7 @@ export function buildTrackSegmentGroup(
     }
   }
 
-  const sidewalkGeo = new THREE.BoxGeometry(10.5, 0.24, segmentLength, 2, 1, 16);
+  const sidewalkGeo = new THREE.BoxGeometry(10.5, 0.24, segmentLength);
   const sideL = new THREE.Mesh(sidewalkGeo, assets.sidewalkMat);
   sideL.position.set(-11.4, 0.05, 0);
   sideL.receiveShadow = true;
@@ -9824,26 +9809,6 @@ export function buildTrackSegmentGroup(
   parkedCar.position.set(parkedSide * 8.55, 0.17, 2.2);
   group.add(parkedCar);
 
-  // Realistic street-level parked sedan/SUV bay tucked directly beneath building storefronts
-  const realCarL = buildRealisticParkedCar(assets, index * 3 + 1, -1);
-  realCarL.position.set(-11.4, 0.17, index % 2 === 0 ? -9.5 : 8.8);
-  const realCarR = buildRealisticParkedCar(assets, index * 3 + 2, 1);
-  realCarR.position.set(11.4, 0.17, index % 2 === 0 ? 8.8 : -9.5);
-  group.add(realCarL, realCarR);
-
-  // Manicured storefront planter hedges + modern glass EV parking bollards beneath buildings
-  if (!isMobile) {
-    const hedgeL = buildStorefrontPlanterHedge(assets, index);
-    hedgeL.position.set(-12.8, 0.17, 3.6);
-    const hedgeR = buildStorefrontPlanterHedge(assets, index + 1);
-    hedgeR.position.set(12.8, 0.17, -3.6);
-    const evL = buildSmartParkingMeter(assets, -1);
-    evL.position.set(-10.1, 0.17, index % 2 === 0 ? -7.2 : 11.1);
-    const evR = buildSmartParkingMeter(assets, 1);
-    evR.position.set(10.1, 0.17, index % 2 === 0 ? 11.1 : -7.2);
-    group.add(hedgeL, hedgeR, evL, evR);
-  }
-
   // Real-world Robotic City Infrastructure: autonomous sidewalk delivery robots, biped traffic sentinels & charge docks
   if (!isMobile) {
     const botSide: -1 | 1 = index % 2 === 0 ? -1 : 1;
@@ -9869,7 +9834,7 @@ export function buildTrackSegmentGroup(
     }
   }
 
-  // 4. Foreground Stepped 3D Cyber-Metro Buildings + Dense Infill Flanking Apartments/Shops (zero side gaps!)
+  // 4. Foreground Stepped 3D Cyber-Metro Buildings with District Neon Accents
   const leftH = 22 + ((index * 13) % 24);
   const rightH = 26 + ((index * 19) % 22);
   const leftTower = buildRealisticBuilding(
@@ -9898,45 +9863,12 @@ export function buildTrackSegmentGroup(
   rightTower.position.set(19.5, 0, 4);
   group.add(leftTower, rightTower);
 
-  // Dense flanking storefront infill buildings eliminating empty gaps between main towers
-  const infillLeft = buildRealisticBuilding(
-    assets,
-    10.4,
-    15 + ((index * 11) % 15),
-    12.5,
-    index % 3 !== 1,
-    index + 7,
-    -1,
-    districtPrimaryMat,
-    districtSecondaryMat,
-  );
-  infillLeft.position.set(-20.4, 0, 10.8);
-  const infillRight = buildRealisticBuilding(
-    assets,
-    10.4,
-    16 + ((index * 17) % 16),
-    12.5,
-    index % 3 === 1,
-    index + 9,
-    1,
-    districtPrimaryMat,
-    districtSecondaryMat,
-  );
-  infillRight.position.set(20.4, 0, -10.8);
-  infillLeft.traverse((o) => {
-    if (o instanceof THREE.Mesh) o.castShadow = false;
-  });
-  infillRight.traverse((o) => {
-    if (o instanceof THREE.Mesh) o.castShadow = false;
-  });
-  group.add(infillLeft, infillRight);
-
-  // 5. Second-Row & Third-Row Background Mega-Skyline Towers (rich dense metropolis canyon)
+  // 5. Second-Row Background Skyline Towers (no shadow casting; alternated on mobile to halve distant city geometry)
   if (!isMobile || index % 2 === 0) {
-    const bgLeftH = 44 + ((index * 23) % 30);
+    const bgLeftH = 42 + ((index * 23) % 28);
     const bgLeft = buildRealisticBuilding(
       assets,
-      15.5,
+      15,
       bgLeftH,
       20,
       index % 3 === 0,
@@ -9952,10 +9884,10 @@ export function buildTrackSegmentGroup(
     group.add(bgLeft);
   }
   if (!isMobile || index % 2 === 1) {
-    const bgRightH = 48 + ((index * 29) % 28);
+    const bgRightH = 46 + ((index * 29) % 26);
     const bgRight = buildRealisticBuilding(
       assets,
-      15.5,
+      15,
       bgRightH,
       20,
       index % 3 !== 0,
@@ -9969,27 +9901,6 @@ export function buildTrackSegmentGroup(
       if (o instanceof THREE.Mesh) o.castShadow = false;
     });
     group.add(bgRight);
-  }
-
-  // Third-row towering skyline silhouettes framing the open sky corridor smoothly
-  if (!isMobile) {
-    const farSide: -1 | 1 = index % 2 === 0 ? -1 : 1;
-    const farTower = buildRealisticBuilding(
-      assets,
-      18,
-      62 + ((index * 31) % 30),
-      22,
-      true,
-      index + 13,
-      farSide,
-      districtPrimaryMat,
-      districtSecondaryMat,
-    );
-    farTower.position.set(farSide * 56, 0, index % 2 === 0 ? -4 : 4);
-    farTower.traverse((o) => {
-      if (o instanceof THREE.Mesh) o.castShadow = false;
-    });
-    group.add(farTower);
   }
 
   // 6. Real-World Glazed Steel-Truss Skybridge & Highway Overhead Banner Gantry
@@ -11043,257 +10954,6 @@ export function buildVolumetricSunRaysGroup(): THREE.Group {
 
   group.userData.rayMat = rayMat;
   return group;
-}
-
-/**
- * Realistic street-level parked sedan / SUV tucked neatly beneath building storefronts
- * with sculpted cabin greenhouse, alloy wheels, rubber tires, side mirrors, headlights & taillights.
- */
-export function buildRealisticParkedCar(
-  assets: SharedAssets,
-  seed: number,
-  side: -1 | 1,
-): THREE.Group {
-  const car = new THREE.Group();
-  const isSuv = Math.abs(seed) % 3 === 0;
-  const paintPalette = [0x1e3a5f, 0xd6d3d1, 0x334155, 0x7f1d1d, 0x0f766e, 0x18181b, 0x92400e, 0xe2e8f0];
-  const bodyColor = paintPalette[Math.abs(seed) % paintPalette.length];
-  const bodyMat = new THREE.MeshStandardMaterial({
-    color: bodyColor,
-    roughness: 0.24,
-    metalness: 0.62,
-  });
-  const glassMat = new THREE.MeshStandardMaterial({
-    color: 0x0b1628,
-    roughness: 0.08,
-    metalness: 0.85,
-  });
-  const tireMat = assets.darkTrimMat;
-  const rimMat = assets.alloyRimMat;
-
-  const w = isSuv ? 1.88 : 1.76;
-  const l = isSuv ? 4.35 : 4.12;
-  const lowerH = isSuv ? 0.68 : 0.56;
-  const cabinH = isSuv ? 0.64 : 0.52;
-  const cabinL = isSuv ? 2.55 : 2.05;
-
-  const ao = new THREE.Mesh(assets.shadowGeo, assets.shadowMat);
-  ao.rotation.x = -Math.PI / 2;
-  ao.scale.set(w + 0.55, l + 0.55, 1);
-  ao.position.y = 0.02;
-  car.add(ao);
-
-  const lower = new THREE.Mesh(new THREE.BoxGeometry(w, lowerH, l), bodyMat);
-  lower.position.y = 0.34 + lowerH * 0.5;
-  car.add(lower);
-
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(w * 0.86, cabinH, cabinL), glassMat);
-  cabin.position.set(0, 0.34 + lowerH + cabinH * 0.44, isSuv ? -0.18 : -0.14);
-  const roofCap = new THREE.Mesh(new THREE.BoxGeometry(w * 0.82, 0.08, cabinL * 0.86), bodyMat);
-  roofCap.position.set(0, 0.34 + lowerH + cabinH * 0.90, isSuv ? -0.18 : -0.14);
-  car.add(cabin, roofCap);
-
-  if (isSuv) {
-    const railGeo = new THREE.BoxGeometry(0.05, 0.05, cabinL * 0.72);
-    const railL = new THREE.Mesh(railGeo, rimMat);
-    railL.position.set(-w * 0.36, 0.34 + lowerH + cabinH * 0.96, -0.18);
-    const railR = new THREE.Mesh(railGeo, rimMat);
-    railR.position.set(w * 0.36, 0.34 + lowerH + cabinH * 0.96, -0.18);
-    car.add(railL, railR);
-  }
-
-  const mirrorGeo = new THREE.BoxGeometry(0.18, 0.10, 0.14);
-  const mirL = new THREE.Mesh(mirrorGeo, bodyMat);
-  mirL.position.set(-w * 0.49, 0.34 + lowerH + 0.10, 0.62);
-  const mirR = new THREE.Mesh(mirrorGeo, bodyMat);
-  mirR.position.set(w * 0.49, 0.34 + lowerH + 0.10, 0.62);
-  car.add(mirL, mirR);
-
-  const wheelGeo = new THREE.CylinderGeometry(0.32, 0.32, 0.24, 12);
-  wheelGeo.rotateZ(Math.PI / 2);
-  const hubGeo = new THREE.CylinderGeometry(0.19, 0.19, 0.25, 10);
-  hubGeo.rotateZ(Math.PI / 2);
-  for (const wx of [-w * 0.49, w * 0.49]) {
-    for (const wz of [-l * 0.31, l * 0.31]) {
-      const tire = new THREE.Mesh(wheelGeo, tireMat);
-      tire.position.set(wx, 0.32, wz);
-      const hub = new THREE.Mesh(hubGeo, rimMat);
-      hub.position.set(wx, 0.32, wz);
-      car.add(tire, hub);
-    }
-  }
-
-  const lampGeo = new THREE.BoxGeometry(0.38, 0.12, 0.06);
-  for (const lx of [-w * 0.34, w * 0.34]) {
-    const hl = new THREE.Mesh(lampGeo, assets.headlightMat);
-    hl.position.set(lx, 0.34 + lowerH * 0.56, l * 0.50 + 0.01);
-    const tl = new THREE.Mesh(lampGeo, assets.taillightMat);
-    tl.position.set(lx, 0.34 + lowerH * 0.62, -l * 0.50 - 0.01);
-    car.add(hl, tl);
-  }
-
-  car.rotation.y = side === -1 ? 0 : Math.PI;
-  return car;
-}
-
-/**
- * Manicured architectural concrete planter box with lush sculpted multi-tuft hedge beneath storefronts.
- */
-export function buildStorefrontPlanterHedge(assets: SharedAssets, seed: number): THREE.Group {
-  const grp = new THREE.Group();
-  const base = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.52, 2.75), assets.concreteMat);
-  base.position.y = 0.26;
-  const trim = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.08, 2.82), assets.creamTrimMat);
-  trim.position.y = 0.52;
-  const soil = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.06, 2.60), assets.darkTrimMat);
-  soil.position.y = 0.50;
-  grp.add(base, trim, soil);
-
-  const foliageColors = [0x1f5c34, 0x2a6e3f, 0x1d4f2c];
-  const leafMat = new THREE.MeshStandardMaterial({
-    color: foliageColors[Math.abs(seed) % foliageColors.length],
-    roughness: 0.86,
-    metalness: 0.02,
-  });
-  for (const hz of [-0.78, 0, 0.78]) {
-    const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.46 + ((seed + Math.abs(hz * 10)) % 2) * 0.05, 0), leafMat);
-    bush.scale.set(0.82, 0.86, 1.08);
-    bush.position.set(0, 0.82, hz);
-    grp.add(bush);
-  }
-  return grp;
-}
-
-/**
- * Sleek urban EV smart parking meter / charger bollard beside kerbside parked cars.
- */
-export function buildSmartParkingMeter(assets: SharedAssets, side: -1 | 1): THREE.Group {
-  const grp = new THREE.Group();
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.10, 0.32), assets.darkTrimMat);
-  plinth.position.y = 0.05;
-  const post = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.28, 0.22), assets.steelMat);
-  post.position.y = 0.70;
-  const cap = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.10, 0.26), assets.darkTrimMat);
-  cap.position.y = 1.38;
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.24), assets.neonEmeraldMat);
-  screen.position.set(-side * 0.095, 1.04, 0);
-  screen.rotation.y = -side * (Math.PI / 2);
-  const ring = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.04, 0.24), assets.neonCyanMat);
-  ring.position.y = 1.26;
-  grp.add(plinth, post, cap, screen, ring);
-  return grp;
-}
-
-/**
- * Realistic sculpted soaring bird (gull/hawk proportions) with tapered torso, head & beak,
- * fanned tail feathers, and two-segment articulated flapping inner/outer wings for natural soaring flight.
- */
-export function buildRealisticBirdGroup(): {
-  root: THREE.Group;
-  innerWingL: THREE.Group;
-  outerWingL: THREE.Group;
-  innerWingR: THREE.Group;
-  outerWingR: THREE.Group;
-} {
-  const root = new THREE.Group();
-  const dorsalMat = new THREE.MeshStandardMaterial({
-    color: 0x334155,
-    roughness: 0.72,
-    metalness: 0.04,
-    side: THREE.DoubleSide,
-  });
-  const tipMat = new THREE.MeshStandardMaterial({
-    color: 0x0f172a,
-    roughness: 0.78,
-    metalness: 0.05,
-    side: THREE.DoubleSide,
-  });
-  const bellyMat = new THREE.MeshStandardMaterial({
-    color: 0xdbeafe,
-    roughness: 0.80,
-    metalness: 0.02,
-  });
-
-  const torso = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), bellyMat);
-  torso.scale.set(0.76, 0.62, 2.35);
-  const backCap = new THREE.Mesh(new THREE.SphereGeometry(0.172, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.56), dorsalMat);
-  backCap.scale.set(0.76, 0.62, 2.35);
-  backCap.position.y = 0.015;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.105, 8, 6), dorsalMat);
-  head.position.set(0, 0.045, 0.40);
-  const beak = new THREE.Mesh(new THREE.ConeGeometry(0.036, 0.14, 5), tipMat);
-  beak.rotation.x = Math.PI / 2;
-  beak.position.set(0, 0.038, 0.52);
-
-  const tailGeo = new THREE.BufferGeometry();
-  tailGeo.setAttribute(
-    'position',
-    new THREE.BufferAttribute(
-      new Float32Array([
-        0, 0, -0.28,
-        -0.22, 0.02, -0.72,
-        0.22, 0.02, -0.72,
-      ]),
-      3,
-    ),
-  );
-  tailGeo.computeVertexNormals();
-  const tail = new THREE.Mesh(tailGeo, dorsalMat);
-  root.add(torso, backCap, head, beak, tail);
-
-  const innerGeo = new THREE.BufferGeometry();
-  innerGeo.setAttribute(
-    'position',
-    new THREE.BufferAttribute(
-      new Float32Array([
-        0.0, 0.02, 0.18,
-        0.62, 0.07, 0.11,
-        0.0, 0.0, -0.18,
-        0.62, 0.07, 0.11,
-        0.62, 0.03, -0.14,
-        0.0, 0.0, -0.18,
-      ]),
-      3,
-    ),
-  );
-  innerGeo.computeVertexNormals();
-
-  const outerGeo = new THREE.BufferGeometry();
-  outerGeo.setAttribute(
-    'position',
-    new THREE.BufferAttribute(
-      new Float32Array([
-        0.0, 0.0, 0.11,
-        0.82, 0.04, -0.14,
-        0.0, -0.02, -0.14,
-      ]),
-      3,
-    ),
-  );
-  outerGeo.computeVertexNormals();
-
-  const innerWingR = new THREE.Group();
-  innerWingR.position.set(0.08, 0.04, 0.02);
-  innerWingR.add(new THREE.Mesh(innerGeo, dorsalMat));
-  const outerWingR = new THREE.Group();
-  outerWingR.position.set(0.60, 0.05, 0.0);
-  outerWingR.add(new THREE.Mesh(outerGeo, tipMat));
-  innerWingR.add(outerWingR);
-
-  const innerWingL = new THREE.Group();
-  innerWingL.position.set(-0.08, 0.04, 0.02);
-  const innerMeshL = new THREE.Mesh(innerGeo, dorsalMat);
-  innerMeshL.scale.x = -1;
-  innerWingL.add(innerMeshL);
-  const outerWingL = new THREE.Group();
-  outerWingL.position.set(-0.60, 0.05, 0.0);
-  const outerMeshL = new THREE.Mesh(outerGeo, tipMat);
-  outerMeshL.scale.x = -1;
-  outerWingL.add(outerMeshL);
-  innerWingL.add(outerWingL);
-
-  root.add(innerWingL, innerWingR);
-  return { root, innerWingL, outerWingL, innerWingR, outerWingR };
 }
 
 

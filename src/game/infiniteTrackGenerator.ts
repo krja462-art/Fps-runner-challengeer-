@@ -148,14 +148,10 @@ export function distributeObstaclesAndCoinsForSpeed(
         lowBarrierLane = lane;
       } else if (roll < 0.42) {
         type = 'high_barrier';
-      } else if (roll < 0.62) {
+      } else if (roll < 0.64) {
         type = 'train';
-      } else if (roll < 0.78) {
+      } else if (roll < 0.88) {
         type = 'car';
-      } else if (roll < 0.88 && speedRatio > 0.15) {
-        type = 'cyber_bike';
-      } else if (roll < 0.95 && speedRatio > 0.2) {
-        type = 'hover_car';
       } else {
         type = 'drone';
       }
@@ -165,7 +161,7 @@ export function distributeObstaclesAndCoinsForSpeed(
         lane,
         z: cursorZ,
         speedBonus:
-          type === 'car' || type === 'cyber_bike' || type === 'hover_car' || type === 'drone'
+          type === 'car' || type === 'drone' || type === 'train'
             ? +(safeSpeed * (0.28 + speedRatio * 0.18)).toFixed(2)
             : 0,
       });

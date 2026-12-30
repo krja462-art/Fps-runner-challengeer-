@@ -1,8 +1,4 @@
 import type { ShopSkinRarity } from './shopCatalog';
-import {
-  getLevelExclusiveAvatarById,
-  getLevelExclusiveFrameById,
-} from './levelRewards';
 
 export interface AvatarItemConfig {
   id: string;
@@ -1688,13 +1684,9 @@ export const AVATAR_FRAMES: AvatarFrameConfig[] = [
 ];
 
 export function getAvatarItemConfig(id: string | undefined): AvatarItemConfig {
-  const exclusive = getLevelExclusiveAvatarById(id);
-  if (exclusive) return exclusive;
   return AVATAR_ITEMS.find((item) => item.id === id) ?? AVATAR_ITEMS[0];
 }
 
 export function getAvatarFrameConfig(id: string | undefined): AvatarFrameConfig {
-  const exclusive = getLevelExclusiveFrameById(id);
-  if (exclusive) return exclusive;
   return AVATAR_FRAMES.find((frame) => frame.id === id) ?? AVATAR_FRAMES[0];
 }

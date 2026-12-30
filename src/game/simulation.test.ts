@@ -29,14 +29,9 @@ import {
   createObstacle,
   createRunnerWorld,
   computeCrossingGateOpenTarget,
-  computeCrossTrainTriggerDistance,
   CROSS_TRAIN_CLEAR_AFTER_M,
   CROSS_TRAIN_CLEAR_BEFORE_M,
-  CROSS_TRAIN_FAST_SPEED_MS,
   CROSS_TRAIN_GATE_OPEN_DIST_M,
-  CROSS_TRAIN_MAX_TRIGGER_M,
-  CROSS_TRAIN_MIN_TRIGGER_M,
-  CROSS_TRAIN_SLOW_SPEED_MS,
   isOutsideCrossTrainClearZone,
   detectTrackSurfaceBrush,
   extractHUDState,
@@ -799,56 +794,6 @@ test('crossing train gap keeps generous obstacle-free buffer before and after, h
   assert.equal(computeCrossingGateOpenTarget(0), 1);
   assert.equal(computeCrossingGateOpenTarget(-10), 1);
   assert.equal(computeCrossingGateOpenTarget(-30), 0);
-});
-
-test('crossing train triggers at 20m when slow and scales smoothly up to 40m when fast', () => {
-  assert.equal(computeCrossTrainTriggerDistance(0), CROSS_TRAIN_MIN_TRIGGER_M);
-  assert.equal(computeCrossTrainTriggerDistance(CROSS_TRAIN_SLOW_SPEED_MS), 20.0);
-  const midSpeed = (CROSS_TRAIN_SLOW_SPEED_MS + CROSS_TRAIN_FAST_SPEED_MS) * 0.5;
-  assert.equal(computeCrossTrainTriggerDistance(midSpeed), 30.0);
-  assert.equal(computeCrossTrainTriggerDistance(CROSS_TRAIN_FAST_SPEED_MS), 40.0);
-  assert.equal(computeCrossTrainTriggerDistance(45), CROSS_TRAIN_MAX_TRIGGER_M);
-  assert.equal(computeCrossTrainTriggerDistance(Number.NaN), CROSS_TRAIN_MIN_TRIGGER_M);
-
-  // Slow runner at 30m ahead must NOT trigger crossing yet
-  const slowWorld = createRunnerWorld(createDefaultSaveData(), 101);
-  slowWorld.player.speed = CROSS_TRAIN_SLOW_SPEED_MS;
-  slowWorld.player.baseSpeed = CROSS_TRAIN_SLOW_SPEED_MS;
-  slowWorld.player.maxSpeed = CROSS_TRAIN_SLOW_SPEED_MS;
-  const slowCross = {
-    ...createObstacle(501, 'cross_train', 0, -30, 1),
-    crossDir: 1 as const,
-    targetGapX: 0,
-    gapCenterX: -19.5,
-    crossMaxSpeed: 44,
-    crossSpeed: 0,
-    crossStopped: false,
-  };
-  slowWorld.obstacles = [slowCross];
-  slowWorld.player.z = 0;
-  slowWorld.player.distance = 0;
-  stepRunnerSimulation(slowWorld, 1 / 60);
-  assert.equal(slowCross.crossSpeed, 0, 'slow runner at 30m must keep crossing train hidden');
-
-  // Fast runner at 35m ahead MUST trigger crossing immediately (since triggerDist = 40m)
-  const fastWorld = createRunnerWorld(createDefaultSaveData(), 102);
-  fastWorld.player.speed = CROSS_TRAIN_FAST_SPEED_MS;
-  fastWorld.player.baseSpeed = CROSS_TRAIN_FAST_SPEED_MS;
-  fastWorld.player.maxSpeed = CROSS_TRAIN_FAST_SPEED_MS;
-  const fastCross = {
-    ...createObstacle(502, 'cross_train', 0, -35, 1),
-    crossDir: 1 as const,
-    targetGapX: 0,
-    gapCenterX: -19.5,
-    crossMaxSpeed: 44,
-    crossSpeed: 0,
-    crossStopped: false,
-  };
-  fastWorld.obstacles = [fastCross];
-  fastWorld.player.z = 0;
-  fastWorld.player.distance = 0;
-  stepRunnerSimulation(fastWorld, 1 / 60);
-  assert.ok((fastCross.crossSpeed ?? 0) > 0, 'fast runner at 35m must trigger crossing train immediately');
 });
 
 test('crossing train spawns reliably during a normal run past 300m, preserves clear buffer, and stops on a road lane', () => {
@@ -1756,4 +1701,26 @@ test('hoverboard strictly disables sliding while allowing smooth upright jumping
   assert.equal(world.player.isSliding, false, 'landing after hoverboard air input must not slide');
 });
 
-
+test('gameplay spawning never generates flying cars (hover_car) or bikes (cyber_bike) while actively spawning cars and buses (train)', () => {
+  const seenTypes = new Set<string>();
+  let carCount = 0;
+  let busCount = 0;
+  for (const seed of [101, 202, 303]) {
+    const world = createRunnerWorld(createDefaultSaveData(), seed);
+    world.player.invulnTimer = 9999;
+    for (let i = 0; i < 2400; i++) {
+      stepRunnerSimulation(world, 1 / 60);
+      for (const obs of world.obstacles) {
+        seenTypes.add(obs.type);
+        if (obs.type === 'car') carCount++;
+        if (obs.type === 'train') busCount++;
+        assert.notEqual(obs.type, 'hover_car', 'flying cars (hover_car) must never spawn');
+        assert.notEqual(obs.type, 'cyber_bike', 'bikes (cyber_bike) must never spawn');
+      }
+    }
+  }
+  assert.ok(carCount > 0, 'road cars must actively spawn during runs');
+  assert.ok(busCount > 0, 'transit buses (train) must actively spawn during runs');
+  assert.equal(seenTypes.has('hover_car'), false);
+  assert.equal(seenTypes.has('cyber_bike'), false);
+});

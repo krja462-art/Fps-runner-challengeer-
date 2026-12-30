@@ -71,6 +71,8 @@ export interface TextureDescriptor {
 export interface TextureManagerPreloadOptions {
   /** Number of textures to process/upload per async frame slice (default: 3). */
   batchSize?: number;
+  /** Optional filter controlling which registered keys are pre-uploaded to GPU VRAM. */
+  shouldUploadKey?: (key: string) => boolean;
   /** Optional progress listener for this preload invocation. */
   onProgress?: (snapshot: TexturePreloadProgress) => void;
   /** Optional custom frame yielder (useful for deterministic unit tests). */
@@ -586,6 +588,9 @@ export class TextureManager {
       this.gpuUploadedCount = uploadedSet ? uploadedSet.size : this.loadedKeys.size;
       this.emitProgress();
 
+      const shouldUploadKey = options.shouldUploadKey;
+      let skippedUploadCount = 0;
+
       // Phase 1: Prepare / asynchronously load & memory-optimize textures through THREE.LoadingManager
       for (let i = 0; i < entries.length; i += batchSize) {
         if (this.disposed) break;
@@ -597,7 +602,7 @@ export class TextureManager {
         }
       }
 
-      // Phase 2: Pre-upload every cached texture + mipmap to GPU memory in micro-batches
+      // Phase 2: Pre-upload every active texture + mipmap to GPU memory in micro-batches
       // so zero late gl.texImage2D / gl.generateMipmap stalls happen mid-gameplay.
       for (let i = 0; i < entries.length; i += batchSize) {
         if (this.disposed) break;
@@ -605,6 +610,16 @@ export class TextureManager {
 
         for (const desc of slice) {
           const tex = this.cache.get(desc.key);
+          const allowUpload = !shouldUploadKey || shouldUploadKey(desc.key);
+
+          if (!allowUpload) {
+            skippedUploadCount += 1;
+            this.gpuUploadedCount = uploadedSet
+              ? Math.min(entries.length, uploadedSet.size + skippedUploadCount)
+              : Math.min(entries.length, this.gpuUploadedCount + 1);
+            continue;
+          }
+
           this.currentAssetLabel = `Uploading ${desc.label}`;
 
           if (tex) {
@@ -620,7 +635,7 @@ export class TextureManager {
                 this.errorKeys.add(desc.key);
               }
             }
-            this.gpuUploadedCount = uploadedSet.size;
+            this.gpuUploadedCount = Math.min(entries.length, uploadedSet.size + skippedUploadCount);
           } else {
             this.gpuUploadedCount = Math.min(entries.length, this.gpuUploadedCount + 1);
           }
