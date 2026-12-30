@@ -121,18 +121,18 @@ function SquadMemberCard({
   return (
     <div
       data-testid={`hud-card-${side}-${runner.slot}`}
-      className={`relative flex items-center gap-2 px-2 py-1 sm:px-2.5 sm:py-1.5 rounded-xl border ${cardSurface}`}
+      className={`relative flex items-center gap-1.5 px-1.5 py-1 sm:gap-2 sm:px-2.5 sm:py-1.5 rounded-xl border min-w-0 ${cardSurface}`}
     >
       {/* Crisp Left/Right Pro Accent Stripe */}
       <span
         aria-hidden="true"
-        className={`w-1 self-stretch rounded-full shrink-0 ${accentBar}`}
+        className={`w-[3px] sm:w-1 self-stretch rounded-full shrink-0 ${accentBar}`}
       />
 
       {/* Sharp Framed Runner Avatar (Clean Frame — No Slot Number Badge) */}
       <div className="relative shrink-0">
         <PlayerAvatarSvg
-          className={`w-8 h-8 sm:w-10 sm:h-10 rounded-lg ${(runner.isLocalPlayer && localFrameId) || runner.equippedAvatarFrameId || runner.aiFrameId ? '' : `border-2 ${avatarBorder}`} shadow-[0_2px_8px_rgba(0,0,0,0.65)]`}
+          className={`w-[30px] h-[30px] sm:w-10 sm:h-10 rounded-lg ${(runner.isLocalPlayer && localFrameId) || runner.equippedAvatarFrameId || runner.aiFrameId ? '' : `border-2 ${avatarBorder}`} shadow-[0_2px_8px_rgba(0,0,0,0.65)]`}
           avatarStyle={runner.avatarId}
           avatarId={
             runner.isLocalPlayer
@@ -463,33 +463,40 @@ export const GameHUD = React.memo(function GameHUD({
 
       {/* Top 1v1 Duel Cards + Central Live Scoreboard */}
       <div className="flex flex-col gap-1.5 sm:gap-2">
-        <div className="w-full grid grid-cols-[minmax(86px,1fr)_auto_minmax(86px,1fr)] sm:grid-cols-[232px_1fr_232px] items-start gap-1.5 sm:gap-3">
+        <div className="w-full grid grid-cols-2 sm:grid-cols-[232px_1fr_232px] items-start gap-1.5 sm:gap-3">
           {/* Top-Left: Local Player + Left-Perimeter Gameplay Event & Achievement Dock (keeps center 3D road 100% clear!) */}
-          <div data-testid="hud-your-team" className="flex flex-col gap-1 min-w-0">
-            <div className="flex items-center justify-between px-2.5 py-1 rounded-lg bg-[#061126]/92 border border-cyan-300/85 ring-1 ring-cyan-400/25 shadow-[0_4px_16px_rgba(0,0,0,0.72)] text-[9px] sm:text-[11px] font-black uppercase tracking-wider">
-              <span className="text-cyan-200 truncate drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">YOU</span>
-              <span
-                className="px-1.5 py-0.2 rounded bg-cyan-400/20 text-cyan-100 tabular-nums shrink-0"
-                data-testid="hud-your-alive"
-              >
-                {yourSummary.aliveCount}/1
-              </span>
-            </div>
-            <div className="flex flex-col gap-1">
-              {yourSummary.members.map((member) => (
-                <SquadMemberCard
-                  key={`ally_${member.slot}`}
-                  runner={member}
-                  side="ally"
-                  localPhotoUrl={localPhotoUrl}
-                  localAvatarId={localAvatarId}
-                  localFrameId={localFrameId}
-                  speaking={member.isLocalPlayer && voiceState.localSpeaking}
-                />
-              ))}
+          <div
+            data-testid="hud-your-team"
+            className="contents sm:flex sm:flex-col sm:gap-1 sm:min-w-0 sm:order-1"
+          >
+            <div className="order-1 flex flex-col gap-1 min-w-0 sm:order-none">
+              <div className="flex items-center justify-between px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg bg-[#061126]/92 border border-cyan-300/85 ring-1 ring-cyan-400/25 shadow-[0_4px_16px_rgba(0,0,0,0.72)] text-[9.5px] sm:text-[11px] font-black uppercase tracking-wider">
+                <span className="text-cyan-200 truncate drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">YOU</span>
+                <span
+                  className="px-1.5 py-0.2 rounded bg-cyan-400/20 text-cyan-100 tabular-nums shrink-0"
+                  data-testid="hud-your-alive"
+                >
+                  {yourSummary.aliveCount}/1
+                </span>
+              </div>
+              <div className="flex flex-col gap-1">
+                {yourSummary.members.map((member) => (
+                  <SquadMemberCard
+                    key={`ally_${member.slot}`}
+                    runner={member}
+                    side="ally"
+                    localPhotoUrl={localPhotoUrl}
+                    localAvatarId={localAvatarId}
+                    localFrameId={localFrameId}
+                    speaking={member.isLocalPlayer && voiceState.localSpeaking}
+                  />
+                ))}
+              </div>
             </div>
 
-            {/* Active Gameplay Event Docked Cleanly on Left Perimeter (Sleek Obsidian Tactical Glass) */}
+            {/* Active Gameplay Event Docked Cleanly on Left Perimeter (Row 3 Left on mobile, Left Col on desktop) */}
+            {(hud.activeZoneEvent || recentAchievement || milestoneBanner !== null) && (
+              <div className="order-4 flex flex-col gap-1 min-w-0 sm:order-none">
             {hud.activeZoneEvent && (
               <div
                 data-testid="hud-zone-event"
@@ -668,12 +675,14 @@ export const GameHUD = React.memo(function GameHUD({
                 </div>
               </div>
             )}
+              </div>
+            )}
           </div>
 
-          {/* Top-Center: Clean Slim HD Distance & Speed Telemetry Card (Zero clipping at any distance!) */}
-          <div className="flex flex-col items-center gap-1.5 min-w-0 w-auto justify-self-center">
+          {/* Top-Center: Clean Slim HD Distance & Speed Telemetry Card (Row 2 full-width strip + Pause on mobile; Center col on desktop!) */}
+          <div className="order-3 col-span-2 flex flex-row items-center justify-center gap-1.5 w-full min-w-0 sm:order-2 sm:col-span-1 sm:flex-col sm:w-auto sm:justify-self-center">
             <div
-              className={`relative w-fit min-w-[154px] sm:min-w-[268px] flex flex-col items-center px-3 py-1.5 sm:px-6 sm:py-2 rounded-2xl bg-gradient-to-b from-[#0a1936]/95 via-[#050d20]/95 to-[#040916]/96 border ring-1 ring-white/10 shadow-[0_12px_32px_rgba(0,0,0,0.82),0_0_24px_rgba(14,165,233,0.22),inset_0_1px_0_rgba(224,242,254,0.38)] overflow-visible transition-colors duration-150 ${
+              className={`relative flex-1 max-w-[300px] sm:flex-none sm:max-w-none sm:w-fit sm:min-w-[268px] flex flex-col items-center px-3 py-1.5 sm:px-6 sm:py-2 rounded-2xl bg-gradient-to-b from-[#0a1936]/95 via-[#050d20]/95 to-[#040916]/96 border ring-1 ring-white/10 shadow-[0_12px_32px_rgba(0,0,0,0.82),0_0_24px_rgba(14,165,233,0.22),inset_0_1px_0_rgba(224,242,254,0.38)] overflow-visible transition-colors duration-150 ${
                 hud.nitroActive
                   ? 'border-orange-400/95 shadow-[0_12px_32px_rgba(0,0,0,0.84),0_0_28px_rgba(255,107,26,0.45)]'
                   : coinPulseActive
@@ -692,42 +701,84 @@ export const GameHUD = React.memo(function GameHUD({
                       : 'via-cyan-300/90'
                 } to-transparent`}
               />
-              <div className="flex items-center gap-1.5 sm:gap-3">
-                <span className="text-xs sm:text-base font-black text-cyan-300 tabular-nums drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
-                  {yourSummary.aliveCount}
-                </span>
-                <span className="px-1.5 py-0.5 rounded bg-white/8 text-[8px] sm:text-[10px] font-black uppercase tracking-[0.2em] text-slate-200 border border-white/10">
-                  VS
-                </span>
-                <span className="text-xs sm:text-base font-black text-rose-400 tabular-nums drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
-                  {oppSummary.aliveCount}
-                </span>
-              </div>
-
-              {/* Crisp, Uncluttered Twin Telemetry: Distance (m) & Speed (km/h) ONLY — zero truncation */}
-              <div className="flex items-center justify-center gap-2.5 sm:gap-6 mt-1">
-                <div className="flex flex-col items-center leading-none shrink-0">
-                  <span className="text-[7px] sm:text-[9px] font-extrabold uppercase tracking-[0.14em] text-cyan-200/80 mb-0.5">
-                    DIST
+              <div className="w-full flex items-center justify-center gap-2 sm:gap-3">
+                <div className="flex items-center gap-1 sm:gap-3 shrink-0">
+                  <span className="text-[11px] sm:text-base font-black text-cyan-300 tabular-nums drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
+                    {yourSummary.aliveCount}
                   </span>
-                  <span
-                    className="text-[13px] sm:text-2xl font-black text-cyan-300 tabular-nums tracking-tight whitespace-nowrap drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]"
-                    data-testid="hud-distance"
-                  >
-                    {hud.distance.toLocaleString()}
-                    <span className="text-[8.5px] sm:text-xs font-extrabold text-cyan-200/85 ml-0.5">M</span>
+                  <span className="px-1 sm:px-1.5 py-0.5 rounded bg-white/8 text-[7.5px] sm:text-[10px] font-black uppercase tracking-[0.16em] sm:tracking-[0.2em] text-slate-200 border border-white/10">
+                    VS
+                  </span>
+                  <span className="text-[11px] sm:text-base font-black text-rose-400 tabular-nums drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
+                    {oppSummary.aliveCount}
                   </span>
                 </div>
 
-                <span aria-hidden="true" className="h-6 sm:h-8 w-px bg-white/18 shrink-0" />
+                {/* Mobile inline divider separating VS from live telemetry */}
+                <span aria-hidden="true" className="h-5 w-px bg-white/18 shrink-0 sm:hidden" />
+
+                {/* Crisp, Uncluttered Twin Telemetry: Distance (m) & Speed (km/h) ONLY — zero truncation */}
+                <div className="flex items-center justify-center gap-2 sm:gap-6 sm:hidden">
+                  <div className="flex flex-col items-center leading-none shrink-0">
+                    <span className="text-[6.5px] font-extrabold uppercase tracking-[0.12em] text-cyan-200/80 mb-0.5">
+                      DIST
+                    </span>
+                    <span
+                      className="text-[13px] font-black text-cyan-300 tabular-nums tracking-tight whitespace-nowrap drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]"
+                      aria-hidden="true"
+                    >
+                      {hud.distance.toLocaleString()}
+                      <span className="text-[8.5px] font-extrabold text-cyan-200/85 ml-0.5">M</span>
+                    </span>
+                  </div>
+
+                  <span aria-hidden="true" className="h-5 w-px bg-white/18 shrink-0" />
+
+                  <div className="flex flex-col items-center leading-none shrink-0">
+                    <span className="text-[6.5px] font-extrabold uppercase tracking-[0.12em] text-slate-300/80 mb-0.5">
+                      SPEED
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className={`text-[13px] font-black tabular-nums tracking-tight whitespace-nowrap drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)] ${
+                        hud.nitroActive
+                          ? 'text-orange-300'
+                          : hud.activeZoneEvent && hud.activeZoneEvent.speedMultiplier > 1
+                            ? 'text-cyan-200'
+                            : 'text-white'
+                      }`}
+                    >
+                      {hud.speedKmh}{' '}
+                      <span className="text-[8px] font-extrabold text-slate-300">KM/H</span>
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Desktop Twin Telemetry Row */}
+              <div className="hidden sm:flex items-center justify-center gap-6 mt-1">
+                <div className="flex flex-col items-center leading-none shrink-0">
+                  <span className="text-[9px] font-extrabold uppercase tracking-[0.14em] text-cyan-200/80 mb-0.5">
+                    DIST
+                  </span>
+                  <span
+                    className="text-2xl font-black text-cyan-300 tabular-nums tracking-tight whitespace-nowrap drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]"
+                    data-testid="hud-distance"
+                  >
+                    {hud.distance.toLocaleString()}
+                    <span className="text-xs font-extrabold text-cyan-200/85 ml-0.5">M</span>
+                  </span>
+                </div>
+
+                <span aria-hidden="true" className="h-8 w-px bg-white/18 shrink-0" />
 
                 <div className="flex flex-col items-center leading-none shrink-0">
-                  <span className="text-[7px] sm:text-[9px] font-extrabold uppercase tracking-[0.14em] text-slate-300/80 mb-0.5">
+                  <span className="text-[9px] font-extrabold uppercase tracking-[0.14em] text-slate-300/80 mb-0.5">
                     SPEED
                   </span>
                   <span
                     data-testid="hud-speed-value"
-                    className={`text-[13px] sm:text-2xl font-black tabular-nums tracking-tight whitespace-nowrap drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)] ${
+                    className={`text-2xl font-black tabular-nums tracking-tight whitespace-nowrap drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)] ${
                       hud.nitroActive
                         ? 'text-orange-300'
                         : hud.activeZoneEvent && hud.activeZoneEvent.speedMultiplier > 1
@@ -736,7 +787,7 @@ export const GameHUD = React.memo(function GameHUD({
                     }`}
                   >
                     {hud.speedKmh}{' '}
-                    <span className="text-[8px] sm:text-xs font-extrabold text-slate-300">KM/H</span>
+                    <span className="text-xs font-extrabold text-slate-300">KM/H</span>
                   </span>
                 </div>
               </div>
@@ -792,11 +843,11 @@ export const GameHUD = React.memo(function GameHUD({
             {/* Live Voice Chat Controls (Left: Microphone, Center: Pause, Right: Speaker Volume) */}
             <div
               data-testid="hud-voice-pause-bar"
-              className="flex flex-col items-center gap-1 pointer-events-auto"
+              className="flex flex-col items-center gap-1 pointer-events-auto shrink-0"
               onPointerDown={(e) => e.stopPropagation()}
               onTouchStart={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center justify-center gap-1.5 sm:gap-2">
+              <div className="flex items-center justify-center gap-1 sm:gap-2">
                 {/* Left of Pause: Live Microphone Toggle — active ONLY when matched with a live human opponent */}
                 {hasLiveHumanOpponent && (
                   <button
@@ -814,16 +865,16 @@ export const GameHUD = React.memo(function GameHUD({
                     }
                     aria-pressed={voiceState.micEnabled}
                     data-testid="hud-voice-mic-btn"
-                    className={`relative flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-xl border cursor-pointer shadow-[0_6px_18px_rgba(0,0,0,0.75)] transition-all ${
+                    className={`relative flex items-center justify-center w-9 h-9 rounded-xl border cursor-pointer shadow-[0_6px_18px_rgba(0,0,0,0.75)] transition-all ${
                       voiceState.micEnabled
                         ? 'bg-emerald-500/25 hover:bg-emerald-500/35 border-emerald-400 text-emerald-200 shadow-[0_0_16px_rgba(16,185,129,0.45)]'
                         : 'bg-[#07132b]/94 hover:bg-[#13254c]/95 border-slate-500/80 hover:border-cyan-300 text-slate-300'
                     }`}
                   >
                     {voiceState.micEnabled ? (
-                      <Mic className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-300" />
+                      <Mic className="w-4 h-4 text-emerald-300" />
                     ) : (
-                      <MicOff className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-rose-400" />
+                      <MicOff className="w-4 h-4 text-rose-400" />
                     )}
                     {voiceState.localSpeaking && (
                       <span
@@ -845,9 +896,9 @@ export const GameHUD = React.memo(function GameHUD({
                   }}
                   aria-label="Pause Game"
                   data-testid="hud-pause-btn"
-                  className="flex items-center justify-center gap-1.5 px-3 sm:px-3.5 h-8 sm:h-9 rounded-xl bg-[#07132b]/94 hover:bg-[#13254c]/95 border border-cyan-300/80 hover:border-amber-300 text-white cursor-pointer shadow-[0_6px_18px_rgba(0,0,0,0.75)] transition-colors"
+                  className="flex items-center justify-center gap-1.5 w-10 h-10 sm:w-auto sm:px-3.5 sm:h-9 rounded-xl bg-[#07132b]/94 hover:bg-[#13254c]/95 border border-cyan-300/80 hover:border-amber-300 text-white cursor-pointer shadow-[0_6px_18px_rgba(0,0,0,0.75)] transition-colors"
                 >
-                  <Pause className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-cyan-300" />
+                  <Pause className="w-4 h-4 text-cyan-300" />
                   <span className="hidden sm:inline text-[11px] font-black uppercase tracking-wider">
                     Pause
                   </span>
@@ -931,70 +982,77 @@ export const GameHUD = React.memo(function GameHUD({
           </div>
 
           {/* Top-Right: Opponent / Solo Run Status + Right-Perimeter Combo & Near-Miss Dock (center road 100% clear!) */}
-          <div data-testid="hud-opp-team" className="flex flex-col gap-1 min-w-0">
-            <div className="flex items-center justify-between px-2.5 py-1 rounded-lg bg-[#190922]/92 border border-rose-400/85 ring-1 ring-rose-500/25 shadow-[0_4px_16px_rgba(0,0,0,0.72)] text-[9px] sm:text-[11px] font-black uppercase tracking-wider">
-              <span className="text-rose-200 truncate drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
-                {oppSummary.totalCount > 0 ? 'OPPONENT' : 'SOLO RUN'}
-              </span>
-              <span
-                className="px-1.5 py-0.2 rounded bg-rose-500/25 text-rose-100 tabular-nums shrink-0"
-                data-testid="hud-opp-alive"
-              >
-                {oppSummary.totalCount > 0 ? `${oppSummary.aliveCount}/${oppSummary.totalCount}` : '1P'}
-              </span>
-            </div>
-            <div className="flex flex-col gap-1">
-              {oppSummary.members.length > 0 ? (
-                <>
-                  {oppSummary.members.map((member) => (
-                    <SquadMemberCard
-                      key={`enemy_${member.slot}`}
-                      runner={member}
-                      side="enemy"
-                      speaking={voiceState.remoteSpeaking && voiceState.speakerEnabled}
-                    />
-                  ))}
-                  {(() => {
-                    const localRunner = yourSummary.members.find((m) => m.isLocalPlayer);
-                    const rival = oppSummary.members[0];
-                    if (!rival) return null;
-                    const gapM = Math.round((localRunner?.distance ?? hud.distance) - rival.distance);
-                    return (
-                      <div
-                        data-testid="hud-duel-gap"
-                        className={`flex items-center justify-between px-2.5 py-0.5 rounded-lg border text-[9px] sm:text-[10px] font-black uppercase tracking-wider tabular-nums ${
-                          gapM > 0
-                            ? 'bg-emerald-950/90 border-emerald-400/75 text-emerald-300'
-                            : gapM < 0
-                              ? 'bg-rose-950/90 border-rose-400/75 text-rose-300'
-                              : 'bg-[#0b152a]/92 border-amber-300/65 text-amber-200'
-                        }`}
-                      >
-                        <span>RACE GAP</span>
-                        <span>
-                          {gapM > 0
-                            ? `+${gapM}m AHEAD`
-                            : gapM < 0
-                              ? `${gapM}m BEHIND`
-                              : 'TIED'}
-                        </span>
-                      </div>
-                    );
-                  })()}
-                </>
-              ) : (
-                <div className="px-2.5 py-2 rounded-xl border-2 border-slate-700/90 bg-[#091224]/96 shadow-[0_6px_18px_rgba(0,0,0,0.72)] flex flex-col items-center text-center leading-tight">
-                  <span className="text-[10px] sm:text-xs font-black uppercase tracking-wider text-white">
-                    Solo Practice
-                  </span>
-                  <span className="text-[9px] sm:text-[10px] font-bold text-cyan-300 mt-0.5">
-                    Distance Run Active
-                  </span>
-                </div>
-              )}
+          <div
+            data-testid="hud-opp-team"
+            className="contents sm:flex sm:flex-col sm:gap-1 sm:min-w-0 sm:order-3"
+          >
+            <div className="order-2 flex flex-col gap-1 min-w-0 sm:order-none">
+              <div className="flex items-center justify-between px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg bg-[#190922]/92 border border-rose-400/85 ring-1 ring-rose-500/25 shadow-[0_4px_16px_rgba(0,0,0,0.72)] text-[9.5px] sm:text-[11px] font-black uppercase tracking-wider">
+                <span className="text-rose-200 truncate drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
+                  {oppSummary.totalCount > 0 ? 'OPPONENT' : 'SOLO RUN'}
+                </span>
+                <span
+                  className="px-1.5 py-0.2 rounded bg-rose-500/25 text-rose-100 tabular-nums shrink-0"
+                  data-testid="hud-opp-alive"
+                >
+                  {oppSummary.totalCount > 0 ? `${oppSummary.aliveCount}/${oppSummary.totalCount}` : '1P'}
+                </span>
+              </div>
+              <div className="flex flex-col gap-1">
+                {oppSummary.members.length > 0 ? (
+                  <>
+                    {oppSummary.members.map((member) => (
+                      <SquadMemberCard
+                        key={`enemy_${member.slot}`}
+                        runner={member}
+                        side="enemy"
+                        speaking={voiceState.remoteSpeaking && voiceState.speakerEnabled}
+                      />
+                    ))}
+                    {(() => {
+                      const localRunner = yourSummary.members.find((m) => m.isLocalPlayer);
+                      const rival = oppSummary.members[0];
+                      if (!rival) return null;
+                      const gapM = Math.round((localRunner?.distance ?? hud.distance) - rival.distance);
+                      return (
+                        <div
+                          data-testid="hud-duel-gap"
+                          className={`flex items-center justify-between gap-1 px-2 sm:px-2.5 py-0.5 rounded-lg border text-[8.5px] sm:text-[10px] font-black uppercase tracking-wider tabular-nums whitespace-nowrap ${
+                            gapM > 0
+                              ? 'bg-emerald-950/90 border-emerald-400/75 text-emerald-300'
+                              : gapM < 0
+                                ? 'bg-rose-950/90 border-rose-400/75 text-rose-300'
+                                : 'bg-[#0b152a]/92 border-amber-300/65 text-amber-200'
+                          }`}
+                        >
+                          <span>RACE GAP</span>
+                          <span>
+                            {gapM > 0
+                              ? `+${gapM}m AHEAD`
+                              : gapM < 0
+                                ? `${gapM}m BEHIND`
+                                : 'TIED'}
+                          </span>
+                        </div>
+                      );
+                    })()}
+                  </>
+                ) : (
+                  <div className="px-2.5 py-2 rounded-xl border-2 border-slate-700/90 bg-[#091224]/96 shadow-[0_6px_18px_rgba(0,0,0,0.72)] flex flex-col items-center text-center leading-tight">
+                    <span className="text-[10px] sm:text-xs font-black uppercase tracking-wider text-white">
+                      Solo Practice
+                    </span>
+                    <span className="text-[9px] sm:text-[10px] font-bold text-cyan-300 mt-0.5">
+                      Distance Run Active
+                    </span>
+                  </div>
+                )}
+              </div>
             </div>
 
-            {/* Visual Stunt Combo Multiplier Badge with Responsive Pulse Animation (Right Perimeter Dock) */}
+            {/* Visual Stunt Combo Multiplier Badge with Responsive Pulse Animation (Row 3 Right on mobile, Right Col on desktop) */}
+            {(hud.stuntComboCount > 0 || (nearMissAlert && hud.stuntComboCount === 0)) && (
+              <div className="order-5 flex flex-col gap-1 min-w-0 sm:order-none">
             {hud.stuntComboCount > 0 && (
               <div
                 key={`combo_card_${comboPulseSeq}`}
@@ -1046,6 +1104,8 @@ export const GameHUD = React.memo(function GameHUD({
                 className="hud-combo-badge-pulse self-end px-2.5 py-1 rounded-lg bg-gradient-to-r from-cyan-500/95 via-sky-400/95 to-amber-400/95 border border-white/80 text-slate-950 font-black text-[10px] sm:text-xs uppercase tracking-widest shadow-[0_0_18px_rgba(56,189,248,0.75)] mt-0.5"
               >
                 NEAR MISS!
+              </div>
+            )}
               </div>
             )}
           </div>
