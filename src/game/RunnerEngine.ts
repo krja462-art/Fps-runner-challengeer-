@@ -20,8 +20,34 @@ import {
   type CityGlbRig,
   type CityThreeLaneRoadOverlayRig,
 } from './cityGlbLoader';
+import {
+  buildCityStreetPropsRig,
+  updateStreetPropsAtmosphere,
+  type CityStreetPropsRig,
+} from './cityStreetProps';
 import { loadCarGlbRig, type CarGlbRig } from './carGlbLoader';
 import { loadBusGlbRig, type BusGlbRig } from './busGlbLoader';
+import { loadHoverboardGlbRig, type HoverboardGlbRig } from './hoverboardGlbLoader';
+import {
+  buildAerialTrafficSlots,
+  loadFlyingCarGlbRig,
+  type FlyingCarGlbRig,
+  type FlyingCarInstanceState,
+} from './flyingCarGlbLoader';
+import {
+  ELEVATED_BRIDGE_TRACKS,
+  computeBridgeTrainCycleX,
+  computeBridgeTrainTrackY,
+  loadBridgeTrainGlbRig,
+  updateBridgeTrainAtmosphere,
+  type BridgeTrainGlbRig,
+  type ElevatedBridgeTrackSpec,
+} from './bridgeTrainGlbLoader';
+import {
+  createEmptyHandsRigPlaceholder,
+  loadHandsGlbRig,
+  type HandsGlbRig,
+} from './handsGlbLoader';
 import { InfiniteTrackGenerator } from './infiniteTrackGenerator';
 import {
   buildBillboardAdPool,
@@ -30,7 +56,7 @@ import {
   type LocalizedRegionProfile,
 } from './billboardAds';
 import { getHoverboardSpeedMultiplier, getTrailConfig } from './economy';
-import { computeCyberBloomParams, computeDeathChromaticShake } from './vfxEffects';
+import { computeDeathChromaticShake } from './vfxEffects';
 import {
   TextureManager,
   type TexturePreloadProgress,
@@ -57,10 +83,8 @@ import {
   buildLowBarrierGroup,
   buildModernCarGroup,
   buildNeonGateGroup,
-  buildPlayerHoverboardGroup,
   buildPowerUpGroup,
   buildRealisticSkyDome,
-  buildRobotArmsGroup,
   buildRobotLegsGroup,
   buildTrackSegmentGroup,
   buildTrafficSignalGroup,
@@ -77,7 +101,6 @@ import {
 import {
   AdaptivePerformanceGovernor,
   resolveOptimalDpr,
-  shouldRunBloomComposer,
   shouldUpdateShadowMapThisFrame,
 } from './performanceGovernor';
 import {
@@ -480,6 +503,8 @@ export class RunnerEngine {
   private cityGlbTiles = new Map<number, THREE.Group>();
   private cityThreeLaneRoadOverlay: CityThreeLaneRoadOverlayRig | null = null;
   private cityThreeLaneRoadTiles = new Map<number, THREE.Group>();
+  private cityStreetPropsRig: CityStreetPropsRig | null = null;
+  private cityStreetPropsTiles = new Map<number, THREE.Group>();
   private cityGlbLoading = true;
   private cityGlbActive = false;
   private cityGlbFailed = false;
@@ -499,6 +524,34 @@ export class RunnerEngine {
   private busGlbPromise: Promise<void> | null = null;
   private busGlbProgress = 0;
   private busGlbStageLabel = 'LOADING 3D BUS';
+  private hoverboardGlbRig: HoverboardGlbRig | null = null;
+  private hoverboardGlbLoading = true;
+  private hoverboardGlbFailed = false;
+  private hoverboardGlbPromise: Promise<void> | null = null;
+  private hoverboardGlbProgress = 0;
+  private hoverboardGlbStageLabel = 'LOADING 3D HOVERBOARD';
+  private flyingCarGlbRig: FlyingCarGlbRig | null = null;
+  private flyingCarGlbPromise: Promise<void> | null = null;
+  private aerialFlyingCars: FlyingCarInstanceState[] = [];
+  private aerialTrafficGroup: THREE.Group | null = null;
+  private bridgeTrainGlbRig: BridgeTrainGlbRig | null = null;
+  private bridgeTrainGlbPromise: Promise<void> | null = null;
+  private handsGlbRig: HandsGlbRig | null = null;
+  private handsGlbLoading = true;
+  private handsGlbFailed = false;
+  private handsGlbPromise: Promise<void> | null = null;
+  private handsGlbProgress = 0;
+  private handsGlbStageLabel = 'LOADING 3D HANDS';
+  private lastSyncTimeSec = 0;
+  private tileBridgeTrains = new Map<
+    number,
+    Array<{
+      group: THREE.Group;
+      track: ElevatedBridgeTrackSpec;
+      baseY: number;
+      phase: number;
+    }>
+  >();
 
   private obstacleMeshes = new Map<number, THREE.Group>();
   private obstacleMeshTypes = new Map<number, ObstacleType>();
@@ -784,18 +837,21 @@ export class RunnerEngine {
       this.isSoftwareGl,
       this.isMobileDevice,
     );
-    const startupDpr = isUltraLowRamPhone
-      ? Math.min(baseOptimalDpr, 1.15)
-      : this.isMobileDevice && startupMemProfile.isLowMemoryDevice
-        ? Math.min(baseOptimalDpr, 1.2)
-        : baseOptimalDpr;
+    const startupDpr = Math.min(
+      baseOptimalDpr,
+      isUltraLowRamPhone
+        ? 1.0
+        : this.isMobileDevice
+          ? 1.15
+          : 1.5,
+    );
     this.renderer.setPixelRatio(startupDpr);
     this.renderer.setSize(width, height);
     this.renderer.shadowMap.enabled =
       !this.isSoftwareGl && !this.isMobileDevice && this.graphicsQuality !== 'low';
     this.renderer.shadowMap.autoUpdate = false;
     this.renderer.shadowMap.needsUpdate = this.renderer.shadowMap.enabled;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.container.appendChild(this.renderer.domElement);
 
     const startZone = DISTRICT_ZONES[0];
@@ -816,11 +872,11 @@ export class RunnerEngine {
     const initialFov = computeDesktopBaseFov(width / height);
     const farClip = this.isMobileDevice
       ? this.graphicsQuality === 'low'
-        ? 420
-        : 480
+        ? 300
+        : 340
       : this.graphicsQuality === 'low'
-        ? 580
-        : 660;
+        ? 380
+        : 450;
     this.camera = new THREE.PerspectiveCamera(initialFov, width / height, 0.22, farClip);
     this.camera.position.set(0, 2.2, 0);
     this.scene.add(this.camera);
@@ -842,8 +898,7 @@ export class RunnerEngine {
     this.dirLight = new THREE.DirectionalLight(startZone.dirColorHex, startZone.dirIntensity);
     this.dirLight.position.copy(_sunVec).multiplyScalar(42);
     this.dirLight.castShadow = !this.isSoftwareGl && !this.isMobileDevice && !startupMemProfile.isLowMemoryDevice;
-    const shadowMapDim =
-      this.graphicsQuality === 'high' && !startupMemProfile.isLowMemoryDevice ? 2048 : 1024;
+    const shadowMapDim = 1024;
     this.dirLight.shadow.mapSize.set(shadowMapDim, shadowMapDim);
     this.dirLight.shadow.radius = 2.2;
     this.dirLight.shadow.camera.near = 2;
@@ -879,7 +934,7 @@ export class RunnerEngine {
     this.isLowMemoryDevice = memProfile.isLowMemoryDevice;
     const maxAniso = this.renderer.capabilities.getMaxAnisotropy();
     const effectiveAniso = Math.min(
-      memProfile.tier === 'ultra-low' ? 2 : memProfile.tier === 'low' ? 4 : this.isMobileDevice ? 8 : 16,
+      memProfile.tier === 'ultra-low' ? 2 : memProfile.tier === 'low' ? 4 : this.isMobileDevice ? 4 : 8,
       maxAniso,
     );
     this.effectiveAnisotropy = effectiveAniso;
@@ -893,7 +948,7 @@ export class RunnerEngine {
     this.textureManager.registerProceduralBundle(this.textures);
     // Preserve maximum crisp anisotropic filtering across all visible road, vehicle, building & signage textures
     if (memProfile.tier !== 'ultra-low') {
-      const roadAniso = Math.min(memProfile.tier === 'low' ? 8 : 16, maxAniso);
+      const roadAniso = Math.min(memProfile.tier === 'low' ? 4 : 8, maxAniso);
       const sharpTargets: Array<THREE.Texture | undefined> = [
         this.textures.roadAlbedo,
         this.textures.roadBump,
@@ -1019,8 +1074,8 @@ export class RunnerEngine {
     this.celestialRig = buildCelestialRig(this.assets);
     this.scene.add(this.celestialRig.group);
 
-    // First-Person HD Cybernetic Robot Arms & Sliding Legs (Human hands removed completely)
-    this.robotArms = buildRobotArmsGroup(this.assets);
+    // First-Person Hands GLB placeholder — populated by public/assets/hands.glb (old procedural hands removed)
+    this.robotArms = createEmptyHandsRigPlaceholder();
     this.robotArms.group.visible = false;
     this.robotLegs = buildRobotLegsGroup(this.assets);
     this.robotLegs.group.visible = false;
@@ -1030,11 +1085,16 @@ export class RunnerEngine {
     this.assetManager.registerFallback('player', () => this.robotArms.group.clone(true));
     this.updateArmsFraming();
 
-    // Player First-Person Hoverboard attachment
+    // Player Hoverboard placeholder — populated exclusively by public/assets/hoverboard.glb (old procedural board removed)
     const trailCfg = getTrailConfig(this.saveData.equippedTrail);
-    const hb = buildPlayerHoverboardGroup(trailCfg);
-    this.hoverboardMesh = hb.group;
-    this.hoverboardGlowMat = hb.glowMat;
+    this.hoverboardMesh = new THREE.Group();
+    this.hoverboardMesh.name = 'hoverboardPlaceholder';
+    this.hoverboardGlowMat = new THREE.MeshStandardMaterial({
+      color: trailCfg.primaryHex,
+      emissive: trailCfg.primaryHex,
+      emissiveIntensity: 2.0,
+      roughness: 0.16,
+    });
     this.hoverboardMesh.visible = false;
     this.scene.add(this.hoverboardMesh);
 
@@ -1446,6 +1506,10 @@ export class RunnerEngine {
     this.cityGlbPromise = this.initCityGlbWorld();
     this.carGlbPromise = this.initCarGlbWorld();
     this.busGlbPromise = this.initBusGlbWorld();
+    this.hoverboardGlbPromise = this.initHoverboardGlbWorld();
+    this.flyingCarGlbPromise = this.initFlyingCarGlbWorld();
+    this.bridgeTrainGlbPromise = this.initBridgeTrainGlbWorld();
+    this.handsGlbPromise = this.initHandsGlbWorld();
   }
 
   private setProceduralCityVisible(visible: boolean): void {
@@ -1490,13 +1554,21 @@ export class RunnerEngine {
 
   private syncCityGlbTiles(refZ: number): void {
     if (!this.cityGlbRig || !this.cityGlbActive) return;
-    const lookAhead = this.isMobileDevice ? 1 : 2;
+    const tileLen = Math.max(10, this.cityGlbRig.tileWorldLength);
+    const currentTile = Math.max(0, Math.floor((this.cityGlbRig.corridorWorldMaxZ - refZ) / tileLen));
+    const currentTileMaxZ = this.cityGlbRig.corridorWorldMaxZ - currentTile * tileLen;
+    const currentTileMinZ = currentTileMaxZ - tileLen;
+    const enteredTileDist = currentTileMaxZ - refZ;
+    const remainingTileDist = refZ - currentTileMinZ;
+    // Smart sliding tile window: renders 2 tiles instead of 4 for ~50% fewer draw calls & vertices with zero pop-in
+    const lookBehind = enteredTileDist < 14 ? 1 : 0;
+    const lookAhead = this.isMobileDevice ? 1 : remainingTileDist < 130 ? 2 : 1;
     const desired = computeCityTileIndices(
       refZ,
       this.cityGlbRig.tileWorldLength,
       this.cityGlbRig.corridorWorldMaxZ,
       lookAhead,
-      1,
+      lookBehind,
     );
     const desiredSet = new Set(desired);
 
@@ -1504,12 +1576,19 @@ export class RunnerEngine {
       if (!desiredSet.has(idx)) {
         this.scene.remove(group);
         this.cityGlbTiles.delete(idx);
+        this.tileBridgeTrains.delete(idx);
       }
     }
     for (const [idx, overlayGroup] of this.cityThreeLaneRoadTiles.entries()) {
       if (!desiredSet.has(idx)) {
         this.scene.remove(overlayGroup);
         this.cityThreeLaneRoadTiles.delete(idx);
+      }
+    }
+    for (const [idx, propGroup] of this.cityStreetPropsTiles.entries()) {
+      if (!desiredSet.has(idx)) {
+        this.scene.remove(propGroup);
+        this.cityStreetPropsTiles.delete(idx);
       }
     }
 
@@ -1519,17 +1598,26 @@ export class RunnerEngine {
         const tile = this.cityGlbRig.createTileInstance(idx);
         this.scene.add(tile);
         this.cityGlbTiles.set(idx, tile);
+        this.attachBridgeTrainsToTile(idx, tile);
       }
       if (this.cityThreeLaneRoadOverlay && !this.cityThreeLaneRoadTiles.has(idx)) {
         const overlay = this.cityThreeLaneRoadOverlay.createTileOverlay(idx);
         this.scene.add(overlay);
         this.cityThreeLaneRoadTiles.set(idx, overlay);
       }
+      if (this.cityStreetPropsRig && !this.cityStreetPropsTiles.has(idx)) {
+        const propsGroup = this.cityStreetPropsRig.createTileProps(idx);
+        this.scene.add(propsGroup);
+        this.cityStreetPropsTiles.set(idx, propsGroup);
+      }
     }
 
     this.cityGlbRig.startCapGroup.visible = refZ > -85;
     if (this.cityThreeLaneRoadOverlay) {
       this.cityThreeLaneRoadOverlay.startCapGroup.visible = refZ > -85;
+    }
+    if (this.cityStreetPropsRig) {
+      this.cityStreetPropsRig.startCapGroup.visible = refZ > -85;
     }
   }
 
@@ -1615,6 +1703,19 @@ export class RunnerEngine {
         rig.roadMaterials.push(...this.cityThreeLaneRoadOverlay.roadMaterials);
         this.scene.add(this.cityThreeLaneRoadOverlay.startCapGroup);
 
+        if (!this.cityStreetPropsRig) {
+          this.cityStreetPropsRig = buildCityStreetPropsRig({
+            castShadow: false,
+            receiveShadow: allowShadows,
+            maxAnisotropy: this.isMobileDevice ? 4 : 8,
+            compactTextures: this.isMobileDevice,
+          });
+          console.info(
+            `[StreetProps] Mounted urban props (${this.cityStreetPropsRig.summary.lampCount} lamps, ${this.cityStreetPropsRig.summary.cafeTableCount} cafe tables, ${this.cityStreetPropsRig.summary.benchCount} benches, ${this.cityStreetPropsRig.summary.transitTotemCount} transit totems)`,
+          );
+        }
+        this.scene.add(this.cityStreetPropsRig.startCapGroup);
+
         this.scene.add(rig.startCapGroup);
         if (rig.skylineGroup.children.length > 0) {
           this.scene.add(rig.skylineGroup);
@@ -1624,6 +1725,12 @@ export class RunnerEngine {
         this.syncCityGlbTiles(refZ);
         updateCityGlbAtmosphere(
           this.cityGlbRig,
+          this.currentActiveWeather,
+          this.currentActiveTimeOfDay,
+          1.0,
+        );
+        updateStreetPropsAtmosphere(
+          this.cityStreetPropsRig,
           this.currentActiveWeather,
           this.currentActiveTimeOfDay,
           1.0,
@@ -1686,13 +1793,24 @@ export class RunnerEngine {
         this.carGlbProgress = 0.65;
         this.carGlbStageLabel = 'PREPARING 3D CAR TEXTURES...';
         if (!this.webglContextLost) {
-          for (let i = 0; i < rig.textures.length; i++) {
-            try {
-              this.renderer.initTexture(rig.textures[i]);
-            } catch {
-              // Non-fatal deferred upload
+          const batchSize = this.isSoftwareGl || this.isMobileDevice ? 2 : 4;
+          for (let i = 0; i < rig.textures.length; i += batchSize) {
+            if (this.disposed || this.webglContextLost) break;
+            const end = Math.min(rig.textures.length, i + batchSize);
+            for (let j = i; j < end; j++) {
+              try {
+                this.renderer.initTexture(rig.textures[j]);
+              } catch {
+                // Non-fatal deferred upload
+              }
             }
+            this.carGlbProgress = 0.65 + (end / Math.max(1, rig.textures.length)) * 0.3;
+            await new Promise<void>((resolve) => setTimeout(resolve, 0));
           }
+        }
+        if (this.disposed) {
+          rig.dispose();
+          return;
         }
 
         this.carGlbRig = rig;
@@ -1708,6 +1826,9 @@ export class RunnerEngine {
           glbCar.visible = false;
           this.scene.add(glbCar);
           oldPool.push(glbCar);
+        }
+        if (this.shadersCompiledOnce && !this.isSoftwareGl && !this.webglContextLost) {
+          this.precompilePoolVariants(oldPool);
         }
 
         // Upgrade any currently active car obstacles (e.g. if ?autostart=1 ran before download finished)
@@ -1811,6 +1932,9 @@ export class RunnerEngine {
           this.scene.add(glbBus);
           oldPool.push(glbBus);
         }
+        if (this.shadersCompiledOnce && !this.isSoftwareGl && !this.webglContextLost) {
+          this.precompilePoolVariants(oldPool);
+        }
 
         // Upgrade any currently active bus obstacles (e.g. if ?autostart=1 ran before download finished)
         for (const [id, mesh] of this.obstacleMeshes.entries()) {
@@ -1852,9 +1976,373 @@ export class RunnerEngine {
     console.warn('[BusGLB] Falling back to built-in vehicle mesh:', lastError);
   }
 
+  private async initFlyingCarGlbWorld(): Promise<void> {
+    if (this.disposed) return;
+    try {
+      const rig = await loadFlyingCarGlbRig({
+        maxAnisotropy: this.isMobileDevice ? 4 : 8,
+      });
+      if (this.disposed) {
+        rig.dispose();
+        return;
+      }
+      this.flyingCarGlbRig = rig;
+
+      const group = new THREE.Group();
+      group.name = 'aerialFlyingCarTraffic';
+      const cloneCount = this.isMobileDevice ? 6 : 10;
+      const slots = buildAerialTrafficSlots(cloneCount);
+      const refZ = this.getCurrentRefZ();
+
+      this.aerialFlyingCars = slots.map((slot) => {
+        const { group: carGroup, rotorGroups } = rig.createFlyingCarClone(slot.variantIndex);
+        carGroup.position.set(slot.laneX, slot.altitudeY, refZ + slot.zOffset);
+        carGroup.rotation.y = slot.direction === 1 ? 0 : Math.PI;
+        group.add(carGroup);
+        return {
+          group: carGroup,
+          slot,
+          rotorGroups,
+          baseZ: slot.zOffset,
+        };
+      });
+
+      this.aerialTrafficGroup = group;
+      this.scene.add(group);
+      console.info(
+        `[FlyingCarGLB] Loaded flying_car.glb (${rig.meshCount} meshes, ${rig.paintVariants.length} color clones, ${this.aerialFlyingCars.length} active in sky lanes)`,
+      );
+    } catch (err) {
+      console.warn('[FlyingCarGLB] Failed to load flying_car.glb:', err);
+    }
+  }
+
+  private updateAerialFlyingCars(refZ: number, timeSec: number, dt: number): void {
+    const cars = this.aerialFlyingCars;
+    if (cars.length === 0) return;
+    const minRelZ = -295;
+    const maxRelZ = 22;
+    const span = maxRelZ - minRelZ;
+    const stepDt = Math.min(0.08, Math.max(0, dt));
+    const rotorSpin = stepDt * 18.0;
+
+    for (let i = 0; i < cars.length; i++) {
+      const state = cars[i];
+      const { slot, group, rotorGroups } = state;
+      let relZ = state.baseZ + slot.direction * slot.speed * stepDt;
+      if (relZ > maxRelZ) {
+        relZ -= span;
+      } else if (relZ < minRelZ) {
+        relZ += span;
+      }
+      state.baseZ = relZ;
+
+      const bob = Math.sin(timeSec * 1.45 + slot.bobPhase) * 0.24;
+      const bank = Math.sin(timeSec * 0.72 + slot.bobPhase) * slot.bankAmp;
+      group.position.set(slot.laneX, slot.altitudeY + bob, refZ + relZ);
+      group.rotation.y = slot.direction === 1 ? 0 : Math.PI;
+      group.rotation.z = bank;
+
+      for (let r = 0; r < rotorGroups.length; r++) {
+        rotorGroups[r].rotation.y += rotorSpin;
+      }
+    }
+  }
+
+  private async initBridgeTrainGlbWorld(): Promise<void> {
+    if (this.disposed) return;
+    try {
+      const allowShadows =
+        !this.isSoftwareGl && !this.isMobileDevice && this.graphicsQuality !== 'low';
+      const rig = await loadBridgeTrainGlbRig({
+        maxAnisotropy: Math.min(8, Math.max(1, this.effectiveAnisotropy)),
+        isSoftwareGl: this.isSoftwareGl,
+        castShadow: false,
+        receiveShadow: allowShadows,
+      });
+      if (this.disposed) {
+        rig.dispose();
+        return;
+      }
+
+      if (!this.webglContextLost) {
+        const batchSize = this.isSoftwareGl || this.isMobileDevice ? 4 : 8;
+        for (let i = 0; i < rig.textures.length; i += batchSize) {
+          if (this.disposed || this.webglContextLost) break;
+          const end = Math.min(rig.textures.length, i + batchSize);
+          for (let j = i; j < end; j++) {
+            try {
+              this.renderer.initTexture(rig.textures[j]);
+            } catch {
+              // Non-fatal deferred upload
+            }
+          }
+          await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        }
+      }
+      if (this.disposed) {
+        rig.dispose();
+        return;
+      }
+
+      this.bridgeTrainGlbRig = rig;
+      for (const [idx, tile] of this.cityGlbTiles.entries()) {
+        this.attachBridgeTrainsToTile(idx, tile);
+      }
+      updateBridgeTrainAtmosphere(rig, this.currentActiveTimeOfDay, 1.0);
+      this.updateBridgeTrains(this.lastSyncTimeSec);
+      console.info(
+        `[BridgeTrainGLB] Loaded city_bridge_train.glb (${rig.sourceMeshCount} source meshes -> ${rig.mergedDrawCalls} draw calls, 2 decks active)`,
+      );
+    } catch (err) {
+      console.warn('[BridgeTrainGLB] Failed to load city_bridge_train.glb:', err);
+    }
+  }
+
+  private attachBridgeTrainsToTile(tileIndex: number, tile: THREE.Group): void {
+    const rig = this.bridgeTrainGlbRig;
+    if (!rig || this.tileBridgeTrains.has(tileIndex)) return;
+    const trains: Array<{
+      group: THREE.Group;
+      track: ElevatedBridgeTrackSpec;
+      baseY: number;
+      phase: number;
+    }> = [];
+
+    for (let i = 0; i < ELEVATED_BRIDGE_TRACKS.length; i++) {
+      const track = ELEVATED_BRIDGE_TRACKS[i];
+      const trainGroup = rig.createTrainExpressInstance(track.deck);
+      const baseY = computeBridgeTrainTrackY(track.railTopY, rig.scale);
+      // Stagger phase per tile and deck so a train is reliably crossing in view when approaching each bridge
+      const phase = (track.phaseOffset + tileIndex * 0.17) % 1;
+      const startX = computeBridgeTrainCycleX(this.lastSyncTimeSec, track.speed, track.direction, phase);
+      trainGroup.position.set(startX, baseY, track.trackCenterZ);
+      tile.add(trainGroup);
+      trains.push({ group: trainGroup, track, baseY, phase });
+    }
+    this.tileBridgeTrains.set(tileIndex, trains);
+  }
+
+  private updateBridgeTrains(timeSec: number): void {
+    if (!this.bridgeTrainGlbRig || this.tileBridgeTrains.size === 0) return;
+    for (const trains of this.tileBridgeTrains.values()) {
+      for (let i = 0; i < trains.length; i++) {
+        const t = trains[i];
+        t.group.position.x = computeBridgeTrainCycleX(
+          timeSec,
+          t.track.speed,
+          t.track.direction,
+          t.phase,
+        );
+        t.group.position.y =
+          t.baseY + Math.sin(timeSec * 14.0 + t.phase * Math.PI * 2) * 0.004;
+      }
+    }
+  }
+
+  private async initHoverboardGlbWorld(): Promise<void> {
+    this.hoverboardGlbLoading = true;
+    this.hoverboardGlbFailed = false;
+    this.hoverboardGlbProgress = 0;
+    this.hoverboardGlbStageLabel = 'LOADING 3D HOVERBOARD...';
+    const maxAttempts = 2;
+    let lastError: unknown = null;
+
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      if (this.disposed) return;
+      try {
+        const allowShadows =
+          !this.isSoftwareGl && !this.isMobileDevice && this.graphicsQuality !== 'low';
+        const rig = await loadHoverboardGlbRig({
+          maxAnisotropy: Math.min(8, Math.max(1, this.effectiveAnisotropy)),
+          isSoftwareGl: this.isSoftwareGl,
+          castShadow: false,
+          receiveShadow: allowShadows,
+        });
+        if (this.disposed) {
+          rig.dispose();
+          return;
+        }
+
+        this.hoverboardGlbProgress = 0.65;
+        this.hoverboardGlbStageLabel = 'PREPARING 3D HOVERBOARD...';
+        if (!this.webglContextLost) {
+          const batchSize = this.isSoftwareGl || this.isMobileDevice ? 4 : 8;
+          for (let i = 0; i < rig.textures.length; i += batchSize) {
+            if (this.disposed || this.webglContextLost) break;
+            const end = Math.min(rig.textures.length, i + batchSize);
+            for (let j = i; j < end; j++) {
+              try {
+                this.renderer.initTexture(rig.textures[j]);
+              } catch {
+                // Non-fatal deferred upload
+              }
+            }
+            this.hoverboardGlbProgress = 0.65 + (end / Math.max(1, rig.textures.length)) * 0.3;
+            await new Promise<void>((resolve) => setTimeout(resolve, 0));
+          }
+        }
+        if (this.disposed) {
+          rig.dispose();
+          return;
+        }
+
+        this.hoverboardGlbRig = rig;
+
+        // Swap placeholder with the new GLB hoverboard and apply current equipped skin
+        const trailCfg = getTrailConfig(this.saveData.equippedTrail);
+        const boardSkin = getBoardSkinConfig(this.saveData.equippedBoardSkin);
+        const hb = rig.createPlayerHoverboard(trailCfg, boardSkin);
+        const wasVisible = this.hoverboardMesh.visible;
+        hb.group.position.copy(this.hoverboardMesh.position);
+        hb.group.rotation.copy(this.hoverboardMesh.rotation);
+        hb.group.visible = wasVisible;
+        this.scene.remove(this.hoverboardMesh);
+        this.hoverboardMesh = hb.group;
+        this.hoverboardGlowMat = hb.glowMat;
+        this.scene.add(this.hoverboardMesh);
+
+        // Upgrade pooled & active hoverboard power-up pickup meshes with mini GLB clones
+        const oldPickupPool = this.freePowerUpPool.hoverboard;
+        for (let i = 0; i < oldPickupPool.length; i++) {
+          this.scene.remove(oldPickupPool[i]);
+        }
+        oldPickupPool.length = 0;
+        for (let i = 0; i < 4; i++) {
+          const pickup = rig.createPickupInstance();
+          pickup.visible = false;
+          this.scene.add(pickup);
+          oldPickupPool.push(pickup);
+        }
+        for (const [id, mesh] of this.powerUpMeshes.entries()) {
+          if (this.powerUpMeshTypes.get(id) === 'hoverboard' && !mesh.userData.isGlbHoverboardPickup) {
+            const pickup = rig.createPickupInstance();
+            pickup.position.copy(mesh.position);
+            pickup.rotation.copy(mesh.rotation);
+            pickup.visible = mesh.visible;
+            this.scene.remove(mesh);
+            this.scene.add(pickup);
+            this.powerUpMeshes.set(id, pickup);
+          }
+        }
+
+        this.hoverboardGlbLoading = false;
+        this.hoverboardGlbFailed = false;
+        this.hoverboardGlbProgress = 1;
+        this.hoverboardGlbStageLabel = '3D HOVERBOARD READY';
+        if (this.renderLoopActive && this.renderer && this.scene && this.camera && !this.webglContextLost) {
+          this.renderer.render(this.scene, this.camera);
+        }
+        console.info(
+          `[HoverboardGLB] Loaded hoverboard.glb (${rig.meshCount} meshes, ${rig.textureCount} textures, ${rig.accentMaterials.length} accent LEDs)`,
+        );
+        return;
+      } catch (err) {
+        lastError = err;
+        console.warn(`[HoverboardGLB] Load attempt ${attempt + 1}/${maxAttempts} failed:`, err);
+        if (attempt < maxAttempts - 1 && !this.disposed) {
+          await new Promise((resolve) => setTimeout(resolve, 600 * (attempt + 1)));
+        }
+      }
+    }
+
+    if (this.disposed) return;
+    this.hoverboardGlbLoading = false;
+    this.hoverboardGlbFailed = true;
+    console.warn('[HoverboardGLB] Could not load hoverboard.glb:', lastError);
+  }
+
+  private async initHandsGlbWorld(): Promise<void> {
+    this.handsGlbLoading = true;
+    this.handsGlbFailed = false;
+    this.handsGlbProgress = 0;
+    this.handsGlbStageLabel = 'LOADING 3D HANDS...';
+    const maxAttempts = 2;
+    let lastError: unknown = null;
+
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      if (this.disposed) return;
+      try {
+        const allowShadows =
+          !this.isSoftwareGl && !this.isMobileDevice && this.graphicsQuality !== 'low';
+        const rig = await loadHandsGlbRig({
+          maxAnisotropy: Math.min(8, Math.max(1, this.effectiveAnisotropy)),
+          isSoftwareGl: this.isSoftwareGl,
+          castShadow: false,
+          receiveShadow: allowShadows,
+        });
+        if (this.disposed) {
+          rig.dispose();
+          return;
+        }
+
+        this.handsGlbProgress = 0.65;
+        this.handsGlbStageLabel = 'PREPARING 3D HANDS...';
+        if (!this.webglContextLost) {
+          const batchSize = this.isSoftwareGl || this.isMobileDevice ? 4 : 8;
+          for (let i = 0; i < rig.textures.length; i += batchSize) {
+            if (this.disposed || this.webglContextLost) break;
+            const end = Math.min(rig.textures.length, i + batchSize);
+            for (let j = i; j < end; j++) {
+              try {
+                this.renderer.initTexture(rig.textures[j]);
+              } catch {
+                // Non-fatal deferred upload
+              }
+            }
+            this.handsGlbProgress = 0.65 + (end / Math.max(1, rig.textures.length)) * 0.3;
+            await new Promise<void>((resolve) => setTimeout(resolve, 0));
+          }
+        }
+        if (this.disposed) {
+          rig.dispose();
+          return;
+        }
+
+        this.handsGlbRig = rig;
+        const oldGroup = this.robotArms?.group;
+        const wasVisible = oldGroup ? oldGroup.visible : false;
+        if (oldGroup) {
+          rig.armsRig.group.position.copy(oldGroup.position);
+          rig.armsRig.group.rotation.copy(oldGroup.rotation);
+          this.camera.remove(oldGroup);
+        }
+        rig.armsRig.group.visible = wasVisible;
+        this.robotArms = rig.armsRig;
+        this.playerArms = rig.armsRig;
+        this.camera.add(rig.armsRig.group);
+        this.updateArmsFraming();
+        this.syncActiveArmsRig();
+
+        this.handsGlbLoading = false;
+        this.handsGlbFailed = false;
+        this.handsGlbProgress = 1;
+        this.handsGlbStageLabel = '3D HANDS READY';
+        if (this.renderLoopActive && this.renderer && this.scene && this.camera && !this.webglContextLost) {
+          this.renderer.render(this.scene, this.camera);
+        }
+        console.info(
+          `[HandsGLB] Loaded hands.glb (${rig.meshCount} meshes, ${rig.textureCount} textures, watch=${rig.hasWatchDial})`,
+        );
+        return;
+      } catch (err) {
+        lastError = err;
+        console.warn(`[HandsGLB] Load attempt ${attempt + 1}/${maxAttempts} failed:`, err);
+        if (attempt < maxAttempts - 1 && !this.disposed) {
+          await new Promise((resolve) => setTimeout(resolve, 600 * (attempt + 1)));
+        }
+      }
+    }
+
+    if (this.disposed) return;
+    this.handsGlbLoading = false;
+    this.handsGlbFailed = true;
+    console.warn('[HandsGLB] Could not load hands.glb:', lastError);
+  }
+
   /**
    * Asynchronously pre-caches core gameplay textures and streams + prepares the full
-   * GLB city, car, and bus models so frame 1 enters smoothly with textures & shaders already in VRAM.
+   * GLB city, car, bus, and hoverboard models so frame 1 enters smoothly with textures & shaders already in VRAM.
    */
   public async preloadEnvironmentTextures(
     onProgress?: (snapshot: TexturePreloadProgress) => void,
@@ -1868,6 +2356,21 @@ export class RunnerEngine {
     const busPromise =
       this.busGlbPromise ??
       (this.busGlbRig || this.busGlbFailed ? Promise.resolve() : (this.busGlbPromise = this.initBusGlbWorld()));
+    const hoverboardPromise =
+      this.hoverboardGlbPromise ??
+      (this.hoverboardGlbRig || this.hoverboardGlbFailed
+        ? Promise.resolve()
+        : (this.hoverboardGlbPromise = this.initHoverboardGlbWorld()));
+    const handsPromise =
+      this.handsGlbPromise ??
+      (this.handsGlbRig || this.handsGlbFailed
+        ? Promise.resolve()
+        : (this.handsGlbPromise = this.initHandsGlbWorld()));
+    const bridgeTrainPromise =
+      this.bridgeTrainGlbPromise ??
+      (this.bridgeTrainGlbRig
+        ? Promise.resolve()
+        : (this.bridgeTrainGlbPromise = this.initBridgeTrainGlbWorld()));
 
     let latestTexProgress: TexturePreloadProgress = this.textureManager.getStats();
     let texDone = false;
@@ -1914,13 +2417,17 @@ export class RunnerEngine {
       const cityDone = !this.cityGlbLoading;
       const carDone = !this.carGlbLoading;
       const busDone = !this.busGlbLoading;
-      const allReady = texDone && cityDone && carDone && busDone;
+      const hbDone = !this.hoverboardGlbLoading;
+      const handsDone = !this.handsGlbLoading;
+      const allReady = texDone && cityDone && carDone && busDone && hbDone && handsDone;
       const combined = Math.min(
         1,
-        (texDone ? 1 : latestTexProgress.progress) * 0.16 +
-          (cityDone ? 1 : this.cityGlbProgress) * 0.56 +
-          (carDone ? 1 : this.carGlbProgress) * 0.12 +
-          (busDone ? 1 : this.busGlbProgress) * 0.16,
+        (texDone ? 1 : latestTexProgress.progress) * 0.12 +
+          (cityDone ? 1 : this.cityGlbProgress) * 0.45 +
+          (carDone ? 1 : this.carGlbProgress) * 0.10 +
+          (busDone ? 1 : this.busGlbProgress) * 0.13 +
+          (hbDone ? 1 : this.hoverboardGlbProgress) * 0.10 +
+          (handsDone ? 1 : this.handsGlbProgress) * 0.10,
       );
       onProgress({
         ...latestTexProgress,
@@ -1932,7 +2439,11 @@ export class RunnerEngine {
             ? this.carGlbStageLabel || 'LOADING 3D CARS'
             : !busDone
               ? this.busGlbStageLabel || 'LOADING 3D BUS'
-              : latestTexProgress.currentAssetLabel,
+              : !hbDone
+                ? this.hoverboardGlbStageLabel || 'LOADING 3D HOVERBOARD'
+                : !handsDone
+                  ? this.handsGlbStageLabel || 'LOADING 3D HANDS'
+                  : latestTexProgress.currentAssetLabel,
       });
     };
 
@@ -1977,15 +2488,48 @@ export class RunnerEngine {
           ])
         : Promise.resolve();
 
-      const [texRes] = await Promise.all([texPromise, cityWaitPromise, carWaitPromise, busWaitPromise]);
+      const hoverboardWaitPromise = this.hoverboardGlbLoading && !this.disposed
+        ? Promise.race([
+            hoverboardPromise,
+            new Promise<void>((resolve) => window.setTimeout(resolve, 20000)),
+          ])
+        : Promise.resolve();
+
+      const handsWaitPromise = this.handsGlbLoading && !this.disposed
+        ? Promise.race([
+            handsPromise,
+            new Promise<void>((resolve) => window.setTimeout(resolve, 20000)),
+          ])
+        : Promise.resolve();
+
+      const bridgeTrainWaitPromise = !this.bridgeTrainGlbRig && !this.disposed
+        ? Promise.race([
+            bridgeTrainPromise,
+            new Promise<void>((resolve) => window.setTimeout(resolve, 15000)),
+          ])
+        : Promise.resolve();
+
+      const [texRes] = await Promise.all([
+        texPromise,
+        cityWaitPromise,
+        carWaitPromise,
+        busWaitPromise,
+        hoverboardWaitPromise,
+        handsWaitPromise,
+        bridgeTrainWaitPromise,
+      ]);
       result = texRes;
     } finally {
       window.clearInterval(pollId);
     }
 
     emitCombined();
-    if (!this.disposed && !this.isSoftwareGl && !this.shadersCompiledOnce) {
-      this.compilePooledShadersOnce();
+    if (!this.disposed && !this.isSoftwareGl && !this.webglContextLost) {
+      if (!this.shadersCompiledOnce) {
+        this.compilePooledShadersOnce();
+      }
+      // Pre-allocate post-processing composer & compile bloom shaders ahead of Matchmaking Start
+      this.ensurePostProcessingComposer();
     }
     return result;
   }
@@ -2007,18 +2551,13 @@ export class RunnerEngine {
     const width = Math.max(1, this.container.clientWidth || window.innerWidth);
     const height = Math.max(1, this.container.clientHeight || window.innerHeight);
     const rendererDpr = this.renderer.getPixelRatio();
-    // Preserve native Retina HiDPI crispness on Desktop High (up to 2.0x) so offscreen composer never softens edges
-    this.composerDpr = Math.min(rendererDpr, 2.0);
+    this.composerDpr = Math.min(rendererDpr, 1.0);
     const rtWidth = Math.max(1, Math.floor(width * this.composerDpr));
     const rtHeight = Math.max(1, Math.floor(height * this.composerDpr));
 
-    const gl = this.renderer.getContext() as WebGL2RenderingContext;
-    const isWebGL2 = this.renderer.capabilities.isWebGL2 && typeof gl?.getParameter === 'function';
-    const maxSamples = isWebGL2 ? Number(gl.getParameter(gl.MAX_SAMPLES) || 0) : 0;
-    const targetSamples = maxSamples >= 4 ? 4 : 0;
-
+    // Zero MSAA on offscreen target: avoids massive HalfFloat 4x resolve stall on laptops & integrated GPUs
     this.composerTarget = new THREE.WebGLRenderTarget(rtWidth, rtHeight, {
-      samples: targetSamples,
+      samples: 0,
       type: THREE.HalfFloatType,
     });
     this.composer = new EffectComposer(this.renderer, this.composerTarget);
@@ -2049,16 +2588,51 @@ export class RunnerEngine {
     return this.composer;
   }
 
+  private precompilePoolVariants(pool: THREE.Object3D[]): void {
+    const toggled: Array<{ obj: THREE.Object3D; x: number; y: number; z: number }> = [];
+    const seenVariantKeys = new Set<string>();
+    for (let i = 0; i < pool.length; i++) {
+      const sample = pool[i];
+      if (!sample || sample.visible) continue;
+      const key = `${sample.userData?.paintVariantIndex ?? sample.userData?.variantIndex ?? i}`;
+      if (seenVariantKeys.has(key)) continue;
+      seenVariantKeys.add(key);
+      toggled.push({
+        obj: sample,
+        x: sample.position.x,
+        y: sample.position.y,
+        z: sample.position.z,
+      });
+      sample.position.set(0, -12, -24);
+      sample.visible = true;
+    }
+    if (toggled.length === 0) return;
+    try {
+      this.renderer.compile(this.scene, this.camera);
+    } catch {
+      // Non-fatal fallback: driver compiles on first visible frame
+    }
+    for (let i = 0; i < toggled.length; i++) {
+      const t = toggled[i];
+      t.obj.visible = false;
+      t.obj.position.set(t.x, t.y, t.z);
+    }
+  }
+
   private compilePooledShadersOnce(): void {
     if (this.shadersCompiledOnce) return;
     this.shadersCompiledOnce = true;
     const toggled: THREE.Object3D[] = [];
-    for (const pool of Object.values(this.freeObstaclePool)) {
-      const sample = pool[0];
-      if (sample && !sample.visible) {
-        sample.position.set(0, -12, -24);
-        sample.visible = true;
-        toggled.push(sample);
+    for (const [poolKey, pool] of Object.entries(this.freeObstaclePool)) {
+      // Compile every distinct GLB clearcoat/livery clone for cars & buses so Frame 1+ never hitches
+      const maxSamples = poolKey === 'car' || poolKey === 'train' ? Math.min(pool.length, 10) : 1;
+      for (let i = 0; i < maxSamples; i++) {
+        const sample = pool[i];
+        if (sample && !sample.visible) {
+          sample.position.set(0, -12, -24);
+          sample.visible = true;
+          toggled.push(sample);
+        }
       }
     }
     for (const pool of Object.values(this.freePowerUpPool)) {
@@ -2069,7 +2643,11 @@ export class RunnerEngine {
         toggled.push(sample);
       }
     }
-    this.renderer.compile(this.scene, this.camera);
+    try {
+      this.renderer.compile(this.scene, this.camera);
+    } catch {
+      // Non-fatal fallback
+    }
     for (const obj of toggled) {
       obj.visible = false;
       obj.position.set(0, 0, 0);
@@ -3283,6 +3861,8 @@ export class RunnerEngine {
       this.assets.roadMat.roughness += (targetRoadRoughness - this.assets.roadMat.roughness) * blend;
     }
     updateCityGlbAtmosphere(this.cityGlbRig, activeWeather, skyTheme.mappedTimeOfDay, blend);
+    updateStreetPropsAtmosphere(this.cityStreetPropsRig, activeWeather, skyTheme.mappedTimeOfDay, blend);
+    updateBridgeTrainAtmosphere(this.bridgeTrainGlbRig, skyTheme.mappedTimeOfDay, blend);
     for (const seg of this.trackSegments) {
       if (!this.cityGlbFailed) {
         seg.visible = false;
@@ -3838,12 +4418,16 @@ export class RunnerEngine {
       pooled.visible = true;
       return pooled;
     }
-    const created = buildPowerUpGroup(type, this.assets);
+    const created =
+      type === 'hoverboard' && this.hoverboardGlbRig
+        ? this.hoverboardGlbRig.createPickupInstance()
+        : buildPowerUpGroup(type, this.assets);
     this.scene.add(created);
     return created;
   }
 
   private syncWorldMeshes(timeSec: number, dt: number): void {
+    this.lastSyncTimeSec = timeSec;
     const refZ =
       this.gameState === 'intro' ||
       this.gameState === 'loading' ||
@@ -3862,6 +4446,8 @@ export class RunnerEngine {
       this.trackSegments = this.trackGenerator.getActiveSegments();
     }
     this.syncCityGlbTiles(refZ);
+    this.updateBridgeTrains(timeSec);
+    this.updateAerialFlyingCars(refZ, timeSec, dt);
     if (this.mountainWaterfallRig) {
       this.mountainWaterfallRig.group.visible = this.cityGlbFailed;
     }
@@ -4601,18 +5187,8 @@ export class RunnerEngine {
     const boardSkin = getBoardSkinConfig(save.equippedBoardSkin);
     this.hoverboardGlowMat.color.setHex(boardSkin.primaryHex);
     this.hoverboardGlowMat.emissive.setHex(boardSkin.primaryHex);
-    const activeAuraMat = this.hoverboardMesh?.userData.activeAuraMat as
-      | THREE.MeshBasicMaterial
-      | undefined;
-    const groundCushionMat = this.hoverboardMesh?.userData.groundCushionMat as
-      | THREE.MeshBasicMaterial
-      | undefined;
-    const noseFlareMat = this.hoverboardMesh?.userData.noseFlareMat as
-      | THREE.MeshBasicMaterial
-      | undefined;
-    if (activeAuraMat) activeAuraMat.color.setHex(boardSkin.primaryHex);
-    if (groundCushionMat) groundCushionMat.color.setHex(boardSkin.secondaryHex);
-    if (noseFlareMat) noseFlareMat.color.setHex(boardSkin.primaryHex);
+    this.hoverboardGlbRig?.applySkin(boardSkin.primaryHex, boardSkin.secondaryHex);
+    applyBoardSkinToGroup(this.hoverboardMesh, boardSkin);
     soundEngine.setAudioPreferences(save.musicEnabled ?? !save.muted, save.sfxEnabled ?? !save.muted);
     this.refreshRandomizedBillboards('all');
     if (this.gameState === 'playing') {
@@ -4633,19 +5209,20 @@ export class RunnerEngine {
     if (!this.renderer || this.disposed) return;
     if (!this.isSoftwareGl) {
       this.lastAdaptiveDegraded = false;
-      const dpr = resolveOptimalDpr(
+      const baseDpr = resolveOptimalDpr(
         quality,
         window.devicePixelRatio || 1,
         false,
         this.isMobileDevice,
       );
+      const dpr = Math.min(baseDpr, this.isMobileDevice ? 1.15 : 1.5);
       this.renderer.setPixelRatio(dpr);
       this.renderer.shadowMap.enabled = !this.isMobileDevice && quality !== 'low';
       this.renderer.shadowMap.needsUpdate = this.renderer.shadowMap.enabled;
       if (this.composer) {
         const width = Math.max(1, this.container.clientWidth || window.innerWidth);
         const height = Math.max(1, this.container.clientHeight || window.innerHeight);
-        this.composerDpr = Math.min(dpr, 2.0);
+        this.composerDpr = Math.min(dpr, 1.0);
         this.composer.setPixelRatio(this.composerDpr);
         this.composer.setSize(width, height);
         if (this.bloomPass) {
@@ -4673,13 +5250,14 @@ export class RunnerEngine {
   }
 
   public setArenaBillboardSubtitle(subtitle: string): void {
+    if (this.cityGlbActive && !this.cityGlbFailed) return;
     if (this.textures?.sectorBillboard) {
       updateArenaBillboardTexture(this.textures.sectorBillboard, subtitle);
     }
   }
 
   private refreshRandomizedBillboards(slot: 'building' | 'road' | 'ticker' | 'all' = 'all'): void {
-    if (!this.textures) return;
+    if (!this.textures || (this.cityGlbActive && !this.cityGlbFailed)) return;
     const activeZone = getZoneForDistance(this.world?.player?.distance ?? 0);
     const pool = buildBillboardAdPool({
       region: this.regionProfile,
@@ -4746,12 +5324,13 @@ export class RunnerEngine {
     this.lastAdaptiveDegraded = false;
     this.perfGovernor.reset();
     if (!this.isSoftwareGl) {
-      const baseDpr = resolveOptimalDpr(
+      const rawDpr = resolveOptimalDpr(
         this.graphicsQuality,
         window.devicePixelRatio || 1,
         false,
         this.isMobileDevice,
       );
+      const baseDpr = Math.min(rawDpr, this.isMobileDevice ? 1.15 : 1.5);
       if (Math.abs(this.renderer.getPixelRatio() - baseDpr) > 0.02) {
         this.renderer.setPixelRatio(baseDpr);
       }
@@ -4795,7 +5374,7 @@ export class RunnerEngine {
     this.camera.rotation.set(0, 0, 0);
     // Immediately synchronize sky theme, lighting exposure, and HDR bloom thresholds for Frame 1 of the run
     this.updateDistrictAndWeather(0.016, this.world.player.speed * 3.6, 0, 0);
-    if (!this.isMobileDevice) {
+    if (!this.isMobileDevice && (!this.cityGlbActive || this.cityGlbFailed)) {
       this.refreshRandomizedBillboards('all');
     }
     soundEngine.unlock();
@@ -5407,29 +5986,6 @@ export class RunnerEngine {
           this.hoverboardMesh.rotation.x +=
             (targetBoardPitch - this.hoverboardMesh.rotation.x) * (1 - Math.exp(-16 * dt));
 
-          const riderLegRig = this.hoverboardMesh.userData.riderLegRig as
-            | {
-                group: THREE.Group;
-                frontShin: THREE.Group;
-                frontThigh: THREE.Group;
-                rearShin: THREE.Group;
-                rearThigh: THREE.Group;
-              }
-            | undefined;
-          if (riderLegRig) {
-            // Kept structurally mounted above the deck on layer 2 (hidden from first-person camera layer 0)
-            riderLegRig.group.visible = p.alive;
-            const carveLean = THREE.MathUtils.clamp(p.cameraRoll * 2.2, -0.34, 0.34);
-            const crouch = !p.isGrounded
-              ? 0.18 + Math.max(0, Math.min(0.14, p.vy * 0.012))
-              : 0.02 + Math.abs(carveLean) * 0.14 + Math.min(0.16, p.landingImpulse * 0.22);
-            riderLegRig.group.rotation.z = -carveLean * 0.38;
-            // Forward lean (-X pitches torso/knees toward -Z nose of hoverboard)
-            riderLegRig.group.rotation.x = !p.isGrounded ? -0.10 : -0.04;
-            riderLegRig.group.scale.y = 1 - crouch * 0.34;
-            riderLegRig.group.position.y = crouch * 0.018;
-          }
-
           const boardPulse = 0.5 + 0.5 * Math.sin(timeSec * 11.5);
           const flames = this.hoverboardMesh.userData.thrusterFlames as THREE.Mesh[] | undefined;
           if (flames) {
@@ -5814,12 +6370,25 @@ export class RunnerEngine {
           const buffetHandR = Math.cos(timeSec * 31.5) * 0.011 * windBuffet;
 
           const armRig = this.playerArms;
+          const isGlbHands = Boolean(armRig.group.userData.isGlbHands);
+          const glbFXL = isGlbHands ? (targetLHandX + this.armWristImpulseX + buffetHandL) * 0.25 : 0;
+          const glbFXR = isGlbHands ? (targetRHandX + this.armWristImpulseX + buffetHandR) * 0.25 : 0;
+          const glbFYL = isGlbHands ? targetLHandY * 0.3 : 0;
+          const glbFYR = isGlbHands ? targetRHandY * 0.3 : 0;
+          const glbFZL = isGlbHands ? (targetLHandZ + this.armWristImpulseZ) * 0.35 : 0;
+          const glbFZR = isGlbHands ? (targetRHandZ + this.armWristImpulseZ) * 0.35 : 0;
           armRig.leftShoulder.rotation.x += (targetLShoulderX - armRig.leftShoulder.rotation.x) * armBlend;
           armRig.rightShoulder.rotation.x += (targetRShoulderX - armRig.rightShoulder.rotation.x) * armBlend;
           armRig.leftShoulder.rotation.z += (targetLShoulderZ - armRig.leftShoulder.rotation.z) * armBlend;
           armRig.rightShoulder.rotation.z += (targetRShoulderZ - armRig.rightShoulder.rotation.z) * armBlend;
-          armRig.leftForearm.rotation.x += (targetLForearmX - armRig.leftForearm.rotation.x) * armBlend;
-          armRig.rightForearm.rotation.x += (targetRForearmX - armRig.rightForearm.rotation.x) * armBlend;
+          armRig.leftForearm.rotation.x += (targetLForearmX + glbFXL - armRig.leftForearm.rotation.x) * armBlend;
+          armRig.rightForearm.rotation.x += (targetRForearmX + glbFXR - armRig.rightForearm.rotation.x) * armBlend;
+          if (isGlbHands) {
+            armRig.leftForearm.rotation.y += (glbFYL - armRig.leftForearm.rotation.y) * armBlend;
+            armRig.rightForearm.rotation.y += (glbFYR - armRig.rightForearm.rotation.y) * armBlend;
+            armRig.leftForearm.rotation.z += (glbFZL - armRig.leftForearm.rotation.z) * armBlend;
+            armRig.rightForearm.rotation.z += (glbFZR - armRig.rightForearm.rotation.z) * armBlend;
+          }
           if (armRig.leftHand) {
             armRig.leftHand.rotation.x += (targetLHandX + this.armWristImpulseX + buffetHandL - armRig.leftHand.rotation.x) * armBlend;
             armRig.leftHand.rotation.y += (targetLHandY - armRig.leftHand.rotation.y) * armBlend;
@@ -6246,8 +6815,8 @@ export class RunnerEngine {
         this.afterDraw(tick);
       } else {
         const highSpeedShadowStep =
-          this.gameState === 'playing' && this.world.player.speed * 3.6 > 118;
-        // Half-rate (or 1/3 at extreme speed) shadow map update cuts GPU shadow-pass draw calls; pause if governor degrades
+          this.cityGlbActive || (this.gameState === 'playing' && this.world.player.speed * 3.6 > 105);
+        // 1/3 (or 1/4 mobile) shadow map refresh drastically cuts GPU shadow-pass cost with fluid visuals
         if (
           !govSnap.degraded &&
           shouldUpdateShadowMapThisFrame(
@@ -6255,51 +6824,28 @@ export class RunnerEngine {
             this.renderer.shadowMap.enabled,
             false,
             highSpeedShadowStep,
+            this.isMobileDevice,
           )
         ) {
           this.renderer.shadowMap.needsUpdate = true;
         }
 
-        // Sticky lag latch: if GPU frame time ever drops while bloom composer is active, disable bloom for the
-        // rest of the session so gameplay stays locked at silky 60 FPS with zero ON/OFF lag or brightness oscillation.
-        if (govSnap.degraded && this.composer && !this.bloomDisabledForSession) {
-          this.bloomDisabledForSession = true;
-        }
-
-        // Quarter-resolution HDR-only UnrealBloomPass (strictly Desktop High & non-lagging GPUs; Mobile/APK/Low/Medium
-        // render directly to native hardware backbuffer for zero lag and zero camera-glare).
-        const allowBloomComposer = shouldRunBloomComposer({
-          hasComposer: true,
-          isSoftwareGl: this.isSoftwareGl,
-          isMobileOrCapacitor: this.isMobileDevice,
-          quality: this.graphicsQuality,
-          degraded: govSnap.degraded,
-          bloomDisabledForSession: this.bloomDisabledForSession,
-          deathChromaticActive: this.deathChromaticTimer > 0.005,
-        });
-        const postComposer = allowBloomComposer ? this.ensurePostProcessingComposer() : null;
+        // Direct hardware rendering (native AA + ACESFilmicToneMapping) eliminates the heavy offscreen
+        // HalfFloat EffectComposer / UnrealBloomPass / full-screen shader bottleneck for locked 60 FPS!
+        // Only spin up the post-processing composer briefly for the dramatic death chromatic impact flash.
+        const useImpactComposer =
+          !this.isMobileDevice &&
+          !this.isSoftwareGl &&
+          this.deathChromaticTimer > 0.005 &&
+          this.graphicsQuality === 'high' &&
+          !this.bloomDisabledForSession;
+        const postComposer = useImpactComposer ? this.ensurePostProcessingComposer() : null;
         if (postComposer) {
           if (this.bloomPass) {
-            const pNow = this.world.player;
-            const bloomParams = computeCyberBloomParams(
-              this.currentSkyThemeId,
-              this.currentActiveTimeOfDay,
-              this.gameState === 'playing' && (pNow.hoverboardTimer > 0 || pNow.nitroTimer > 0),
-              this.graphicsQuality,
-            );
-            const nitroOrEventBoost =
-              this.gameState === 'playing' && (pNow.nitroTimer > 0 || pNow.activeZoneEvent !== null)
-                ? 0.03
-                : 0;
-            this.bloomPass.strength = bloomParams.strength + nitroOrEventBoost;
-            this.bloomPass.radius = bloomParams.radius;
-            this.bloomPass.threshold = Math.max(1.12, bloomParams.threshold);
+            this.bloomPass.enabled = false;
           }
           if (this.motionBlurPass) {
-            const pNow = this.world.player;
-            // Keep HD Contrast-Adaptive Sharpening active across every gameplay speed so visuals never pop at 86 km/h
-            this.motionBlurPass.enabled =
-              this.deathChromaticTimer > 0.005 || (this.gameState === 'playing' && pNow.alive);
+            this.motionBlurPass.enabled = true;
           }
           postComposer.render();
         } else {
@@ -6434,20 +6980,21 @@ export class RunnerEngine {
     if (this.disposed) return;
     const width = Math.max(1, this.container.clientWidth || window.innerWidth);
     const height = Math.max(1, this.container.clientHeight || window.innerHeight);
-    const dpr = resolveOptimalDpr(
+    const baseDpr = resolveOptimalDpr(
       this.graphicsQuality,
       window.devicePixelRatio || 1,
       this.isSoftwareGl,
       this.isMobileDevice,
     );
+    const dpr = Math.min(baseDpr, this.isMobileDevice ? 1.15 : 1.5);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.updateArmsFraming();
-    this.renderer.setSize(width, height);
     this.renderer.setPixelRatio(dpr);
+    this.renderer.setSize(width, height);
     if (this.composer) {
-      // Preserve crisp HiDPI resolution up to 2.0x when entering PC fullscreen or resizing viewport
-      this.composerDpr = Math.min(dpr, 2.0);
+      // Keep post-processing target lean (<= 1.0x) for crisp frame pacing on resize/fullscreen
+      this.composerDpr = Math.min(dpr, 1.0);
       this.composer.setPixelRatio(this.composerDpr);
       this.composer.setSize(width, height);
       if (this.bloomPass) {
@@ -6829,6 +7376,15 @@ export class RunnerEngine {
       this.cityThreeLaneRoadOverlay.dispose();
       this.cityThreeLaneRoadOverlay = null;
     }
+    for (const group of this.cityStreetPropsTiles.values()) {
+      this.scene.remove(group);
+    }
+    this.cityStreetPropsTiles.clear();
+    if (this.cityStreetPropsRig) {
+      this.scene.remove(this.cityStreetPropsRig.startCapGroup);
+      this.cityStreetPropsRig.dispose();
+      this.cityStreetPropsRig = null;
+    }
     if (this.cityGlbRig) {
       this.scene.remove(this.cityGlbRig.startCapGroup);
       this.scene.remove(this.cityGlbRig.skylineGroup);
@@ -6842,6 +7398,28 @@ export class RunnerEngine {
     if (this.busGlbRig) {
       this.busGlbRig.dispose();
       this.busGlbRig = null;
+    }
+    if (this.hoverboardGlbRig) {
+      this.hoverboardGlbRig.dispose();
+      this.hoverboardGlbRig = null;
+    }
+    if (this.aerialTrafficGroup) {
+      this.scene.remove(this.aerialTrafficGroup);
+      this.aerialTrafficGroup = null;
+    }
+    this.aerialFlyingCars = [];
+    if (this.flyingCarGlbRig) {
+      this.flyingCarGlbRig.dispose();
+      this.flyingCarGlbRig = null;
+    }
+    this.tileBridgeTrains.clear();
+    if (this.bridgeTrainGlbRig) {
+      this.bridgeTrainGlbRig.dispose();
+      this.bridgeTrainGlbRig = null;
+    }
+    if (this.handsGlbRig) {
+      this.handsGlbRig.dispose();
+      this.handsGlbRig = null;
     }
     this.mountainWaterfallRig?.dispose();
     this.mountainWaterfallRig = null;

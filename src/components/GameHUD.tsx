@@ -94,45 +94,53 @@ function SquadMemberCard({
   speaking?: boolean;
 }) {
   const isAlly = side === 'ally';
-  const accentBar = !runner.alive
-    ? 'bg-slate-600'
+  const statusDot = !runner.alive
+    ? 'bg-slate-500'
     : runner.isLocalPlayer
-      ? 'bg-gradient-to-b from-amber-300 via-yellow-400 to-cyan-400'
+      ? 'bg-amber-400'
       : isAlly
-        ? 'bg-cyan-400'
+        ? 'bg-sky-400'
         : 'bg-rose-500';
 
   const cardSurface = !runner.alive
-    ? 'bg-[#070d1a]/92 border-slate-600/80 opacity-80'
+    ? 'bg-[#090d14]/88 border-white/10 opacity-75'
     : runner.isLocalPlayer
-      ? 'bg-gradient-to-r from-[#07152e]/94 via-[#0b1f40]/92 to-[#061126]/95 border-cyan-300/90 ring-1 ring-cyan-400/35 shadow-[0_8px_24px_rgba(0,0,0,0.72),0_0_18px_rgba(34,211,238,0.22),inset_0_1px_0_rgba(186,230,253,0.34)]'
+      ? 'bg-[#080d16]/90 border-sky-400/35 shadow-[0_8px_22px_rgba(0,0,0,0.58),inset_0_1px_0_rgba(255,255,255,0.1)]'
       : isAlly
-        ? 'bg-[#07142b]/92 border-cyan-400/80 ring-1 ring-cyan-400/25 shadow-[0_6px_20px_rgba(0,0,0,0.72)]'
-        : 'bg-gradient-to-r from-[#190b22]/94 via-[#210f2a]/92 to-[#11081b]/95 border-rose-400/90 ring-1 ring-rose-500/30 shadow-[0_8px_24px_rgba(0,0,0,0.72),0_0_16px_rgba(244,63,94,0.2),inset_0_1px_0_rgba(253,164,175,0.28)]';
+        ? 'bg-[#080d16]/88 border-white/14 shadow-[0_6px_18px_rgba(0,0,0,0.54),inset_0_1px_0_rgba(255,255,255,0.08)]'
+        : 'bg-[#100a10]/88 border-rose-400/30 shadow-[0_8px_22px_rgba(0,0,0,0.58),inset_0_1px_0_rgba(255,255,255,0.07)]';
 
   const avatarBorder = !runner.alive
     ? 'border-slate-600 grayscale'
     : runner.isLocalPlayer
-      ? 'border-amber-300'
+      ? 'border-amber-300/80'
       : isAlly
-        ? 'border-cyan-400'
-        : 'border-rose-400';
+        ? 'border-sky-400/70'
+        : 'border-rose-400/70';
 
   return (
     <div
       data-testid={`hud-card-${side}-${runner.slot}`}
-      className={`relative flex items-center gap-1.5 px-1.5 py-1 sm:gap-2 sm:px-2.5 sm:py-1.5 rounded-xl border min-w-0 ${cardSurface}`}
+      className={`relative flex items-center gap-1.5 px-2 py-1.5 sm:gap-2.5 sm:px-2.5 sm:py-1.5 rounded-xl border min-w-0 overflow-hidden ${cardSurface}`}
     >
-      {/* Crisp Left/Right Pro Accent Stripe */}
+      {/* Subtle top metallic cockpit sheen */}
       <span
         aria-hidden="true"
-        className={`w-[3px] sm:w-1 self-stretch rounded-full shrink-0 ${accentBar}`}
+        className={`pointer-events-none absolute inset-x-3 top-0 h-px ${
+          !runner.alive
+            ? 'bg-white/5'
+            : runner.isLocalPlayer
+              ? 'bg-gradient-to-r from-transparent via-amber-300/55 to-transparent'
+              : isAlly
+                ? 'bg-gradient-to-r from-transparent via-sky-300/45 to-transparent'
+                : 'bg-gradient-to-r from-transparent via-rose-400/45 to-transparent'
+        }`}
       />
 
-      {/* Sharp Framed Runner Avatar (Clean Frame — No Slot Number Badge) */}
+      {/* Sharp Framed Runner Avatar */}
       <div className="relative shrink-0">
         <PlayerAvatarSvg
-          className={`w-[30px] h-[30px] sm:w-10 sm:h-10 rounded-lg ${(runner.isLocalPlayer && localFrameId) || runner.equippedAvatarFrameId || runner.aiFrameId ? '' : `border-2 ${avatarBorder}`} shadow-[0_2px_8px_rgba(0,0,0,0.65)]`}
+          className={`w-[30px] h-[30px] sm:w-9 sm:h-9 rounded-lg ${(runner.isLocalPlayer && localFrameId) || runner.equippedAvatarFrameId || runner.aiFrameId ? '' : `border ${avatarBorder}`} shadow-[0_2px_8px_rgba(0,0,0,0.55)]`}
           avatarStyle={runner.avatarId}
           avatarId={
             runner.isLocalPlayer
@@ -152,10 +160,14 @@ function SquadMemberCard({
                 : runner.photoUrl || ''
           }
         />
+        <span
+          aria-hidden="true"
+          className={`absolute -top-0.5 -left-0.5 w-2 h-2 rounded-full border border-[#080d16] ${statusDot}`}
+        />
         {speaking && (
           <span
             aria-label="Speaking"
-            className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-emerald-400 border border-slate-950 flex items-center justify-center shadow-[0_0_8px_rgba(52,211,153,0.85)]"
+            className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-emerald-400 border border-[#080d16] flex items-center justify-center"
           >
             <Mic className="w-2 h-2 text-slate-950" />
           </span>
@@ -166,14 +178,14 @@ function SquadMemberCard({
       <div className="flex flex-col min-w-0 flex-1 leading-tight">
         <div className="flex items-center justify-between gap-1 min-w-0">
           <span
-            className={`text-[11px] sm:text-xs font-black uppercase tracking-wide truncate drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)] ${
-              !runner.alive ? 'text-slate-400 line-through' : 'text-white'
+            className={`text-[11px] sm:text-xs font-bold uppercase tracking-wide truncate ${
+              !runner.alive ? 'text-slate-400 line-through' : 'text-slate-50'
             }`}
           >
             {runner.playerName}
           </span>
           {runner.isLocalPlayer && runner.alive && (
-            <span className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-amber-400 text-slate-950 text-[8px] font-black uppercase tracking-wider shrink-0">
+            <span className="hidden sm:inline-block px-1.5 py-px rounded bg-amber-400/95 text-slate-950 text-[8px] font-black uppercase tracking-wider shrink-0">
               YOU
             </span>
           )}
@@ -181,23 +193,23 @@ function SquadMemberCard({
 
         <div className="flex items-center justify-between gap-1 mt-0.5 min-w-0">
           <span
-            className={`text-[9px] sm:text-[10px] font-bold uppercase tracking-wide truncate ${
+            className={`text-[9px] sm:text-[10px] font-semibold uppercase tracking-wide truncate ${
               !runner.alive
-                ? 'text-rose-400'
+                ? 'text-rose-400/90'
                 : isAlly
-                  ? 'text-cyan-300'
-                  : 'text-rose-300'
+                  ? 'text-slate-300/85'
+                  : 'text-rose-300/85'
             }`}
           >
             {runner.alive ? runner.title : 'ELIMINATED'}
           </span>
           <span
-            className={`text-[10px] sm:text-xs font-black tabular-nums shrink-0 ${
+            className={`font-display text-[10.5px] sm:text-xs font-bold tabular-nums shrink-0 ${
               !runner.alive
-                ? 'text-slate-400'
+                ? 'text-slate-500'
                 : runner.isLocalPlayer
                   ? 'text-amber-300'
-                  : 'text-white'
+                  : 'text-slate-100'
             }`}
           >
             {Math.round(runner.distance)}m
@@ -470,10 +482,13 @@ export const GameHUD = React.memo(function GameHUD({
             className="contents sm:flex sm:flex-col sm:gap-1 sm:min-w-0 sm:order-1"
           >
             <div className="order-1 flex flex-col gap-1 min-w-0 sm:order-none">
-              <div className="flex items-center justify-between px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg bg-[#061126]/92 border border-cyan-300/85 ring-1 ring-cyan-400/25 shadow-[0_4px_16px_rgba(0,0,0,0.72)] text-[9.5px] sm:text-[11px] font-black uppercase tracking-wider">
-                <span className="text-cyan-200 truncate drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">YOU</span>
+              <div className="flex items-center justify-between px-2.5 py-1 rounded-lg bg-[#080d16]/88 border border-white/12 shadow-[0_4px_14px_rgba(0,0,0,0.48)] text-[9.5px] sm:text-[10.5px] font-bold uppercase tracking-[0.12em]">
+                <span className="flex items-center gap-1.5 text-slate-100 truncate">
+                  <span className="w-1.5 h-1.5 rounded-full bg-sky-400 shrink-0" />
+                  YOU
+                </span>
                 <span
-                  className="px-1.5 py-0.2 rounded bg-cyan-400/20 text-cyan-100 tabular-nums shrink-0"
+                  className="px-1.5 py-px rounded bg-sky-500/15 border border-sky-400/25 text-sky-200 tabular-nums shrink-0 text-[9px]"
                   data-testid="hud-your-alive"
                 >
                   {yourSummary.aliveCount}/1
@@ -501,17 +516,13 @@ export const GameHUD = React.memo(function GameHUD({
               <div
                 data-testid="hud-zone-event"
                 data-zone-event-id={hud.activeZoneEvent.id}
-                className="relative flex flex-col gap-1 px-2.5 py-1.5 rounded-xl bg-[#050a14]/92 border border-white/14 shadow-[0_10px_24px_rgba(0,0,0,0.72)] overflow-hidden mt-0.5"
-                style={{
-                  borderLeftWidth: '3px',
-                  borderLeftColor: hud.activeZoneEvent.cssAccent,
-                }}
+                className="relative flex flex-col gap-1 px-2.5 py-1.5 rounded-xl bg-[#080d16]/90 border border-white/14 shadow-[0_10px_22px_rgba(0,0,0,0.58)] overflow-hidden mt-0.5"
               >
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-3 top-0 h-[1px]"
+                  className="pointer-events-none absolute inset-x-3 top-0 h-px"
                   style={{
-                    background: `linear-gradient(90deg, ${hud.activeZoneEvent.cssAccent}90, transparent)`,
+                    background: `linear-gradient(90deg, transparent, ${hud.activeZoneEvent.cssAccent}b0, transparent)`,
                   }}
                 />
                 <div className="flex items-center justify-between gap-1.5 leading-none">
@@ -632,20 +643,20 @@ export const GameHUD = React.memo(function GameHUD({
             {recentAchievement && (
               <div
                 data-testid="hud-achievement-toast"
-                className="relative overflow-hidden flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-[#091224]/96 to-[#050a16]/96 border border-white/15 border-l-[3px] border-l-amber-400 shadow-[0_12px_26px_rgba(0,0,0,0.82)]"
+                className="relative overflow-hidden flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl bg-[#080d16]/92 border border-amber-400/30 shadow-[0_12px_24px_rgba(0,0,0,0.62)]"
               >
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-2 top-0 h-px bg-gradient-to-r from-transparent via-amber-300/65 to-transparent"
+                  className="pointer-events-none absolute inset-x-3 top-0 h-px bg-gradient-to-r from-transparent via-amber-300/65 to-transparent"
                 />
-                <div className="w-6 h-6 rounded-lg bg-amber-500/18 border border-amber-300/45 flex items-center justify-center shrink-0">
+                <div className="w-6 h-6 rounded-lg bg-amber-500/15 border border-amber-400/35 flex items-center justify-center shrink-0">
                   <Award className="w-3.5 h-3.5 text-amber-300" />
                 </div>
                 <div className="flex flex-col text-left leading-tight min-w-0">
-                  <span className="text-[7px] sm:text-[8px] font-black uppercase tracking-[0.16em] text-amber-300 truncate">
+                  <span className="text-[7px] sm:text-[8px] font-bold uppercase tracking-[0.16em] text-amber-300 truncate">
                     BADGE · {recentAchievement.code}
                   </span>
-                  <span className="text-[9.5px] sm:text-[10.5px] font-black uppercase tracking-wide text-white truncate">
+                  <span className="text-[9.5px] sm:text-[10.5px] font-bold uppercase tracking-wide text-slate-50 truncate">
                     {recentAchievement.title}
                   </span>
                 </div>
@@ -656,20 +667,20 @@ export const GameHUD = React.memo(function GameHUD({
             {milestoneBanner !== null && !hud.activeZoneEvent && !recentAchievement && (
               <div
                 data-testid="hud-milestone-banner"
-                className="relative overflow-hidden flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-[#091529]/96 to-[#050a16]/96 border border-white/15 border-l-[3px] border-l-cyan-400 shadow-[0_12px_26px_rgba(0,0,0,0.82)]"
+                className="relative overflow-hidden flex items-center gap-2.5 px-2.5 py-1.5 rounded-xl bg-[#080d16]/92 border border-sky-400/30 shadow-[0_12px_24px_rgba(0,0,0,0.62)]"
               >
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-2 top-0 h-px bg-gradient-to-r from-transparent via-cyan-300/65 to-transparent"
+                  className="pointer-events-none absolute inset-x-3 top-0 h-px bg-gradient-to-r from-transparent via-sky-300/65 to-transparent"
                 />
-                <div className="w-6 h-6 rounded-lg bg-cyan-500/18 border border-cyan-300/45 flex items-center justify-center shrink-0">
-                  <Award className="w-3.5 h-3.5 text-cyan-300" />
+                <div className="w-6 h-6 rounded-lg bg-sky-500/15 border border-sky-400/35 flex items-center justify-center shrink-0">
+                  <Award className="w-3.5 h-3.5 text-sky-300" />
                 </div>
                 <div className="flex flex-col text-left leading-tight min-w-0">
-                  <span className="text-[7px] sm:text-[8px] font-black uppercase tracking-[0.16em] text-cyan-300">
+                  <span className="text-[7px] sm:text-[8px] font-bold uppercase tracking-[0.16em] text-sky-300">
                     SECTOR CLEARED
                   </span>
-                  <span className="text-[10px] sm:text-[10.5px] font-black uppercase tracking-wide text-white tabular-nums truncate">
+                  <span className="font-display text-[10px] sm:text-[11px] font-bold uppercase tracking-wide text-slate-50 tabular-nums truncate">
                     {milestoneBanner.toLocaleString()}M REACHED
                   </span>
                 </div>
@@ -682,34 +693,34 @@ export const GameHUD = React.memo(function GameHUD({
           {/* Top-Center: Clean Slim HD Distance & Speed Telemetry Card (Row 2 full-width strip + Pause on mobile; Center col on desktop!) */}
           <div className="order-3 col-span-2 flex flex-row items-center justify-center gap-1.5 w-full min-w-0 sm:order-2 sm:col-span-1 sm:flex-col sm:w-auto sm:justify-self-center">
             <div
-              className={`relative flex-1 max-w-[300px] sm:flex-none sm:max-w-none sm:w-fit sm:min-w-[268px] flex flex-col items-center px-3 py-1.5 sm:px-6 sm:py-2 rounded-2xl bg-gradient-to-b from-[#0a1936]/95 via-[#050d20]/95 to-[#040916]/96 border ring-1 ring-white/10 shadow-[0_12px_32px_rgba(0,0,0,0.82),0_0_24px_rgba(14,165,233,0.22),inset_0_1px_0_rgba(224,242,254,0.38)] overflow-visible transition-colors duration-150 ${
+              className={`relative flex-1 max-w-[300px] sm:flex-none sm:max-w-none sm:w-fit sm:min-w-[264px] flex flex-col items-center px-3 py-1.5 sm:px-5 sm:py-2 rounded-2xl bg-[#080d16]/90 border shadow-[0_12px_28px_rgba(0,0,0,0.62),inset_0_1px_0_rgba(255,255,255,0.1)] overflow-visible transition-colors duration-150 ${
                 hud.nitroActive
-                  ? 'border-orange-400/95 shadow-[0_12px_32px_rgba(0,0,0,0.84),0_0_28px_rgba(255,107,26,0.45)]'
+                  ? 'border-orange-400/60'
                   : coinPulseActive
-                    ? 'border-amber-300/90'
-                    : 'border-cyan-300/75'
+                    ? 'border-amber-300/55'
+                    : 'border-white/15'
               }`}
             >
-              {/* Crisp top metallic highlight beam */}
+              {/* Crisp top metallic cockpit highlight */}
               <span
                 aria-hidden="true"
-                className={`pointer-events-none absolute inset-x-4 top-0 h-[2px] bg-gradient-to-r from-transparent ${
+                className={`pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent ${
                   hud.nitroActive
-                    ? 'via-orange-400'
+                    ? 'via-orange-400/90'
                     : coinPulseActive
-                      ? 'via-amber-300'
-                      : 'via-cyan-300/90'
+                      ? 'via-amber-300/85'
+                      : 'via-sky-300/60'
                 } to-transparent`}
               />
               <div className="w-full flex items-center justify-center gap-2 sm:gap-3">
-                <div className="flex items-center gap-1 sm:gap-3 shrink-0">
-                  <span className="text-[11px] sm:text-base font-black text-cyan-300 tabular-nums drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
+                <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+                  <span className="font-display text-[11px] sm:text-sm font-bold text-sky-300 tabular-nums">
                     {yourSummary.aliveCount}
                   </span>
-                  <span className="px-1 sm:px-1.5 py-0.5 rounded bg-white/8 text-[7.5px] sm:text-[10px] font-black uppercase tracking-[0.16em] sm:tracking-[0.2em] text-slate-200 border border-white/10">
+                  <span className="px-1.5 py-px rounded bg-white/8 text-[7.5px] sm:text-[9px] font-bold uppercase tracking-[0.18em] text-slate-300 border border-white/10">
                     VS
                   </span>
-                  <span className="text-[11px] sm:text-base font-black text-rose-400 tabular-nums drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]">
+                  <span className="font-display text-[11px] sm:text-sm font-bold text-rose-400 tabular-nums">
                     {oppSummary.aliveCount}
                   </span>
                 </div>
@@ -755,39 +766,39 @@ export const GameHUD = React.memo(function GameHUD({
                 </div>
               </div>
 
-              {/* Desktop Twin Telemetry Row */}
-              <div className="hidden sm:flex items-center justify-center gap-6 mt-1">
+                {/* Desktop Twin Telemetry Row */}
+              <div className="hidden sm:flex items-center justify-center gap-5 mt-1">
                 <div className="flex flex-col items-center leading-none shrink-0">
-                  <span className="text-[9px] font-extrabold uppercase tracking-[0.14em] text-cyan-200/80 mb-0.5">
-                    DIST
+                  <span className="text-[8.5px] font-semibold uppercase tracking-[0.16em] text-slate-400 mb-0.5">
+                    Distance
                   </span>
                   <span
-                    className="text-2xl font-black text-cyan-300 tabular-nums tracking-tight whitespace-nowrap drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]"
+                    className="font-display text-2xl font-bold text-white tabular-nums tracking-tight whitespace-nowrap"
                     data-testid="hud-distance"
                   >
                     {hud.distance.toLocaleString()}
-                    <span className="text-xs font-extrabold text-cyan-200/85 ml-0.5">M</span>
+                    <span className="text-[11px] font-semibold text-sky-300 ml-0.5">M</span>
                   </span>
                 </div>
 
-                <span aria-hidden="true" className="h-8 w-px bg-white/18 shrink-0" />
+                <span aria-hidden="true" className="h-7 w-px bg-white/12 shrink-0" />
 
                 <div className="flex flex-col items-center leading-none shrink-0">
-                  <span className="text-[9px] font-extrabold uppercase tracking-[0.14em] text-slate-300/80 mb-0.5">
-                    SPEED
+                  <span className="text-[8.5px] font-semibold uppercase tracking-[0.16em] text-slate-400 mb-0.5">
+                    Speed
                   </span>
                   <span
                     data-testid="hud-speed-value"
-                    className={`text-2xl font-black tabular-nums tracking-tight whitespace-nowrap drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)] ${
+                    className={`font-display text-2xl font-bold tabular-nums tracking-tight whitespace-nowrap ${
                       hud.nitroActive
                         ? 'text-orange-300'
                         : hud.activeZoneEvent && hud.activeZoneEvent.speedMultiplier > 1
-                          ? 'text-cyan-200'
+                          ? 'text-sky-300'
                           : 'text-white'
                     }`}
                   >
                     {hud.speedKmh}{' '}
-                    <span className="text-xs font-extrabold text-slate-300">KM/H</span>
+                    <span className="text-[10px] font-semibold text-slate-400">KM/H</span>
                   </span>
                 </div>
               </div>
@@ -819,19 +830,19 @@ export const GameHUD = React.memo(function GameHUD({
                 </div>
               )}
 
-              {/* Integrated Live HD Velocity Telemetry Bar */}
-              <div className="w-full h-[3px] mt-1.5 rounded-full bg-slate-800/90 overflow-hidden">
+              {/* Integrated Live Velocity Telemetry Bar */}
+              <div className="w-full h-[2.5px] mt-1.5 rounded-full bg-white/10 overflow-hidden">
                 <div
                   className={`h-full rounded-full bg-gradient-to-r ${speedBarGradient} transition-[width] duration-150`}
                   style={{ width: `${speedPct}%` }}
                 />
               </div>
 
-              {/* Live Highway Threat Escalation Stage (Stage 1..5, unboxed inline telemetry) */}
+              {/* Live Highway Threat Escalation Stage */}
               {hud.highwayStageLabel && (
                 <div
                   data-testid="hud-highway-stage"
-                  className="mt-1 max-w-full truncate text-[7.5px] sm:text-[9px] font-black uppercase tracking-[0.08em] sm:tracking-[0.16em] text-cyan-200/85 tabular-nums whitespace-nowrap"
+                  className="mt-1 max-w-full truncate text-[7.5px] sm:text-[8.5px] font-semibold uppercase tracking-[0.12em] sm:tracking-[0.18em] text-slate-300/80 tabular-nums whitespace-nowrap"
                 >
                   {hud.nitroActive
                     ? 'NITRO · INVULN'
@@ -896,10 +907,10 @@ export const GameHUD = React.memo(function GameHUD({
                   }}
                   aria-label="Pause Game"
                   data-testid="hud-pause-btn"
-                  className="flex items-center justify-center gap-1.5 w-10 h-10 sm:w-auto sm:px-3.5 sm:h-9 rounded-xl bg-[#07132b]/94 hover:bg-[#13254c]/95 border border-cyan-300/80 hover:border-amber-300 text-white cursor-pointer shadow-[0_6px_18px_rgba(0,0,0,0.75)] transition-colors"
+                  className="flex items-center justify-center gap-1.5 w-10 h-10 sm:w-auto sm:px-3.5 sm:h-8 rounded-xl bg-[#080d16]/90 hover:bg-[#141c2b] border border-white/15 hover:border-amber-300/50 text-slate-100 cursor-pointer shadow-[0_6px_16px_rgba(0,0,0,0.52)] transition-colors"
                 >
-                  <Pause className="w-4 h-4 text-cyan-300" />
-                  <span className="hidden sm:inline text-[11px] font-black uppercase tracking-wider">
+                  <Pause className="w-3.5 h-3.5 text-slate-200" />
+                  <span className="hidden sm:inline text-[10.5px] font-bold uppercase tracking-[0.14em]">
                     Pause
                   </span>
                 </button>
@@ -916,12 +927,12 @@ export const GameHUD = React.memo(function GameHUD({
                     aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
                     title={isFullscreen ? 'Exit Fullscreen (F)' : 'Enter Fullscreen (F)'}
                     data-testid="hud-fullscreen-btn"
-                    className="hidden sm:flex items-center justify-center w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#07132b]/94 hover:bg-[#13254c]/95 border border-cyan-300/65 hover:border-amber-300 text-cyan-200 cursor-pointer shadow-[0_6px_18px_rgba(0,0,0,0.75)] transition-colors"
+                    className="hidden sm:flex items-center justify-center w-8 h-8 rounded-xl bg-[#080d16]/90 hover:bg-[#141c2b] border border-white/15 hover:border-sky-300/50 text-slate-200 cursor-pointer shadow-[0_6px_16px_rgba(0,0,0,0.52)] transition-colors"
                   >
                     {isFullscreen ? (
-                      <Minimize2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                      <Minimize2 className="w-3.5 h-3.5" />
                     ) : (
-                      <Maximize2 className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                      <Maximize2 className="w-3.5 h-3.5" />
                     )}
                   </button>
                 )}
@@ -987,12 +998,13 @@ export const GameHUD = React.memo(function GameHUD({
             className="contents sm:flex sm:flex-col sm:gap-1 sm:min-w-0 sm:order-3"
           >
             <div className="order-2 flex flex-col gap-1 min-w-0 sm:order-none">
-              <div className="flex items-center justify-between px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-lg bg-[#190922]/92 border border-rose-400/85 ring-1 ring-rose-500/25 shadow-[0_4px_16px_rgba(0,0,0,0.72)] text-[9.5px] sm:text-[11px] font-black uppercase tracking-wider">
-                <span className="text-rose-200 truncate drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
+              <div className="flex items-center justify-between px-2.5 py-1 rounded-lg bg-[#100a10]/88 border border-white/12 shadow-[0_4px_14px_rgba(0,0,0,0.48)] text-[9.5px] sm:text-[10.5px] font-bold uppercase tracking-[0.12em]">
+                <span className="flex items-center gap-1.5 text-slate-100 truncate">
+                  <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0" />
                   {oppSummary.totalCount > 0 ? 'OPPONENT' : 'SOLO RUN'}
                 </span>
                 <span
-                  className="px-1.5 py-0.2 rounded bg-rose-500/25 text-rose-100 tabular-nums shrink-0"
+                  className="px-1.5 py-px rounded bg-rose-500/15 border border-rose-400/25 text-rose-200 tabular-nums shrink-0 text-[9px]"
                   data-testid="hud-opp-alive"
                 >
                   {oppSummary.totalCount > 0 ? `${oppSummary.aliveCount}/${oppSummary.totalCount}` : '1P'}
@@ -1057,7 +1069,7 @@ export const GameHUD = React.memo(function GameHUD({
               <div
                 key={`combo_card_${comboPulseSeq}`}
                 data-testid="hud-stunt-combo"
-                className={`flex flex-col gap-1 px-2 py-1.5 sm:px-2.5 rounded-xl bg-[#06132b]/92 border-2 border-cyan-300/90 ring-1 ring-amber-300/40 shadow-[0_6px_20px_rgba(0,0,0,0.78),0_0_16px_rgba(34,211,238,0.36)] mt-0.5 ${
+                className={`flex flex-col gap-1 px-2.5 py-1.5 rounded-xl bg-[#080d16]/90 border border-sky-400/35 shadow-[0_8px_20px_rgba(0,0,0,0.58)] mt-0.5 ${
                   comboPulseSeq > 0 ? 'hud-combo-badge-pulse' : ''
                 }`}
               >
@@ -1174,24 +1186,24 @@ export const GameHUD = React.memo(function GameHUD({
               </span>
             )}
           </div>
-          <div className="w-fit max-w-[calc(100vw-180px)] sm:max-w-none truncate px-2.5 py-1.5 rounded-xl bg-[#050a14]/84 backdrop-blur-md border border-white/14 shadow-[0_8px_20px_rgba(0,0,0,0.68)] text-[9.5px] sm:text-[11px] font-extrabold uppercase tracking-wider text-slate-200 whitespace-nowrap">
-            <span className="text-cyan-300" data-testid="hud-zone">{hud.zoneName}</span>
+          <div className="w-fit max-w-[calc(100vw-180px)] sm:max-w-none truncate px-2.5 py-1.5 rounded-xl bg-[#080d16]/88 border border-white/12 shadow-[0_8px_18px_rgba(0,0,0,0.52)] text-[9.5px] sm:text-[10.5px] font-semibold uppercase tracking-[0.12em] text-slate-200 whitespace-nowrap">
+            <span className="text-sky-300 font-bold" data-testid="hud-zone">{hud.zoneName}</span>
             <span className="hidden sm:inline mx-1.5 text-slate-600">·</span>
             <span className="hidden sm:inline text-slate-200" data-testid="hud-sky-theme">{hud.skyThemeName}</span>
             <span className="hidden sm:inline mx-1.5 text-slate-600">·</span>
-            <span className="hidden sm:inline text-slate-300" data-testid="hud-weather">{hud.activeWeather}</span>
+            <span className="hidden sm:inline text-slate-400" data-testid="hud-weather">{hud.activeWeather}</span>
           </div>
 
           {hud.nitroActive && hud.nitroRemaining > 0 && (
             <div
               data-testid="hud-nitro-bar"
-              className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#050a14]/88 backdrop-blur-md border border-white/14 border-l-[3px] border-l-orange-400 shadow-[0_10px_22px_rgba(0,0,0,0.75)]"
+              className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#080d16]/90 border border-orange-400/35 shadow-[0_10px_20px_rgba(0,0,0,0.58)]"
             >
-              <div className="w-6 h-6 rounded-lg bg-orange-500/16 border border-orange-400/40 flex items-center justify-center shrink-0">
+              <div className="w-6 h-6 rounded-lg bg-orange-500/15 border border-orange-400/35 flex items-center justify-center shrink-0">
                 <Flame className="w-3.5 h-3.5 text-orange-400" />
               </div>
               <div className="flex-1 min-w-[116px]">
-                <div className="flex justify-between gap-2 text-[9.5px] font-black uppercase tracking-wider text-white tabular-nums">
+                <div className="flex justify-between gap-2 text-[9.5px] font-bold uppercase tracking-wider text-white tabular-nums">
                   <span className="text-orange-300">NITRO</span>
                   <span className="text-slate-200">{hud.nitroRemaining.toFixed(1)}s</span>
                 </div>
@@ -1208,18 +1220,18 @@ export const GameHUD = React.memo(function GameHUD({
           )}
 
           {hud.magnetRemaining > 0 && (
-            <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#050a14]/88 backdrop-blur-md border border-white/14 border-l-[3px] border-l-cyan-400 shadow-[0_10px_22px_rgba(0,0,0,0.72)]">
-              <div className="w-6 h-6 rounded-lg bg-cyan-500/14 border border-cyan-400/35 flex items-center justify-center shrink-0">
+            <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#080d16]/90 border border-sky-400/30 shadow-[0_10px_20px_rgba(0,0,0,0.56)]">
+              <div className="w-6 h-6 rounded-lg bg-sky-500/15 border border-sky-400/35 flex items-center justify-center shrink-0">
                 <MagnetSvgIcon className="w-3.5 h-3.5" />
               </div>
               <div className="flex-1 min-w-[116px]">
-                <div className="flex justify-between gap-2 text-[9.5px] font-black uppercase tracking-wider text-white tabular-nums">
-                  <span className="text-cyan-300">Magnet</span>
+                <div className="flex justify-between gap-2 text-[9.5px] font-bold uppercase tracking-wider text-white tabular-nums">
+                  <span className="text-sky-300">Magnet</span>
                   <span className="text-slate-200">{hud.magnetRemaining.toFixed(1)}s</span>
                 </div>
                 <div className="h-1 w-full bg-white/10 rounded-full overflow-hidden mt-1">
                   <div
-                    className="h-full bg-cyan-400 rounded-full"
+                    className="h-full bg-sky-400 rounded-full"
                     style={{ width: `${Math.min(100, (hud.magnetRemaining / hud.magnetMax) * 100)}%` }}
                   />
                 </div>
@@ -1230,15 +1242,15 @@ export const GameHUD = React.memo(function GameHUD({
           {hud.multiplierRemaining > 0 && (
             <div
               key={`mult_bar_${comboPulseSeq}`}
-              className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#050a14]/88 backdrop-blur-md border border-white/14 border-l-[3px] border-l-amber-400 shadow-[0_10px_22px_rgba(0,0,0,0.72)] ${
+              className={`flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-[#080d16]/90 border border-amber-400/30 shadow-[0_10px_20px_rgba(0,0,0,0.56)] ${
                 comboPulseSeq > 0 ? 'hud-combo-badge-pulse' : ''
               }`}
             >
-              <div className="w-6 h-6 rounded-lg bg-amber-500/14 border border-amber-400/35 flex items-center justify-center shrink-0">
+              <div className="w-6 h-6 rounded-lg bg-amber-500/15 border border-amber-400/35 flex items-center justify-center shrink-0">
                 <MultiplierSvgIcon className="w-3.5 h-3.5" />
               </div>
               <div className="flex-1 min-w-[116px]">
-                <div className="flex justify-between gap-2 text-[9.5px] font-black uppercase tracking-wider text-white tabular-nums">
+                <div className="flex justify-between gap-2 text-[9.5px] font-bold uppercase tracking-wider text-white tabular-nums">
                   <span className="text-amber-300">2x Bonus</span>
                   <span className="text-slate-200">{hud.multiplierRemaining.toFixed(1)}s</span>
                 </div>
@@ -1256,18 +1268,18 @@ export const GameHUD = React.memo(function GameHUD({
         {/* Bottom-Right: Cohesive Obsidian Hoverboard Shield Status */}
         <div className="pointer-events-none">
           {hud.hoverboardActive ? (
-            <div className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[#050a14]/88 backdrop-blur-md border border-white/14 border-r-[3px] border-r-cyan-400 shadow-[0_10px_24px_rgba(0,0,0,0.78)]">
-              <div className="w-7 h-7 rounded-lg bg-cyan-500/14 border border-cyan-400/40 flex items-center justify-center shrink-0">
+            <div className="flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[#080d16]/90 border border-sky-400/40 shadow-[0_10px_22px_rgba(0,0,0,0.6)]">
+              <div className="w-7 h-7 rounded-lg bg-sky-500/15 border border-sky-400/35 flex items-center justify-center shrink-0">
                 <HoverboardSvgIcon className="w-4 h-4" accent={trail.cssColor} />
               </div>
               <div className="w-24">
-                <div className="flex justify-between text-[9.5px] font-black uppercase tracking-wider text-white tabular-nums">
-                  <span className="text-cyan-300">Shield</span>
+                <div className="flex justify-between text-[9.5px] font-bold uppercase tracking-wider text-white tabular-nums">
+                  <span className="text-sky-300">Shield</span>
                   <span className="text-slate-200">{hud.hoverboardRemaining.toFixed(1)}s</span>
                 </div>
                 <div className="h-1 w-full bg-white/10 rounded-full overflow-hidden mt-1">
                   <div
-                    className="h-full bg-cyan-400 rounded-full"
+                    className="h-full bg-sky-400 rounded-full"
                     style={{
                       width: `${Math.min(100, (hud.hoverboardRemaining / hud.hoverboardMax) * 100)}%`,
                     }}
@@ -1278,17 +1290,17 @@ export const GameHUD = React.memo(function GameHUD({
           ) : (
             <div
               data-testid="hud-board-status"
-              className={`flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[#050a14]/86 backdrop-blur-md border font-bold text-xs uppercase tracking-wider shadow-[0_10px_22px_rgba(0,0,0,0.72)] ${
+              className={`flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[#080d16]/88 border font-semibold text-xs uppercase tracking-wider shadow-[0_10px_20px_rgba(0,0,0,0.54)] ${
                 hud.hoverboardCharges > 0
-                  ? 'border-white/16 border-r-[3px] border-r-cyan-400/90 text-white'
+                  ? 'border-white/16 text-slate-100'
                   : 'border-white/10 text-slate-400'
               }`}
             >
               <div
                 className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 ${
                   hud.hoverboardCharges > 0
-                    ? 'bg-cyan-500/14 border-cyan-400/35'
-                    : 'bg-slate-900 border-white/10'
+                    ? 'bg-sky-500/15 border-sky-400/35'
+                    : 'bg-white/5 border-white/10'
                 }`}
               >
                 <HoverboardSvgIcon
@@ -1297,8 +1309,8 @@ export const GameHUD = React.memo(function GameHUD({
                 />
               </div>
               <div className="text-left leading-tight">
-                <div className="text-[11px] font-black tracking-wider">Board [{hud.hoverboardCharges}]</div>
-                <div className="text-[9px] text-slate-400 font-semibold tracking-wider">
+                <div className="font-display text-[11px] font-bold tracking-wider">Board [{hud.hoverboardCharges}]</div>
+                <div className="text-[8.5px] text-slate-400 font-medium tracking-[0.1em]">
                   Space / 2x Tap
                 </div>
               </div>
@@ -1311,30 +1323,28 @@ export const GameHUD = React.memo(function GameHUD({
       {!localEliminatedWhileTeamAlive && hud.distance < 180 && (
         <div
           data-testid="hud-mini-tutorial"
-          className={`pointer-events-none fixed left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 sm:gap-2 px-3 py-1.5 rounded-xl bg-[#050a14]/82 backdrop-blur-md border border-white/14 text-[9px] sm:text-[10px] font-black uppercase tracking-wider text-slate-100 whitespace-nowrap shadow-[0_8px_24px_rgba(0,0,0,0.68)] transition-all duration-300 ${
-            hud.hoverboardActive ? 'bottom-16 sm:bottom-5' : hud.hoverboardRemaining > 0 ? 'bottom-28 sm:bottom-[124px]' : 'bottom-16 sm:bottom-5'
-          }`}
+          className="pointer-events-none fixed left-1/2 -translate-x-1/2 bottom-5 z-10 hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#080d16]/88 border border-white/12 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-100 whitespace-nowrap shadow-[0_8px_20px_rgba(0,0,0,0.54)] transition-all duration-300"
           style={{ opacity: hud.distance > 140 ? Math.max(0, (180 - hud.distance) / 40) : 0.94 }}
         >
-          <span className="text-cyan-300">←/→</span>
-          <span className="text-slate-300/80">Lane</span>
+          <span className="text-sky-300">←/→</span>
+          <span className="text-slate-300/85">Lane</span>
           <span className="text-slate-600">·</span>
           <span className="text-emerald-300">↑</span>
-          <span className="text-slate-300/80">Jump</span>
+          <span className="text-slate-300/85">Jump</span>
           {!hud.hoverboardActive && (
             <>
               <span className="text-slate-600">·</span>
               <span className="text-amber-300">↓</span>
-              <span className="text-slate-300/80">Slide</span>
+              <span className="text-slate-300/85">Slide</span>
               <span className="text-slate-600">·</span>
-              <span className="text-fuchsia-300">Space</span>
-              <span className="text-slate-300/80">Board</span>
+              <span className="text-slate-200">Space</span>
+              <span className="text-slate-400">Board</span>
             </>
           )}
           {hud.hoverboardActive && (
             <>
               <span className="text-slate-600">·</span>
-              <span className="text-cyan-300">Jump Only</span>
+              <span className="text-sky-300">Jump Only</span>
             </>
           )}
         </div>

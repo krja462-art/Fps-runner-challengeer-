@@ -2247,11 +2247,11 @@ export function computeFirstPersonArmsFraming(aspect: number): FirstPersonArmsFr
   const safeAspect = Number.isFinite(aspect) && aspect > 0.2 ? aspect : 16 / 9;
   if (safeAspect < 0.85) {
     return {
-      shoulderX: 0.22,
-      shoulderY: -0.34,
-      shoulderZ: -0.08,
-      inwardYaw: 0.24,
-      armScale: 0.90,
+      shoulderX: 0.195,
+      shoulderY: -0.305,
+      shoulderZ: -0.095,
+      inwardYaw: 0.23,
+      armScale: 0.84,
       hipX: 0.12,
       hipY: -0.49,
       hipZ: -0.18,

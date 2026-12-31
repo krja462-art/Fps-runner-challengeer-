@@ -296,7 +296,7 @@ export function TitleScreen({
               e.currentTarget.blur();
               togglePanel('profile');
             }}
-            className="pointer-events-auto w-full sm:w-auto sm:min-w-[308px] sm:max-w-[396px] flex flex-col gap-1.5 px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-2xl bg-gradient-to-br from-slate-950/82 via-indigo-950/65 to-slate-950/80 hover:from-slate-900/86 hover:via-indigo-900/72 hover:to-slate-950/84 border border-cyan-300/35 hover:border-cyan-200/75 shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_12px_30px_rgba(0,0,0,0.62)] backdrop-blur-md transition-colors duration-150 text-left cursor-pointer group order-1"
+            className="pointer-events-auto w-full sm:w-auto sm:min-w-[308px] sm:max-w-[396px] flex flex-col gap-1.5 px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-2xl bg-[#090e17]/88 hover:bg-[#0e1522]/92 border border-white/14 hover:border-sky-300/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_12px_28px_rgba(0,0,0,0.58)] transition-colors duration-150 text-left cursor-pointer group order-1"
           >
             <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
               <div className="relative shrink-0 p-0.5 overflow-visible">
@@ -309,7 +309,7 @@ export function TitleScreen({
                 />
                 <span
                   data-testid="player-level-badge"
-                  className="font-display absolute -bottom-1.5 left-1/2 -translate-x-1/2 z-20 px-1.5 py-[1px] rounded-md bg-gradient-to-r from-cyan-400 via-sky-500 to-indigo-500 border border-white/85 text-[9px] font-bold leading-tight tracking-wider text-white shadow-[0_2px_10px_rgba(0,0,0,0.92)] whitespace-nowrap tabular-nums"
+                  className="font-display absolute -bottom-1.5 left-1/2 -translate-x-1/2 z-20 px-1.5 py-[1px] rounded-md bg-gradient-to-r from-sky-500 to-amber-400 border border-[#090e17] text-[9px] font-bold leading-tight tracking-wider text-slate-950 shadow-[0_2px_10px_rgba(0,0,0,0.85)] whitespace-nowrap tabular-nums"
                 >
                   LVL {runnerLevel}
                 </span>
@@ -360,9 +360,9 @@ export function TitleScreen({
                   </span>
                 </div>
 
-                <div className="w-full h-2 rounded-full bg-slate-900/95 border border-white/20 overflow-hidden shadow-inner">
+                <div className="w-full h-1.5 rounded-full bg-white/10 border border-white/10 overflow-hidden">
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-cyan-400 via-violet-400 to-amber-300 transition-all duration-300"
+                    className="h-full rounded-full bg-gradient-to-r from-sky-400 to-amber-300 transition-all duration-300"
                     style={{ width: `${Math.max(4, levelProgress.progressRatio * 100)}%` }}
                   />
                 </div>
@@ -396,7 +396,7 @@ export function TitleScreen({
                 onOpenDailyReward();
               }}
               aria-label="Open Daily Reward (+200 Coins)"
-              className="relative flex items-center gap-1 sm:gap-1.5 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-gradient-to-b from-amber-400/40 to-orange-500/35 hover:from-amber-400/55 hover:to-orange-500/50 border border-amber-300/80 hover:border-amber-200 text-amber-50 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_8px_24px_rgba(0,0,0,0.52)] backdrop-blur-md transition-colors duration-150 active:scale-[0.97] cursor-pointer whitespace-nowrap"
+              className="relative flex items-center gap-1 sm:gap-1.5 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-amber-500/18 hover:bg-amber-500/28 border border-amber-300/50 hover:border-amber-200/80 text-amber-50 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_8px_20px_rgba(0,0,0,0.48)] transition-colors duration-150 active:scale-[0.97] cursor-pointer whitespace-nowrap"
             >
               <Gift className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-200 shrink-0" />
               <span className="font-display text-[10px] sm:text-xs font-bold uppercase tracking-wider text-white [text-shadow:0_1px_4px_rgba(0,0,0,0.9)]">
@@ -405,7 +405,7 @@ export function TitleScreen({
               {hasDailyRewardAvailable && (
                 <span
                   aria-hidden="true"
-                  className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-300 border border-slate-950 shadow-[0_0_8px_rgba(250,204,21,0.95)]"
+                  className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-300 border border-[#090e17]"
                 />
               )}
             </button>
@@ -418,17 +418,17 @@ export function TitleScreen({
                 e.currentTarget.blur();
                 togglePanel('notifications');
               }}
-              className={`relative flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-xl border backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_8px_24px_rgba(0,0,0,0.52)] transition-colors duration-150 active:scale-[0.97] cursor-pointer shrink-0 ${
+              className={`relative flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-xl border shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_8px_20px_rgba(0,0,0,0.48)] transition-colors duration-150 active:scale-[0.97] cursor-pointer shrink-0 ${
                 activePanel === 'notifications'
-                  ? 'bg-cyan-500/45 border-cyan-200 text-white'
-                  : 'bg-slate-950/65 hover:bg-slate-900/80 border-white/35 hover:border-amber-200/70 text-white'
+                  ? 'bg-sky-500/30 border-sky-300 text-white'
+                  : 'bg-[#090e17]/86 hover:bg-[#121a28] border-white/16 hover:border-amber-200/55 text-white'
               }`}
             >
-              <Bell className="w-4 h-4 sm:w-5 sm:h-5 text-amber-300 drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]" />
+              <Bell className="w-4 h-4 sm:w-5 sm:h-5 text-amber-300" />
               {notifications.length > 0 && (
                 <span
                   data-testid="notifications-count-badge"
-                  className="font-display absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 border border-slate-950 text-[9px] font-bold text-white flex items-center justify-center tabular-nums"
+                  className="font-display absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 border border-[#090e17] text-[9px] font-bold text-white flex items-center justify-center tabular-nums"
                 >
                   {notifications.length > 9 ? '9+' : notifications.length}
                 </span>
@@ -441,11 +441,11 @@ export function TitleScreen({
                 onOpenShop();
               }}
               aria-label="Open Coin Shop"
-              className="flex items-center gap-1.5 sm:gap-2 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-gradient-to-b from-slate-900/80 to-indigo-950/80 hover:from-slate-800/85 hover:to-indigo-900/85 border border-amber-300/60 hover:border-amber-200 backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.35),0_8px_24px_rgba(0,0,0,0.52)] transition-colors duration-150 active:scale-[0.97] cursor-pointer"
+              className="flex items-center gap-1.5 sm:gap-2 px-2.5 py-1.5 sm:px-3.5 sm:py-2 rounded-xl bg-[#090e17]/88 hover:bg-[#121a28] border border-amber-300/45 hover:border-amber-200/75 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_8px_20px_rgba(0,0,0,0.48)] transition-colors duration-150 active:scale-[0.97] cursor-pointer"
             >
               <CoinSvgIcon className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" />
               <span
-                className="font-display text-xs sm:text-base font-bold text-amber-200 [text-shadow:0_1px_4px_rgba(0,0,0,0.9)] tabular-nums"
+                className="font-display text-xs sm:text-base font-bold text-amber-200 tabular-nums"
                 data-testid="wallet-coins"
               >
                 {save.coins.toLocaleString()}
@@ -460,13 +460,13 @@ export function TitleScreen({
                 togglePanel('settings');
               }}
               aria-label="Open Settings"
-              className={`flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-xl border shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_8px_24px_rgba(0,0,0,0.52)] transition-colors cursor-pointer ${
+              className={`flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-xl border shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_8px_20px_rgba(0,0,0,0.48)] transition-colors cursor-pointer ${
                 activePanel === 'settings'
-                  ? 'bg-white/30 border-white text-white'
-                  : 'bg-white/15 hover:bg-white/25 border-white/40 hover:border-white/75 text-white'
+                  ? 'bg-sky-500/25 border-sky-300/65 text-white'
+                  : 'bg-[#090e17]/86 hover:bg-[#121a28] border-white/16 hover:border-white/35 text-slate-100'
               }`}
             >
-              <Settings className="w-4 h-4 sm:w-5 sm:h-5 text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.8)]" />
+              <Settings className="w-4 h-4 sm:w-5 sm:h-5 text-slate-100" />
             </button>
 
             {onToggleFullscreen && (
@@ -479,12 +479,12 @@ export function TitleScreen({
                 }}
                 aria-label={isFullscreen ? 'Exit Fullscreen' : 'Enter Fullscreen'}
                 title={isFullscreen ? 'Exit Fullscreen (F)' : 'Enter Fullscreen (F)'}
-                className="flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-white/15 hover:bg-white/25 border border-white/40 hover:border-white/75 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_8px_24px_rgba(0,0,0,0.52)] transition-colors cursor-pointer"
+                className="flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-[#090e17]/86 hover:bg-[#121a28] border border-white/16 hover:border-white/35 text-slate-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_8px_20px_rgba(0,0,0,0.48)] transition-colors cursor-pointer"
               >
                 {isFullscreen ? (
-                  <Minimize2 className="w-4 h-4 sm:w-5 sm:h-5 text-cyan-200 drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]" />
+                  <Minimize2 className="w-4 h-4 sm:w-5 sm:h-5 text-sky-300" />
                 ) : (
-                  <Maximize2 className="w-4 h-4 sm:w-5 sm:h-5 text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]" />
+                  <Maximize2 className="w-4 h-4 sm:w-5 sm:h-5 text-slate-100" />
                 )}
               </button>
             )}
@@ -496,12 +496,12 @@ export function TitleScreen({
                 onToggleMute();
               }}
               aria-label={save.muted ? 'Unmute Audio' : 'Mute Audio'}
-              className="flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-white/15 hover:bg-white/25 border border-white/40 hover:border-white/75 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_8px_24px_rgba(0,0,0,0.52)] transition-colors cursor-pointer"
+              className="flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-[#090e17]/86 hover:bg-[#121a28] border border-white/16 hover:border-white/35 text-slate-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_8px_20px_rgba(0,0,0,0.48)] transition-colors cursor-pointer"
             >
               {save.muted ? (
-                <VolumeX className="w-4 h-4 sm:w-5 sm:h-5 text-rose-300 drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]" />
+                <VolumeX className="w-4 h-4 sm:w-5 sm:h-5 text-rose-400" />
               ) : (
-                <Volume2 className="w-4 h-4 sm:w-5 sm:h-5 text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]" />
+                <Volume2 className="w-4 h-4 sm:w-5 sm:h-5 text-slate-100" />
               )}
             </button>
           </div>
@@ -612,10 +612,10 @@ export function TitleScreen({
                 e.currentTarget.blur();
                 onOpenMissions();
               }}
-              className={`group w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl backdrop-blur-md border transition-all duration-200 cursor-pointer active:scale-[0.98] shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_10px_24px_rgba(0,0,0,0.58)] ${
+              className={`group w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl border transition-all duration-200 cursor-pointer active:scale-[0.98] shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_10px_22px_rgba(0,0,0,0.52)] ${
                 lobbyClaimableTotal > 0
-                  ? 'bg-[#0b1322]/90 border-amber-400/60 hover:border-amber-300/90'
-                  : 'bg-slate-950/82 border-white/16 hover:border-cyan-300/55'
+                  ? 'bg-[#0b111c]/92 border-amber-400/55 hover:border-amber-300/85'
+                  : 'bg-[#090e17]/88 border-white/14 hover:border-sky-300/45'
               }`}
             >
               <div
@@ -763,9 +763,9 @@ export function TitleScreen({
                       void onCreate1v1Invite('world');
                     }
                   }}
-                  className="font-display px-3 py-2 rounded-xl bg-slate-950/80 hover:bg-slate-900/95 disabled:opacity-50 border border-white/18 hover:border-cyan-300/55 text-slate-100 font-bold uppercase tracking-[0.12em] text-[10px] sm:text-[11px] backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_8px_20px_rgba(0,0,0,0.52)] flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors duration-150 cursor-pointer active:scale-[0.97]"
+                  className="font-display px-3 py-2 rounded-xl bg-[#090e17]/88 hover:bg-[#121a28] disabled:opacity-50 border border-white/15 hover:border-sky-300/45 text-slate-100 font-bold uppercase tracking-[0.12em] text-[10px] sm:text-[11px] shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_8px_18px_rgba(0,0,0,0.48)] flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors duration-150 cursor-pointer active:scale-[0.97]"
                 >
-                  <Plus className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+                  <Plus className="w-3.5 h-3.5 text-sky-300 shrink-0" />
                   <span>{inviteBusy ? 'Creating...' : 'Create Room'}</span>
                 </button>
                 <button
@@ -776,13 +776,13 @@ export function TitleScreen({
                     e.currentTarget.blur();
                     setShowJoinRoomInput((prev) => !prev);
                   }}
-                  className={`font-display px-3 py-2 rounded-xl border font-bold uppercase tracking-[0.12em] text-[10px] sm:text-[11px] backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.14),0_8px_20px_rgba(0,0,0,0.52)] flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors duration-150 cursor-pointer active:scale-[0.97] ${
+                  className={`font-display px-3 py-2 rounded-xl border font-bold uppercase tracking-[0.12em] text-[10px] sm:text-[11px] shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_8px_18px_rgba(0,0,0,0.48)] flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors duration-150 cursor-pointer active:scale-[0.97] ${
                     showJoinRoomInput
-                      ? 'bg-slate-900/95 border-cyan-300/75 text-white'
-                      : 'bg-slate-950/80 hover:bg-slate-900/95 border-white/18 hover:border-cyan-300/55 text-slate-100'
+                      ? 'bg-[#121a28] border-sky-300/65 text-white'
+                      : 'bg-[#090e17]/88 hover:bg-[#121a28] border-white/15 hover:border-sky-300/45 text-slate-100'
                   }`}
                 >
-                  <KeyRound className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
+                  <KeyRound className="w-3.5 h-3.5 text-sky-300 shrink-0" />
                   <span>Join Room</span>
                 </button>
               </div>
@@ -869,11 +869,11 @@ export function TitleScreen({
               setProfileInitialTab('achievements');
               setActivePanel('profile');
             }}
-            className="font-display px-3 py-2.5 sm:px-4 rounded-xl bg-slate-950/80 hover:bg-slate-900/95 border border-white/18 hover:border-amber-300/50 text-slate-100 font-bold uppercase tracking-wider text-xs backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_8px_22px_rgba(0,0,0,0.52)] flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors duration-150 active:scale-[0.97] cursor-pointer"
+            className="font-display px-3 py-2.5 sm:px-4 rounded-xl bg-[#090e17]/88 hover:bg-[#121a28] border border-white/15 hover:border-amber-300/45 text-slate-100 font-bold uppercase tracking-wider text-xs shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_8px_20px_rgba(0,0,0,0.48)] flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors duration-150 active:scale-[0.97] cursor-pointer"
           >
             <Award className="w-4 h-4 text-amber-300 shrink-0" />
             <span>BADGES</span>
-            <span className="px-1.5 py-0.5 rounded bg-white/10 text-[9px] font-bold text-slate-200 border border-white/15 tabular-nums shrink-0">
+            <span className="px-1.5 py-0.5 rounded bg-white/10 text-[9px] font-bold text-slate-200 border border-white/12 tabular-nums shrink-0">
               {unlockedBadgesCount}/{achievements.length}
             </span>
           </button>
@@ -886,9 +886,9 @@ export function TitleScreen({
               setActivePanel(null);
               onOpenShop();
             }}
-            className="font-display px-3 py-2.5 sm:px-4 rounded-xl bg-slate-950/80 hover:bg-slate-900/95 border border-white/18 hover:border-cyan-300/50 text-slate-100 font-bold uppercase tracking-wider text-xs backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_8px_22px_rgba(0,0,0,0.52)] flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors duration-150 active:scale-[0.97] cursor-pointer"
+            className="font-display px-3 py-2.5 sm:px-4 rounded-xl bg-[#090e17]/88 hover:bg-[#121a28] border border-white/15 hover:border-sky-300/45 text-slate-100 font-bold uppercase tracking-wider text-xs shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_8px_20px_rgba(0,0,0,0.48)] flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors duration-150 active:scale-[0.97] cursor-pointer"
           >
-            <ShoppingBag className="w-4 h-4 text-cyan-300 shrink-0" />
+            <ShoppingBag className="w-4 h-4 text-sky-300 shrink-0" />
             <span>SHOP</span>
           </button>
         </div>
@@ -903,16 +903,16 @@ export function TitleScreen({
               e.currentTarget.blur();
               togglePanel('friends');
             }}
-            className={`font-display px-2 sm:px-4 py-2.5 rounded-xl border font-bold uppercase tracking-wider text-[11px] sm:text-xs backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_8px_22px_rgba(0,0,0,0.52)] flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors duration-150 active:scale-[0.97] cursor-pointer ${
+            className={`font-display px-2 sm:px-4 py-2.5 rounded-xl border font-bold uppercase tracking-wider text-[11px] sm:text-xs shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_8px_20px_rgba(0,0,0,0.48)] flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors duration-150 active:scale-[0.97] cursor-pointer ${
               activePanel === 'friends'
-                ? 'bg-slate-900/95 border-cyan-300/80 text-white'
-                : 'bg-slate-950/80 hover:bg-slate-900/95 border-white/18 hover:border-cyan-300/50 text-slate-100'
+                ? 'bg-[#121a28] border-sky-300/70 text-white'
+                : 'bg-[#090e17]/88 hover:bg-[#121a28] border-white/15 hover:border-sky-300/45 text-slate-100'
             }`}
           >
-            <Users className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-cyan-300 shrink-0" />
+            <Users className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-sky-300 shrink-0" />
             <span>FRIENDS</span>
             {friends.length > 0 && (
-              <span className="px-1 py-0.5 rounded text-[9px] font-bold bg-white/10 text-slate-200 border border-white/15 tabular-nums shrink-0">
+              <span className="px-1 py-0.5 rounded text-[9px] font-bold bg-white/10 text-slate-200 border border-white/12 tabular-nums shrink-0">
                 {friends.length}
               </span>
             )}
@@ -926,21 +926,21 @@ export function TitleScreen({
               e.currentTarget.blur();
               togglePanel('chat');
             }}
-            className={`font-display relative px-2 sm:px-4 py-2.5 rounded-xl border font-bold uppercase tracking-wider text-[11px] sm:text-xs backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_8px_22px_rgba(0,0,0,0.52)] flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors duration-150 active:scale-[0.97] cursor-pointer ${
+            className={`font-display relative px-2 sm:px-4 py-2.5 rounded-xl border font-bold uppercase tracking-wider text-[11px] sm:text-xs shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_8px_20px_rgba(0,0,0,0.48)] flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors duration-150 active:scale-[0.97] cursor-pointer ${
               activePanel === 'chat'
-                ? 'bg-slate-900/95 border-cyan-300/80 text-white'
-                : 'bg-slate-950/80 hover:bg-slate-900/95 border-white/18 hover:border-cyan-300/50 text-slate-100'
+                ? 'bg-[#121a28] border-sky-300/70 text-white'
+                : 'bg-[#090e17]/88 hover:bg-[#121a28] border-white/15 hover:border-sky-300/45 text-slate-100'
             }`}
           >
-            <MessageSquare className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-cyan-300 shrink-0" />
+            <MessageSquare className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-sky-300 shrink-0" />
             <span>CHAT</span>
             <span
               className={`px-1.5 py-0.5 rounded text-[9px] font-bold shrink-0 tabular-nums ${
                 activePanel === 'chat'
-                  ? 'bg-cyan-300 text-slate-950'
+                  ? 'bg-sky-300 text-slate-950'
                   : unreadChatCount > 0
                     ? 'bg-rose-500 text-white border border-rose-200/70'
-                    : 'bg-white/10 text-slate-300 border border-white/15'
+                    : 'bg-white/10 text-slate-300 border border-white/12'
               }`}
             >
               {activePanel === 'chat' ? 'ON' : unreadChatCount > 0 ? unreadChatCount : 'OFF'}
@@ -954,10 +954,10 @@ export function TitleScreen({
               e.currentTarget.blur();
               togglePanel('leaderboard');
             }}
-            className={`font-display px-2 sm:px-4 py-2.5 rounded-xl border font-bold uppercase tracking-wider text-[11px] sm:text-xs backdrop-blur-md shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_8px_22px_rgba(0,0,0,0.52)] flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors duration-150 active:scale-[0.97] cursor-pointer ${
+            className={`font-display px-2 sm:px-4 py-2.5 rounded-xl border font-bold uppercase tracking-wider text-[11px] sm:text-xs shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_8px_20px_rgba(0,0,0,0.48)] flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors duration-150 active:scale-[0.97] cursor-pointer ${
               activePanel === 'leaderboard'
-                ? 'bg-slate-900/95 border-amber-300/80 text-white'
-                : 'bg-slate-950/80 hover:bg-slate-900/95 border-white/18 hover:border-amber-300/50 text-slate-100'
+                ? 'bg-[#121a28] border-amber-300/70 text-white'
+                : 'bg-[#090e17]/88 hover:bg-[#121a28] border-white/15 hover:border-amber-300/45 text-slate-100'
             }`}
           >
             <Trophy className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-300 shrink-0" />

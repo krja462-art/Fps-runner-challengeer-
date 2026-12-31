@@ -223,7 +223,7 @@ export function SquadMatchModal({
       if (!launchedRef.current) {
         launchedRef.current = true;
         soundEngine.playMatchCountdownTick(true);
-        const go = window.setTimeout(() => launchFnRef.current(), 220);
+        const go = window.setTimeout(() => launchFnRef.current(), 60);
         return () => window.clearTimeout(go);
       }
       return undefined;
@@ -292,10 +292,10 @@ export function SquadMatchModal({
             soundEngine.playUiClick();
             onSelectTeamSlot(member.team, member.slot);
           }}
-          className={`relative w-full flex items-center gap-2.5 sm:gap-3.5 px-2.5 pt-2.5 sm:px-3.5 sm:pt-3 pb-3.5 sm:pb-4 rounded-2xl border backdrop-blur-md text-left transition-all ${
+          className={`relative w-full flex items-center gap-2.5 sm:gap-3.5 px-2.5 pt-2.5 sm:px-3.5 sm:pt-3 pb-3.5 sm:pb-4 rounded-2xl border text-left transition-all ${
             isGoldCard
-              ? 'bg-[#091529]/82 border-cyan-300/90 shadow-[0_14px_40px_rgba(0,0,0,0.72),0_0_24px_rgba(34,211,238,0.34)]'
-              : 'bg-[#0b132b]/82 border-cyan-400/65 shadow-[0_10px_28px_rgba(0,0,0,0.65)]'
+              ? 'bg-[#091529]/92 border-cyan-300/90 shadow-[0_14px_40px_rgba(0,0,0,0.72),0_0_24px_rgba(34,211,238,0.34)]'
+              : 'bg-[#0b132b]/92 border-cyan-400/65 shadow-[0_10px_28px_rgba(0,0,0,0.65)]'
           } ${occupiedByOtherHuman ? 'cursor-default' : 'cursor-pointer'}`}
         >
           <span
@@ -367,7 +367,7 @@ export function SquadMatchModal({
     <div key={`${member.team}_${member.slot}`} className="relative">
       <div
         data-testid={`slot-${member.team}-${member.slot}`}
-        className="relative w-full flex items-center justify-end gap-2.5 sm:gap-3.5 px-2.5 pt-2.5 sm:px-3.5 sm:pt-3 pb-3.5 sm:pb-4 rounded-2xl border backdrop-blur-md text-right bg-[#1d0a1c]/82 border-rose-500/85 shadow-[0_14px_40px_rgba(0,0,0,0.72),0_0_24px_rgba(244,63,94,0.34)]"
+        className="relative w-full flex items-center justify-end gap-2.5 sm:gap-3.5 px-2.5 pt-2.5 sm:px-3.5 sm:pt-3 pb-3.5 sm:pb-4 rounded-2xl border text-right bg-[#1d0a1c]/92 border-rose-500/85 shadow-[0_14px_40px_rgba(0,0,0,0.72),0_0_24px_rgba(244,63,94,0.34)]"
       >
         <span className="absolute -top-2 -right-1.5 px-2 py-0.5 rounded-md text-[9px] sm:text-[10px] font-black leading-none tabular-nums shadow bg-rose-500 text-white">
           #{member.slot}
@@ -473,7 +473,7 @@ export function SquadMatchModal({
             <div className="flex items-center gap-2 shrink-0">
               <div
                 data-testid="matchmaking-top-timer"
-                className="px-3 py-1.5 rounded-xl bg-slate-950/75 backdrop-blur-md border border-cyan-300/65 text-cyan-200 font-black text-xs sm:text-sm tracking-[0.18em] tabular-nums shadow-[0_0_16px_rgba(34,211,238,0.28)]"
+                className="px-3 py-1.5 rounded-xl bg-slate-950/90 border border-cyan-300/65 text-cyan-200 font-black text-xs sm:text-sm tracking-[0.18em] tabular-nums shadow-[0_0_16px_rgba(34,211,238,0.28)]"
               >
                 {hasRealOpponent
                   ? formattedClock
@@ -491,7 +491,7 @@ export function SquadMatchModal({
                   onCancel();
                 }}
                 aria-label="Cancel Matchmaking"
-                className="w-9 h-9 rounded-xl bg-slate-950/80 hover:bg-slate-800 backdrop-blur-md border border-white/25 hover:border-white/60 text-white flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+                className="w-9 h-9 rounded-xl bg-slate-950/90 hover:bg-slate-800 border border-white/25 hover:border-white/60 text-white flex items-center justify-center cursor-pointer shrink-0 transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -502,7 +502,7 @@ export function SquadMatchModal({
           {hostedPrivateCode && (
             <div
               data-testid="matchmaking-room-share-bar"
-              className="mx-auto w-full max-w-md flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-950/78 backdrop-blur-md border border-amber-300/55 shadow-[0_10px_28px_rgba(0,0,0,0.65)]"
+              className="mx-auto w-full max-w-md flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-950/92 border border-amber-300/55 shadow-[0_10px_28px_rgba(0,0,0,0.65)]"
             >
               <div className="flex items-center gap-2 min-w-0">
                 <span className="text-[10px] font-black uppercase tracking-[0.16em] text-amber-300">
@@ -567,7 +567,7 @@ export function SquadMatchModal({
               aria-hidden="true"
             >
               <div className="w-[2px] flex-1 bg-gradient-to-b from-cyan-400/20 via-cyan-300 to-white shadow-[0_0_14px_rgba(34,211,238,0.9)]" />
-              <div className="my-1.5 px-2.5 py-1.5 rounded-2xl bg-[#050a18]/90 backdrop-blur-md border border-white/25 shadow-[0_0_28px_rgba(56,189,248,0.55)] flex items-center select-none">
+              <div className="my-1.5 px-2.5 py-1.5 rounded-2xl bg-[#050a18]/94 border border-white/25 shadow-[0_0_28px_rgba(56,189,248,0.55)] flex items-center select-none">
                 <span className="text-2xl sm:text-5xl font-black italic tracking-tighter text-cyan-300 drop-shadow-[0_0_14px_rgba(34,211,238,0.95)]">
                   V
                 </span>
@@ -588,7 +588,7 @@ export function SquadMatchModal({
               ) : (
                 <div
                   data-testid="matchmaking-searching-opponents"
-                  className="w-full px-3.5 py-5 rounded-2xl border border-rose-400/45 bg-[#160819]/78 backdrop-blur-md shadow-[0_14px_38px_rgba(0,0,0,0.72)] flex flex-col items-center justify-center text-center gap-2"
+                  className="w-full px-3.5 py-5 rounded-2xl border border-rose-400/45 bg-[#160819]/92 shadow-[0_14px_38px_rgba(0,0,0,0.72)] flex flex-col items-center justify-center text-center gap-2"
                 >
                   <RefreshCw className="w-5 h-5 text-rose-300 animate-spin" />
                   <span className="text-[11px] sm:text-sm font-black uppercase tracking-[0.14em] text-white">
@@ -666,7 +666,7 @@ export function SquadMatchModal({
                   soundEngine.playUiClick();
                   onRefreshSearch();
                 }}
-                className="py-3 px-3 rounded-xl bg-slate-950/80 hover:bg-slate-900 backdrop-blur-md disabled:opacity-60 border border-cyan-300/65 text-cyan-100 font-black text-xs sm:text-sm uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer"
+                className="py-3 px-3 rounded-xl bg-slate-950/92 hover:bg-slate-900 disabled:opacity-60 border border-cyan-300/65 text-cyan-100 font-black text-xs sm:text-sm uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <RefreshCw className={`w-4 h-4 ${connectingRoom ? 'animate-spin' : ''}`} />
                 <span>{connectingRoom ? 'Scanning...' : 'Scan Match'}</span>

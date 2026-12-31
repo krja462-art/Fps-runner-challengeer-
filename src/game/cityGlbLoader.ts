@@ -1142,23 +1142,36 @@ export function updateCityGlbAtmosphere(
   const targetWetRoadRoughness =
     weather === 'storm' ? 0.28 : weather === 'rain' ? 0.36 : null;
 
+  const tintR = timeOfDay === 'night' ? 0.17 : timeOfDay === 'evening' ? 0.74 : 1.0;
+  const tintG = timeOfDay === 'night' ? 0.22 : timeOfDay === 'evening' ? 0.56 : 1.0;
+  const tintB = timeOfDay === 'night' ? 0.35 : timeOfDay === 'evening' ? 0.46 : 1.0;
+  const key = `${weather}:${timeOfDay}`;
+  const anyRig = rig as unknown as { __settledAtmKey?: string };
+  if (alpha < 1.0 && anyRig.__settledAtmKey === key) {
+    return;
+  }
+
+  let maxDelta = 0;
   for (let i = 0; i < rig.roadMaterials.length; i++) {
     const mat = rig.roadMaterials[i];
     const baseR = typeof mat.userData.baseRoughness === 'number' ? mat.userData.baseRoughness : 0.82;
     const goalR = targetWetRoadRoughness !== null ? Math.min(baseR, targetWetRoadRoughness) : baseR;
+    const d = Math.abs(goalR - mat.roughness);
+    if (d > maxDelta) maxDelta = d;
     mat.roughness += (goalR - mat.roughness) * alpha;
   }
 
-  // Calibrated in LINEAR color space (Three.js ColorManagement):
-  // linear (0.17, 0.22, 0.35) => sRGB (~0.45, 0.50, 0.62) authentic moonlit night masonry
-  const tintR = timeOfDay === 'night' ? 0.17 : timeOfDay === 'evening' ? 0.74 : 1.0;
-  const tintG = timeOfDay === 'night' ? 0.22 : timeOfDay === 'evening' ? 0.56 : 1.0;
-  const tintB = timeOfDay === 'night' ? 0.35 : timeOfDay === 'evening' ? 0.46 : 1.0;
   for (let i = 0; i < rig.facadeMaterials.length; i++) {
     const mat = rig.facadeMaterials[i];
     const baseCol = mat.userData.baseColor as THREE.Color | undefined;
     if (!baseCol) continue;
     _cityFacadeGoalColor.setRGB(baseCol.r * tintR, baseCol.g * tintG, baseCol.b * tintB);
+    maxDelta = Math.max(
+      maxDelta,
+      Math.abs(_cityFacadeGoalColor.r - mat.color.r),
+      Math.abs(_cityFacadeGoalColor.g - mat.color.g),
+      Math.abs(_cityFacadeGoalColor.b - mat.color.b),
+    );
     mat.color.lerp(_cityFacadeGoalColor, alpha);
   }
   const roadTintR = timeOfDay === 'night' ? 0.38 : timeOfDay === 'evening' ? 0.84 : 1.0;
@@ -1169,6 +1182,12 @@ export function updateCityGlbAtmosphere(
     const baseCol = mat.userData.baseColor as THREE.Color | undefined;
     if (!baseCol || rig.facadeMaterials.includes(mat)) continue;
     _cityFacadeGoalColor.setRGB(baseCol.r * roadTintR, baseCol.g * roadTintG, baseCol.b * roadTintB);
+    maxDelta = Math.max(
+      maxDelta,
+      Math.abs(_cityFacadeGoalColor.r - mat.color.r),
+      Math.abs(_cityFacadeGoalColor.g - mat.color.g),
+      Math.abs(_cityFacadeGoalColor.b - mat.color.b),
+    );
     mat.color.lerp(_cityFacadeGoalColor, alpha);
   }
   const unlitMats = rig.unlitMaterials;
@@ -1181,6 +1200,12 @@ export function updateCityGlbAtmosphere(
       const baseCol = mat.userData.baseColor as THREE.Color | undefined;
       if (!baseCol) continue;
       _cityFacadeGoalColor.setRGB(baseCol.r * unlitR, baseCol.g * unlitG, baseCol.b * unlitB);
+      maxDelta = Math.max(
+        maxDelta,
+        Math.abs(_cityFacadeGoalColor.r - mat.color.r),
+        Math.abs(_cityFacadeGoalColor.g - mat.color.g),
+        Math.abs(_cityFacadeGoalColor.b - mat.color.b),
+      );
       mat.color.lerp(_cityFacadeGoalColor, alpha);
     }
   }
@@ -1193,7 +1218,14 @@ export function updateCityGlbAtmosphere(
         ? mat.userData.baseEmissiveIntensity
         : 1.0;
     const goalE = baseE * nightBoost;
+    maxDelta = Math.max(maxDelta, Math.abs(goalE - mat.emissiveIntensity));
     mat.emissiveIntensity += (goalE - mat.emissiveIntensity) * alpha;
+  }
+
+  if (maxDelta < 0.004 || alpha >= 0.999) {
+    anyRig.__settledAtmKey = key;
+  } else {
+    anyRig.__settledAtmKey = undefined;
   }
 }
 
@@ -1232,7 +1264,7 @@ export function buildCityThreeLaneRoadOverlay(
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(repeatX, repeatY);
-    tex.anisotropy = Math.max(src.anisotropy || 1, 12);
+    tex.anisotropy = Math.min(8, Math.max(src.anisotropy || 1, 4));
     tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.magFilter = THREE.LinearFilter;
     if (isSrgb) tex.colorSpace = THREE.SRGBColorSpace;

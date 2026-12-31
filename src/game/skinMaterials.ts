@@ -26,7 +26,7 @@ export interface BoardSkinBindings {
 }
 
 export function applyHandsSkinToGroup(group: THREE.Group | null | undefined, skin: HandsSkinConfig): void {
-  if (!group) return;
+  if (!group || group.userData.isGlbHands) return;
   const bindings = group.userData.handsSkinBindings as HandsSkinBindings | undefined;
   if (!bindings) return;
 
@@ -72,6 +72,26 @@ export function applyLegsSkinToGroup(group: THREE.Group | null | undefined, skin
 
 export function applyBoardSkinToGroup(group: THREE.Group | null | undefined, skin: BoardSkinConfig): void {
   if (!group) return;
+  const accentMaterials = group.userData.hoverboardAccentMaterials as
+    | THREE.MeshStandardMaterial[]
+    | undefined;
+  if (accentMaterials) {
+    const tintedBase = new THREE.Color(skin.primaryHex).lerp(new THREE.Color(0xffffff), 0.35);
+    for (let i = 0; i < accentMaterials.length; i++) {
+      const m = accentMaterials[i];
+      m.emissive.setHex(skin.primaryHex);
+      m.color.copy(tintedBase);
+    }
+  }
+  const activeAuraMat = group.userData.activeAuraMat as THREE.MeshBasicMaterial | undefined;
+  const groundCushionMat = group.userData.groundCushionMat as THREE.MeshBasicMaterial | undefined;
+  const noseFlareMat = group.userData.noseFlareMat as THREE.MeshBasicMaterial | undefined;
+  const plasmaMat = group.userData.plasmaMat as THREE.MeshBasicMaterial | undefined;
+  if (activeAuraMat) activeAuraMat.color.setHex(skin.primaryHex);
+  if (groundCushionMat) groundCushionMat.color.setHex(skin.secondaryHex);
+  if (noseFlareMat) noseFlareMat.color.setHex(skin.primaryHex);
+  if (plasmaMat) plasmaMat.color.setHex(skin.primaryHex);
+
   const bindings = group.userData.boardSkinBindings as BoardSkinBindings | undefined;
   if (!bindings) return;
 
