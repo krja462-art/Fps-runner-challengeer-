@@ -71,7 +71,7 @@ test('all 14 professional gameplay events exist and avoid back-to-back repeats',
   assert.equal(ZONE_EVENTS.traffic_frenzy.name, 'RUSH HOUR CONVOY');
   assert.equal(ZONE_EVENTS.zero_g_surge.name, 'ZERO-G PARKOUR');
   assert.equal(ZONE_EVENTS.golden_jackpot.name, 'GOLDEN JACKPOT');
-  assert.equal(ZONE_EVENTS.nitro_rush.name, 'NITRO EXPRESSWAY');
+  assert.equal(ZONE_EVENTS.drone_rush.name, 'SKY DRONE RUSH');
   assert.equal(ZONE_EVENTS.eclipse_blackout.name, 'BLACKOUT SPRINT');
   assert.equal(ZONE_EVENTS.eclipse_blackout.scoreMultiplier, 3.0);
   assert.equal(ZONE_EVENTS.hyper_slipstream.name, 'SLIPSTREAM EXPRESS');
@@ -179,18 +179,18 @@ test('zero_g_surge spawns aerial coin arcs and reduces effective gravity during 
   );
 });
 
-test('nitro_rush drops a guaranteed Nitro booster ahead and spawns hypersonic coin trails', () => {
+test('drone_rush drops a guaranteed Fly Drone pickup ahead and spawns coin trails', () => {
   const world = createRunnerWorld(createDefaultSaveData(), 404);
   world.obstacles = [];
   world.coins = [];
   world.powerUps = [];
 
-  triggerZoneEvent(world, 'nitro_rush');
-  assert.equal(world.player.activeZoneEvent, 'nitro_rush');
-  assert.ok(world.coins.length >= 14, 'nitro_rush should spawn twin coin lines ahead');
+  triggerZoneEvent(world, 'drone_rush');
+  assert.equal(world.player.activeZoneEvent, 'drone_rush');
+  assert.ok(world.coins.length >= 14, 'drone_rush should spawn twin coin lines ahead');
   assert.ok(
-    world.powerUps.some((pu) => pu.type === 'nitro' && pu.lane === world.player.targetLane),
-    'nitro_rush should drop a guaranteed Nitro Booster canister on the player lane',
+    world.powerUps.some((pu) => pu.type === 'drone' && pu.lane === world.player.targetLane),
+    'drone_rush should drop a guaranteed Fly Drone pickup on the player lane',
   );
 });
 
@@ -239,6 +239,6 @@ test('hyper_slipstream, solar_gold_rush, cyber_phantom, and thunder_run spawn si
   w4.coins = [];
   w4.powerUps = [];
   triggerZoneEvent(w4, 'thunder_run');
-  assert.ok(w4.powerUps.some((pu) => pu.type === 'nitro'));
+  assert.ok(w4.powerUps.some((pu) => pu.type === 'drone'));
 });
 

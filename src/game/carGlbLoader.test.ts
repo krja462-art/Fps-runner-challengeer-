@@ -110,3 +110,7 @@ test('computeRepivotedWheelOffset centers wheel mesh vertices cleanly onto axle 
   assert.ok(Math.abs(offset.y + 0.345) < 1e-6);
   assert.ok(Math.abs(offset.z + 1.415) < 1e-6);
 });
+
+test('CAR_GLB_PAINT_PALETTE expands to 14 distinct realistic metallic colors', () => {
+  assert.ok(CAR_GLB_PAINT_PALETTE.length >= 14, `expected >= 14 car colors, got ${CAR_GLB_PAINT_PALETTE.length}`);
+});

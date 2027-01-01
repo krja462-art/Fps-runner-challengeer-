@@ -1,5 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { Check, Crown, Film, ShieldAlert, ShoppingBag, Skull, Trophy, UserPlus } from 'lucide-react';
+import {
+  ArrowLeft,
+  Check,
+  Crown,
+  Film,
+  Play,
+  ShieldAlert,
+  ShoppingBag,
+  Skull,
+  Trophy,
+  UserPlus,
+} from 'lucide-react';
 import { showCrazyGamesRewardedAd } from '../game/crazyGamesService';
 import { soundEngine } from '../game/audio';
 import { AD_REWARD_COINS } from '../game/economy';
@@ -13,6 +24,9 @@ import {
 import type { PersistentSaveData, RunStats } from '../game/types';
 import { CoinSvgIcon, PlayerAvatarSvg } from './GameIcons';
 import { PlayerRankTag } from './PlayerRankTag';
+import { LevelBadge } from './LevelBadge';
+import winVictoryBackdropImg from '../assets/images/win_victory_backdrop_1798780722282.jpg';
+import defeatCityBackdropImg from '../assets/images/defeat_city_backdrop_1798780722115.jpg';
 
 interface GameOverModalProps {
   stats: RunStats;
@@ -27,7 +41,7 @@ interface GameOverModalProps {
   onMainMenu: () => void;
 }
 
-function RgShieldCornerSvg({ className = 'w-9 h-9' }: { className?: string }) {
+function RgShieldCornerSvg({ className = 'w-8 h-8' }: { className?: string }) {
   return (
     <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
       <defs>
@@ -55,34 +69,26 @@ function RgShieldCornerSvg({ className = 'w-9 h-9' }: { className?: string }) {
   );
 }
 
-function CyberWingsBackdropSvg({ isVictory }: { isVictory: boolean }) {
-  const primary = isVictory ? '#facc15' : '#f43f5e';
+function CrestWingBackdropSvg({ isVictory }: { isVictory: boolean }) {
+  const accent = isVictory ? '#f5c542' : '#f43f5e';
   const secondary = isVictory ? '#38bdf8' : '#fb7185';
   return (
     <svg
-      viewBox="0 0 320 120"
-      className="w-64 sm:w-80 h-24 sm:h-28 pointer-events-none select-none opacity-85"
+      viewBox="0 0 320 96"
+      className="w-60 sm:w-72 h-20 sm:h-24 pointer-events-none select-none opacity-65"
       aria-hidden="true"
     >
       <defs>
-        <linearGradient id={isVictory ? 'wingWinGrad' : 'wingLoseGrad'} x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stopColor={primary} stopOpacity="0.1" />
-          <stop offset="40%" stopColor={primary} stopOpacity="0.85" />
-          <stop offset="50%" stopColor={secondary} stopOpacity="0.95" />
-          <stop offset="60%" stopColor={primary} stopOpacity="0.85" />
-          <stop offset="100%" stopColor={primary} stopOpacity="0.1" />
+        <linearGradient id={isVictory ? 'rgWinWing' : 'rgLoseWing'} x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stopColor={accent} stopOpacity="0" />
+          <stop offset="38%" stopColor={accent} stopOpacity="0.6" />
+          <stop offset="50%" stopColor={secondary} stopOpacity="0.85" />
+          <stop offset="62%" stopColor={accent} stopOpacity="0.6" />
+          <stop offset="100%" stopColor={accent} stopOpacity="0" />
         </linearGradient>
       </defs>
-      {/* Left holographic energy wing */}
-      <path
-        d="M126 62 L24 20 L48 48 L14 48 L56 68 L32 82 L120 76 Z"
-        fill={`url(#${isVictory ? 'wingWinGrad' : 'wingLoseGrad'})`}
-      />
-      {/* Right holographic energy wing */}
-      <path
-        d="M194 62 L296 20 L272 48 L306 48 L264 68 L288 82 L200 76 Z"
-        fill={`url(#${isVictory ? 'wingWinGrad' : 'wingLoseGrad'})`}
-      />
+      <path d="M124 44 L22 22 L52 44 L18 52 L64 62 L118 54 Z" fill={`url(#${isVictory ? 'rgWinWing' : 'rgLoseWing'})`} />
+      <path d="M196 44 L298 22 L268 44 L302 52 L256 62 L202 54 Z" fill={`url(#${isVictory ? 'rgWinWing' : 'rgLoseWing'})`} />
     </svg>
   );
 }
@@ -93,6 +99,7 @@ function MatchPlayerSummaryCard({
   emptyLabel,
   localAvatarId,
   localFrameId,
+  localLevel,
   isAlreadyFriend,
   onAddFriend,
 }: {
@@ -101,6 +108,7 @@ function MatchPlayerSummaryCard({
   emptyLabel: string;
   localAvatarId?: string;
   localFrameId?: string;
+  localLevel: number;
   isAlreadyFriend?: boolean;
   onAddFriend?: (entry: Partial<FriendEntry> & { friendName: string }) => void;
 }) {
@@ -108,104 +116,104 @@ function MatchPlayerSummaryCard({
   return (
     <div
       data-testid={isWinner ? 'result-winner-card' : 'result-defeated-card'}
-      className={`relative rounded-xl border px-2.5 py-2 sm:px-3 sm:py-2.5 flex items-center gap-2.5 min-w-0 ${
+      className={`relative rounded-xl border px-3 py-2.5 flex items-center gap-2.5 min-w-0 transition-colors ${
         isWinner
-          ? 'bg-gradient-to-br from-[#0e243d]/95 via-[#09182e]/95 to-[#071122]/96 border-amber-400/80 shadow-[0_0_18px_rgba(250,204,21,0.22)]'
-          : 'bg-gradient-to-br from-[#29101c]/95 via-[#180d1d]/95 to-[#0c0a18]/96 border-rose-500/70 shadow-[0_0_18px_rgba(244,63,94,0.2)]'
+          ? 'bg-amber-400/[0.06] border-amber-300/35'
+          : 'bg-rose-500/[0.06] border-rose-400/30'
       }`}
     >
-      <span
-        className={`absolute -top-2.5 left-2.5 px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-wider inline-flex items-center gap-1 ${
-          isWinner
-            ? 'bg-amber-400 text-slate-950 shadow-[0_2px_8px_rgba(250,204,21,0.5)]'
-            : 'bg-rose-500 text-white shadow-[0_2px_8px_rgba(244,63,94,0.5)]'
-        }`}
-      >
-        {isWinner ? (
-          <Crown className="w-2.5 h-2.5 fill-slate-950 text-slate-950" />
-        ) : (
-          <Skull className="w-2.5 h-2.5 text-white" />
-        )}
-        <span>{isWinner ? 'WINNER' : 'DEFEATED'}</span>
-      </span>
-
       {player ? (
         <>
           <PlayerAvatarSvg
-            className={`w-11 h-11 sm:w-12 sm:h-12 rounded-lg shrink-0 ${
+            className={`w-10 h-10 sm:w-11 sm:h-11 rounded-lg shrink-0 ${
               (player.isLocal && localFrameId) || player.frameId
                 ? ''
-                : `border-2 ${isWinner ? 'border-amber-300/85' : 'border-rose-400/80'}`
+                : `border ${isWinner ? 'border-amber-300/60' : 'border-rose-400/55'}`
             }`}
             avatarStyle={player.avatarStyle}
             avatarId={player.isLocal ? localAvatarId : player.avatarCatalogId}
             frameId={player.isLocal ? localFrameId : player.frameId}
             photoUrl={player.photoUrl}
           />
-          <div className="min-w-0 flex-1 flex flex-col leading-tight pt-0.5">
-            <span className="text-xs sm:text-sm font-black uppercase tracking-wide text-white truncate">
-              {player.playerName}
-              {player.isLocal ? ' (YOU)' : ''}
-            </span>
-            <span
-              className={`text-xs sm:text-sm font-extrabold tabular-nums mt-0.5 ${
-                isWinner ? 'text-amber-300' : 'text-rose-300'
-              }`}
-            >
-              {player.distance.toLocaleString()} M
-            </span>
-            {!player.isLocal && onAddFriend && (
-              <button
-                type="button"
-                data-testid="result-add-friend-btn"
-                disabled={isAlreadyFriend}
-                onClick={() =>
-                  onAddFriend({
-                    friendUid: player.uid,
-                    friendName: player.playerName,
-                    avatarId: player.avatarStyle,
-                    photoUrl: player.photoUrl,
-                    equippedAvatarId: player.avatarCatalogId,
-                    equippedAvatarFrameId: player.frameId,
-                  })
-                }
-                className={`mt-1 self-start inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[9px] font-black uppercase tracking-wider whitespace-nowrap transition-colors ${
-                  isAlreadyFriend
-                    ? 'bg-emerald-950/75 border-emerald-400/50 text-emerald-300 cursor-default'
-                    : 'bg-cyan-500/20 hover:bg-cyan-400/35 border-cyan-300/70 text-cyan-200 cursor-pointer active:scale-95'
+          <div className="min-w-0 flex-1 flex flex-col leading-tight">
+            <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em]">
+              {isWinner ? (
+                <Crown className="w-3 h-3 text-amber-300 fill-amber-400 shrink-0" />
+              ) : (
+                <Skull className="w-3 h-3 text-rose-400 shrink-0" />
+              )}
+              <span className={isWinner ? 'text-amber-300' : 'text-rose-300'}>
+                {isWinner ? 'Winner' : 'Defeated'}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
+              {player.isLocal && <LevelBadge level={localLevel} size="xs" />}
+              <span className="text-xs sm:text-[13px] font-bold text-slate-50 truncate">
+                {player.playerName}
+                {player.isLocal ? ' · You' : ''}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2 mt-0.5">
+              <span
+                className={`text-xs font-bold tabular-nums ${
+                  isWinner ? 'text-amber-200' : 'text-rose-200'
                 }`}
               >
-                {isAlreadyFriend ? (
-                  <>
-                    <Check className="w-2.5 h-2.5 shrink-0" />
-                    <span>Friend</span>
-                  </>
-                ) : (
-                  <>
-                    <UserPlus className="w-2.5 h-2.5 shrink-0" />
-                    <span>Add Friend</span>
-                  </>
-                )}
-              </button>
-            )}
+                {player.distance.toLocaleString()} m
+              </span>
+              {!player.isLocal && onAddFriend && (
+                <button
+                  type="button"
+                  data-testid="result-add-friend-btn"
+                  disabled={isAlreadyFriend}
+                  onClick={() =>
+                    onAddFriend({
+                      friendUid: player.uid,
+                      friendName: player.playerName,
+                      avatarId: player.avatarStyle,
+                      photoUrl: player.photoUrl,
+                      equippedAvatarId: player.avatarCatalogId,
+                      equippedAvatarFrameId: player.frameId,
+                    })
+                  }
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-semibold whitespace-nowrap transition-colors ${
+                    isAlreadyFriend
+                      ? 'bg-emerald-500/10 border-emerald-400/30 text-emerald-300 cursor-default'
+                      : 'bg-white/[0.06] hover:bg-white/[0.12] border-white/15 text-slate-100 cursor-pointer'
+                  }`}
+                >
+                  {isAlreadyFriend ? (
+                    <>
+                      <Check className="w-2.5 h-2.5 shrink-0" />
+                      <span>Friend</span>
+                    </>
+                  ) : (
+                    <>
+                      <UserPlus className="w-2.5 h-2.5 shrink-0" />
+                      <span>Add</span>
+                    </>
+                  )}
+                </button>
+              )}
+            </div>
           </div>
         </>
       ) : (
-        <div className="flex items-center gap-2.5 py-1 min-w-0 opacity-80">
+        <div className="flex items-center gap-2.5 py-0.5 min-w-0 opacity-75">
           <div
-            className={`w-11 h-11 sm:w-12 sm:h-12 rounded-lg border flex items-center justify-center shrink-0 ${
+            className={`w-10 h-10 rounded-lg border flex items-center justify-center shrink-0 ${
               isWinner
-                ? 'bg-amber-400/10 border-amber-400/40 text-amber-300'
-                : 'bg-rose-500/10 border-rose-500/40 text-rose-300'
+                ? 'bg-amber-400/10 border-amber-300/30 text-amber-300'
+                : 'bg-rose-500/10 border-rose-400/30 text-rose-300'
             }`}
           >
-            {isWinner ? <Trophy className="w-5 h-5" /> : <Skull className="w-5 h-5" />}
+            {isWinner ? <Trophy className="w-4 h-4" /> : <Skull className="w-4 h-4" />}
           </div>
-          <div className="min-w-0 flex flex-col leading-tight pt-0.5">
-            <span className="text-[11px] sm:text-xs font-black uppercase tracking-wide text-slate-200 truncate">
+          <div className="min-w-0 flex flex-col leading-tight">
+            <span className="text-[11px] font-bold uppercase tracking-wide text-slate-200 truncate">
               {emptyLabel}
             </span>
-            <span className="text-[10px] font-bold text-slate-400">— M</span>
+            <span className="text-[11px] font-medium text-slate-400 tabular-nums">— m</span>
           </div>
         </div>
       )}
@@ -246,7 +254,11 @@ export function GameOverModal({
   const isVictory = summary.outcome === 'victory';
   const levelProgress = computeLevelProgress(save.totalDistance);
 
-  // Play the uploaded RGM Victory Anthem on Win screens and Defeat Anthem on Defeat screens
+  const marginM =
+    summary.winner && summary.defeated
+      ? Math.max(0, Math.round(summary.winner.distance - summary.defeated.distance))
+      : null;
+
   useEffect(() => {
     if (isVictory) {
       soundEngine.stopDefeatMusic();
@@ -261,7 +273,6 @@ export function GameOverModal({
     };
   }, [isVictory]);
 
-  // Instant desktop replay hotkey (Enter / Space / R) when not watching an ad preview
   useEffect(() => {
     if (adActive) return undefined;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -310,7 +321,6 @@ export function GameOverModal({
         );
         return;
       }
-      // Fallback preview only when running outside CrazyGames (standalone/local dev)
       setAdSecondsLeft(3);
       setAdActive(true);
     } catch {
@@ -324,128 +334,158 @@ export function GameOverModal({
     <section
       data-testid="match-result-screen"
       data-outcome={summary.outcome}
-      className="fixed inset-0 z-40 flex flex-col items-center justify-between bg-[#050a16] overflow-y-auto overflow-x-hidden pb-[max(2.75rem,env(safe-area-inset-bottom))] lg:pb-3"
+      className="fixed inset-0 z-40 flex flex-col items-center justify-between bg-[#050912] overflow-y-auto overflow-x-hidden pb-[max(1.5rem,env(safe-area-inset-bottom))]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="gameover-title"
     >
-      {/* Rewarded Video Ad Preview Overlay (local standalone fallback outside CrazyGames iframe) */}
+      {/* Rewarded Video Ad Preview Overlay */}
       {adActive && (
-        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-950 p-6 text-center">
-          <div className="w-full max-w-sm rounded-xl bg-[#0b1328] border border-amber-400/50 p-6 flex flex-col items-center gap-4">
-            <Film className="w-10 h-10 text-amber-400" />
-            <h3 className="text-lg font-black uppercase tracking-wide text-white">
+        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-slate-950/95 p-6 text-center backdrop-blur-sm">
+          <div className="w-full max-w-sm rounded-2xl bg-[#0a111f] border border-white/15 p-6 flex flex-col items-center gap-4">
+            <Film className="w-9 h-9 text-amber-300" />
+            <h3 className="text-lg font-bold tracking-tight text-white">
               Rewarded Video Preview
             </h3>
             <p className="text-sm text-slate-300">
-              Claiming +{AD_REWARD_COINS} Bonus Coins...
+              Claiming +{AD_REWARD_COINS} Bonus Coins
             </p>
-            <div className="text-3xl font-black text-cyan-400 tabular-nums">{adSecondsLeft}s</div>
+            <div className="text-3xl font-bold text-sky-300 tabular-nums">{adSecondsLeft}s</div>
             <button
               type="button"
               onClick={() => setAdActive(false)}
-              className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-xs font-bold text-slate-300 hover:text-white cursor-pointer"
+              className="px-4 py-2 rounded-lg bg-white/[0.08] hover:bg-white/[0.14] border border-white/15 text-xs font-semibold text-slate-200 cursor-pointer"
             >
-              Cancel (No Reward)
+              Cancel
             </button>
           </div>
         </div>
       )}
 
-      {/* Full-Screen Cyber Street Backdrop with Victory Gold/Cyan or Defeat Crimson Glow */}
-      <div aria-hidden="true" className="fixed inset-0 z-0 pointer-events-none">
+      {/* Cinematic Bespoke Victory / Defeat Metropolitan Backdrop */}
+      <div aria-hidden="true" className="fixed inset-0 z-0 pointer-events-none overflow-hidden bg-[#04070e]">
         <img
-          src="./assets/aistudio/Gemini_Generated_Image_argaqdargaqdarga_764fcfeb.png"
+          src={isVictory ? winVictoryBackdropImg : defeatCityBackdropImg}
           alt=""
           referrerPolicy="no-referrer"
-          className="w-full h-full object-cover opacity-40 scale-105 select-none"
+          className={`w-full h-full object-cover object-center scale-[1.03] select-none transition-opacity duration-500 ${
+            isVictory ? 'opacity-58 contrast-[1.05] saturate-[1.08]' : 'opacity-52 contrast-[1.06]'
+          }`}
         />
         <div
           className="absolute inset-0"
           style={{
             background: isVictory
-              ? 'radial-gradient(circle at 50% 18%, rgba(250,204,21,0.34) 0%, rgba(14,165,233,0.22) 32%, rgba(5,11,26,0.86) 72%, rgba(3,7,18,0.97) 100%)'
-              : 'radial-gradient(circle at 50% 18%, rgba(244,63,94,0.32) 0%, rgba(127,29,29,0.24) 34%, rgba(6,10,22,0.88) 72%, rgba(3,6,16,0.98) 100%)',
+              ? 'radial-gradient(ellipse 76% 62% at 28% 36%, rgba(245,197,66,0.16) 0%, rgba(14,165,233,0.10) 42%, rgba(4,8,18,0.82) 82%, rgba(3,6,14,0.94) 100%)'
+              : 'radial-gradient(ellipse 74% 60% at 30% 38%, rgba(244,63,94,0.15) 0%, rgba(15,23,42,0.52) 48%, rgba(4,7,15,0.86) 84%, rgba(3,5,12,0.96) 100%)',
           }}
+        />
+        <div
+          className="absolute inset-x-0 top-0 h-[28%]"
+          style={{
+            background: 'linear-gradient(to bottom, rgba(4,7,14,0.85) 0%, transparent 100%)',
+          }}
+        />
+        <div
+          className="absolute inset-x-0 bottom-0 h-[34%]"
+          style={{
+            background: 'linear-gradient(to top, rgba(3,6,13,0.94) 0%, rgba(3,6,13,0.55) 55%, transparent 100%)',
+          }}
+        />
+        <div
+          className={`absolute inset-x-0 top-0 h-px ${
+            isVictory
+              ? 'bg-gradient-to-r from-transparent via-amber-300/45 to-transparent'
+              : 'bg-gradient-to-r from-transparent via-rose-400/40 to-transparent'
+          }`}
         />
       </div>
 
-      {/* Main Centered Result Container: compact stacked portrait on mobile, zero-scroll 2-column grid at 1280x720 */}
-      <div className="relative z-10 w-full max-w-xl lg:max-w-5xl min-h-full lg:min-h-0 flex flex-col justify-between px-3.5 py-2.5 sm:px-5 sm:py-3 lg:px-7 lg:py-4 gap-2.5 lg:gap-3 my-auto">
-        {/* Top Bar: RG Shield Emblem & Coin Balance */}
-        <div className="flex items-center justify-between gap-2 shrink-0">
-          <div className="flex items-center gap-2">
-            <RgShieldCornerSvg className="w-8 h-8 lg:w-9 lg:h-9 drop-shadow-[0_2px_10px_rgba(56,189,248,0.45)]" />
-            <span className="hidden lg:inline text-xs font-black uppercase tracking-[0.22em] text-cyan-200/90">
-              RGM · {summary.isSoloPractice ? 'SOLO RUN' : '1V1 MATCH RESULT'}
-            </span>
+      {/* Main Content Container */}
+      <div className="relative z-10 w-full max-w-xl lg:max-w-[1040px] flex flex-col justify-between px-4 py-4 sm:px-6 sm:py-5 lg:px-8 lg:py-6 gap-4 lg:gap-5 my-auto">
+        {/* Top Bar */}
+        <header className="flex items-center justify-between gap-4 pb-3 border-b border-white/[0.08]">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <RgShieldCornerSvg className="w-7 h-7 sm:w-8 sm:h-8 shrink-0" />
+            <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-300 truncate">
+              <span className="text-white font-bold">RGM</span>
+              <span aria-hidden="true" className="text-slate-600">·</span>
+              <span className="text-slate-400">
+                {summary.isSoloPractice ? 'Solo Run Report' : '1v1 Match Report'}
+              </span>
+            </div>
           </div>
 
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/10 border border-white/25 text-white shadow-[0_4px_14px_rgba(0,0,0,0.45)]">
+          <div className="flex items-center gap-1.5 text-sm font-bold text-slate-100 tabular-nums shrink-0">
             <CoinSvgIcon className="w-4 h-4 shrink-0" />
-            <span className="text-xs sm:text-sm font-black tabular-nums">
-              {save.coins.toLocaleString()}
-            </span>
+            <span>{save.coins.toLocaleString()}</span>
           </div>
-        </div>
+        </header>
 
-        {/* Widescreen 2-Column Body */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 lg:gap-6 items-center">
-          {/* LEFT COLUMN: Outcome Banner + Runner Showcase */}
-          <div className="lg:col-span-5 flex flex-col items-center text-center leading-none">
-            {isVictory ? (
-              <Crown className="w-10 h-10 sm:w-12 sm:h-12 text-amber-300 fill-amber-400 drop-shadow-[0_0_20px_rgba(250,204,21,0.9)]" />
-            ) : (
-              <ShieldAlert className="w-10 h-10 sm:w-12 sm:h-12 text-rose-400 drop-shadow-[0_0_20px_rgba(244,63,94,0.85)]" />
-            )}
-
-            <span
-              className={`mt-1 px-3 py-0.5 rounded-md border text-[10px] sm:text-xs font-black uppercase tracking-[0.2em] ${
-                isVictory
-                  ? 'bg-[#09152b]/85 border-amber-300/80 text-amber-200 shadow-[0_0_14px_rgba(250,204,21,0.3)]'
-                  : 'bg-[#220914]/85 border-rose-400/80 text-rose-200 shadow-[0_0_14px_rgba(244,63,94,0.3)]'
-              }`}
-            >
-              {isVictory ? 'WINNER WINNER!' : summary.isSoloPractice ? 'RUN COMPLETE' : 'MATCH DEFEAT'}
-            </span>
+        {/* Main 2-Column Editorial Match Report */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-center">
+          {/* LEFT: Outcome Hero & Runner Showcase */}
+          <div className="lg:col-span-5 flex flex-col items-center text-center">
+            <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.22em]">
+              {isVictory ? (
+                <Crown className="w-4 h-4 text-amber-300 fill-amber-400" />
+              ) : (
+                <ShieldAlert className="w-4 h-4 text-rose-400" />
+              )}
+              <span className={isVictory ? 'text-amber-300' : 'text-rose-300'}>
+                {isVictory
+                  ? 'Match Victory'
+                  : summary.isSoloPractice
+                    ? 'Run Complete'
+                    : 'Match Defeat'}
+              </span>
+            </div>
 
             <h2
               id="gameover-title"
               data-testid="match-result-title"
-              className={`mt-1 text-4xl sm:text-5xl lg:text-6xl font-black uppercase tracking-[0.08em] bg-clip-text text-transparent ${
+              className={`mt-1.5 font-display text-5xl sm:text-6xl lg:text-[64px] font-bold tracking-[0.06em] leading-none bg-clip-text text-transparent ${
                 isVictory
-                  ? 'bg-gradient-to-b from-[#fef08a] via-[#facc15] to-[#38bdf8] drop-shadow-[0_4px_18px_rgba(250,204,21,0.45)]'
-                  : 'bg-gradient-to-b from-[#fecdd3] via-[#fb7185] to-[#e11d48] drop-shadow-[0_4px_18px_rgba(244,63,94,0.45)]'
+                  ? 'bg-gradient-to-b from-[#fef3c7] via-[#facc15] to-[#d97706]'
+                  : 'bg-gradient-to-b from-[#ffe4e6] via-[#fb7185] to-[#be123c]'
               }`}
             >
               {isVictory ? 'VICTORY' : 'DEFEAT'}
             </h2>
 
-            <p className="mt-1 text-sm sm:text-lg font-black uppercase tracking-[0.08em] text-white [text-shadow:0_2px_10px_rgba(0,0,0,0.9)]">
-              {isVictory ? '“KING OF THE SECTOR”' : '“SECTOR LOST”'}
-            </p>
+            <div
+              className={`mt-3 h-px w-28 ${
+                isVictory
+                  ? 'bg-gradient-to-r from-transparent via-amber-300/75 to-transparent'
+                  : 'bg-gradient-to-r from-transparent via-rose-400/75 to-transparent'
+              }`}
+            />
 
-            <p className="mt-0.5 text-[11px] sm:text-xs font-extrabold uppercase tracking-[0.16em] text-slate-200/90">
+            <p className="mt-2.5 text-xs font-medium tracking-wide text-slate-300">
               {isVictory
-                ? 'DEFEATED THE OPPONENT'
+                ? marginM !== null
+                  ? `Won by ${marginM.toLocaleString()} m margin`
+                  : 'Finished ahead of opponent'
                 : summary.isSoloPractice
-                  ? 'OBSTACLE COLLISION · SOLO RUN'
-                  : 'OUTRUN BY OPPONENT'}
+                  ? 'Obstacle collision ended this run'
+                  : marginM !== null
+                    ? `Trailed opponent by ${marginM.toLocaleString()} m`
+                    : 'Outrun by opponent'}
             </p>
 
-            {/* Runner Showcase with Cyber Energy Wings */}
-            <div className="relative flex flex-col items-center justify-center pt-1">
+            {/* Runner Showcase */}
+            <div className="relative flex flex-col items-center justify-center mt-4">
               <div className="relative flex items-center justify-center">
-                <CyberWingsBackdropSvg isVictory={isVictory} />
+                <CrestWingBackdropSvg isVictory={isVictory} />
                 <div
-                  className={`absolute rounded-2xl p-1 border-2 shadow-[0_10px_30px_rgba(0,0,0,0.8)] ${
+                  className={`absolute rounded-2xl p-1 border shadow-[0_14px_36px_rgba(0,0,0,0.75)] ${
                     isVictory
-                      ? 'border-amber-300 bg-gradient-to-b from-amber-300/30 to-cyan-400/20 shadow-[0_0_26px_rgba(250,204,21,0.45)]'
-                      : 'border-rose-400 bg-gradient-to-b from-rose-500/30 to-slate-900/60 shadow-[0_0_24px_rgba(244,63,94,0.4)]'
+                      ? 'border-amber-300/75 bg-amber-400/10'
+                      : 'border-rose-400/65 bg-rose-500/10'
                   }`}
                 >
                   <PlayerAvatarSvg
-                    className="w-16 h-16 sm:w-20 sm:h-20 lg:w-24 lg:h-24 rounded-xl"
+                    className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl"
                     avatarStyle={save.avatarStyle}
                     avatarId={save.equippedAvatarId}
                     frameId={save.equippedAvatarFrameId}
@@ -454,213 +494,216 @@ export function GameOverModal({
                 </div>
               </div>
 
-              <span className="text-base sm:text-xl font-black uppercase tracking-[0.12em] text-white [text-shadow:0_2px_10px_rgba(0,0,0,0.95)]">
+              <span className="mt-2 text-lg sm:text-xl font-bold tracking-wide text-white">
                 {save.playerName}
               </span>
-              <div className="flex items-center justify-center gap-2 flex-wrap">
-                <span
-                  className={`text-xs font-black uppercase tracking-[0.18em] ${
-                    isVictory ? 'text-amber-300' : 'text-rose-300'
-                  }`}
-                >
-                  LVL. {levelProgress.level}
+
+              <div className="mt-1.5 flex items-center justify-center gap-2 flex-wrap">
+                <LevelBadge level={levelProgress.level} size="sm" />
+                <span className="text-xs font-semibold text-slate-300 tabular-nums">
+                  Level {levelProgress.level}
                 </span>
+                <span aria-hidden="true" className="text-slate-600">·</span>
                 <PlayerRankTag level={levelProgress.level} />
               </div>
 
               <div
                 data-testid="gameover-level-progress"
-                className="mt-1.5 w-full max-w-[260px] flex items-center gap-2"
+                className="mt-3 w-full max-w-[260px] flex flex-col gap-1"
               >
-                <div className="flex-1 h-1.5 rounded-full bg-slate-900/90 border border-white/20 overflow-hidden">
+                <div className="h-1.5 w-full rounded-full bg-white/[0.08] overflow-hidden">
                   <div
-                    className={`h-full transition-all duration-300 ${
+                    className={`h-full rounded-full transition-all duration-300 ${
                       isVictory
-                        ? 'bg-gradient-to-r from-cyan-400 to-amber-300'
+                        ? 'bg-gradient-to-r from-sky-400 to-amber-300'
                         : 'bg-gradient-to-r from-rose-500 to-amber-300'
                     }`}
                     style={{ width: `${Math.max(4, levelProgress.progressRatio * 100)}%` }}
                   />
                 </div>
-                <span className="text-[10px] font-extrabold text-slate-200 tabular-nums whitespace-nowrap">
-                  {levelProgress.isMaxLevel
-                    ? 'MAX LVL 100'
-                    : `${levelProgress.totalDistanceKm.toLocaleString()} / ${levelProgress.nextLevelTargetKm.toLocaleString()} KM`}
-                </span>
+                <div className="flex items-center justify-between text-[11px] font-medium text-slate-400 tabular-nums">
+                  <span>{isVictory ? 'XP Progress' : 'Next Level'}</span>
+                  <span>
+                    {levelProgress.isMaxLevel
+                      ? 'MAX LVL 100'
+                      : `${levelProgress.totalDistanceKm.toLocaleString()} / ${levelProgress.nextLevelTargetKm.toLocaleString()} KM`}
+                  </span>
+                </div>
               </div>
             </div>
           </div>
 
-          {/* RIGHT COLUMN: Rewards & Stats + 1v1 Cards + All CTA Buttons */}
-          <div className="lg:col-span-7 flex flex-col gap-2.5 lg:gap-3">
-            {/* REWARDS & STATS Panel */}
+          {/* RIGHT: Unified Match Report Card (Single Elevation + Hairline Dividers) */}
+          <div className="lg:col-span-7 flex flex-col gap-4">
             <div
               data-testid="match-rewards-stats-panel"
-              className={`rounded-2xl border-2 px-3.5 py-2.5 sm:px-5 sm:py-3.5 shadow-[0_12px_34px_rgba(0,0,0,0.75)] ${
-                isVictory
-                  ? 'bg-[#09142b]/90 border-amber-400/80 shadow-[0_0_24px_rgba(250,204,21,0.22)]'
-                  : 'bg-[#170c1e]/92 border-rose-500/75 shadow-[0_0_24px_rgba(244,63,94,0.22)]'
-              }`}
+              className="rounded-2xl bg-[#0a101d]/86 backdrop-blur-md border border-white/[0.11] overflow-hidden shadow-[0_20px_50px_rgba(0,0,0,0.55)]"
             >
-              <div className="grid grid-cols-2 gap-3 sm:gap-5 items-start">
-                <div className="flex flex-col gap-1.5">
-                  <span
-                    className={`text-xs font-black uppercase tracking-[0.16em] ${
-                      isVictory ? 'text-amber-300' : 'text-rose-300'
-                    }`}
-                  >
-                    REWARDS
+              {/* Top Specular Hairline */}
+              <div
+                className={`h-px w-full ${
+                  isVictory
+                    ? 'bg-gradient-to-r from-transparent via-amber-300/65 to-transparent'
+                    : 'bg-gradient-to-r from-transparent via-rose-400/65 to-transparent'
+                }`}
+              />
+
+              {/* Primary Telemetry Metrics Strip */}
+              <div className="grid grid-cols-3 divide-x divide-white/[0.08] px-2 py-4 sm:py-5">
+                <div className="flex flex-col items-center text-center px-2">
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">
+                    Distance
                   </span>
+                  <span
+                    data-testid="gameover-distance"
+                    className="mt-1 font-display text-lg sm:text-2xl font-bold text-white tabular-nums"
+                  >
+                    {summary.realLocalDistance.toLocaleString()}
+                    <span className="text-xs font-semibold text-slate-400 ml-0.5">m</span>
+                  </span>
+                </div>
 
-                  <div className="flex items-center gap-2">
-                    <CoinSvgIcon className="w-5 h-5 shrink-0" />
-                    <div className="leading-tight">
-                      <span
-                        data-testid="gameover-coins-reward"
-                        className="text-sm sm:text-lg font-black text-amber-300 tabular-nums"
-                      >
-                        +{summary.coinsReward.toLocaleString()}
-                      </span>{' '}
-                      <span className="text-[11px] font-extrabold uppercase tracking-wide text-white">
-                        COINS
-                      </span>
-                    </div>
+                <div className="flex flex-col items-center text-center px-2">
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">
+                    Top Speed
+                  </span>
+                  <span className="mt-1 font-display text-lg sm:text-2xl font-bold text-sky-300 tabular-nums">
+                    {Math.round(stats.topSpeedKmh)}
+                    <span className="text-xs font-semibold text-slate-400 ml-0.5">km/h</span>
+                  </span>
+                </div>
+
+                <div className="flex flex-col items-center text-center px-2">
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">
+                    Score
+                  </span>
+                  <span
+                    data-testid="gameover-score"
+                    className="mt-1 font-display text-lg sm:text-2xl font-bold text-white tabular-nums"
+                  >
+                    {stats.score.toLocaleString()}
+                  </span>
+                </div>
+              </div>
+
+              {/* Match Rewards Strip */}
+              <div className="grid grid-cols-2 divide-x divide-white/[0.08] border-t border-white/[0.08] bg-white/[0.02] px-4 py-3 sm:py-3.5">
+                <div className="flex items-center justify-center gap-2.5 pr-3">
+                  <CoinSvgIcon className="w-5 h-5 shrink-0" />
+                  <div className="flex items-baseline gap-1.5">
+                    <span
+                      data-testid="gameover-coins-reward"
+                      className="font-display text-lg sm:text-xl font-bold text-amber-300 tabular-nums"
+                    >
+                      +{summary.coinsReward.toLocaleString()}
+                    </span>
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                      Coins
+                    </span>
                   </div>
+                </div>
 
-                  <div className="flex items-center gap-2">
-                    <Trophy
-                      className={`w-5 h-5 shrink-0 ${
-                        isVictory ? 'text-amber-300' : 'text-cyan-300'
+                <div className="flex items-center justify-center gap-2.5 pl-3">
+                  <Trophy
+                    className={`w-4 h-4 shrink-0 ${
+                      isVictory ? 'text-amber-300' : 'text-sky-300'
+                    }`}
+                  />
+                  <div className="flex items-baseline gap-1.5">
+                    <span
+                      data-testid="gameover-leaderboard-points"
+                      className={`font-display text-lg sm:text-xl font-bold tabular-nums ${
+                        isVictory ? 'text-amber-300' : 'text-sky-300'
                       }`}
-                    />
-                    <div className="leading-tight">
-                      <span
-                        data-testid="gameover-leaderboard-points"
-                        className={`text-sm sm:text-lg font-black tabular-nums ${
-                          isVictory ? 'text-amber-300' : 'text-cyan-300'
-                        }`}
-                      >
-                        +{summary.leaderboardPoints.toLocaleString()}
-                      </span>{' '}
-                      <span className="text-[10px] font-extrabold uppercase tracking-wide text-white">
-                        POINTS
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex flex-col gap-1 border-l border-white/15 pl-3 sm:pl-5">
-                  <span
-                    className={`text-xs font-black uppercase tracking-[0.16em] ${
-                      isVictory ? 'text-amber-300' : 'text-rose-300'
-                    }`}
-                  >
-                    STATS
-                  </span>
-
-                  <div className="text-xs sm:text-sm font-black uppercase tracking-wide text-white tabular-nums">
-                    DIST:{' '}
-                    <span data-testid="gameover-distance" className="text-amber-200">
-                      {summary.realLocalDistance.toLocaleString()} M
+                    >
+                      +{summary.leaderboardPoints.toLocaleString()}
                     </span>
-                  </div>
-
-                  <div className="text-xs sm:text-sm font-black uppercase tracking-wide text-white tabular-nums">
-                    SPEED:{' '}
-                    <span className="text-cyan-200">{Math.round(stats.topSpeedKmh)} KM/H</span>
-                  </div>
-
-                  <div className="text-xs sm:text-sm font-black uppercase tracking-wide text-white tabular-nums">
-                    SCORE:{' '}
-                    <span data-testid="gameover-score" className="text-white">
-                      {stats.score.toLocaleString()}
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                      Pts
                     </span>
                   </div>
                 </div>
               </div>
-            </div>
 
-            {/* 1v1 Head-to-Head Cards */}
-            <div className="flex flex-col gap-1.5 pt-1">
-              <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
-                <MatchPlayerSummaryCard
-                  role="winner"
-                  player={summary.winner}
-                  emptyLabel="1V1 WINNER"
-                  localAvatarId={save.equippedAvatarId}
-                  localFrameId={save.equippedAvatarFrameId}
-                  isAlreadyFriend={Boolean(
-                    summary.winner &&
-                      !summary.winner.isLocal &&
-                      isFriendInList(friends, summary.winner.uid || summary.winner.playerName),
-                  )}
-                  onAddFriend={onAddFriend}
-                />
-                <MatchPlayerSummaryCard
-                  role="defeated"
-                  player={summary.defeated}
-                  emptyLabel="DEFEATED"
-                  localAvatarId={save.equippedAvatarId}
-                  localFrameId={save.equippedAvatarFrameId}
-                  isAlreadyFriend={Boolean(
-                    summary.defeated &&
-                      !summary.defeated.isLocal &&
-                      isFriendInList(friends, summary.defeated.uid || summary.defeated.playerName),
-                  )}
-                  onAddFriend={onAddFriend}
-                />
+              {/* 1v1 Head-to-Head Summary */}
+              <div className="border-t border-white/[0.08] p-3.5 sm:p-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <MatchPlayerSummaryCard
+                    role="winner"
+                    player={summary.winner}
+                    emptyLabel="1v1 Winner"
+                    localAvatarId={save.equippedAvatarId}
+                    localFrameId={save.equippedAvatarFrameId}
+                    localLevel={levelProgress.level}
+                    isAlreadyFriend={Boolean(
+                      summary.winner &&
+                        !summary.winner.isLocal &&
+                        isFriendInList(friends, summary.winner.uid || summary.winner.playerName),
+                    )}
+                    onAddFriend={onAddFriend}
+                  />
+                  <MatchPlayerSummaryCard
+                    role="defeated"
+                    player={summary.defeated}
+                    emptyLabel="Defeated"
+                    localAvatarId={save.equippedAvatarId}
+                    localFrameId={save.equippedAvatarFrameId}
+                    localLevel={levelProgress.level}
+                    isAlreadyFriend={Boolean(
+                      summary.defeated &&
+                        !summary.defeated.isLocal &&
+                        isFriendInList(friends, summary.defeated.uid || summary.defeated.playerName),
+                    )}
+                    onAddFriend={onAddFriend}
+                  />
+                </div>
               </div>
             </div>
 
-            {/* Primary Bottom Buttons: LOBBY & PLAY AGAIN */}
-            <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
-              <button
-                type="button"
-                data-testid="gameover-lobby-btn"
-                onClick={onMainMenu}
-                className="py-2.5 sm:py-3 px-3 rounded-xl bg-gradient-to-b from-[#334155]/95 via-[#1e293b]/95 to-[#0f172a]/98 hover:from-[#475569] hover:to-[#1e293b] border-2 border-slate-300/75 shadow-[inset_0_1px_0_rgba(255,255,255,0.45),0_8px_22px_rgba(0,0,0,0.65)] flex flex-col items-center justify-center leading-none transition-colors cursor-pointer"
-              >
-                <span className="text-base sm:text-lg font-black uppercase tracking-[0.12em] text-white">
-                  LOBBY
-                </span>
-                <span className="mt-1 text-[10px] font-extrabold uppercase tracking-[0.2em] text-slate-200/90">
-                  HOME
-                </span>
-              </button>
+            {/* Action Buttons */}
+            <div className="flex flex-col gap-2.5">
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  data-testid="gameover-lobby-btn"
+                  onClick={onMainMenu}
+                  className="min-h-[48px] px-4 py-2.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] border border-white/15 text-slate-100 text-sm font-bold tracking-wide inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <ArrowLeft className="w-4 h-4 text-slate-300 shrink-0" />
+                  <span>Lobby</span>
+                </button>
 
-              <button
-                type="button"
-                data-start="true"
-                data-testid="gameover-play-again-btn"
-                onClick={onPlayAgain}
-                className="py-2.5 sm:py-3 px-3 rounded-xl bg-gradient-to-b from-[#0ea5e9] via-[#0284c7] to-[#0369a1] hover:from-[#38bdf8] hover:to-[#0284c7] border-2 border-amber-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.55),0_0_24px_rgba(14,165,233,0.45),0_8px_22px_rgba(0,0,0,0.65)] flex flex-col items-center justify-center leading-none transition-colors cursor-pointer"
-              >
-                <span className="text-base sm:text-lg font-black uppercase tracking-[0.1em] text-amber-200 drop-shadow-[0_1px_4px_rgba(0,0,0,0.7)]">
-                  PLAY AGAIN
-                </span>
-                <span className="mt-1 text-[10px] font-extrabold uppercase tracking-[0.18em] text-white">
-                  ENTER / SPACE
-                </span>
-              </button>
-            </div>
+                <button
+                  type="button"
+                  data-start="true"
+                  data-testid="gameover-play-again-btn"
+                  onClick={onPlayAgain}
+                  className={`min-h-[48px] px-4 py-2.5 rounded-xl text-sm font-bold tracking-wide inline-flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-[0.99] whitespace-nowrap shadow-[0_10px_28px_rgba(0,0,0,0.45)] ${
+                    isVictory
+                      ? 'bg-gradient-to-b from-amber-300 to-amber-500 hover:from-amber-200 hover:to-amber-400 text-slate-950'
+                      : 'bg-gradient-to-b from-sky-400 to-sky-600 hover:from-sky-300 hover:to-sky-500 text-slate-950'
+                  }`}
+                >
+                  <Play className="w-4 h-4 fill-current shrink-0" />
+                  <span>Play Again</span>
+                </button>
+              </div>
 
-            {/* Utility Actions (+100 Bonus Ad Coins & Shop) */}
-            <div className="flex flex-col items-center gap-1.5">
-              <div className="w-full grid grid-cols-2 gap-2.5 sm:gap-3">
+              <div className="grid grid-cols-2 gap-3">
                 <button
                   type="button"
                   data-testid="gameover-bonus-ad-btn"
                   disabled={coinsAdClaimed || loadingAd}
                   onClick={() => void startCoinsAd()}
-                  className={`min-h-[42px] px-3 py-2 rounded-xl border text-xs font-black uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-all ${
+                  className={`min-h-[40px] px-3 py-2 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors whitespace-nowrap ${
                     coinsAdClaimed
-                      ? 'bg-emerald-950/70 border-emerald-400/50 text-emerald-300 cursor-default'
+                      ? 'bg-emerald-500/10 border-emerald-400/30 text-emerald-300 cursor-default'
                       : loadingAd
-                        ? 'bg-amber-500/20 border-amber-300/60 text-amber-200 cursor-wait'
-                        : 'bg-gradient-to-b from-amber-400/25 to-amber-500/15 hover:from-amber-400/35 hover:to-amber-500/25 active:scale-[0.98] border-amber-300/75 text-amber-200 shadow-[0_6px_18px_rgba(245,158,11,0.22)] cursor-pointer'
+                        ? 'bg-amber-500/10 border-amber-300/30 text-amber-200 cursor-wait'
+                        : 'bg-amber-400/[0.08] hover:bg-amber-400/[0.15] border-amber-300/30 text-amber-200 cursor-pointer'
                   }`}
                 >
-                  <Film className="w-4 h-4 shrink-0" />
+                  <Film className="w-3.5 h-3.5 shrink-0" />
                   <span>
                     {coinsAdClaimed
                       ? `+${AD_REWARD_COINS} Claimed`
@@ -669,13 +712,14 @@ export function GameOverModal({
                         : `+${AD_REWARD_COINS} Bonus Coins`}
                   </span>
                 </button>
+
                 <button
                   type="button"
                   data-testid="gameover-shop-btn"
                   onClick={onOpenShop}
-                  className="min-h-[42px] px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 active:scale-[0.98] border border-cyan-300/60 text-white text-xs font-black uppercase tracking-wider inline-flex items-center justify-center gap-2 shadow-[0_6px_18px_rgba(0,0,0,0.45)] transition-all cursor-pointer"
+                  className="min-h-[40px] px-3 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] border border-white/12 text-slate-200 text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  <ShoppingBag className="w-4 h-4 text-cyan-300 shrink-0" />
+                  <ShoppingBag className="w-3.5 h-3.5 text-sky-300 shrink-0" />
                   <span>Shop</span>
                 </button>
               </div>
@@ -683,10 +727,10 @@ export function GameOverModal({
               {adFeedback && (
                 <div
                   data-testid="gameover-ad-feedback"
-                  className={`text-[11px] font-bold tracking-wide px-3 py-1 rounded-lg border ${
+                  className={`text-center text-xs font-medium px-3 py-1.5 rounded-lg border ${
                     coinsAdClaimed
-                      ? 'bg-emerald-950/70 border-emerald-400/50 text-emerald-200'
-                      : 'bg-amber-950/70 border-amber-400/50 text-amber-200'
+                      ? 'bg-emerald-500/10 border-emerald-400/30 text-emerald-200'
+                      : 'bg-amber-500/10 border-amber-400/30 text-amber-200'
                   }`}
                 >
                   {adFeedback}
@@ -696,8 +740,9 @@ export function GameOverModal({
           </div>
         </div>
 
-        <footer className="text-center text-[9px] sm:text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400/80 shrink-0">
-          © 2026 RGM STUDIO. ALL RIGHTS RESERVED.
+        <footer className="flex items-center justify-between gap-4 pt-2 border-t border-white/[0.06] text-[10px] font-medium tracking-[0.14em] text-slate-500">
+          <span className="uppercase">© 2026 RGM Studio</span>
+          <span className="hidden sm:inline uppercase">Press Enter or Space to replay</span>
         </footer>
       </div>
     </section>

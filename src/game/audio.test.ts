@@ -689,6 +689,8 @@ test('SoundManager plays Win Page victory anthem (Victory Ascension) and respect
     removeEventListener: () => {},
     setTimeout: globalThis.setTimeout.bind(globalThis),
     clearTimeout: globalThis.clearTimeout.bind(globalThis),
+    setInterval: globalThis.setInterval.bind(globalThis),
+    clearInterval: globalThis.clearInterval.bind(globalThis),
   };
 
   const sm = new SoundManager();
@@ -764,6 +766,8 @@ test('SoundEngine plays uploaded Defeat music track, respects mute toggle, and s
     removeEventListener: () => {},
     setTimeout: globalThis.setTimeout.bind(globalThis),
     clearTimeout: globalThis.clearTimeout.bind(globalThis),
+    setInterval: globalThis.setInterval.bind(globalThis),
+    clearInterval: globalThis.clearInterval.bind(globalThis),
   };
 
   const sm = new SoundManager();
@@ -1217,6 +1221,44 @@ test('lobby SFX suite (playUiClick, playUiBack, playChatMessage, playNotificatio
     sfx.playChatMessage(true);
     sfx.playNotification('reward');
     sfx.playBadgeEarn('gold');
+    assert.equal(mock.createdOscs.length, blockedOsc);
+    assert.equal(mock.createdSources.length, blockedSrc);
+  } finally {
+    sfx.setSfxEnabled(true);
+    sfx.setMuted(false);
+    mock.restore();
+  }
+});
+
+test('playStartAction synthesizes layered console launch SFX and respects mute/SFX gating', () => {
+  const mock = installMockWebAudio();
+  const sfx = new SoundEngine();
+  try {
+    sfx.setSfxEnabled(true);
+    sfx.setMuted(false);
+
+    const oscBefore = mock.createdOscs.length;
+    const srcBefore = mock.createdSources.length;
+    sfx.playStartAction();
+    assert.ok(
+      mock.createdOscs.length >= oscBefore + 4,
+      'playStartAction should layer sub ignition punch + 3-note power-fifth chime',
+    );
+    assert.ok(
+      mock.createdSources.length >= srcBefore + 2,
+      'playStartAction should layer tactile switch snap + upward turbine air sheen',
+    );
+
+    sfx.setSfxEnabled(false);
+    const blockedOsc = mock.createdOscs.length;
+    const blockedSrc = mock.createdSources.length;
+    sfx.playStartAction();
+    assert.equal(mock.createdOscs.length, blockedOsc);
+    assert.equal(mock.createdSources.length, blockedSrc);
+
+    sfx.setSfxEnabled(true);
+    sfx.setMuted(true);
+    sfx.playStartAction();
     assert.equal(mock.createdOscs.length, blockedOsc);
     assert.equal(mock.createdSources.length, blockedSrc);
   } finally {

@@ -302,6 +302,7 @@ export function SplashScreen({
                 data-testid="splash-enter-btn"
                 onClick={(e) => {
                   e.currentTarget.blur();
+                  soundEngine.playStartAction();
                   onEnterLobby();
                 }}
                 className="w-full min-h-[50px] px-5 py-3 rounded-[10px] bg-[#121725]/95 hover:bg-[#192136] text-white font-black uppercase tracking-wider text-sm sm:text-base flex items-center justify-center gap-2.5 transition-colors cursor-pointer"
@@ -356,6 +357,7 @@ export function SplashScreen({
                 disabled={signingIn}
                 onClick={(e) => {
                   e.currentTarget.blur();
+                  soundEngine.playStartAction();
                   onContinueAsGuest();
                 }}
                 className="w-full min-h-[54px] px-5 py-3 rounded-[10px] bg-gradient-to-r from-[#0ea5e9] via-[#06b6d4] to-[#10b981] hover:from-[#38bdf8] hover:to-[#34d399] active:scale-[0.99] disabled:opacity-70 flex items-center justify-center gap-2.5 text-slate-950 font-black uppercase tracking-[0.18em] text-base sm:text-lg transition-all cursor-pointer focus-visible:outline-2 focus-visible:outline-white"
@@ -447,7 +449,7 @@ export function SplashScreen({
 
         {/* Clean Controls Hint Footer (Replaces APK Terms Wall) */}
         <p className="pt-1 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-300/75 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
-          ←/→ Lane · ↑ Jump · ↓ Slide · Space Hoverboard
+          A/D Lane · ↑ Jump · ↓ Slide · Space Board
         </p>
       </footer>
 

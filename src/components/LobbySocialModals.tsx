@@ -33,6 +33,7 @@ import type { PersistentSaveData } from '../game/types';
 import { PlayerAvatarSvg } from './GameIcons';
 import { LobbyPageBackdrop } from './LobbyBackdrop';
 import { PlayerRankTag } from './PlayerRankTag';
+import { LevelBadge } from './LevelBadge';
 
 interface NotificationsModalProps {
   notifications: LobbyNotificationItem[];
@@ -77,11 +78,8 @@ export function NotificationsModal({
         {/* Authoritative Header */}
         <header className="flex items-center justify-between gap-3 pb-2.5 border-b border-white/10 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="relative w-10 h-10 rounded-xl bg-amber-500/14 border border-amber-400/40 flex items-center justify-center shadow-[0_0_20px_rgba(245,158,11,0.18)] shrink-0">
+            <div className="relative w-10 h-10 rounded-xl bg-amber-500/12 border border-amber-400/35 flex items-center justify-center shadow-[0_0_20px_rgba(245,158,11,0.14)] shrink-0">
               <Bell className={`w-5 h-5 text-amber-300 ${notifications.length > 0 ? 'rgm-bell-ring' : ''}`} />
-              {notifications.length > 0 && (
-                <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-[#040a18] animate-pulse" />
-              )}
             </div>
             <div className="min-w-0 leading-none">
               <span className="text-[10px] font-black uppercase tracking-[0.22em] text-amber-300/85">
@@ -170,15 +168,20 @@ export function NotificationsModal({
               const isInvite = item.kind === 'invite';
               const isReward = item.kind === 'daily_reward' || item.kind === 'welcome_gift';
               const railClass = isInvite
-                ? 'border-l-cyan-400'
+                ? 'border-cyan-400/30'
                 : isReward
-                  ? 'border-l-amber-400'
-                  : 'border-l-emerald-400';
+                  ? 'border-amber-400/30'
+                  : 'border-emerald-400/30';
+              const topGlowClass = isInvite
+                ? 'via-cyan-300/60'
+                : isReward
+                  ? 'via-amber-300/60'
+                  : 'via-emerald-300/60';
               const iconBoxClass = isInvite
-                ? 'bg-cyan-500/16 border-cyan-300/45 text-cyan-200'
+                ? 'bg-cyan-500/14 border-cyan-300/40 text-cyan-200'
                 : isReward
-                  ? 'bg-amber-500/16 border-amber-300/45 text-amber-200'
-                  : 'bg-emerald-500/16 border-emerald-300/45 text-emerald-200';
+                  ? 'bg-amber-500/14 border-amber-300/40 text-amber-200'
+                  : 'bg-emerald-500/14 border-emerald-300/40 text-emerald-200';
               const tagLabel = isInvite ? '1V1 DUEL' : isReward ? 'REWARD' : 'SQUAD';
               const tagColor = isInvite
                 ? 'text-cyan-300'
@@ -190,12 +193,12 @@ export function NotificationsModal({
                 <article
                   key={item.id}
                   data-testid={`notification-item-${item.kind}`}
-                  className={`rgm-notif-in relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#0a1529]/95 to-[#060e1f]/95 border border-white/12 border-l-[3px] ${railClass} px-3.5 py-3 shadow-[0_12px_28px_rgba(0,0,0,0.55)] flex items-start gap-3`}
+                  className={`rgm-notif-in relative overflow-hidden rounded-2xl bg-[#070e1c]/92 backdrop-blur-sm border ${railClass} px-3.5 py-3 shadow-[0_12px_28px_rgba(0,0,0,0.52)] flex items-start gap-3`}
                 >
                   {/* Specular top hairline sheen + subtle reward gleam sweep */}
                   <span
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent"
+                    className={`pointer-events-none absolute inset-x-5 top-0 h-px bg-gradient-to-r from-transparent ${topGlowClass} to-transparent`}
                   />
                   {isReward && (
                     <span
@@ -682,8 +685,8 @@ export function FriendsListModal({
                     data-testid="friend-list-row"
                     className={`rounded-xl border transition-colors ${
                       isOnline
-                        ? 'bg-[#091c31]/95 border-emerald-400/35 border-l-2 border-l-emerald-400'
-                        : 'bg-[#081324]/92 border-white/10 hover:border-white/20'
+                        ? 'bg-[#081726]/92 border-emerald-400/35'
+                        : 'bg-[#060c18]/92 border-white/[0.09] hover:border-white/20'
                     }`}
                   >
                     <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 px-3 py-2.5">
@@ -728,6 +731,7 @@ export function FriendsListModal({
                             )}
                           </div>
                           <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                            <LevelBadge level={friend.level} size="xs" />
                             <p className="text-[10px] font-bold uppercase tracking-wider text-slate-300/80 tabular-nums whitespace-nowrap">
                               LVL {friend.level}
                               {friend.playerId ? ` · ${friend.playerId}` : ''}
@@ -857,6 +861,7 @@ export function FriendsListModal({
                           {runner.friendName}
                         </p>
                         <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                          <LevelBadge level={runner.level} size="xs" />
                           <p className="text-[10px] font-bold text-slate-400 tabular-nums">
                             LVL {runner.level}
                           </p>

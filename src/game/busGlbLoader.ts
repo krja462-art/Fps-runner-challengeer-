@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { SharedAssets } from './models';
+import { downscaleTexturesForSoftwareGl } from './softwareGlTextureCap';
 
 export const BUS_GLB_DRIVE_FILE_ID = '1Sslsb0BtGK7xqgsniGAuZ2lYQWQ6Ryh-';
 export const BUS_GLB_LOCAL_URL = './assets/bus.glb';
@@ -30,103 +31,143 @@ export interface BusGlbPaintSwatch {
 
 export const BUS_GLB_PAINT_PALETTE: readonly BusGlbPaintSwatch[] = [
   {
-    name: 'Metro Navy & Pearl',
-    primaryHex: 0xeef1f5,
-    secondaryHex: 0x162b4d,
-    accentHex: 0x26758f,
-    roofHex: 0xe6ebf0,
-    roughness: 0.30,
-    clearcoat: 0.82,
-    clearcoatRoughness: 0.14,
-  },
-  {
-    name: 'London Transit Crimson',
-    primaryHex: 0xeeeae2,
-    secondaryHex: 0x8f1c22,
-    accentHex: 0xc29b48,
-    roofHex: 0xe8e4dc,
-    roughness: 0.29,
-    clearcoat: 0.85,
-    clearcoatRoughness: 0.13,
-  },
-  {
-    name: 'Classic City Amber',
-    primaryHex: 0xd9a132,
-    secondaryHex: 0x9c6e18,
-    accentHex: 0x232933,
-    roofHex: 0xe2d9c2,
-    roughness: 0.32,
-    clearcoat: 0.72,
-    clearcoatRoughness: 0.18,
-  },
-  {
-    name: 'Alpine Emerald Transit',
-    primaryHex: 0xe8efec,
-    secondaryHex: 0x18523d,
-    accentHex: 0x6f9e46,
-    roofHex: 0xe3eae6,
-    roughness: 0.30,
-    clearcoat: 0.80,
-    clearcoatRoughness: 0.14,
-  },
-  {
-    name: 'Metro Copper & Cream',
-    primaryHex: 0xf0ece5,
-    secondaryHex: 0x8c4627,
-    accentHex: 0x3b6e7f,
-    roofHex: 0xe8e4dd,
-    roughness: 0.30,
-    clearcoat: 0.80,
-    clearcoatRoughness: 0.15,
-  },
-  {
-    name: 'Executive Graphite Gold',
-    primaryHex: 0x313844,
-    secondaryHex: 0x1a1f28,
-    accentHex: 0xb88f3d,
-    roofHex: 0x2c323d,
+    name: 'Metro Sapphire & Pearl',
+    primaryHex: 0xf0f4f8,
+    secondaryHex: 0x164085,
+    accentHex: 0x2692b8,
+    roofHex: 0xe6ecf2,
     roughness: 0.28,
     clearcoat: 0.86,
     clearcoatRoughness: 0.12,
   },
   {
-    name: 'Civic Cobalt & Silver',
-    primaryHex: 0xdce4ed,
-    secondaryHex: 0x1f4578,
-    accentHex: 0x4b8fb0,
-    roofHex: 0xdce3eb,
+    name: 'London Scarlet Crimson',
+    primaryHex: 0xf2ede6,
+    secondaryHex: 0xb81d26,
+    accentHex: 0xd9a838,
+    roofHex: 0xebe6df,
+    roughness: 0.27,
+    clearcoat: 0.88,
+    clearcoatRoughness: 0.11,
+  },
+  {
+    name: 'Classic City Sunburst Gold',
+    primaryHex: 0xe8b52c,
+    secondaryHex: 0xb87d14,
+    accentHex: 0x1f2630,
+    roofHex: 0xeadfb8,
+    roughness: 0.29,
+    clearcoat: 0.82,
+    clearcoatRoughness: 0.14,
+  },
+  {
+    name: 'Alpine Emerald Express',
+    primaryHex: 0xeaf2ee,
+    secondaryHex: 0x126e49,
+    accentHex: 0x5fb854,
+    roofHex: 0xe2ece7,
+    roughness: 0.28,
+    clearcoat: 0.84,
+    clearcoatRoughness: 0.12,
+  },
+  {
+    name: 'Sunset Tangerine Transit',
+    primaryHex: 0xf5efe8,
+    secondaryHex: 0xd45a1e,
+    accentHex: 0x1e5c8a,
+    roofHex: 0xede6de,
+    roughness: 0.28,
+    clearcoat: 0.86,
+    clearcoatRoughness: 0.12,
+  },
+  {
+    name: 'Royal Cobalt & Silver',
+    primaryHex: 0xe0e8f2,
+    secondaryHex: 0x1f4ca8,
+    accentHex: 0x4ca6e0,
+    roofHex: 0xdce4ee,
+    roughness: 0.27,
+    clearcoat: 0.88,
+    clearcoatRoughness: 0.11,
+  },
+  {
+    name: 'Nordic Ocean Teal',
+    primaryHex: 0xe8f2f2,
+    secondaryHex: 0x0f7278,
+    accentHex: 0x56c2a8,
+    roofHex: 0xe0eceb,
+    roughness: 0.28,
+    clearcoat: 0.85,
+    clearcoatRoughness: 0.12,
+  },
+  {
+    name: 'Express Burgundy Ivory',
+    primaryHex: 0xf2ebe8,
+    secondaryHex: 0x7d1935,
+    accentHex: 0xc9a049,
+    roofHex: 0xeae3e0,
+    roughness: 0.28,
+    clearcoat: 0.86,
+    clearcoatRoughness: 0.12,
+  },
+  {
+    name: 'Violet Metro Rapid',
+    primaryHex: 0xf0edf5,
+    secondaryHex: 0x532b85,
+    accentHex: 0xb266d9,
+    roofHex: 0xe7e3ee,
+    roughness: 0.28,
+    clearcoat: 0.86,
+    clearcoatRoughness: 0.12,
+  },
+  {
+    name: 'Lime Eco-City Transit',
+    primaryHex: 0xf0f5ec,
+    secondaryHex: 0x4d8a1e,
+    accentHex: 0x99d138,
+    roofHex: 0xe7eee2,
+    roughness: 0.29,
+    clearcoat: 0.83,
+    clearcoatRoughness: 0.13,
+  },
+  {
+    name: 'Civic Coral & Cream',
+    primaryHex: 0xf5eeeb,
+    secondaryHex: 0xc2434f,
+    accentHex: 0x264b6e,
+    roofHex: 0xede6e3,
+    roughness: 0.28,
+    clearcoat: 0.85,
+    clearcoatRoughness: 0.12,
+  },
+  {
+    name: 'Executive Graphite Gold',
+    primaryHex: 0x353c48,
+    secondaryHex: 0x1a1f28,
+    accentHex: 0xd4a438,
+    roofHex: 0x2f3642,
+    roughness: 0.26,
+    clearcoat: 0.88,
+    clearcoatRoughness: 0.11,
+  },
+  {
+    name: 'Copper Canyon Coach',
+    primaryHex: 0xf2ece6,
+    secondaryHex: 0x9c4821,
+    accentHex: 0x2b758c,
+    roofHex: 0xeae3dd,
     roughness: 0.29,
     clearcoat: 0.84,
     clearcoatRoughness: 0.13,
   },
   {
-    name: 'Autobahn Slate & Ochre',
-    primaryHex: 0xd6dce2,
-    secondaryHex: 0x3b4958,
-    accentHex: 0xc27b2b,
-    roofHex: 0xcfd6de,
-    roughness: 0.31,
-    clearcoat: 0.78,
-    clearcoatRoughness: 0.15,
-  },
-  {
-    name: 'Nordic Steel Teal',
-    primaryHex: 0xe6eeed,
-    secondaryHex: 0x1c5759,
-    accentHex: 0x87a387,
-    roofHex: 0xe1e8e8,
-    roughness: 0.30,
-    clearcoat: 0.80,
-    clearcoatRoughness: 0.14,
-  },
-  {
-    name: 'Express Burgundy Ivory',
-    primaryHex: 0xefe9e6,
-    secondaryHex: 0x6b1d30,
-    accentHex: 0xb8964e,
-    roofHex: 0xe8e2df,
+    name: 'Steel Azure Highway',
+    primaryHex: 0xdce6f0,
+    secondaryHex: 0x2c6691,
+    accentHex: 0xe08f26,
+    roofHex: 0xd4dfe9,
     roughness: 0.29,
-    clearcoat: 0.84,
+    clearcoat: 0.83,
     clearcoatRoughness: 0.13,
   },
 ] as const;
@@ -208,14 +249,15 @@ function configureBusLiveryMaterial(
   const accent = new THREE.Color().setHex(swatch.accentHex);
   const roof = new THREE.Color().setHex(swatch.roofHex);
 
-  mat.envMapIntensity = Math.max(mat.envMapIntensity ?? 1, 1.65);
+  mat.envMapIntensity = Math.max(mat.envMapIntensity ?? 1, 1.05);
+  mat.userData.baseEnvMapIntensity = mat.envMapIntensity;
   if (typeof swatch.roughness === 'number') {
     mat.roughness = swatch.roughness;
   }
   if (mat instanceof THREE.MeshPhysicalMaterial) {
-    mat.clearcoat = swatch.clearcoat ?? 0.8;
-    mat.clearcoatRoughness = swatch.clearcoatRoughness ?? 0.14;
-    mat.reflectivity = 0.78;
+    mat.clearcoat = swatch.clearcoat ?? 0.72;
+    mat.clearcoatRoughness = swatch.clearcoatRoughness ?? 0.16;
+    mat.reflectivity = 0.68;
   }
   mat.customProgramCacheKey = () => 'bus-livery-remap-v2';
   mat.onBeforeCompile = (shader) => {
@@ -383,16 +425,38 @@ export async function loadBusGlbRig(options: LoadBusGlbOptions = {}): Promise<Bu
       if (!mat || uniqueMaterials.has(mat)) continue;
       uniqueMaterials.add(mat);
 
-      if (mat instanceof THREE.MeshPhysicalMaterial && mat.transmission > 0) {
-        if (isSoftwareGl) {
+      const matLowerCheck = (mat.name || '').toLowerCase();
+      const isGlassByName =
+        matLowerCheck.includes('glass') ||
+        matLowerCheck.includes('window') ||
+        matLowerCheck.includes('windshield') ||
+        matLowerCheck.includes('glazing') ||
+        matLowerCheck.includes('tinted');
+      const isTransmissiveGlass =
+        mat instanceof THREE.MeshPhysicalMaterial && mat.transmission > 0;
+
+      if (isTransmissiveGlass || (isGlassByName && mat instanceof THREE.MeshStandardMaterial)) {
+        // Glossy limo-black opaque tinted glass: hides bus seats/interior & removes transmission double-render pass
+        if (mat instanceof THREE.MeshPhysicalMaterial) {
           mat.transmission = 0;
-          mat.transparent = true;
-          mat.opacity = 0.50;
-          mat.depthWrite = false;
+          mat.clearcoat = 1.0;
+          mat.clearcoatRoughness = 0.05;
+          mat.reflectivity = 0.90;
         }
-        mat.clearcoat = 1.0;
-        mat.clearcoatRoughness = 0.05;
-        mat.envMapIntensity = Math.max(mat.envMapIntensity ?? 1, 1.95);
+        mat.transparent = false;
+        mat.opacity = 1.0;
+        mat.depthWrite = true;
+        mat.map = null;
+        mat.alphaMap = null;
+        mat.color.setHex(0x05070c);
+        mat.emissive.setHex(0x000000);
+        mat.emissiveIntensity = 0;
+        mat.metalness = 0.74;
+        mat.roughness = 0.10;
+        mat.envMapIntensity = 0.88;
+        mat.userData.baseEnvMapIntensity = 0.88;
+        mat.needsUpdate = true;
+        continue;
       }
 
       if (mat instanceof THREE.MeshStandardMaterial) {
@@ -405,29 +469,38 @@ export async function loadBusGlbRig(options: LoadBusGlbOptions = {}): Promise<Bu
             uniqueTextures.add(tex);
             tex.anisotropy = Math.max(tex.anisotropy || 1, maxAniso);
             tex.minFilter = THREE.LinearMipmapLinearFilter;
+            tex.magFilter = THREE.LinearFilter;
             tex.needsUpdate = true;
           }
+        }
+        if (mat.normalMap) {
+          mat.normalScale.set(
+            Math.max(Math.abs(mat.normalScale.x), 1.25),
+            Math.max(Math.abs(mat.normalScale.y), 1.25),
+          );
         }
         if (mat.map) mat.map.colorSpace = THREE.SRGBColorSpace;
         if (mat.emissiveMap) mat.emissiveMap.colorSpace = THREE.SRGBColorSpace;
 
         const matLower = (mat.name || '').toLowerCase();
-        if (matLower.includes('glass') || matLower.includes('window')) {
-          mat.roughness = Math.min(mat.roughness, 0.09);
-          mat.envMapIntensity = Math.max(mat.envMapIntensity ?? 1, 1.95);
-        } else if (matLower.includes('tire') || matLower.includes('rubber')) {
-          mat.roughness = Math.max(mat.roughness, 0.82);
-          mat.metalness = Math.min(mat.metalness, 0.06);
-          mat.envMapIntensity = 0.52;
+        if (matLower.includes('tire') || matLower.includes('rubber')) {
+          mat.roughness = Math.max(mat.roughness, 0.84);
+          mat.metalness = Math.min(mat.metalness, 0.05);
+          mat.envMapIntensity = 0.36;
         } else if (matLower.includes('rim') || matLower.includes('chrome') || matLower.includes('steel')) {
-          mat.envMapIntensity = Math.max(mat.envMapIntensity ?? 1, 1.72);
+          mat.envMapIntensity = 1.15;
         } else {
-          mat.envMapIntensity = Math.max(mat.envMapIntensity ?? 1, 1.42);
+          mat.envMapIntensity = Math.min(mat.envMapIntensity ?? 1, 1.0);
         }
+        mat.userData.baseEnvMapIntensity = mat.envMapIntensity;
         mat.needsUpdate = true;
       }
     }
   });
+
+  if (isSoftwareGl && uniqueTextures.size > 0) {
+    downscaleTexturesForSoftwareGl(uniqueTextures, 256);
+  }
 
   // Pre-build shared clearcoat multi-color transit bus livery material variants preserving all textures & PBR maps
   const paintVariants: BusGlbPaintVariant[] = BUS_GLB_PAINT_PALETTE.map((swatch) => {

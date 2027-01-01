@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { LobbyPageBackdrop } from './LobbyBackdrop';
 import { PlayerRankTag } from './PlayerRankTag';
+import { LevelBadge } from './LevelBadge';
 import type { User } from 'firebase/auth';
 import {
   Award,
@@ -20,13 +21,13 @@ import {
   computeRunnerAchievements,
   computeWinRatePct,
   DEFAULT_GAME_SETTINGS,
-  getFeaturedAchievements,
   HAPTIC_INTENSITY_OPTIONS,
   MAX_PLAYER_NAME_LENGTH,
   resolveDifficultyForLevel,
   sanitizePhotoUrl,
   type AchievementRarity,
 } from '../game/economy';
+import { soundEngine } from '../game/audio';
 import { isCrazyGamesHosted } from '../game/crazyGamesService';
 import { generatePlayerIdFromUid } from '../game/friends';
 import { triggerPreviewHaptic } from '../game/haptics';
@@ -148,7 +149,6 @@ export function ProfileModal({
   const winRate = computeWinRatePct(save.matchesPlayed, save.matchesWon);
   const achievements = computeRunnerAchievements(save);
   const unlockedBadgeCount = achievements.filter((a) => a.unlocked).length;
-  const featuredBadges = getFeaturedAchievements(achievements, 3);
   const filteredAchievements = achievements.filter((a) => {
     if (badgeFilter === 'unlocked') return a.unlocked;
     if (badgeFilter === 'locked') return !a.unlocked;
@@ -161,6 +161,10 @@ export function ProfileModal({
       : Math.round(diffConfig.baseSpeed * 3.6);
   const totalKmDisplay = (Math.max(0, save.totalDistance) / 1000).toFixed(1);
   const levelPct = Math.round(levelProgress.progressRatio * 100);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
 
   useEffect(() => {
     setDraftName(save.playerName);
@@ -215,7 +219,11 @@ export function ProfileModal({
         </div>
 
         {/* 3-Tab Navigation Bar: STATS | MATCH HISTORY | ACHIEVEMENTS */}
-        <div className="grid grid-cols-3 gap-1.5 shrink-0 border-b border-cyan-400/35 pb-2">
+        <div
+          role="tablist"
+          aria-label="Profile sections"
+          className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#040812]/94 backdrop-blur-md border border-white/[0.1] shrink-0 shadow-[0_6px_18px_rgba(0,0,0,0.45)]"
+        >
           {(
             [
               { id: 'stats', label: 'STATS' },
@@ -228,12 +236,17 @@ export function ProfileModal({
               <button
                 key={tab.id}
                 type="button"
+                role="tab"
+                aria-selected={active}
                 data-testid={`profile-tab-${tab.id}`}
-                onClick={() => setActiveTab(tab.id)}
-                className={`py-2 px-1.5 rounded-t-xl rounded-b-md text-[11px] sm:text-xs font-black uppercase tracking-wider whitespace-nowrap transition-all cursor-pointer border ${
+                onClick={() => {
+                  soundEngine.playUiClick();
+                  setActiveTab(tab.id);
+                }}
+                className={`relative py-2 px-1.5 rounded-lg text-[10px] sm:text-xs font-black uppercase tracking-wider whitespace-nowrap transition-all cursor-pointer border ${
                   active
-                    ? 'bg-gradient-to-b from-cyan-500/80 via-sky-600/80 to-blue-900/90 border-cyan-300 text-white shadow-[0_0_16px_rgba(34,211,238,0.45)]'
-                    : 'bg-[#08152d]/90 border-cyan-500/35 text-slate-300 hover:text-white hover:border-cyan-400/65'
+                    ? 'bg-gradient-to-b from-cyan-500/25 to-sky-500/12 border-cyan-300/60 text-white shadow-[0_2px_10px_rgba(34,211,238,0.2)]'
+                    : 'bg-transparent border-transparent text-slate-400 hover:text-slate-100 hover:bg-white/[0.04]'
                 }`}
               >
                 {tab.label}
@@ -245,7 +258,11 @@ export function ProfileModal({
         {/* Scrollable Content Region */}
         <div className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-2.5 pr-0.5">
           {/* Hero Runner Identity Card */}
-          <div className="rounded-2xl bg-[#07152e]/92 border-2 border-cyan-400/75 p-3 sm:p-3.5 shadow-[0_0_24px_rgba(34,211,238,0.2),inset_0_1px_0_rgba(165,243,252,0.25)] flex flex-col gap-2.5">
+          <div className="relative shrink-0 overflow-hidden rounded-2xl bg-[#060c18]/92 backdrop-blur-md border border-white/[0.12] p-3 sm:p-3.5 shadow-[0_14px_38px_rgba(0,0,0,0.65)] flex flex-col gap-2.5">
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-cyan-300/45 to-transparent"
+            />
             <div className="flex items-start gap-3">
               {/* Avatar Frame with Top Hard Achievement Badge + LEVEL Badge Positioned Cleanly Above Frame */}
               <button
@@ -268,6 +285,7 @@ export function ProfileModal({
                     size="xs"
                     maxBadges={1}
                   />
+                  <LevelBadge level={levelProgress.level} size="xs" />
                   <span>LEVEL {levelProgress.level}</span>
                 </span>
                 <PlayerRankTag level={levelProgress.level} />
@@ -557,12 +575,12 @@ export function ProfileModal({
             )}
           </div>
 
-          {/* TAB 1: STATS (Matches Reference Image 6-Tile Grid + Titles Card) */}
+          {/* TAB 1: STATS (Strictly Pure Career Metrics — Zero Achievements / History Mixed In) */}
           {activeTab === 'stats' && (
-            <>
+            <div data-testid="profile-stats-panel" className="flex flex-col gap-2.5 pb-3">
               <div className="grid grid-cols-3 gap-2">
-                <div className="rounded-xl bg-[#07152e]/90 border border-cyan-400/65 p-2.5 flex flex-col items-center justify-center text-center shadow-[inset_0_1px_0_rgba(165,243,252,0.18)] min-h-[104px]">
-                  <span className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-slate-200 leading-tight">
+                <div className="rounded-xl bg-[#060c18]/92 backdrop-blur-sm border border-white/[0.11] p-2.5 flex flex-col items-center justify-center text-center min-h-[96px]">
+                  <span className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-slate-300 leading-tight">
                     MATCHES
                     <br />
                     PLAYED
@@ -575,24 +593,24 @@ export function ProfileModal({
                   </span>
                 </div>
 
-                <div className="rounded-xl bg-[#07152e]/90 border border-cyan-400/65 p-2.5 flex flex-col items-center justify-center text-center shadow-[inset_0_1px_0_rgba(165,243,252,0.18)] min-h-[104px]">
-                  <span className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-slate-200">
+                <div className="rounded-xl bg-[#060c18]/92 backdrop-blur-sm border border-white/[0.11] p-2.5 flex flex-col items-center justify-center text-center min-h-[96px]">
+                  <span className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-slate-300">
                     VICTORIES
                   </span>
                   <span
                     data-testid="stat-victories"
-                    className="mt-1 text-2xl sm:text-3xl font-black text-white tabular-nums"
+                    className="mt-1 text-2xl sm:text-3xl font-black text-amber-300 tabular-nums"
                   >
                     {save.matchesWon.toLocaleString()}
                   </span>
-                  <div className="flex items-center justify-center gap-3 mt-1">
-                    <Trophy className="w-4 h-4 text-sky-300 fill-sky-400/30" />
-                    <Trophy className="w-4 h-4 text-amber-400 fill-amber-400/40" />
+                  <div className="flex items-center justify-center gap-2 mt-1">
+                    <Trophy className="w-3.5 h-3.5 text-sky-300 fill-sky-400/25" />
+                    <Trophy className="w-3.5 h-3.5 text-amber-400 fill-amber-400/35" />
                   </div>
                 </div>
 
-                <div className="rounded-xl bg-[#07152e]/90 border border-cyan-400/65 p-2.5 flex flex-col items-center justify-center text-center shadow-[inset_0_1px_0_rgba(165,243,252,0.18)] min-h-[104px]">
-                  <span className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-slate-200">
+                <div className="rounded-xl bg-[#060c18]/92 backdrop-blur-sm border border-white/[0.11] p-2.5 flex flex-col items-center justify-center text-center min-h-[96px]">
+                  <span className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-slate-300">
                     TOP SPEED
                   </span>
                   <span
@@ -603,8 +621,8 @@ export function ProfileModal({
                   </span>
                 </div>
 
-                <div className="rounded-xl bg-[#07152e]/90 border border-cyan-400/65 p-2.5 flex flex-col items-center justify-center text-center shadow-[inset_0_1px_0_rgba(165,243,252,0.18)] min-h-[96px]">
-                  <span className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-slate-200">
+                <div className="rounded-xl bg-[#060c18]/92 backdrop-blur-sm border border-white/[0.11] p-2.5 flex flex-col items-center justify-center text-center min-h-[92px]">
+                  <span className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-slate-300">
                     TOTAL COINS
                   </span>
                   <div className="mt-1.5 flex items-center justify-center gap-1.5">
@@ -618,8 +636,8 @@ export function ProfileModal({
                   </div>
                 </div>
 
-                <div className="rounded-xl bg-[#07152e]/90 border border-cyan-400/65 p-2.5 flex flex-col items-center justify-center text-center shadow-[inset_0_1px_0_rgba(165,243,252,0.18)] min-h-[96px]">
-                  <span className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-slate-200">
+                <div className="rounded-xl bg-[#060c18]/92 backdrop-blur-sm border border-white/[0.11] p-2.5 flex flex-col items-center justify-center text-center min-h-[92px]">
+                  <span className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-slate-300">
                     TOTAL DISTANCE
                   </span>
                   <span
@@ -630,134 +648,173 @@ export function ProfileModal({
                   </span>
                 </div>
 
-                <div className="rounded-xl bg-[#07152e]/90 border border-cyan-400/65 p-2.5 flex flex-col items-center justify-center text-center shadow-[inset_0_1px_0_rgba(165,243,252,0.18)] min-h-[96px]">
-                  <span className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-slate-200">
+                <div className="rounded-xl bg-[#060c18]/92 backdrop-blur-sm border border-white/[0.11] p-2.5 flex flex-col items-center justify-center text-center min-h-[92px]">
+                  <span className="text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wider text-slate-300">
                     WIN RATE
                   </span>
                   <span
                     data-testid="stat-win-rate"
-                    className="mt-1.5 text-xl sm:text-2xl font-black text-white tabular-nums"
+                    className="mt-1.5 text-xl sm:text-2xl font-black text-emerald-300 tabular-nums"
                   >
                     {winRate.toFixed(1)}%
                   </span>
                 </div>
               </div>
 
-              {/* Bottom Featured Achievement Badges & Share Profile Card */}
-              <div className="relative rounded-2xl bg-[#07152e]/94 border-2 border-cyan-400/65 px-3.5 pt-3.5 pb-4 flex flex-col items-center gap-3 text-center shadow-[0_0_20px_rgba(34,211,238,0.18)] mb-3">
-                <div className="w-full flex items-center justify-between gap-2">
+              {/* Career Performance Telemetry Card (Strictly Performance Stats) */}
+              <div className="relative overflow-hidden rounded-2xl bg-[#060c18]/94 backdrop-blur-md border border-white/[0.12] px-4 py-3.5 flex flex-col gap-3 shadow-[0_14px_34px_rgba(0,0,0,0.58)]">
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-cyan-300/45 to-transparent"
+                />
+                <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
-                    <Award className="w-4 h-4 text-amber-300 shrink-0" />
+                    <Gauge className="w-4 h-4 text-cyan-300 shrink-0" />
                     <span className="text-[11px] sm:text-xs font-black uppercase tracking-[0.14em] text-cyan-200">
-                      HONOR BADGES ({unlockedBadgeCount}/{achievements.length})
+                      CAREER TELEMETRY
                     </span>
                   </div>
+                  <span className="text-[10px] font-black uppercase tracking-wider text-slate-300">
+                    {diffConfig.label} TIER
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-white/[0.08]">
+                  <div className="flex flex-col gap-0.5 rounded-xl bg-white/[0.03] border border-white/[0.06] px-3 py-2">
+                    <span className="text-slate-400 font-bold uppercase tracking-wider text-[10px]">
+                      Best Score
+                    </span>
+                    <span className="font-black text-white tabular-nums text-sm">
+                      {save.highScore.toLocaleString()}
+                    </span>
+                  </div>
+                  <div className="flex flex-col gap-0.5 rounded-xl bg-white/[0.03] border border-white/[0.06] px-3 py-2">
+                    <span className="text-slate-400 font-bold uppercase tracking-wider text-[10px]">
+                      Best Run
+                    </span>
+                    <span className="font-black text-cyan-200 tabular-nums text-sm">
+                      {save.bestDistance.toLocaleString()} M
+                    </span>
+                  </div>
+                  <div className="flex flex-col gap-0.5 rounded-xl bg-white/[0.03] border border-white/[0.06] px-3 py-2">
+                    <span className="text-slate-400 font-bold uppercase tracking-wider text-[10px]">
+                      Current Rank
+                    </span>
+                    <span className="font-black text-amber-200 uppercase text-[11px] sm:text-xs leading-snug">
+                      {rankTitle}
+                    </span>
+                  </div>
+                  <div className="flex flex-col gap-0.5 rounded-xl bg-white/[0.03] border border-white/[0.06] px-3 py-2">
+                    <span className="text-slate-400 font-bold uppercase tracking-wider text-[10px]">
+                      Defeats
+                    </span>
+                    <span className="font-black text-slate-200 tabular-nums text-sm">
+                      {Math.max(0, save.matchesPlayed - save.matchesWon).toLocaleString()}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="pt-1 flex justify-center">
                   <button
                     type="button"
-                    onClick={() => setActiveTab('achievements')}
-                    className="text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-amber-300 hover:text-amber-200 cursor-pointer"
+                    data-testid="share-profile-btn"
+                    onClick={() => {
+                      soundEngine.playUiClick();
+                      handleShareProfile();
+                    }}
+                    className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-white/[0.06] hover:bg-cyan-500/18 border border-cyan-400/45 text-white font-black text-xs sm:text-sm uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer transition-colors"
                   >
-                    VIEW ALL →
+                    {copiedShare ? (
+                      <>
+                        <Check className="w-4 h-4 text-emerald-300" />
+                        <span>PROFILE COPIED</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>SHARE PROFILE</span>
+                        <Link2 className="w-4 h-4 text-cyan-300" />
+                      </>
+                    )}
                   </button>
                 </div>
-
-                <div className="w-full grid grid-cols-3 gap-2">
-                  {featuredBadges.map((badge) => (
-                    <button
-                      key={badge.id}
-                      type="button"
-                      onClick={() => setActiveTab('achievements')}
-                      className={`rounded-xl px-2 py-2 border flex flex-col items-center gap-1 cursor-pointer transition-colors ${
-                        badge.unlocked
-                          ? 'bg-[#0b1f3f]/95 border-amber-300/65 hover:border-amber-200'
-                          : 'bg-[#061024]/85 border-slate-700/75 hover:border-cyan-400/60'
-                      }`}
-                    >
-                      <AchievementBadgeSvg
-                        id={`feat_${badge.id}`}
-                        rarity={badge.rarity}
-                        icon={badge.icon}
-                        unlocked={badge.unlocked}
-                        className="w-11 h-12 shrink-0"
-                      />
-                      <span
-                        className={`text-[9px] sm:text-[10px] font-black uppercase tracking-wide leading-tight line-clamp-2 ${
-                          badge.unlocked ? 'text-white' : 'text-slate-400'
-                        }`}
-                      >
-                        {badge.title}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-
-                <button
-                  type="button"
-                  data-testid="share-profile-btn"
-                  onClick={handleShareProfile}
-                  className="mt-0.5 px-5 py-2 rounded-xl bg-[#0b1f42] hover:bg-[#14366e] border-2 border-cyan-400/80 text-white font-black text-xs sm:text-sm uppercase tracking-wider flex items-center gap-2 shadow-[0_0_18px_rgba(34,211,238,0.35)] cursor-pointer transition-colors"
-                >
-                  {copiedShare ? (
-                    <>
-                      <Check className="w-4 h-4 text-emerald-300" />
-                      <span>PROFILE COPIED</span>
-                    </>
-                  ) : (
-                    <>
-                      <span>SHARE PROFILE</span>
-                      <Link2 className="w-4 h-4 text-cyan-300" />
-                    </>
-                  )}
-                </button>
               </div>
-            </>
+            </div>
           )}
 
           {/* TAB 2: MATCH HISTORY (Real Persisted Recent Runs & 1v1 Matches) */}
           {activeTab === 'history' && (
-            <div className="flex flex-col gap-2" data-testid="profile-history-list">
+            <div className="flex flex-col gap-2.5 pb-3" data-testid="profile-history-list">
+              {/* Compact History Overview Bar */}
+              <div className="relative overflow-hidden rounded-2xl bg-[#060c18]/94 backdrop-blur-md border border-white/[0.12] px-3.5 py-3 flex items-center justify-between gap-2 shadow-[0_10px_26px_rgba(0,0,0,0.5)]">
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-cyan-300/45 to-transparent"
+                />
+                <div className="flex flex-col">
+                  <span className="text-[10px] font-black uppercase tracking-[0.14em] text-cyan-200">
+                    RECENT DUELS
+                  </span>
+                  <span className="text-xs font-bold text-slate-300 tabular-nums">
+                    {save.recentMatches.length} Recorded Matches
+                  </span>
+                </div>
+                <div className="flex items-center gap-3 text-right tabular-nums">
+                  <div>
+                    <div className="text-[9px] font-bold uppercase text-slate-400">WINS</div>
+                    <div className="text-sm font-black text-amber-300">{save.matchesWon}</div>
+                  </div>
+                  <div className="w-px h-6 bg-white/10" />
+                  <div>
+                    <div className="text-[9px] font-bold uppercase text-slate-400">WIN RATE</div>
+                    <div className="text-sm font-black text-emerald-300">{winRate.toFixed(0)}%</div>
+                  </div>
+                </div>
+              </div>
+
               {save.recentMatches.length === 0 ? (
-                <div className="rounded-2xl bg-[#07152e]/90 border border-cyan-400/45 p-6 text-center flex flex-col items-center gap-2">
-                  <Trophy className="w-8 h-8 text-cyan-300/80" />
+                <div className="rounded-2xl bg-[#060c18]/92 border border-white/[0.11] p-7 text-center flex flex-col items-center gap-2.5">
+                  <div className="w-12 h-12 rounded-2xl bg-cyan-500/12 border border-cyan-400/35 flex items-center justify-center">
+                    <Trophy className="w-6 h-6 text-cyan-300" />
+                  </div>
                   <p className="text-sm font-black uppercase tracking-wider text-white">
                     No Matches Recorded Yet
                   </p>
-                  <p className="text-xs text-slate-300">
-                    Complete a 1v1 Head-to-Head Match to log victories, distance, and top speed here.
+                  <p className="text-xs text-slate-400 max-w-xs leading-relaxed">
+                    Complete a 1v1 Head-to-Head Match to log victories, distance, score, and top speed here.
                   </p>
                 </div>
               ) : (
                 save.recentMatches.map((m) => (
                   <div
                     key={m.id}
-                    className={`rounded-xl px-3.5 py-2.5 border flex items-center justify-between gap-2 ${
+                    className={`rounded-xl px-3.5 py-2.5 border flex items-center justify-between gap-2 backdrop-blur-sm ${
                       m.result === 'WIN'
-                        ? 'bg-[#08223d]/90 border-amber-400/70'
+                        ? 'bg-[#081526]/92 border-amber-400/45'
                         : m.result === 'DEFEAT'
-                          ? 'bg-[#240d1d]/90 border-rose-500/65'
-                          : 'bg-[#07152e]/90 border-cyan-400/50'
+                          ? 'bg-[#170b16]/92 border-rose-500/40'
+                          : 'bg-[#060c18]/92 border-white/[0.12]'
                     }`}
                   >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`text-xs font-black uppercase tracking-wider ${
-                            m.result === 'WIN'
-                              ? 'text-amber-300'
-                              : m.result === 'DEFEAT'
-                                ? 'text-rose-300'
-                                : 'text-cyan-300'
-                          }`}
-                        >
-                          {m.result}
-                        </span>
-                        <span className="text-xs font-bold text-slate-300 truncate">
+                    <div className="min-w-0 flex items-center gap-2.5">
+                      <span
+                        className={`px-2 py-0.5 rounded-md text-[9px] font-black uppercase tracking-wider border shrink-0 ${
+                          m.result === 'WIN'
+                            ? 'bg-amber-400/18 border-amber-300/60 text-amber-200'
+                            : m.result === 'DEFEAT'
+                              ? 'bg-rose-500/18 border-rose-400/55 text-rose-200'
+                              : 'bg-cyan-500/18 border-cyan-400/55 text-cyan-200'
+                        }`}
+                      >
+                        {m.result}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-xs font-extrabold text-white truncate">
                           vs {m.opponentName}
+                        </div>
+                        <span className="text-[10px] font-semibold text-slate-400 tabular-nums">
+                          {m.topSpeedKmh} KM/H · +{m.coinsEarned} COINS
                         </span>
                       </div>
-                      <span className="text-[11px] font-semibold text-slate-400 tabular-nums">
-                        {m.topSpeedKmh} KM/H · +{m.coinsEarned} COINS
-                      </span>
                     </div>
                     <div className="text-right shrink-0 tabular-nums">
                       <div className="text-sm font-black text-white">

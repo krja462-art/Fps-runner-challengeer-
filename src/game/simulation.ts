@@ -18,22 +18,25 @@ import {
   resolveDifficultyForLevel,
   resolveEffectiveDifficulty,
 } from './economy';
-import type {
-  CoinEntity,
-  DifficultyId,
-  HUDState,
-  Lane,
-  ObstacleEntity,
-  ObstacleType,
-  ParkourVaultStyle,
-  PersistentSaveData,
-  PlayerSimState,
-  PowerUpEntity,
-  PowerUpType,
-  SimStepEvents,
-  TimeOfDayMode,
-  WeatherMode,
-  ZoneEventId,
+import {
+  type CoinEntity,
+  type DifficultyId,
+  DRONE_FLIGHT_ALTITUDE_M,
+  DRONE_FLIGHT_DURATION_SEC,
+  type HUDState,
+  type Lane,
+  type ObstacleEntity,
+  type ObstacleType,
+  type ParkourVaultStyle,
+  type PersistentSaveData,
+  type PlayerSimState,
+  type PowerUpEntity,
+  type PowerUpType,
+  type SimStepEvents,
+  type SkyCarObstacle,
+  type TimeOfDayMode,
+  type WeatherMode,
+  type ZoneEventId,
 } from './types';
 import {
   buildActiveZoneEventState,
@@ -201,9 +204,10 @@ export function createInitialPlayerState(save: PersistentSaveData): PlayerSimSta
     boardSpeedLevel: save.boardSpeedLevel ?? 1,
     boardSpeedMultiplier: getHoverboardSpeedMultiplier(save.boardSpeedLevel ?? 1),
     boardSpeedBlend: 0,
-    nitroTimer: 0,
-    nitroMaxDuration: 4.6,
-    nitroSpeedBlend: 0,
+    droneTimer: 0,
+    droneMaxDuration: DRONE_FLIGHT_DURATION_SEC,
+    droneFlightBlend: 0,
+    droneLandingGraceDone: true,
     invulnTimer: 0,
     hitstopTimer: 0,
     trauma: 0,
@@ -253,6 +257,7 @@ export interface RunnerWorld {
   weatherMode: WeatherMode;
   timeOfDay: TimeOfDayMode;
   obstacles: ObstacleEntity[];
+  skyCars: SkyCarObstacle[];
   coins: CoinEntity[];
   powerUps: PowerUpEntity[];
   droneLasers: DroneLaserAttack[];
@@ -260,6 +265,8 @@ export interface RunnerWorld {
   eventsSurvived: number;
   nextEntityId: number;
   nextSpawnZ: number;
+  nextSkyWaveZ: number;
+  nextSkyCoinZ: number;
   nextCrossTrainDistance: number;
   lastCrossTrainLane?: Lane;
   rngState: number;
@@ -278,6 +285,7 @@ export function createRunnerWorld(save: PersistentSaveData, seed = 1337): Runner
     weatherMode: 'auto',
     timeOfDay: 'auto',
     obstacles: [],
+    skyCars: [],
     coins: [],
     powerUps: [],
     droneLasers: [],
@@ -285,6 +293,8 @@ export function createRunnerWorld(save: PersistentSaveData, seed = 1337): Runner
     eventsSurvived: 0,
     nextEntityId: 1,
     nextSpawnZ: -44,
+    nextSkyWaveZ: -120,
+    nextSkyCoinZ: -80,
     nextCrossTrainDistance: 300,
     rngState: seed >>> 0,
     pendingLaneDelta: 0,
@@ -354,6 +364,10 @@ export function revivePlayer(world: RunnerWorld): void {
   p.vaultStyle = 'none';
   p.vaultBarrierId = -1;
   p.jumpElapsed = 0;
+  p.droneTimer = 0;
+  p.droneFlightBlend = 0;
+  p.droneLandingGraceDone = true;
+  world.skyCars = [];
   // Clear nearby obstacles so revive never drops player inside an obstacle
   for (const obs of world.obstacles) {
     if (obs.z > p.z - 28 && obs.z < p.z + 12) {
@@ -714,17 +728,17 @@ export function triggerZoneEvent(world: RunnerWorld, forcedId?: ZoneEventId): Zo
       z: startZ - 20,
       collected: false,
     });
-  } else if (nextId === 'nitro_rush') {
-    // Nitro Expressway: guaranteed Nitro Booster canister ahead + twin hypersonic coin lines!
+  } else if (nextId === 'drone_rush') {
+    // Sky Drone Rush: guaranteed Fly Drone pickup ahead + twin coin guide lines!
     const startZ = p.z - 16;
     spawnCoinLine(world, p.targetLane, startZ, 7, 2.2, false);
     const sideLane: Lane = p.targetLane === 0 ? 1 : 0;
     spawnCoinLine(world, sideLane, startZ - 12, 7, 2.2, false);
     world.powerUps.push({
       id: world.nextEntityId++,
-      type: 'nitro',
+      type: 'drone',
       lane: p.targetLane,
-      y: 1.1,
+      y: 1.25,
       z: startZ - 22,
       collected: false,
     });
@@ -766,16 +780,16 @@ export function triggerZoneEvent(world: RunnerWorld, forcedId?: ZoneEventId): Zo
       collected: false,
     });
   } else if (nextId === 'thunder_run') {
-    // Thunder Highway: electrified twin storm coin lines & accelerated Nitro drop
+    // Thunder Highway: electrified twin storm coin lines & bonus Fly Drone drop
     const startZ = p.z - 16;
     spawnCoinLine(world, p.targetLane, startZ, 8, 2.2, false);
     const sideLane: Lane = p.targetLane === 0 ? -1 : 0;
     spawnCoinLine(world, sideLane, startZ - 11, 7, 2.2, false);
     world.powerUps.push({
       id: world.nextEntityId++,
-      type: 'nitro',
+      type: 'drone',
       lane: sideLane,
-      y: 1.1,
+      y: 1.25,
       z: startZ - 22,
       collected: false,
     });
@@ -830,11 +844,28 @@ function resolveActiveDifficultyConfig(player: Pick<PlayerSimState, 'runnerLevel
 
 /**
  * Smoothly ramps road difficulty intensity (0..1) based on current run distance
- * and career runner level so highway patterns escalate without unfair walls.
+ * (strictly independent of runner level) so highway patterns escalate steadily without unfair walls.
  */
 export function computeRoadDifficultyIntensity(distance: number, _runnerLevel: number): number {
   const safeDist = Math.max(0, Number.isFinite(distance) ? distance : 0);
-  return Math.max(0, Math.min(1, safeDist / 1200));
+  return Math.max(0, Math.min(1, safeDist / 1350));
+}
+
+/**
+ * Computes the continuous distance-scaled speed multiplier for oncoming cars, buses (trains),
+ * and drones so traffic steadily accelerates as the player pushes deeper into a run (0m -> 2800m+).
+ */
+export function computeTrafficSpeedScaleForDistance(
+  distance: number,
+  difficulty: DifficultyId,
+  isTrafficFrenzy = false,
+): number {
+  const safeDist = Math.max(0, Number.isFinite(distance) ? distance : 0);
+  const diffCfg = getDifficultyConfig(difficulty);
+  const earlyRamp = Math.min(1, safeDist / 1100) * 0.50;
+  const lateRamp = Math.min(1, Math.max(0, safeDist - 1100) / 1700) * 0.48;
+  const frenzyMult = isTrafficFrenzy ? 1.24 : 1.0;
+  return (1 + earlyRamp + lateRamp) * diffCfg.trafficSpeedScale * frenzyMult;
 }
 
 export function ensureSpawnedAhead(world: RunnerWorld): void {
@@ -845,18 +876,90 @@ export function ensureSpawnedAhead(world: RunnerWorld): void {
     spawnTrackPattern(world, world.nextSpawnZ);
     // Difficulty tightens strictly with distance (roadIntensity), never with player speed!
     const tightenedGap = Math.max(
-      17.0,
-      diffCfg.gapMin - roadIntensity * 8.4,
+      14.8,
+      diffCfg.gapMin - roadIntensity * 9.6,
     );
-    const gap = tightenedGap + nextRandom(world) * (5.8 - roadIntensity * 1.6);
+    const gap = tightenedGap + nextRandom(world) * (5.2 - roadIntensity * 1.9);
     world.nextSpawnZ -= gap;
   }
 
   // Cull entities far behind player
   const cullZ = world.player.z + 24;
   world.obstacles = world.obstacles.filter((o) => !o.destroyed && o.z - o.length * 0.5 < cullZ);
+  world.skyCars = world.skyCars.filter((sc) => !sc.destroyed && sc.z - sc.length * 0.5 < cullZ);
   world.coins = world.coins.filter((c) => !c.collected && c.z < cullZ);
   world.powerUps = world.powerUps.filter((p) => !p.collected && p.z < cullZ);
+}
+
+/** Spawns high-altitude aerial coin ribbons, magnet power-ups, and oncoming sky flying cars along player lanes. */
+function spawnSkyCoinRibbon(
+  world: RunnerWorld,
+  lane: Lane,
+  startZ: number,
+  count: number,
+  spacing: number,
+  withMagnet: boolean,
+): void {
+  const x = laneToX(lane);
+  for (let i = 0; i < count; i++) {
+    const waveY = DRONE_FLIGHT_ALTITUDE_M + 0.85 + Math.sin((i / Math.max(1, count - 1)) * Math.PI) * 0.65;
+    world.coins.push({
+      id: world.nextEntityId++,
+      lane,
+      x,
+      y: waveY,
+      z: startZ - i * spacing,
+      collected: false,
+      magnetized: false,
+    });
+  }
+  if (withMagnet) {
+    world.powerUps.push({
+      id: world.nextEntityId++,
+      type: 'magnet',
+      lane,
+      y: DRONE_FLIGHT_ALTITUDE_M + 1.0,
+      z: startZ - Math.max(6, (count * spacing) * 0.45),
+      collected: false,
+    });
+  }
+}
+
+function spawnSkyCarWave(world: RunnerWorld, spawnZ: number): void {
+  const lanes: Lane[] = [-1, 0, 1];
+  // Always keep at least 1 guaranteed safe open sky lane so every oncoming wave is cleanly dodgeable
+  const safeLane = lanes[Math.floor(nextRandom(world) * 3)] ?? 0;
+  const candidateLanes = lanes.filter((l) => l !== safeLane);
+  const roadIntensity = computeRoadDifficultyIntensity(world.player.distance, world.player.runnerLevel);
+  const spawnTwoCars = nextRandom(world) < Math.min(0.68, 0.34 + roadIntensity * 0.32);
+  const chosenLanes: Lane[] = spawnTwoCars
+    ? candidateLanes
+    : [candidateLanes[Math.floor(nextRandom(world) * candidateLanes.length)] ?? (safeLane === 0 ? 1 : 0)];
+
+  const speedScale = computeTrafficSpeedScaleForDistance(
+    world.player.distance,
+    world.player.difficulty,
+    false,
+  );
+  for (let i = 0; i < chosenLanes.length; i++) {
+    const lane = chosenLanes[i];
+    world.skyCars.push({
+      id: world.nextEntityId++,
+      lane,
+      x: laneToX(lane),
+      y: DRONE_FLIGHT_ALTITUDE_M + 0.55,
+      z: spawnZ - i * 3.5,
+      // Oncoming straight toward the player (+Z) in the player's sky lane
+      speedZ: (16 + nextRandom(world) * 8) * Math.min(1.55, speedScale),
+      width: 2.15,
+      height: 1.9,
+      length: 4.5,
+      variantIndex: Math.floor(nextRandom(world) * 10),
+      destroyed: false,
+    });
+  }
+  // Place a tempting coin ribbon in the safe sky lane to guide players visually!
+  spawnSkyCoinRibbon(world, safeLane, spawnZ + 8, 5, 2.8, false);
 }
 
 function pickSafeObstacleForLane(
@@ -889,13 +992,14 @@ function pickSafeObstacleForLane(
 
 function spawnTrackPattern(world: RunnerWorld, z: number): void {
   const diffCfg = resolveActiveDifficultyConfig(world.player);
-  const progress = Math.min(1, world.player.distance / 1200);
+  const progress = Math.min(1, world.player.distance / 1100);
   const roadIntensity = computeRoadDifficultyIntensity(world.player.distance, world.player.runnerLevel);
   const isTrafficFrenzy = world.player.activeZoneEvent === 'traffic_frenzy';
-  const speedScale =
-    (1 + progress * 0.42 + roadIntensity * 0.14) *
-    diffCfg.trafficSpeedScale *
-    (isTrafficFrenzy ? 1.24 : 1);
+  const speedScale = computeTrafficSpeedScaleForDistance(
+    world.player.distance,
+    diffCfg.id,
+    isTrafficFrenzy,
+  );
   const roll = nextRandom(world);
 
   // Deterministic distance-based Crossing Train schedule:
@@ -1081,22 +1185,22 @@ function spawnTrackPattern(world: RunnerWorld, z: number): void {
     }
   }
 
-  // Power-up spawn chance (~19%, boosted during Neon-Leak) including Collectible Nitro Booster
-  if (nextRandom(world) < (isCoinSurge ? 0.25 : 0.19)) {
+  // Power-up spawn chance (~21%, boosted during coin surges) including Fly Drone pickup replacing Nitro
+  if (nextRandom(world) < (isCoinSurge ? 0.27 : 0.21)) {
     const pRoll = nextRandom(world);
     const pType: PowerUpType =
-      pRoll < 0.27
+      pRoll < 0.26
         ? 'magnet'
-        : pRoll < 0.54
+        : pRoll < 0.50
           ? 'multiplier'
-          : pRoll < 0.76
+          : pRoll < 0.72
             ? 'hoverboard'
-            : 'nitro';
+            : 'drone';
     world.powerUps.push({
       id: world.nextEntityId++,
       type: pType,
       lane: safeLane,
-      y: 1.08,
+      y: pType === 'drone' ? 1.25 : 1.08,
       z: z - 12,
       collected: false,
     });
@@ -1117,8 +1221,8 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     fastFell: false,
     laneSwitched: false,
     hoverboardActivated: false,
-    nitroActivated: false,
-    nitroSmashedCount: 0,
+    droneActivated: false,
+    flyingCarCrash: false,
     zoneEventStarted: null,
     zoneEventEnded: null,
     speedSurgeTriggered: false,
@@ -1151,7 +1255,14 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
   if (p.magnetTimer > 0) p.magnetTimer = Math.max(0, p.magnetTimer - dt);
   if (p.multiplierTimer > 0) p.multiplierTimer = Math.max(0, p.multiplierTimer - dt);
   if (p.hoverboardTimer > 0) p.hoverboardTimer = Math.max(0, p.hoverboardTimer - dt);
-  if (p.nitroTimer > 0) p.nitroTimer = Math.max(0, p.nitroTimer - dt);
+  if (p.droneTimer > 0) {
+    p.droneTimer = Math.max(0, p.droneTimer - dt);
+    if (p.droneTimer <= 0) {
+      // Trigger gentle landing grace invulnerability so returning to street level never instant-crashes
+      p.droneLandingGraceDone = false;
+      p.invulnTimer = Math.max(p.invulnTimer, 2.0);
+    }
+  }
 
   // Dynamic Random Zone Event Scheduler (8 live highway events)
   if (p.activeZoneEvent) {
@@ -1211,9 +1322,9 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     }
   }
 
-  // Coyote time tracks brief grace window after leaving ground
+  // Coyote time tracks brief grace window after leaving ground for crisp athletic jump feel
   if (p.isGrounded) {
-    p.coyoteTimer = 0.105;
+    p.coyoteTimer = 0.125;
   } else {
     p.coyoteTimer = Math.max(0, p.coyoteTimer - dt);
   }
@@ -1226,8 +1337,8 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     }
   }
 
-  // Jump execution (buffered + coyote time + athletic slide-to-jump spring cancel + real parkour barrier vault!)
-  if ((world.pendingJump || p.jumpBufferTimer > 0) && (p.isGrounded || p.coyoteTimer > 0)) {
+  // Jump execution (locked out while flying on the drone; buffered + coyote time on ground)
+  if (p.droneTimer <= 0 && (world.pendingJump || p.jumpBufferTimer > 0) && (p.isGrounded || p.coyoteTimer > 0)) {
     const wasSliding = p.isSliding;
     const vaultBarrier = findVaultableLowBarrier(p, world.obstacles, 8.4);
     if (vaultBarrier) {
@@ -1256,10 +1367,10 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
                 ? 0.15
                 : 0;
       // Crouched slide-to-jump parkour spring cancel adds explosive athletic takeoff snap
-      const slideSpringPop = wasSliding ? 0.55 : 0;
+      const slideSpringPop = wasSliding ? 0.62 : 0;
       p.vy = JUMP_VELOCITY + diffPop + slideSpringPop;
       if (wasSliding) {
-        p.speed = Math.min(p.maxSpeed, p.speed + 1.15);
+        p.speed = Math.min(p.maxSpeed, p.speed + 1.35);
       }
       p.vaultTimer = 0;
       p.vaultStyle = 'none';
@@ -1271,7 +1382,7 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     p.coyoteTimer = 0;
     p.jumpBufferTimer = 0;
     p.jumpElapsed = 0;
-    p.jumpTakeoffImpulse = wasSliding ? 1.22 : 1.08;
+    p.jumpTakeoffImpulse = wasSliding ? 1.28 : 1.12;
     p.slideRecoveryTimer = 0;
     // Alternate lead takeoff leg for authentic human jump asymmetry
     p.jumpSide = p.jumpSide === 1 ? -1 : 1;
@@ -1314,10 +1425,10 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
         p.isSliding = true;
         p.slideTimer = SLIDE_DURATION;
         // Authentic athletic slide drop-in forward lunge momentum, hip-roll impulse & tarmac contact thump
-        p.speed = Math.min(p.maxSpeed, p.speed + 1.85);
-        p.cameraRoll += p.slideSide * -0.15;
-        p.landingImpulse = Math.max(p.landingImpulse, 0.40);
-        p.trauma = Math.max(p.trauma, 0.10);
+        p.speed = Math.min(p.maxSpeed, p.speed + 2.15);
+        p.cameraRoll += p.slideSide * -0.165;
+        p.landingImpulse = Math.max(p.landingImpulse, 0.44);
+        p.trauma = Math.max(p.trauma, 0.11);
         events.slid = true;
       } else {
         p.slideTimer = SLIDE_DURATION;
@@ -1330,22 +1441,24 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
         events.fastFell = true;
       }
       p.isFastFalling = true;
-      p.vy = Math.min(p.vy, -30.5);
-      p.slideBufferTimer = 0.36;
+      p.vy = Math.min(p.vy, -32.5);
+      p.slideBufferTimer = 0.38;
     }
   }
   world.pendingSlide = false;
 
-  // Slide timer with realistic progressive tarmac friction scrub & crisp athletic push-up stand recovery
+  // Slide timer with progressive kinetic asphalt friction scrub & crisp athletic push-up stand recovery
   if (p.isSliding) {
     p.slideTimer -= dt;
-    if (p.isGrounded && p.slideTimer < SLIDE_DURATION * 0.42 && p.speed > p.baseSpeed + 1.2) {
-      p.speed = Math.max(p.baseSpeed, p.speed - 1.05 * dt);
+    if (p.isGrounded && p.speed > p.baseSpeed + 1.0) {
+      const slideProgress = 1 - Math.max(0, p.slideTimer) / SLIDE_DURATION;
+      const frictionRate = 0.45 + slideProgress * 1.45;
+      p.speed = Math.max(p.baseSpeed, p.speed - frictionRate * dt);
     }
     if (p.slideTimer <= 0) {
       p.isSliding = false;
       p.slideTimer = 0;
-      p.slideRecoveryTimer = 0.24;
+      p.slideRecoveryTimer = 0.26;
     }
   }
 
@@ -1369,17 +1482,47 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
   const targetRollFromVel = Math.max(-0.045, Math.min(0.045, -lateralSpeed * 0.0022));
   p.cameraRoll += (targetRollFromVel - p.cameraRoll) * (1 - Math.exp(-12.5 * dt));
 
-  // Snappy realistic human ballistic jump arc (plus Zero-G Parkour anti-grav float during zero_g_surge!)
-  if (!p.isGrounded) {
+  // Fly Drone vertical flight envelope vs. grounded ballistic jump physics
+  const targetDroneBlend = p.droneTimer > 0 ? 1 : 0;
+  const droneBlendRate = targetDroneBlend > p.droneFlightBlend ? 2.8 : 2.6;
+  p.droneFlightBlend +=
+    (targetDroneBlend - p.droneFlightBlend) * (1 - Math.exp(-droneBlendRate * dt));
+  if (p.droneFlightBlend < 0.002 && targetDroneBlend === 0) {
+    p.droneFlightBlend = 0;
+  }
+
+  if (p.droneTimer > 0 || p.droneFlightBlend > 0.015) {
+    const hoverWave = p.droneTimer > 0 ? Math.sin(p.runElapsedSec * 3.4) * 0.18 : 0;
+    const targetFlightY = p.droneTimer > 0 ? DRONE_FLIGHT_ALTITUDE_M + hoverWave : 0;
+    const verticalRate = p.droneTimer > 0 ? 3.2 : 3.5;
+    p.y += (targetFlightY - p.y) * (1 - Math.exp(-verticalRate * dt));
+    p.vy = 0;
+    p.isSliding = false;
+    p.slideTimer = 0;
+    p.isFastFalling = false;
+    p.isGrounded = p.droneTimer <= 0 && p.y <= 0.08;
+    if (p.isGrounded) {
+      p.y = 0;
+      p.droneFlightBlend = 0;
+      if (!p.droneLandingGraceDone) {
+        p.droneLandingGraceDone = true;
+        p.invulnTimer = Math.max(p.invulnTimer, 1.4);
+      }
+    }
+  } else if (!p.isGrounded) {
     p.jumpElapsed += dt;
     let gravityScale = 1.0;
     if (p.isFastFalling) {
-      gravityScale = 1.98;
-    } else if (Math.abs(p.vy) < 3.6) {
-      // Graceful stylish hang-time poise at jump apex for crisp obstacle clearance & parkour flow
-      gravityScale = 0.64;
+      gravityScale = 2.08;
+    } else if (Math.abs(p.vy) < 3.9) {
+      // Graceful athletic hang-time poise at jump apex for crisp obstacle clearance & parkour flow
+      gravityScale = 0.60;
     } else if (p.vy < 0) {
-      gravityScale = 1.38;
+      // Weighted, grounded downward pull on descent
+      gravityScale = 1.46;
+    } else {
+      // Crisp, energetic upward launch phase
+      gravityScale = 1.04;
     }
     if (p.activeZoneEvent === 'zero_g_surge' && !p.isFastFalling) {
       gravityScale *= 0.70;
@@ -1387,21 +1530,21 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     p.y += p.vy * dt;
     p.vy -= GRAVITY * gravityScale * dt;
     if (p.y <= 0) {
-      const impactIntensity = Math.min(1.2, Math.max(0.38, Math.abs(p.vy) / 20.5));
+      const impactIntensity = Math.min(1.25, Math.max(0.40, Math.abs(p.vy) / 19.5));
       const wasFastFall = p.isFastFalling;
       p.y = 0;
       p.vy = 0;
       p.isGrounded = true;
       p.isFastFalling = false;
       p.jumpElapsed = 0;
-      p.coyoteTimer = 0.115;
+      p.coyoteTimer = 0.125;
       // Authentic human knee-compression shock absorption + natural forward head-nod on landing
-      const slamBoost = wasFastFall ? 0.24 : 0;
-      p.landingImpulse = Math.max(p.landingImpulse, 0.50 + impactIntensity * 0.44 + slamBoost);
-      p.landingPitchKick = Math.max(p.landingPitchKick, 0.44 + impactIntensity * 0.46 + slamBoost);
-      p.trauma = Math.max(p.trauma, 0.11 + impactIntensity * 0.11 + slamBoost * 0.52);
+      const slamBoost = wasFastFall ? 0.28 : 0;
+      p.landingImpulse = Math.max(p.landingImpulse, 0.54 + impactIntensity * 0.48 + slamBoost);
+      p.landingPitchKick = Math.max(p.landingPitchKick, 0.48 + impactIntensity * 0.48 + slamBoost);
+      p.trauma = Math.max(p.trauma, 0.12 + impactIntensity * 0.12 + slamBoost * 0.55);
       events.landed = true;
-      events.landingImpact = Math.min(1.2, impactIntensity + slamBoost);
+      events.landingImpact = Math.min(1.25, impactIntensity + slamBoost);
     }
   }
 
@@ -1432,14 +1575,6 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     p.boardSpeedBlend = 0;
   }
 
-  const targetNitroBlend = p.nitroTimer > 0 ? 1 : 0;
-  const nitroBlendRate = targetNitroBlend > p.nitroSpeedBlend ? 9.5 : 3.8;
-  p.nitroSpeedBlend +=
-    (targetNitroBlend - p.nitroSpeedBlend) * (1 - Math.exp(-nitroBlendRate * dt));
-  if (p.nitroSpeedBlend < 0.002 && targetNitroBlend === 0) {
-    p.nitroSpeedBlend = 0;
-  }
-
   const boardTargetMps = Math.min(
     MAX_BOOSTED_SPEED_MPS,
     getHoverboardSpeedKmh(p.boardSpeedLevel ?? 1) * KMH_TO_MPS,
@@ -1451,14 +1586,14 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
   if (p.hoverboardTimer > 0) {
     desiredSpeedMps = Math.max(desiredSpeedMps, boardTargetMps);
   }
-  if (p.nitroTimer > 0) {
-    desiredSpeedMps = MAX_BOOSTED_SPEED_MPS;
+  if (p.droneTimer > 0) {
+    desiredSpeedMps = Math.max(desiredSpeedMps, MAX_BOOSTED_SPEED_MPS * 0.96);
   }
-  // Strict global ceiling: NEVER exceeds 100 km/h MAX (foot, hoverboard, nitro, or zone surge)!
+  // Strict global ceiling: NEVER exceeds 100 km/h MAX (foot, hoverboard, fly drone, or zone surge)!
   desiredSpeedMps = Math.min(FOOT_MAX_SPEED_MPS, Math.max(0, desiredSpeedMps));
 
-  if (p.nitroTimer > 0) {
-    p.speed += (desiredSpeedMps - p.speed) * (1 - Math.exp(-7.2 * dt));
+  if (p.droneTimer > 0) {
+    p.speed += (desiredSpeedMps - p.speed) * (1 - Math.exp(-4.2 * dt));
   } else if (p.hoverboardTimer > 0) {
     p.speed += (desiredSpeedMps - p.speed) * (1 - Math.exp(-5.4 * dt));
   } else if (activeZoneCfg && activeZoneCfg.speedMultiplier > 1) {
@@ -1491,19 +1626,18 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
   p.distance += dz;
 
   // Authentic real-world running cadence: crisp athletic footfalls that stretch naturally with speed (3.0 -> 4.3 steps/s)
-  if (p.isGrounded && !p.isSliding && p.hoverboardTimer <= 0) {
+  if (p.isGrounded && !p.isSliding && p.hoverboardTimer <= 0 && p.droneTimer <= 0) {
     const strideFreqScale = 1.48 / (1 + speedNormForSpring * 0.22);
-    const nitroCadence = p.nitroSpeedBlend > 0.05 ? 1 + p.nitroSpeedBlend * 0.16 : 1;
-    p.bobPhase += dz * strideFreqScale * nitroCadence;
+    p.bobPhase += dz * strideFreqScale;
   }
 
-  // Score accumulation (with 2x multiplier, Nitro 2x overdrive, Zone Event bonus, Highway Stage & difficulty bonus)
+  // Score accumulation (with 2x multiplier, Drone Sky 2x bonus, Zone Event bonus, Highway Stage & difficulty bonus)
   const mult = p.multiplierTimer > 0 ? 2 : 1;
-  const nitroScoreMult = p.nitroTimer > 0 ? 2 : 1;
+  const droneScoreMult = p.droneTimer > 0 ? 2 : 1;
   const zoneScoreMult = activeZoneCfg?.scoreMultiplier ?? 1;
   const stageInfo = computeHighwayStage(p.distance, p.difficulty);
   p.score +=
-    dz * 2.5 * mult * nitroScoreMult * zoneScoreMult * (p.difficultyScoreScale + stageInfo.scoreBonus);
+    dz * 2.5 * mult * droneScoreMult * zoneScoreMult * (p.difficultyScoreScale + stageInfo.scoreBonus);
 
   // Advance moving vehicles toward +Z & laterally oscillate crossing trains across the road
   for (const obs of world.obstacles) {
@@ -1566,6 +1700,19 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     }
     if (obs.speedZ === 0) continue;
     if (obs.z <= p.z - 140) continue;
+
+    // Continuously escalate approaching cars and buses (trains) smoothly with run distance
+    if (obs.type === 'car' || obs.type === 'train') {
+      const liveTrafficScale = computeTrafficSpeedScaleForDistance(
+        p.distance,
+        p.difficulty,
+        p.activeZoneEvent === 'traffic_frenzy',
+      );
+      const targetObsSpeed = getObstacleBaseSpeed(obs.type, liveTrafficScale);
+      if (targetObsSpeed > obs.speedZ) {
+        obs.speedZ += (targetObsSpeed - obs.speedZ) * (1 - Math.exp(-1.4 * dt));
+      }
+    }
 
     let nextZ = obs.z + obs.speedZ * dt;
     let maxAllowedZ = Infinity;
@@ -1673,54 +1820,96 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
         p.isFastFalling = false;
         events.hoverboardActivated = true;
       }
-    } else if (pu.type === 'nitro') {
-      // Hypersonic Nitro Booster: temporary extreme speed burst + full invulnerability + safe wind-down grace
-      p.nitroTimer = p.nitroMaxDuration;
-      p.invulnTimer = Math.max(p.invulnTimer, p.nitroMaxDuration + 0.75);
-      p.trauma = Math.max(p.trauma, 0.36);
-      events.nitroActivated = true;
+    } else if (pu.type === 'drone') {
+      // Grab Fly Drone: lift player into the sky corridor above bridges with oncoming flying cars, coins & magnets!
+      p.droneTimer = p.droneMaxDuration;
+      p.droneLandingGraceDone = false;
+      p.isSliding = false;
+      p.slideTimer = 0;
+      p.isFastFalling = false;
+      p.isGrounded = false;
+      p.trauma = Math.max(p.trauma, 0.25);
+      // Clear previous sky wave schedule and immediately spawn lush sky coins + a sky Magnet + first flying car wave!
+      world.skyCars = [];
+      world.nextSkyCoinZ = p.z - 28;
+      world.nextSkyWaveZ = p.z - 68;
+      spawnSkyCoinRibbon(world, p.targetLane, p.z - 24, 9, 2.8, true);
+      spawnSkyCoinRibbon(world, p.targetLane === 0 ? 1 : 0, p.z - 46, 7, 2.8, false);
+      spawnSkyCarWave(world, p.z - 76);
+      events.droneActivated = true;
     }
   }
 
-  // High-performance Three.js Box3 Obstacle collision check (lane + jump/slide vertical posture)
-  for (let guard = 0; guard < 4; guard++) {
-    const collision = detectObstacleCollisionBox3(p, world.obstacles);
-    if (!collision.hit || !collision.obstacle) break;
-    const obs = collision.obstacle;
-
-    if (p.invulnTimer > 0 || p.nitroTimer > 0) {
-      obs.destroyed = true;
-      if (p.nitroTimer > 0) {
-        events.nitroSmashedCount += 1;
-        p.score += 85 * p.difficultyScoreScale;
-        p.trauma = Math.max(p.trauma, 0.24);
-      }
-      continue;
+  // Advance sky flying cars heading straight toward the player (+Z) & spawn sky coins/magnets during Drone Flight
+  if (p.droneTimer > 0) {
+    while (world.nextSkyCoinZ > p.z - 150) {
+      const coinLane: Lane = ([-1, 0, 1] as Lane[])[Math.floor(nextRandom(world) * 3)] ?? 0;
+      const dropMagnet = nextRandom(world) < 0.34;
+      spawnSkyCoinRibbon(world, coinLane, world.nextSkyCoinZ, 7, 2.8, dropMagnet);
+      world.nextSkyCoinZ -= 26 + nextRandom(world) * 14;
     }
+    while (world.nextSkyWaveZ > p.z - 175) {
+      spawnSkyCarWave(world, world.nextSkyWaveZ);
+      world.nextSkyWaveZ -= 42 + nextRandom(world) * 16;
+    }
+  }
+  for (const sc of world.skyCars) {
+    if (sc.destroyed) continue;
+    sc.z += sc.speedZ * dt;
+  }
 
-    if (p.hoverboardTimer > 0) {
-      // Hoverboard shield protects from 1 crash!
-      p.hoverboardTimer = 0;
-      p.invulnTimer = 1.6;
-      p.hitstopTimer = 0.055;
-      p.trauma = 0.75;
-      obs.destroyed = true;
-      // Blast nearby obstacles in shockwave
-      for (const other of world.obstacles) {
-        if (Math.abs(other.z - p.z) < 18) {
-          other.destroyed = true;
-        }
+  // Sky Flying Car Collision -> Game Over (only when actually flying near flight altitude!)
+  if (p.y >= DRONE_FLIGHT_ALTITUDE_M - 3.6 && p.invulnTimer <= 0) {
+    for (const sc of world.skyCars) {
+      if (sc.destroyed) continue;
+      if (Math.abs(sc.z - p.z) <= sc.length * 0.5 + 0.55 && Math.abs(sc.x - p.x) <= sc.width * 0.5 + 0.42) {
+        sc.destroyed = true;
+        p.alive = false;
+        p.hitstopTimer = 0.095;
+        p.trauma = 1.0;
+        events.crashed = true;
+        events.flyingCarCrash = true;
+        break;
       }
-      events.shieldSavedCrash = true;
+    }
+  }
+
+  // High-performance Three.js Box3 Ground Obstacle collision check (skipped while soaring high above street level)
+  if (p.alive && p.y < 4.5) {
+    for (let guard = 0; guard < 4; guard++) {
+      const collision = detectObstacleCollisionBox3(p, world.obstacles);
+      if (!collision.hit || !collision.obstacle) break;
+      const obs = collision.obstacle;
+
+      if (p.invulnTimer > 0) {
+        obs.destroyed = true;
+        continue;
+      }
+
+      if (p.hoverboardTimer > 0) {
+        // Hoverboard shield protects from 1 crash!
+        p.hoverboardTimer = 0;
+        p.invulnTimer = 1.6;
+        p.hitstopTimer = 0.055;
+        p.trauma = 0.75;
+        obs.destroyed = true;
+        // Blast nearby obstacles in shockwave
+        for (const other of world.obstacles) {
+          if (Math.abs(other.z - p.z) < 18) {
+            other.destroyed = true;
+          }
+        }
+        events.shieldSavedCrash = true;
+        break;
+      }
+
+      // Fatal crash
+      p.alive = false;
+      p.hitstopTimer = 0.095;
+      p.trauma = 1.0;
+      events.crashed = true;
       break;
     }
-
-    // Fatal crash
-    p.alive = false;
-    p.hitstopTimer = 0.095;
-    p.trauma = 1.0;
-    events.crashed = true;
-    break;
   }
 
   // Overhead Tactical Drone Laser Beam Attacks (escalating difficulty, always leaves safe escape lanes!)
@@ -1734,6 +1923,8 @@ export function stepRunnerSimulation(world: RunnerWorld, rawDt: number): SimStep
     );
     if (
       !nearCrossTrain &&
+      p.droneTimer <= 0 &&
+      p.y < 4.5 &&
       (p.distance >= 75 || isDroneBlitz) &&
       world.droneAttackCooldown <= 0 &&
       world.droneLasers.length === 0
@@ -2116,11 +2307,13 @@ export function getSprintCameraMotion(
   // Crisp heel-strike head nod + progressive athletic forward sprint lean + nitro aerodynamic tuck
   const sprintHeadNod =
     (Math.sin(p.bobPhase - 0.32) * 0.021 - footPlantStrike * footAsymmetry * 0.0165) * strideAmp;
-  const sprintForwardLean = sprinting
-    ? -0.0165 * Math.min(1.15, speedRatio) - (p.nitroSpeedBlend || 0) * 0.022
-    : onHoverboard
-      ? -0.028 - p.slideBlend * 0.055 - (p.nitroSpeedBlend || 0) * 0.026
-      : 0;
+  const sprintForwardLean = p.droneTimer > 0
+    ? -0.04
+    : sprinting
+      ? -0.0165 * Math.min(1.15, speedRatio)
+      : onHoverboard
+        ? -0.028 - p.slideBlend * 0.055
+        : 0;
   const pitchOffset =
     sprintHeadNod +
     sprintForwardLean +
@@ -2151,8 +2344,8 @@ export function getSprintCameraMotion(
       : 0.54;
   const windGustEnvelope =
     0.84 + 0.16 * Math.sin(timeSec * 1.93 + 0.4) * Math.cos(timeSec * 0.87 + 1.1);
-  const nitroBoostAmp = 1 + (p.nitroSpeedBlend || 0) * 0.38;
-  const totalShakeLevel = clampedSpeedShake * footStepPulse * windGustEnvelope * nitroBoostAmp;
+  const droneWindAmp = 1 + (p.droneFlightBlend || 0) * 0.28;
+  const totalShakeLevel = clampedSpeedShake * footStepPulse * windGustEnvelope * droneWindAmp;
 
   // Slow weighted road drift + crisp mid-frequency step/wind shock (avoids repetitive buzz)
   const speedShakeX =
@@ -2247,11 +2440,11 @@ export function computeFirstPersonArmsFraming(aspect: number): FirstPersonArmsFr
   const safeAspect = Number.isFinite(aspect) && aspect > 0.2 ? aspect : 16 / 9;
   if (safeAspect < 0.85) {
     return {
-      shoulderX: 0.195,
-      shoulderY: -0.305,
-      shoulderZ: -0.095,
-      inwardYaw: 0.23,
-      armScale: 0.84,
+      shoulderX: 0.19,
+      shoulderY: -0.258,
+      shoulderZ: -0.155,
+      inwardYaw: 0.24,
+      armScale: 0.90,
       hipX: 0.12,
       hipY: -0.49,
       hipZ: -0.18,
@@ -2259,11 +2452,11 @@ export function computeFirstPersonArmsFraming(aspect: number): FirstPersonArmsFr
   }
   if (safeAspect >= 1.95) {
     return {
-      shoulderX: 0.365,
-      shoulderY: -0.285,
-      shoulderZ: -0.095,
-      inwardYaw: 0.27,
-      armScale: 0.98,
+      shoulderX: 0.36,
+      shoulderY: -0.236,
+      shoulderZ: -0.168,
+      inwardYaw: 0.28,
+      armScale: 0.99,
       hipX: 0.16,
       hipY: -0.45,
       hipZ: -0.175,
@@ -2271,22 +2464,22 @@ export function computeFirstPersonArmsFraming(aspect: number): FirstPersonArmsFr
   }
   if (safeAspect >= 1.25) {
     return {
-      shoulderX: 0.335,
-      shoulderY: -0.292,
-      shoulderZ: -0.092,
-      inwardYaw: 0.26,
-      armScale: 0.96,
+      shoulderX: 0.325,
+      shoulderY: -0.242,
+      shoulderZ: -0.165,
+      inwardYaw: 0.27,
+      armScale: 0.98,
       hipX: 0.155,
       hipY: -0.455,
       hipZ: -0.172,
     };
   }
   return {
-    shoulderX: 0.30,
-    shoulderY: -0.315,
-    shoulderZ: -0.072,
-    inwardYaw: 0.23,
-    armScale: 0.92,
+    shoulderX: 0.292,
+    shoulderY: -0.262,
+    shoulderZ: -0.145,
+    inwardYaw: 0.24,
+    armScale: 0.94,
     hipX: 0.145,
     hipY: -0.465,
     hipZ: -0.17,
@@ -2380,6 +2573,7 @@ export function extractHUDState(
   now: Date = new Date(),
   stuntCombo?: StuntComboSnapshot,
   eventsSurvived = 0,
+  skyCars?: ReadonlyArray<SkyCarObstacle>,
 ): HUDState {
   const zoneIndex = getZoneIndexForDistance(p.distance);
   const zone = getZoneForDistance(p.distance);
@@ -2395,6 +2589,16 @@ export function extractHUDState(
   const effectiveWeather = activeZoneEvent?.weatherOverride ?? baseWeather;
   const comboCount = Math.max(0, Math.floor(stuntCombo?.count ?? 0));
   const comboTimer = comboCount > 0 ? Math.max(0, Math.min(STUNT_COMBO_DECAY_SEC, stuntCombo?.timer ?? 0)) : 0;
+  const liveTrafficBoostScale = computeTrafficSpeedScaleForDistance(
+    p.distance,
+    p.difficulty,
+    p.activeZoneEvent === 'traffic_frenzy',
+  );
+  const baseTrafficScale = getDifficultyConfig(p.difficulty).trafficSpeedScale;
+  const trafficSpeedBoostPct = Math.max(
+    0,
+    Math.round((liveTrafficBoostScale / Math.max(0.1, baseTrafficScale) - 1) * 100),
+  );
   return {
     score: Math.round(p.score),
     distance: Math.round(p.distance),
@@ -2414,10 +2618,25 @@ export function extractHUDState(
     hoverboardRemaining: p.hoverboardTimer,
     hoverboardMax: p.hoverboardMaxDuration,
     hoverboardCharges: p.hoverboardCharges,
-    nitroActive: p.nitroTimer > 0,
-    nitroRemaining: p.nitroTimer,
-    nitroMax: p.nitroMaxDuration,
-    invulnActive: p.invulnTimer > 0 || p.nitroTimer > 0,
+    droneActive: p.droneTimer > 0,
+    droneRemaining: p.droneTimer,
+    droneMax: p.droneMaxDuration,
+    droneAltitudeM: Math.max(0, Math.round(p.y)),
+    droneWarningLane: (() => {
+      if (p.droneTimer <= 0 || !skyCars) return null;
+      let nearestDist = Infinity;
+      let warningLane: Lane | null = null;
+      for (const sc of skyCars) {
+        if (sc.destroyed) continue;
+        const ahead = p.z - sc.z;
+        if (ahead > 2 && ahead < 64 && ahead < nearestDist) {
+          nearestDist = ahead;
+          warningLane = sc.lane;
+        }
+      }
+      return warningLane;
+    })(),
+    invulnActive: p.invulnTimer > 0,
     zoneName: zone.name,
     zoneSubtitle: zone.subtitle,
     zoneIndex,
@@ -2429,6 +2648,7 @@ export function extractHUDState(
     difficulty: p.difficulty,
     highwayStage: stageInfo.stage,
     highwayStageLabel: stageInfo.label,
+    trafficSpeedBoostPct,
     eventsSurvived,
   };
 }

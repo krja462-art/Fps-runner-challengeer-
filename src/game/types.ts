@@ -4,7 +4,25 @@ export type Lane = -1 | 0 | 1;
 
 export type ObstacleType = 'car' | 'hover_car' | 'cyber_bike' | 'drone' | 'train' | 'cross_train' | 'low_barrier' | 'high_barrier';
 
-export type PowerUpType = 'magnet' | 'multiplier' | 'hoverboard' | 'nitro';
+export type PowerUpType = 'magnet' | 'multiplier' | 'hoverboard' | 'drone';
+
+export const DRONE_FLIGHT_ALTITUDE_M = 22.4;
+export const DRONE_FLIGHT_DURATION_SEC = 10.5;
+
+export interface SkyCarObstacle {
+  id: number;
+  lane: Lane;
+  x: number;
+  y: number;
+  z: number;
+  /** Positive speed moves oncoming toward the player (+Z). */
+  speedZ: number;
+  width: number;
+  height: number;
+  length: number;
+  variantIndex: number;
+  destroyed: boolean;
+}
 
 export type HoverboardTrailId = 'cyan_pulse' | 'solar_flare' | 'plasma_violet' | 'emerald_hyper';
 
@@ -43,7 +61,7 @@ export type ZoneEventId =
   | 'traffic_frenzy'
   | 'zero_g_surge'
   | 'golden_jackpot'
-  | 'nitro_rush'
+  | 'drone_rush'
   | 'eclipse_blackout'
   | 'hyper_slipstream'
   | 'solar_gold_rush'
@@ -251,9 +269,10 @@ export interface PlayerSimState {
   boardSpeedLevel: number;
   boardSpeedMultiplier: number;
   boardSpeedBlend: number;
-  nitroTimer: number;
-  nitroMaxDuration: number;
-  nitroSpeedBlend: number;
+  droneTimer: number;
+  droneMaxDuration: number;
+  droneFlightBlend: number;
+  droneLandingGraceDone: boolean;
   invulnTimer: number;
   hitstopTimer: number;
   trauma: number;
@@ -319,9 +338,11 @@ export interface HUDState {
   hoverboardRemaining: number;
   hoverboardMax: number;
   hoverboardCharges: number;
-  nitroActive: boolean;
-  nitroRemaining: number;
-  nitroMax: number;
+  droneActive: boolean;
+  droneRemaining: number;
+  droneMax: number;
+  droneAltitudeM: number;
+  droneWarningLane: Lane | null;
   invulnActive: boolean;
   zoneName: string;
   zoneSubtitle: string;
@@ -334,6 +355,7 @@ export interface HUDState {
   difficulty: DifficultyId;
   highwayStage?: number;
   highwayStageLabel?: string;
+  trafficSpeedBoostPct?: number;
   eventsSurvived?: number;
   obstaclesJumped?: number;
 }
@@ -350,8 +372,8 @@ export interface SimStepEvents {
   fastFell: boolean;
   laneSwitched: boolean;
   hoverboardActivated: boolean;
-  nitroActivated: boolean;
-  nitroSmashedCount: number;
+  droneActivated: boolean;
+  flyingCarCrash: boolean;
   zoneEventStarted: ZoneEventId | null;
   zoneEventEnded: ZoneEventId | null;
   speedSurgeTriggered: boolean;

@@ -3912,8 +3912,10 @@ export interface CelestialRig {
   group: THREE.Group;
   sunGroup: THREE.Group;
   sunHaloMat: THREE.MeshBasicMaterial;
+  sunInnerGlowMat: THREE.MeshBasicMaterial;
   moonGroup: THREE.Group;
   moonHaloMat: THREE.MeshBasicMaterial;
+  moonRingMat: THREE.MeshBasicMaterial;
   starsMesh: THREE.Points;
   starsMat: THREE.PointsMaterial;
 }
@@ -3927,49 +3929,49 @@ export interface CelestialRig {
 export function buildCelestialRig(assets: SharedAssets): CelestialRig {
   const group = new THREE.Group();
 
-  // 1. Photorealistic 3D Sun Disc + Dual-Layer Atmospheric Corona (inner solar photosphere + soft scattering aureole)
+  // 1. Photorealistic 3D Sun Disc + Tight Physical Solar Corona (crisp photosphere, zero blown-out whiteout blob)
   const sunGroup = new THREE.Group();
   const sunMat = new THREE.MeshBasicMaterial({
-    color: 0xfffef4,
+    color: 0xfff8e6,
     fog: false,
     toneMapped: false,
   });
-  const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(5.8, 32, 24), sunMat);
+  const sunMesh = new THREE.Mesh(new THREE.SphereGeometry(4.2, 32, 24), sunMat);
   sunMesh.renderOrder = -4;
 
   const sunInnerGlowMat = new THREE.MeshBasicMaterial({
-    color: 0xfff3cc,
+    color: 0xfff1c6,
     map: assets.celestialGlowTex,
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.44,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     fog: false,
     toneMapped: false,
   });
-  const sunInnerGlow = new THREE.Mesh(new THREE.PlaneGeometry(34, 34), sunInnerGlowMat);
+  const sunInnerGlow = new THREE.Mesh(new THREE.PlaneGeometry(16, 16), sunInnerGlowMat);
   sunInnerGlow.position.z = -1.2;
   sunInnerGlow.renderOrder = -4;
 
   const sunHaloMat = new THREE.MeshBasicMaterial({
-    color: 0xffd27a,
+    color: 0xffd28a,
     map: assets.celestialGlowTex,
     transparent: true,
-    opacity: 0.62,
+    opacity: 0.24,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     fog: false,
     toneMapped: false,
   });
-  const sunHalo = new THREE.Mesh(new THREE.PlaneGeometry(66, 66), sunHaloMat);
+  const sunHalo = new THREE.Mesh(new THREE.PlaneGeometry(34, 34), sunHaloMat);
   sunHalo.position.z = -1.9;
   sunHalo.renderOrder = -5;
   sunGroup.add(sunHalo, sunInnerGlow, sunMesh);
   group.add(sunGroup);
 
-  // 2. Photographic 3D Cratered Full Moon + Atmospheric Ice-Crystal Moon Halo Ring
+  // 2. Photographic 3D Cratered Full Moon + Delicate Silver Halo & Whisper-Soft 22° Ice Ring
   const moonGroup = new THREE.Group();
-  const moonMesh = new THREE.Mesh(new THREE.SphereGeometry(6.4, 36, 28), assets.moonMat);
+  const moonMesh = new THREE.Mesh(new THREE.SphereGeometry(5.8, 40, 32), assets.moonMat);
   moonMesh.rotation.y = -Math.PI * 0.48; // Face the iconic lunar maria toward the runner
   moonMesh.renderOrder = -4;
 
@@ -3977,27 +3979,27 @@ export function buildCelestialRig(assets: SharedAssets): CelestialRig {
     color: 0xcbe0ff,
     map: assets.celestialGlowTex,
     transparent: true,
-    opacity: 0.34,
+    opacity: 0.3,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     fog: false,
     toneMapped: false,
   });
-  const moonHalo = new THREE.Mesh(new THREE.PlaneGeometry(26, 26), moonHaloMat);
+  const moonHalo = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), moonHaloMat);
   moonHalo.position.z = -1.8;
   moonHalo.renderOrder = -5;
 
   const moonRingMat = new THREE.MeshBasicMaterial({
-    color: 0x93c5fd,
+    color: 0xa5c8f8,
     transparent: true,
-    opacity: 0.0,
+    opacity: 0.06,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     fog: false,
     toneMapped: false,
     side: THREE.DoubleSide,
   });
-  const moonRing = new THREE.Mesh(new THREE.RingGeometry(10.5, 12.2, 48), moonRingMat);
+  const moonRing = new THREE.Mesh(new THREE.RingGeometry(9.2, 10.4, 56), moonRingMat);
   moonRing.position.z = -2.2;
   moonRing.renderOrder = -5;
 
@@ -4057,8 +4059,10 @@ export function buildCelestialRig(assets: SharedAssets): CelestialRig {
     group,
     sunGroup,
     sunHaloMat,
+    sunInnerGlowMat,
     moonGroup,
     moonHaloMat,
+    moonRingMat,
     starsMesh,
     starsMat,
   };
@@ -4544,22 +4548,22 @@ export function buildRealisticSkyDome(): RealisticSkyDome {
         vec3 beltOfVenus = vec3(0.42, 0.24, 0.36) * exp(-pow((y - 0.09) * 8.0, 2.0)) * (0.35 + 0.55 * antiSunDot) * uEveningWeight * 0.32;
         skyCol += (rayleighScatterDay + beltOfVenus) * clearFactor;
 
-        // Clean physical Mie forward-scattering halo around sun
-        float mieWide = pow(sunDot, 10.0) * 0.09;
-        float mieMid = pow(sunDot, 36.0) * 0.18;
-        float sunTight = pow(sunDot, 280.0) * 0.52;
-        vec3 sunGlowDay = vec3(1.0, 0.98, 0.94) * (mieWide + mieMid + sunTight) * 0.75;
-        vec3 sunGlowEve = vec3(0.98, 0.62, 0.42) * (mieWide * 1.15 + mieMid * 0.95) + vec3(1.0, 0.88, 0.70) * sunTight * 0.85;
+        // Clean physical Mie forward-scattering halo around sun (tight enough so 3D solar disc stays razor-crisp)
+        float mieWide = pow(sunDot, 18.0) * 0.065;
+        float mieMid = pow(sunDot, 68.0) * 0.135;
+        float sunTight = pow(sunDot, 360.0) * 0.38;
+        vec3 sunGlowDay = vec3(1.0, 0.96, 0.88) * (mieWide + mieMid + sunTight) * 0.72;
+        vec3 sunGlowEve = vec3(0.98, 0.58, 0.36) * (mieWide * 1.25 + mieMid * 0.95) + vec3(1.0, 0.86, 0.66) * sunTight * 0.85;
         skyCol += (sunGlowDay * uDayWeight + sunGlowEve * uEveningWeight) * clearFactor;
 
         // Authentic subtle urban light-dome glow at night horizon (replaces flat black void)
-        float urbanGlow = exp(-pow(y * 5.8, 2.0)) * uNightWeight;
-        skyCol += mix(vec3(0.08, 0.14, 0.26), vec3(0.18, 0.19, 0.28), 0.38) * urbanGlow * 0.85;
+        float urbanGlow = exp(-pow(y * 6.2, 2.0)) * uNightWeight;
+        skyCol += mix(vec3(0.06, 0.12, 0.24), vec3(0.15, 0.17, 0.26), 0.35) * urbanGlow * 0.78;
 
         // 2. Photographic Lunar Halo, High-Res Milky Way Galactic Band & Crisp Spectral Starfield
-        float moonGlow = pow(moonDot, 16.0) * 0.14 + pow(moonDot, 90.0) * 0.28;
-        float moonRingHalo = exp(-pow((acos(clamp(moonDot, 0.0, 1.0)) - 0.14) * 28.0, 2.0)) * 0.05;
-        skyCol += vec3(0.76, 0.86, 1.0) * (moonGlow + moonRingHalo) * (uNightWeight + uEveningWeight * 0.24) * clearFactor;
+        float moonGlow = pow(moonDot, 24.0) * 0.11 + pow(moonDot, 120.0) * 0.22;
+        float moonRingHalo = exp(-pow((acos(clamp(moonDot, 0.0, 1.0)) - 0.14) * 32.0, 2.0)) * 0.035;
+        skyCol += vec3(0.76, 0.86, 1.0) * (moonGlow + moonRingHalo) * (uNightWeight + uEveningWeight * 0.28) * clearFactor;
 
         if ((uNightWeight > 0.04 || uEveningWeight > 0.22) && dir.y > 0.02) {
           float starVis = clamp(uNightWeight + uEveningWeight * 0.26, 0.0, 1.0);
@@ -4637,26 +4641,27 @@ export function buildRealisticSkyDome(): RealisticSkyDome {
           vec3 cirrusCol = cirrusDay * uDayWeight + cirrusEve * uEveningWeight + cirrusNight * uNightWeight;
           skyCol = mix(skyCol, cirrusCol, clamp(cirrusMask, 0.0, 0.46));
 
-          // Layer 3B: Sculpted cumulus cloud deck (lean fbm3 + single directional shadow tap)
-          vec2 cloudUv = dir.xz / (dir.y + 0.22) * 0.88 + vec2(uTime * 0.0075 * windSpeed, -uTime * 0.011 * windSpeed);
-          float cBase = fbm3(cloudUv * 1.15);
-          float cBillow = 1.0 - abs(noise2D(cloudUv * 2.55 + vec2(3.1, -1.7)) * 2.0 - 1.0);
-          float baseDensity = cBase * 0.76 + cBillow * 0.24;
+          // Layer 3B: Soft sculpted altocumulus/cumulus cloud deck (gentle feathering, natural atmospheric perspective)
+          vec2 cloudUv = dir.xz / (dir.y + 0.28) * 0.92 + vec2(uTime * 0.0068 * windSpeed, -uTime * 0.0095 * windSpeed);
+          vec2 warp = vec2(fbm3(cloudUv * 0.75 + vec2(1.7, 9.2)), fbm3(cloudUv * 0.75 + vec2(8.3, 2.8))) - 0.5;
+          float cBase = fbm3(cloudUv * 1.18 + warp * 0.42);
+          float cBillow = 1.0 - abs(noise2D(cloudUv * 2.4 + vec2(3.1, -1.7)) * 2.0 - 1.0);
+          float baseDensity = cBase * 0.80 + cBillow * 0.20;
 
-          float cloudLow = mix(0.45, 0.28, uOvercastWeight);
-          float cloudHigh = mix(0.70, 0.52, uOvercastWeight);
+          float cloudLow = mix(0.49, 0.32, uOvercastWeight);
+          float cloudHigh = mix(0.78, 0.58, uOvercastWeight);
           float cloudDensity = smoothstep(cloudLow, cloudHigh, baseDensity);
 
           vec2 lightDir2D = normalize(mix(sunNorm.xz, moonNorm.xz, uNightWeight) + vec2(0.001, 0.001));
-          float cLight = noise2D((cloudUv + lightDir2D * 0.12) * 1.35);
-          float selfLit = clamp(0.62 + (baseDensity - cLight) * 2.6, 0.0, 1.0);
-          float beerAtten = exp(-cloudDensity * 1.15);
+          float cLight = noise2D((cloudUv + lightDir2D * 0.11) * 1.32);
+          float selfLit = clamp(0.60 + (baseDensity - cLight) * 2.2, 0.0, 1.0);
+          float beerAtten = exp(-cloudDensity * 1.1);
 
-          float hgG = 0.68;
-          float hgForward = (1.0 - hgG * hgG) / pow(max(0.22, 1.0 + hgG * hgG - 2.0 * hgG * sunDot), 1.5);
-          float silverLining = clamp(hgForward * 0.18, 0.0, 1.1) * smoothstep(0.06, 0.40, cloudDensity) * (1.0 - smoothstep(0.58, 0.94, cloudDensity)) * (uDayWeight + uEveningWeight * 1.25) * clearFactor;
+          float hgG = 0.64;
+          float hgForward = (1.0 - hgG * hgG) / pow(max(0.24, 1.0 + hgG * hgG - 2.0 * hgG * sunDot), 1.5);
+          float silverLining = clamp(hgForward * 0.14, 0.0, 0.85) * smoothstep(0.06, 0.36, cloudDensity) * (1.0 - smoothstep(0.56, 0.92, cloudDensity)) * (uDayWeight + uEveningWeight * 1.2) * clearFactor;
 
-          float cloudOpacity = clamp(cloudDensity, 0.0, 1.0) * horizonFade * clamp(0.90 - uNightWeight * 0.18 + uOvercastWeight * 0.10, 0.44, 0.94);
+          float cloudOpacity = clamp(cloudDensity, 0.0, 1.0) * horizonFade * clamp(0.68 - uNightWeight * 0.20 + uOvercastWeight * 0.14, 0.34, 0.78);
 
           float lightSide = clamp(selfLit * 0.68 + cBillow * 0.20 + beerAtten * 0.18, 0.0, 1.0);
           vec3 dayShadow = vec3(0.42, 0.54, 0.70);
@@ -6495,17 +6500,17 @@ export function buildPowerUpGroup(type: PowerUpType, assets: SharedAssets): THRE
       ? assets.magnetBodyMat
       : type === 'multiplier'
         ? assets.multiplierCoreMat
-        : type === 'nitro'
-          ? assets.nitroCoreMat
+        : type === 'drone'
+          ? assets.hoverSkillMat
           : assets.hoverSkillMat;
 
   // Outer machined metallic containment bezel + subtle precision indicator collar
   const outerRing = new THREE.Mesh(
-    new THREE.TorusGeometry(type === 'nitro' ? 0.68 : 0.62, 0.044, 10, 28),
+    new THREE.TorusGeometry(type === 'drone' ? 0.72 : 0.62, 0.044, 10, 28),
     accentMat,
   );
   const innerCollarRing = new THREE.Mesh(
-    new THREE.TorusGeometry(type === 'nitro' ? 0.56 : 0.5, 0.018, 8, 24),
+    new THREE.TorusGeometry(type === 'drone' ? 0.58 : 0.5, 0.018, 8, 24),
     assets.steelMat,
   );
   innerCollarRing.rotation.x = Math.PI * 0.16;
@@ -6554,51 +6559,14 @@ export function buildPowerUpGroup(type: PowerUpType, assets: SharedAssets): THRE
       group.add(node);
     }
     group.add(core, gimbalA, gimbalB);
-  } else if (type === 'nitro') {
-    // High-Detail 3D Twin-Tank Pressurized NOS Hypersonic Booster Canister with molten plasma core & jet nozzles
-    const nitroRig = new THREE.Group();
-    nitroRig.rotation.z = -0.22;
-
-    const tankGeo = new THREE.CylinderGeometry(0.135, 0.135, 0.56, 14);
-    const capGeo = new THREE.SphereGeometry(0.135, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5);
-    const nozzleGeo = new THREE.CylinderGeometry(0.075, 0.115, 0.14, 12);
-    const clampGeo = new THREE.BoxGeometry(0.38, 0.065, 0.17);
-    const valveGeo = new THREE.CylinderGeometry(0.042, 0.052, 0.09, 10);
-
-    for (const sx of [-0.155, 0.155]) {
-      const tank = new THREE.Mesh(tankGeo, assets.nitroShellMat);
-      tank.position.set(sx, 0.02, 0);
-      const topDome = new THREE.Mesh(capGeo, assets.alloyRimMat);
-      topDome.position.set(sx, 0.30, 0);
-      const valve = new THREE.Mesh(valveGeo, assets.steelMat);
-      valve.position.set(sx, 0.43, 0);
-      const nozzle = new THREE.Mesh(nozzleGeo, assets.darkTrimMat);
-      nozzle.position.set(sx, -0.31, 0);
-      const flame = new THREE.Mesh(
-        new THREE.ConeGeometry(0.088, 0.24, 10),
-        assets.nitroCoreMat,
-      );
-      flame.rotation.x = Math.PI;
-      flame.position.set(sx, -0.48, 0);
-      nitroRig.add(tank, topDome, valve, nozzle, flame);
-    }
-
-    const clampTop = new THREE.Mesh(clampGeo, assets.steelMat);
-    clampTop.position.set(0, 0.17, 0);
-    const clampBot = new THREE.Mesh(clampGeo, assets.steelMat);
-    clampBot.position.set(0, -0.14, 0);
-
-    // Central luminous plasma accelerator crystal between the twin NOS tanks
-    const plasmaCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.13, 0), assets.nitroCoreMat);
-    plasmaCore.scale.set(0.85, 1.55, 0.85);
-    plasmaCore.position.set(0, 0.02, 0);
-
-    // Secondary tilted supersonic shock-ring (anodized steel alloy, non-cartoonish)
-    const shockRing = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.020, 8, 22), assets.alloyRimMat);
-    shockRing.rotation.set(Math.PI * 0.42, 0.35, 0);
-
-    nitroRig.add(clampTop, clampBot, plasmaCore, shockRing);
-    group.add(nitroRig);
+  } else if (type === 'drone') {
+    // Minimal beacon halo upgraded directly by fly_drone.glb once loaded
+    const core = new THREE.Mesh(
+      new THREE.TorusGeometry(0.36, 0.032, 8, 24),
+      assets.hoverSkillMat,
+    );
+    core.rotation.x = Math.PI * 0.5;
+    group.add(core);
   } else {
     // Minimal halo anchor upgraded immediately by hoverboard.glb once loaded (old procedural hoverboard removed)
     const halo = new THREE.Mesh(

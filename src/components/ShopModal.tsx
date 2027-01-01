@@ -234,9 +234,9 @@ export function ShopModal({
       className="fixed inset-0 z-[55] w-screen h-[100dvh] bg-[#050914] text-white flex flex-col overflow-hidden"
     >
       <LobbyPageBackdrop />
-      <div className="relative z-10 w-full max-w-5xl mx-auto h-full flex flex-col bg-[#070d1c]/75 backdrop-blur-sm border-x border-white/8 text-white overflow-hidden">
+      <div className="relative z-10 w-full max-w-5xl mx-auto h-full flex flex-col bg-[#060b14]/88 backdrop-blur-md border-x border-white/[0.09] text-white overflow-hidden">
         {/* Clean Top Header */}
-        <header className="flex items-center justify-between gap-3 px-4 sm:px-5 pt-[max(0.85rem,env(safe-area-inset-top))] pb-3.5 border-b border-white/12 bg-[#081122]/90 shrink-0">
+        <header className="flex items-center justify-between gap-3 px-4 sm:px-5 pt-[max(0.85rem,env(safe-area-inset-top))] pb-3.5 border-b border-white/[0.09] bg-[#040811]/92 shrink-0">
           <div className="min-w-0">
             <h2 className="text-base sm:text-xl font-black tracking-wide text-white truncate">
               RGM Armory Shop
@@ -250,7 +250,7 @@ export function ShopModal({
                 data-testid="shop-watch-ad-coins-btn"
                 disabled={adBusy}
                 onClick={() => void handleShopRewardedAd()}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-400/20 hover:bg-amber-400/30 disabled:opacity-60 border border-amber-300/65 text-amber-200 text-xs font-black uppercase tracking-wider cursor-pointer transition-colors"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-400/18 hover:bg-amber-400/28 disabled:opacity-60 border border-amber-300/50 text-amber-200 text-xs font-black uppercase tracking-wider cursor-pointer transition-colors"
               >
                 <Film className="w-3.5 h-3.5 shrink-0" />
                 <span>{adBusy ? 'Loading...' : `+${AD_REWARD_COINS} Ad`}</span>
@@ -258,7 +258,7 @@ export function ShopModal({
             )}
             <div
               data-testid="shop-coin-balance"
-              className="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 rounded-lg bg-slate-900 border border-amber-400/40"
+              className="flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 rounded-lg bg-[#080f1d] border border-amber-400/35"
             >
               <CoinSvgIcon className="w-4 h-4 shrink-0" />
               <span className="text-xs sm:text-sm font-black text-amber-300 tabular-nums">
@@ -270,7 +270,7 @@ export function ShopModal({
               onClick={onClose}
               aria-label="Close Shop"
               data-testid="shop-close-btn"
-              className="w-9 h-9 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-300 hover:text-white transition-colors cursor-pointer"
+              className="w-9 h-9 rounded-lg bg-white/[0.05] hover:bg-white/[0.11] border border-white/[0.12] flex items-center justify-center text-slate-300 hover:text-white transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -278,11 +278,11 @@ export function ShopModal({
         </header>
 
         {/* Clean Single-Line 3-Tab Navigation (Avatars, Frames, Boosters) */}
-        <div className="px-4 sm:px-5 py-2.5 border-b border-slate-800/80 bg-[#091223] shrink-0">
+        <div className="px-4 sm:px-5 py-2.5 border-b border-white/[0.08] bg-[#060c18]/92 shrink-0">
           <div
             role="tablist"
             aria-label="Shop categories"
-            className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-950/90 border border-slate-800"
+            className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-[#04070f] border border-white/[0.09]"
           >
             {(
               [
@@ -352,8 +352,8 @@ export function ShopModal({
         {activeTab === 'avatars' || activeTab === 'frames' ? (
           <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
             {/* Crisp Pinned Spotlight Stage: Live Combined Avatar + Frame Preview */}
-            <div className="shrink-0 px-5 py-3.5 sm:py-4 border-b border-slate-800/90 bg-[#091223] flex flex-row items-center gap-4 sm:gap-5">
-              <div className="relative flex items-center justify-center p-2.5 sm:p-3.5 rounded-2xl bg-slate-950/90 border border-slate-800 shrink-0">
+            <div className="shrink-0 px-5 py-3.5 sm:py-4 border-b border-white/[0.09] bg-[#070d1a]/92 flex flex-row items-center gap-4 sm:gap-5">
+              <div className="relative flex items-center justify-center p-2.5 sm:p-3.5 rounded-2xl bg-[#04070f] border border-white/[0.1] shrink-0">
                 <PlayerAvatarSvg
                   className="w-20 h-20 sm:w-28 sm:h-28"
                   avatarId={activeAvatar.id}
@@ -462,11 +462,11 @@ export function ShopModal({
             </div>
 
             {/* Series Filter Bar (All / Series I / Series II) — responsive zero-clip layout on APK */}
-            <div className="shrink-0 px-3.5 sm:px-5 py-2 border-b border-slate-800/70 bg-[#081020] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5">
+            <div className="shrink-0 px-3.5 sm:px-5 py-2 border-b border-white/[0.08] bg-[#050a14]/92 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5">
               <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 Collection Filter
               </span>
-              <div className="flex flex-wrap sm:inline-flex items-center gap-1 p-0.5 rounded-lg bg-slate-950 border border-slate-800 w-full sm:w-auto">
+              <div className="flex flex-wrap sm:inline-flex items-center gap-1 p-0.5 rounded-lg bg-[#04070f] border border-white/[0.09] w-full sm:w-auto">
                 {(
                   [
                     { id: 'all' as const, label: `All (${showcaseTotalCount})` },
@@ -676,10 +676,10 @@ export function ShopModal({
                 return (
                   <div
                     key={u.kind}
-                    className="rounded-xl border border-slate-800 bg-slate-950/75 p-4 flex items-center justify-between gap-4"
+                    className="rounded-xl border border-white/[0.1] bg-[#050a14]/88 p-4 flex items-center justify-between gap-4"
                   >
                     <div className="flex items-center gap-3.5 min-w-0">
-                      <div className="w-12 h-12 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center shrink-0">
+                      <div className="w-12 h-12 rounded-xl bg-[#091224] border border-white/[0.1] flex items-center justify-center shrink-0">
                         {u.icon}
                       </div>
                       <div className="min-w-0">

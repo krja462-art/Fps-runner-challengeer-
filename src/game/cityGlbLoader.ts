@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { ActiveTimeOfDay, ActiveWeather } from './types';
+import { downscaleTexturesForSoftwareGl } from './softwareGlTextureCap';
 
 export const CITY_GLB_DRIVE_FILE_ID = '1xmUeC90nyOZTiRgYqLvBH26ZxIu5zj2y';
 export const CITY_GLB_REMOTE_URL = `https://drive.usercontent.google.com/download?id=${CITY_GLB_DRIVE_FILE_ID}&export=download&confirm=t`;
@@ -50,6 +51,11 @@ export interface CityThreeLaneOverlayOptions {
   receiveShadow?: boolean;
 }
 
+export interface CityCrossStreetBand {
+  minZ: number;
+  maxZ: number;
+}
+
 export interface CityGlbRig {
   corridorTemplate: THREE.Group;
   corridorParts: CityTilePart[];
@@ -69,6 +75,7 @@ export interface CityGlbRig {
   emissiveMaterials: THREE.MeshStandardMaterial[];
   facadeMaterials: THREE.MeshStandardMaterial[];
   unlitMaterials?: THREE.MeshBasicMaterial[];
+  crossStreetBands?: CityCrossStreetBand[];
   createTileInstance: (tileIndex: number) => THREE.Group;
   dispose: () => void;
 }
@@ -78,6 +85,7 @@ export interface LoadCityGlbOptions {
   maxAnisotropy?: number;
   castShadow?: boolean;
   receiveShadow?: boolean;
+  isSoftwareGl?: boolean;
   onProgress?: (fraction: number, stageLabel?: string) => void;
 }
 
@@ -253,6 +261,31 @@ export function isOldFourLaneRoadMarking(
   }
 
   return false;
+}
+
+/**
+ * Merges overlapping or closely adjacent horizontal cross-street road Z bands
+ * detected from `new city.glb` into clean distinct intersection turn zones.
+ */
+export function mergeCrossStreetBands(
+  raw: readonly CityCrossStreetBand[],
+  mergeGap = 6.0,
+): CityCrossStreetBand[] {
+  if (raw.length === 0) return [];
+  const sorted = raw
+    .map((b) => ({ minZ: Math.min(b.minZ, b.maxZ), maxZ: Math.max(b.minZ, b.maxZ) }))
+    .sort((a, b) => a.minZ - b.minZ);
+  const merged: CityCrossStreetBand[] = [sorted[0]];
+  for (let i = 1; i < sorted.length; i++) {
+    const cur = sorted[i];
+    const prev = merged[merged.length - 1];
+    if (cur.minZ <= prev.maxZ + mergeGap) {
+      prev.maxZ = Math.max(prev.maxZ, cur.maxZ);
+    } else {
+      merged.push({ ...cur });
+    }
+  }
+  return merged;
 }
 
 /**
@@ -751,6 +784,7 @@ async function downloadCityGlbBuffer(
 
 export async function loadCityGlbRig(options: LoadCityGlbOptions = {}): Promise<CityGlbRig> {
   const maxAniso = Math.min(16, Math.max(1, options.maxAnisotropy ?? 8));
+  const isSoftwareGl = Boolean(options.isSoftwareGl);
   const castShadowDefault = options.castShadow ?? false;
   const receiveShadowDefault = options.receiveShadow ?? true;
 
@@ -780,6 +814,7 @@ export async function loadCityGlbRig(options: LoadCityGlbOptions = {}): Promise<
   const uniqueTextures = new Set<THREE.Texture>();
   const roadMaterials: THREE.MeshStandardMaterial[] = [];
   const glassMaterials: THREE.MeshStandardMaterial[] = [];
+  const rawCrossStreetBands: CityCrossStreetBand[] = [];
   const emissiveMaterials: THREE.MeshStandardMaterial[] = [];
   const facadeMaterials: THREE.MeshStandardMaterial[] = [];
   const unlitMaterials: THREE.MeshBasicMaterial[] = [];
@@ -828,8 +863,8 @@ export async function loadCityGlbRig(options: LoadCityGlbOptions = {}): Promise<
         }
         if (primaryMat.normalMap) {
           primaryMat.normalScale.set(
-            Math.max(Math.abs(primaryMat.normalScale.x), 1.32),
-            Math.max(Math.abs(primaryMat.normalScale.y), 1.32),
+            Math.max(Math.abs(primaryMat.normalScale.x), 1.42),
+            Math.max(Math.abs(primaryMat.normalScale.y), 1.42),
           );
         }
 
@@ -849,24 +884,27 @@ export async function loadCityGlbRig(options: LoadCityGlbOptions = {}): Promise<
           (!hasEmissive && primaryMat.metalness >= 0.52);
 
         if (matLower.includes('road') || matLower.includes('asphalt') || matLower.includes('street')) {
-          primaryMat.roughness = Math.max(primaryMat.roughness, 0.84);
-          primaryMat.metalness = Math.min(primaryMat.metalness, 0.06);
-          primaryMat.envMapIntensity = 0.42;
+          primaryMat.roughness = Math.max(primaryMat.roughness, 0.86);
+          primaryMat.metalness = Math.min(primaryMat.metalness, 0.04);
+          primaryMat.envMapIntensity = 0.24;
+          primaryMat.userData.baseEnvMapIntensity = 0.24;
           primaryMat.userData.baseRoughness = primaryMat.roughness;
           primaryMat.userData.baseColor = primaryMat.color.clone();
           roadMaterials.push(primaryMat);
           facadeMaterials.push(primaryMat);
         } else if (isGlassByPbr) {
-          // Architectural windows & curtain-wall glass reflect sky and headlights crisply
-          primaryMat.roughness = Math.min(primaryMat.roughness, 0.10);
-          primaryMat.envMapIntensity = 2.0;
+          // Architectural windows reflect sky naturally by day without blinding night glare
+          primaryMat.roughness = Math.min(primaryMat.roughness, 0.14);
+          primaryMat.envMapIntensity = 1.15;
+          primaryMat.userData.baseEnvMapIntensity = 1.15;
           primaryMat.userData.baseRoughness = primaryMat.roughness;
           primaryMat.userData.baseEmissiveIntensity = primaryMat.emissiveIntensity || 0;
           glassMaterials.push(primaryMat);
         } else if (isMetalByPbr) {
-          // Street poles, hydrants, steel frames & hardware catch gleaming specular highlights
-          primaryMat.roughness = Math.min(primaryMat.roughness, 0.30);
-          primaryMat.envMapIntensity = 1.62;
+          // Street poles, hydrants, steel frames & hardware catch clean specular highlights
+          primaryMat.roughness = Math.min(primaryMat.roughness, 0.34);
+          primaryMat.envMapIntensity = 1.05;
+          primaryMat.userData.baseEnvMapIntensity = 1.05;
           primaryMat.userData.baseColor = primaryMat.color.clone();
           facadeMaterials.push(primaryMat);
         } else if (
@@ -876,16 +914,18 @@ export async function loadCityGlbRig(options: LoadCityGlbOptions = {}): Promise<
           matLower.includes('bush') ||
           matLower.includes('canopy')
         ) {
-          primaryMat.roughness = Math.max(primaryMat.roughness, 0.90);
+          primaryMat.roughness = Math.max(primaryMat.roughness, 0.92);
           primaryMat.metalness = 0.0;
-          primaryMat.envMapIntensity = 0.22;
+          primaryMat.envMapIntensity = 0.16;
+          primaryMat.userData.baseEnvMapIntensity = 0.16;
           primaryMat.userData.baseColor = primaryMat.color.clone();
           facadeMaterials.push(primaryMat);
         } else if (!hasEmissive) {
-          // Matte architectural brick, limestone, plaster, concrete, awnings, sidewalks & foliage
-          primaryMat.roughness = Math.max(primaryMat.roughness, 0.84);
-          primaryMat.metalness = Math.min(primaryMat.metalness, 0.04);
-          primaryMat.envMapIntensity = 0.24;
+          // Matte architectural brick, limestone, plaster, concrete, awnings & sidewalks
+          primaryMat.roughness = Math.max(primaryMat.roughness, 0.86);
+          primaryMat.metalness = Math.min(primaryMat.metalness, 0.03);
+          primaryMat.envMapIntensity = 0.18;
+          primaryMat.userData.baseEnvMapIntensity = 0.18;
           primaryMat.userData.baseColor = primaryMat.color.clone();
           facadeMaterials.push(primaryMat);
         }
@@ -909,6 +949,10 @@ export async function loadCityGlbRig(options: LoadCityGlbOptions = {}): Promise<
       }
     }
   });
+
+  if (isSoftwareGl && uniqueTextures.size > 0) {
+    downscaleTexturesForSoftwareGl(uniqueTextures, 256);
+  }
 
   // Pass 2: Time-sliced async geometry baking, Z-clipping, instancing expansion & material bucketing
   let sliceStart = typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -958,6 +1002,25 @@ export async function loadCityGlbRig(options: LoadCityGlbOptions = {}): Promise<
         if (isGroundApron || isOldLaneMark) {
           bakedGeo.dispose();
           continue;
+        }
+
+        // Detect horizontal cross-street road turns intersecting the main 3-lane avenue
+        if (
+          meshBox &&
+          meshBox.min.x < -18 &&
+          meshBox.max.x > 18 &&
+          meshBox.max.y - meshBox.min.y < 0.35 &&
+          meshBox.min.y >= -0.2 &&
+          meshBox.max.y <= 0.28 &&
+          meshBox.max.z - meshBox.min.z >= 4.0 &&
+          meshBox.max.z - meshBox.min.z <= 30.0 &&
+          meshBox.max.z >= CITY_CORRIDOR_LOCAL_MIN_Z &&
+          meshBox.min.z <= CITY_CORRIDOR_LOCAL_MAX_Z
+        ) {
+          rawCrossStreetBands.push({
+            minZ: Math.max(CITY_CORRIDOR_LOCAL_MIN_Z, meshBox.min.z),
+            maxZ: Math.min(CITY_CORRIDOR_LOCAL_MAX_Z, meshBox.max.z),
+          });
         }
 
         const corridorClipped = clipTriangleBufferGeometryToZRange(
@@ -1062,7 +1125,7 @@ export async function loadCityGlbRig(options: LoadCityGlbOptions = {}): Promise<
         const buildRatio = (i + 1) / totalMeshes;
         options.onProgress?.(
           0.55 + buildRatio * 0.25,
-          `BUILDING 3D CITY (${Math.round(buildRatio * 100)}%)`,
+          'BUILDING 3D CITY...',
         );
         await yieldMainThread();
         sliceStart = typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -1111,6 +1174,7 @@ export async function loadCityGlbRig(options: LoadCityGlbOptions = {}): Promise<
     emissiveMaterials,
     facadeMaterials,
     unlitMaterials,
+    crossStreetBands: mergeCrossStreetBands(rawCrossStreetBands),
     createTileInstance: (tileIndex: number) => {
       const tile = buildGroupFromParts(
         corridorParts,
@@ -1140,7 +1204,8 @@ export function updateCityGlbAtmosphere(
   if (!rig) return;
   const alpha = Math.max(0, Math.min(1, blend));
   const targetWetRoadRoughness =
-    weather === 'storm' ? 0.28 : weather === 'rain' ? 0.36 : null;
+    weather === 'storm' ? 0.52 : weather === 'rain' ? 0.62 : null;
+  const envReflectMult = timeOfDay === 'night' ? 0.34 : timeOfDay === 'evening' ? 0.68 : 1.0;
 
   const tintR = timeOfDay === 'night' ? 0.17 : timeOfDay === 'evening' ? 0.74 : 1.0;
   const tintG = timeOfDay === 'night' ? 0.22 : timeOfDay === 'evening' ? 0.56 : 1.0;
@@ -1210,7 +1275,24 @@ export function updateCityGlbAtmosphere(
     }
   }
 
-  const nightBoost = timeOfDay === 'night' ? 1.95 : timeOfDay === 'evening' ? 1.38 : 0.90;
+  for (let i = 0; i < rig.glassMaterials.length; i++) {
+    const mat = rig.glassMaterials[i];
+    const baseEnv = typeof mat.userData.baseEnvMapIntensity === 'number' ? mat.userData.baseEnvMapIntensity : 1.15;
+    const goalEnv = baseEnv * envReflectMult;
+    maxDelta = Math.max(maxDelta, Math.abs(goalEnv - mat.envMapIntensity));
+    mat.envMapIntensity += (goalEnv - mat.envMapIntensity) * alpha;
+  }
+
+  for (let i = 0; i < rig.facadeMaterials.length; i++) {
+    const mat = rig.facadeMaterials[i];
+    if (typeof mat.userData.baseEnvMapIntensity === 'number') {
+      const goalEnv = mat.userData.baseEnvMapIntensity * envReflectMult;
+      maxDelta = Math.max(maxDelta, Math.abs(goalEnv - mat.envMapIntensity));
+      mat.envMapIntensity += (goalEnv - mat.envMapIntensity) * alpha;
+    }
+  }
+
+  const nightBoost = timeOfDay === 'night' ? 1.16 : timeOfDay === 'evening' ? 1.06 : 0.72;
   for (let i = 0; i < rig.emissiveMaterials.length; i++) {
     const mat = rig.emissiveMaterials[i];
     const baseE =

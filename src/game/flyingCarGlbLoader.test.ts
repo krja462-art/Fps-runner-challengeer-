@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import {
   buildAerialTrafficSlots,
   FLYING_CAR_GLB_TARGET_SCALE,
+  FLYING_CAR_MIN_BRIDGE_CLEARANCE_Y,
   FLYING_CAR_PAINT_PALETTE,
   resolveFlyingCarAlignment,
   resolveFlyingCarVariantIndex,
@@ -36,13 +37,16 @@ test('resolveFlyingCarAlignment centers model bounding box around origin', () =>
   assert.equal(align.offsetZ, 1);
 });
 
-test('buildAerialTrafficSlots keeps flying cars safely above streetlights and inside city canyon walls', () => {
+test('buildAerialTrafficSlots keeps flying cars safely above the elevated train bridge and inside city canyon walls', () => {
   const slots = buildAerialTrafficSlots(10);
   assert.equal(slots.length, 10);
   const usedVariants = new Set(slots.map((s) => s.variantIndex));
   assert.equal(usedVariants.size, 10, '10 slots should cycle through all 10 distinct colors');
   for (const s of slots) {
-    assert.ok(s.altitudeY >= 11.0 && s.altitudeY <= 24.5, 'flying cars must cruise above lamps and gantries');
+    assert.ok(
+      s.altitudeY >= FLYING_CAR_MIN_BRIDGE_CLEARANCE_Y && s.altitudeY <= 29.0,
+      `flying car altitude ${s.altitudeY}m must cruise cleanly above the elevated train bridge (${FLYING_CAR_MIN_BRIDGE_CLEARANCE_Y}m+)`,
+    );
     assert.ok(Math.abs(s.laneX) <= 6.0, 'flying cars must stay clear of ±10m building facades');
     assert.ok(s.direction === 1 || s.direction === -1);
     assert.ok(s.speed > 15);

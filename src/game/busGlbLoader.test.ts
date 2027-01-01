@@ -65,3 +65,7 @@ test('resolveBusGlbAlignment grounds bus tires flush at Y = 0 and centers X/Z', 
   assert.ok(Math.abs(align.offsetX - -0.01) < 1e-6);
   assert.ok(Math.abs(align.offsetZ - -0.081) < 1e-6);
 });
+
+test('BUS_GLB_PAINT_PALETTE expands to 14 distinct colorful transit liveries', () => {
+  assert.ok(BUS_GLB_PAINT_PALETTE.length >= 14, `expected >= 14 bus liveries, got ${BUS_GLB_PAINT_PALETTE.length}`);
+});

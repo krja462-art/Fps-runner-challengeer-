@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { ActiveTimeOfDay } from './types';
+import { downscaleTexturesForSoftwareGl } from './softwareGlTextureCap';
 
 export const BRIDGE_TRAIN_GLB_DRIVE_FILE_ID = '1IOFi4wJSNSWZsUBpRLIDe2bpykJ1260K';
 export const BRIDGE_TRAIN_GLB_LOCAL_URL = './assets/city_bridge_train.glb';
@@ -343,6 +344,10 @@ export async function loadBridgeTrainGlbRig(
   });
 
   for (const g of sourceGeosToDispose) g.dispose();
+
+  if (isSoftwareGl && uniqueTextures.size > 0) {
+    downscaleTexturesForSoftwareGl(uniqueTextures, 256);
+  }
 
   const parts: BridgeTrainPart[] = [];
   const mergedGeos: THREE.BufferGeometry[] = [];

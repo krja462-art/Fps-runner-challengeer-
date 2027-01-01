@@ -22,6 +22,7 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { getAvatarFrameConfig, getAvatarItemConfig } from '../game/avatarCatalog';
+import { soundEngine } from '../game/audio';
 import { computeLevelProgress } from '../game/squadMatch';
 import { createCrazyGamesInviteLink } from '../game/crazyGamesService';
 import type { CrazyGamesUser } from '../game/crazyAuth';
@@ -43,6 +44,7 @@ import type {
 } from '../game/types';
 import { AvatarFrameSvg } from './AvatarFrameArt';
 import { PlayerRankTag } from './PlayerRankTag';
+import { LevelBadge } from './LevelBadge';
 import {
   CoinSvgIcon,
   PlayerAvatarSvg,
@@ -61,7 +63,7 @@ import type {
   GameInviteRecord,
   LobbyNotificationItem,
 } from '../game/friends';
-import lobbyMetroBackdropImg from '../assets/images/lobby_metro_backdrop_1796398259719.jpg';
+import lobbyMetroBackdropImg from '../assets/images/lobby_metro_clean_1798780737221.jpg';
 
 interface TitleScreenProps {
   save: PersistentSaveData;
@@ -249,22 +251,23 @@ export function TitleScreen({
       data-testid="home-lobby-screen"
       className="fixed inset-0 z-20 flex flex-col justify-between px-2.5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(4.25rem,calc(env(safe-area-inset-bottom)+2.25rem))] sm:px-6 sm:pt-5 sm:pb-5 overflow-hidden bg-[#040814]"
     >
-      {/* Atmospheric Cyber-Metro Lobby Stage Backdrop (Zero Stretched Portrait Artifacts) */}
+      {/* Atmospheric Metropolitan Twilight Bridge Lobby Stage Backdrop */}
       <div
         aria-hidden="true"
         data-testid="home-bg-layer"
-        className="fixed inset-0 z-0 pointer-events-none overflow-hidden bg-[#040814]"
+        className="fixed inset-0 z-0 pointer-events-none overflow-hidden bg-[#040812]"
       >
         <img
           src={lobbyMetroBackdropImg}
           alt=""
-          className="w-full h-full object-cover object-center opacity-78 scale-[1.03] contrast-[1.06] saturate-[1.08] select-none pointer-events-none"
+          referrerPolicy="no-referrer"
+          className="w-full h-full object-cover object-center opacity-82 scale-[1.02] contrast-[1.05] saturate-[1.06] select-none pointer-events-none"
         />
         {/* Studio Spotlight & Equipped-Avatar Accent Atmosphere */}
         <div
           className="absolute inset-0 pointer-events-none"
           style={{
-            background: `radial-gradient(ellipse 68% 58% at 50% 42%, ${equippedAvatar.accentHex}3b 0%, rgba(10,18,38,0.54) 48%, rgba(4,8,18,0.88) 86%, rgba(2,5,12,0.96) 100%)`,
+            background: `radial-gradient(ellipse 66% 56% at 50% 42%, ${equippedAvatar.accentHex}28 0%, rgba(8,14,26,0.42) 48%, rgba(4,8,16,0.82) 86%, rgba(2,5,11,0.95) 100%)`,
           }}
         />
         {/* Crisp Top & Bottom Readability Scrims */}
@@ -272,14 +275,14 @@ export function TitleScreen({
           className="absolute inset-x-0 top-0 h-[24%] pointer-events-none"
           style={{
             background:
-              'linear-gradient(to bottom, rgba(3,7,16,0.88) 0%, rgba(3,7,16,0.38) 60%, transparent 100%)',
+              'linear-gradient(to bottom, rgba(3,7,16,0.86) 0%, rgba(3,7,16,0.34) 60%, transparent 100%)',
           }}
         />
         <div
-          className="absolute inset-x-0 bottom-0 h-[36%] pointer-events-none"
+          className="absolute inset-x-0 bottom-0 h-[38%] pointer-events-none"
           style={{
             background:
-              'linear-gradient(to top, rgba(3,7,16,0.95) 0%, rgba(3,7,16,0.62) 55%, transparent 100%)',
+              'linear-gradient(to top, rgba(3,6,14,0.94) 0%, rgba(3,6,14,0.62) 52%, transparent 100%)',
           }}
         />
       </div>
@@ -296,7 +299,7 @@ export function TitleScreen({
               e.currentTarget.blur();
               togglePanel('profile');
             }}
-            className="pointer-events-auto w-full sm:w-auto sm:min-w-[308px] sm:max-w-[396px] flex flex-col gap-1.5 px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-2xl bg-[#090e17]/88 hover:bg-[#0e1522]/92 border border-white/14 hover:border-sky-300/45 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_12px_28px_rgba(0,0,0,0.58)] transition-colors duration-150 text-left cursor-pointer group order-1"
+            className="pointer-events-auto relative overflow-hidden w-full sm:w-auto sm:min-w-[308px] sm:max-w-[396px] flex flex-col gap-1.5 px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-2xl bg-[#060b14]/84 hover:bg-[#0b1220]/90 backdrop-blur-md border border-white/[0.12] hover:border-sky-300/40 shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_14px_32px_rgba(0,0,0,0.54)] transition-colors duration-150 text-left cursor-pointer group order-1"
           >
             <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
               <div className="relative shrink-0 p-0.5 overflow-visible">
@@ -309,7 +312,7 @@ export function TitleScreen({
                 />
                 <span
                   data-testid="player-level-badge"
-                  className="font-display absolute -bottom-1.5 left-1/2 -translate-x-1/2 z-20 px-1.5 py-[1px] rounded-md bg-gradient-to-r from-sky-500 to-amber-400 border border-[#090e17] text-[9px] font-bold leading-tight tracking-wider text-slate-950 shadow-[0_2px_10px_rgba(0,0,0,0.85)] whitespace-nowrap tabular-nums"
+                  className="font-display absolute -bottom-1.5 left-1/2 -translate-x-1/2 z-20 px-1.5 py-[1px] rounded-md bg-gradient-to-r from-sky-400 to-amber-300 border border-[#060b14] text-[9px] font-bold leading-tight tracking-wider text-slate-950 shadow-[0_2px_10px_rgba(0,0,0,0.85)] whitespace-nowrap tabular-nums"
                 >
                   LVL {runnerLevel}
                 </span>
@@ -323,12 +326,13 @@ export function TitleScreen({
                   >
                     {displayProfileName}
                   </span>
+                  <LevelBadge level={runnerLevel} size="sm" />
                   <PlayerRankTag level={runnerLevel} />
                   {cgUser && (
                     <span
                       data-testid="lobby-cg-badge"
                       title="Signed in with CrazyGames"
-                      className="font-display inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-violet-500/35 border border-violet-300/70 text-[8px] font-bold uppercase tracking-wider text-violet-100 shrink-0 whitespace-nowrap"
+                      className="font-display inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-violet-500/25 border border-violet-300/45 text-[8px] font-bold uppercase tracking-wider text-violet-100 shrink-0 whitespace-nowrap"
                     >
                       CG
                     </span>
@@ -337,13 +341,12 @@ export function TitleScreen({
                     <span
                       data-testid="lobby-cloud-sync-badge"
                       title="Progress synced to Cloud"
-                      className="font-display inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/25 border border-emerald-400/60 text-[8px] font-bold uppercase tracking-wider text-emerald-200 shrink-0 whitespace-nowrap"
+                      className="font-display inline-flex items-center px-1.5 py-0.5 rounded bg-emerald-500/18 border border-emerald-400/40 text-[8px] font-bold uppercase tracking-wider text-emerald-200 shrink-0 whitespace-nowrap"
                     >
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
                       CLOUD
                     </span>
                   )}
-                  <Pencil className="w-3 h-3 text-cyan-200/80 opacity-80 group-hover:opacity-100 shrink-0" />
+                  <Pencil className="w-3 h-3 text-sky-200/75 opacity-80 group-hover:opacity-100 shrink-0" />
                 </div>
 
                 <div className="flex items-center justify-between gap-2 text-[11px] font-bold tracking-wide text-slate-100 tabular-nums">
@@ -846,6 +849,7 @@ export function TitleScreen({
             data-start="true"
             onClick={(e) => {
               e.currentTarget.blur();
+              soundEngine.playStartAction();
               onStart();
             }}
             className="w-full max-w-[300px] sm:w-full sm:min-w-[286px] sm:max-w-none px-6 py-3 sm:px-10 sm:py-4 rounded-2xl bg-gradient-to-b from-amber-300 via-amber-400 to-amber-500 hover:from-amber-200 hover:via-amber-300 hover:to-amber-400 active:scale-[0.97] border border-amber-100/85 shadow-[inset_0_1px_0_rgba(255,255,255,0.72),inset_0_-3px_0_rgba(146,64,14,0.48),0_0_24px_rgba(245,158,11,0.34),0_12px_28px_rgba(0,0,0,0.68)] flex flex-col items-center justify-center leading-none transition-colors duration-150 cursor-pointer"
@@ -866,6 +870,7 @@ export function TitleScreen({
             data-testid="badges-achievements-btn"
             onClick={(e) => {
               e.currentTarget.blur();
+              soundEngine.playUiClick();
               setProfileInitialTab('achievements');
               setActivePanel('profile');
             }}
@@ -883,6 +888,7 @@ export function TitleScreen({
             data-testid="inventory-shop-btn"
             onClick={(e) => {
               e.currentTarget.blur();
+              soundEngine.playUiClick();
               setActivePanel(null);
               onOpenShop();
             }}

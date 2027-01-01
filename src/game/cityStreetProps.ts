@@ -5,6 +5,7 @@ import {
   CITY_CORRIDOR_LOCAL_MIN_Z,
   CITY_SHOULDER_APRON_Y,
   CITY_TILE_WORLD_LENGTH,
+  type CityCrossStreetBand,
 } from './cityGlbLoader';
 import { createStreetPropPbrSet } from './cityStreetPropsPbr';
 import type { ActiveTimeOfDay, ActiveWeather } from './types';
@@ -12,14 +13,23 @@ import type { ActiveTimeOfDay, ActiveWeather } from './types';
 export const STREET_LAMP_X = 6.36;
 export const STREET_LAMP_SPACING_Z = 24.0;
 export const STREET_LAMP_HEIGHT = 6.4;
+export const TRAFFIC_SIGNAL_X = 6.34;
 export const FOOTPATH_PROP_BASE_Y = CITY_SHOULDER_APRON_Y;
 export const FOOTPATH_CAFE_X = 8.42;
 export const FOOTPATH_FURNITURE_X = 8.65;
 export const FOOTPATH_BOLLARD_X = 6.24;
 export const FOOTPATH_TOTEM_X = 9.18;
 
+/** Default cross-street turn intersections inside each 217m tile (used when GLB bands aren't provided). */
+export const DEFAULT_CROSS_STREET_BANDS: readonly CityCrossStreetBand[] = [
+  { minZ: -133.0, maxZ: -119.0 },
+  { minZ: -59.0, maxZ: -45.0 },
+  { minZ: 15.0, maxZ: 29.0 },
+];
+
 export interface StreetPropPlacementSummary {
   lampCount: number;
+  trafficSignalCount: number;
   bollardLightCount: number;
   cafeTableCount: number;
   chairCount: number;
@@ -39,6 +49,9 @@ export interface CityStreetPropsRig {
   lampConeMat: THREE.MeshBasicMaterial;
   bollardLedMat: THREE.MeshStandardMaterial;
   totemScreenMat: THREE.MeshPhysicalMaterial;
+  trafficRedLensMat?: THREE.MeshStandardMaterial;
+  trafficRedHaloMat?: THREE.MeshBasicMaterial;
+  trafficRedPoolMat?: THREE.MeshBasicMaterial;
   /** Materials that subtly pick up wet sheen during rain/storm weather. */
   weatherSurfaceMats: THREE.MeshStandardMaterial[];
   summary: StreetPropPlacementSummary;
@@ -51,24 +64,60 @@ export interface BuildCityStreetPropsOptions {
   receiveShadow?: boolean;
   maxAnisotropy?: number;
   compactTextures?: boolean;
+  crossStreetBands?: readonly CityCrossStreetBand[];
+}
+
+export interface TrafficSignalPlacement {
+  z: number;
+  bandMinZ: number;
+  bandMaxZ: number;
 }
 
 /**
  * Computes deterministic, non-overlapping Z coordinates for urban streetlamps,
- * footpath cafe tables, benches, planters, trash bins, bollards, and bus-stop totems
- * along a corridor span `[minZ, maxZ]` inside the clean X = ±6.1 .. ±9.5 promenade.
+ * cross-street turn traffic signals (red light ON), footpath cafe tables, benches,
+ * planters, trash bins, bollards, and bus-stop totems inside the clean X = ±6.1 .. ±9.5 promenade.
  */
 export function computeStreetPropLayout(
   minZ: number,
   maxZ: number,
+  crossStreetBands?: readonly CityCrossStreetBand[],
 ): {
   lampZs: number[];
+  trafficSignalZs: number[];
   bollardLightZs: number[];
   cafeBayZs: number[];
   furnitureBayZs: number[];
   totemZs: number[];
   curbBollardZs: number[];
 } {
+  const effectiveBands: readonly CityCrossStreetBand[] =
+    crossStreetBands && crossStreetBands.length > 0
+      ? crossStreetBands
+      : DEFAULT_CROSS_STREET_BANDS.filter((b) => b.maxZ >= minZ && b.minZ <= maxZ);
+
+  const isInsideTurnOpening = (z: number, pad = 2.0): boolean => {
+    for (let i = 0; i < effectiveBands.length; i++) {
+      const b = effectiveBands[i];
+      if (z >= b.minZ - pad && z <= b.maxZ + pad) return true;
+    }
+    return false;
+  };
+
+  // Place red traffic signals right at the approach corner of each cross-street turn road
+  const trafficSignalZs: number[] = [];
+  for (let i = 0; i < effectiveBands.length; i++) {
+    const b = effectiveBands[i];
+    const cornerZ = Math.min(maxZ - 1.2, b.maxZ + 0.9);
+    const farCornerZ = Math.max(minZ + 1.2, b.minZ - 0.9);
+    const chosenZ = cornerZ >= minZ + 1.2 && cornerZ <= maxZ - 1.2 ? cornerZ : farCornerZ;
+    if (chosenZ >= minZ + 0.5 && chosenZ <= maxZ - 0.5) {
+      if (!trafficSignalZs.some((existing) => Math.abs(existing - chosenZ) < 12.0)) {
+        trafficSignalZs.push(chosenZ);
+      }
+    }
+  }
+
   const lampZs: number[] = [];
   const bollardLightZs: number[] = [];
   const cafeBayZs: number[] = [];
@@ -77,32 +126,40 @@ export function computeStreetPropLayout(
   const curbBollardZs: number[] = [];
 
   for (let z = minZ + 12; z <= maxZ - 10; z += STREET_LAMP_SPACING_Z) {
-    lampZs.push(z);
-    if (z + STREET_LAMP_SPACING_Z * 0.5 <= maxZ - 8) {
-      bollardLightZs.push(z + STREET_LAMP_SPACING_Z * 0.5);
+    if (!isInsideTurnOpening(z, 1.5)) {
+      lampZs.push(z);
+    }
+    const bollardZ = z + STREET_LAMP_SPACING_Z * 0.5;
+    if (bollardZ <= maxZ - 8 && !isInsideTurnOpening(bollardZ, 1.0)) {
+      bollardLightZs.push(bollardZ);
     }
   }
 
-  // Alternate rich cafe terrace bays and urban bench/planter bays between lamps
+  // Alternate rich cafe terrace bays and urban bench/planter bays between lamps & clear of turns
   let bayIdx = 0;
   for (let z = minZ + 18; z <= maxZ - 14; z += 18) {
-    if (bayIdx % 3 === 0) {
-      cafeBayZs.push(z);
-    } else if (bayIdx % 3 === 1) {
-      furnitureBayZs.push(z);
-    } else {
-      totemZs.push(z);
+    if (!isInsideTurnOpening(z, 3.2)) {
+      if (bayIdx % 3 === 0) {
+        cafeBayZs.push(z);
+      } else if (bayIdx % 3 === 1) {
+        furnitureBayZs.push(z);
+      } else {
+        totemZs.push(z);
+      }
     }
     bayIdx++;
   }
 
   // Safety steel curb bollards flanking pedestrian approaches every ~12m
   for (let z = minZ + 7; z <= maxZ - 6; z += 12) {
-    curbBollardZs.push(z);
+    if (!isInsideTurnOpening(z, 0.8)) {
+      curbBollardZs.push(z);
+    }
   }
 
   return {
     lampZs,
+    trafficSignalZs,
     bollardLightZs,
     cafeBayZs,
     furnitureBayZs,
@@ -325,14 +382,59 @@ export function buildCityStreetPropsRig(
   );
   const lampConeMat = trackMat(
     new THREE.MeshBasicMaterial({
-      color: 0xffe2aa,
+      color: 0xffe0a3,
       transparent: true,
-      opacity: 0.015,
+      opacity: 0.012,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
-      side: THREE.DoubleSide,
+      side: THREE.FrontSide,
     }),
   );
+  // Soft volumetric falloff: fade smoothly toward bottom and silhouette edges so cones never show hard flat triangles
+  lampConeMat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying float vConeV;
+        varying vec3 vConeViewNormal;
+        varying vec3 vConeViewPos;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vConeV = clamp((position.y + 5.2) / 5.2, 0.0, 1.0);`,
+      )
+      .replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+        vec3 _cn = normalize(vec3(position.x, 0.45, position.z));
+        #ifdef USE_INSTANCING
+          _cn = mat3(instanceMatrix) * _cn;
+        #endif
+        vConeViewNormal = normalize(mat3(modelViewMatrix) * _cn);
+        vConeViewPos = -mvPosition.xyz;`,
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        varying float vConeV;
+        varying vec3 vConeViewNormal;
+        varying vec3 vConeViewPos;`,
+      )
+      .replace(
+        '#include <dithering_fragment>',
+        `float _edge = abs(dot(normalize(vConeViewNormal), normalize(vConeViewPos)));
+        float _radialFade = pow(clamp(_edge, 0.0, 1.0), 2.15);
+        float _topSoft = smoothstep(1.0, 0.88, vConeV);
+        float _bottomSoft = pow(clamp(vConeV, 0.0, 1.0), 1.85);
+        gl_FragColor.rgb *= _radialFade * _topSoft * _bottomSoft;
+        gl_FragColor.a *= _radialFade * _topSoft * _bottomSoft;
+        #include <dithering_fragment>`,
+      );
+  };
+  lampConeMat.customProgramCacheKey = () => 'rgm-soft-lamp-cone-v1';
   const totemScreenMat = trackMat(
     new THREE.MeshPhysicalMaterial({
       color: 0xeaf4ff,
@@ -360,6 +462,77 @@ export function buildCityStreetPropsRig(
       roughness: 1.0,
       metalness: 0.42,
       envMapIntensity: 1.25,
+    }),
+  );
+
+  // Realistic Turn/Intersection Traffic Signal Materials (RED ON day & night, dim unlit amber & green)
+  const signalHousingMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x161a22,
+      roughness: 0.48,
+      metalness: 0.55,
+      envMapIntensity: 0.6,
+    }),
+  );
+  const signalBackplateMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xc99614,
+      roughness: 0.42,
+      metalness: 0.25,
+      envMapIntensity: 0.5,
+    }),
+  );
+  const trafficRedLensMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xff2222,
+      emissive: 0xff1010,
+      emissiveIntensity: 3.6,
+      roughness: 0.14,
+      metalness: 0.08,
+      toneMapped: false,
+    }),
+  );
+  const trafficRedHaloMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      map: pbr.lightPool,
+      color: 0xff2020,
+      transparent: true,
+      opacity: 0.56,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      toneMapped: false,
+    }),
+  );
+  const trafficRedPoolMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      map: pbr.lightPool,
+      color: 0xff1818,
+      transparent: true,
+      opacity: 0.12,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    }),
+  );
+  const trafficAmberOffMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x3a2505,
+      emissive: 0x1f1202,
+      emissiveIntensity: 0.12,
+      roughness: 0.2,
+      metalness: 0.15,
+    }),
+  );
+  const trafficGreenOffMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0x072b1a,
+      emissive: 0x021009,
+      emissiveIntensity: 0.1,
+      roughness: 0.2,
+      metalness: 0.15,
     }),
   );
 
@@ -438,8 +611,8 @@ export function buildCityStreetPropsRig(
   lampLensGeo.translate(1.86, 6.155, 0);
   const lampPoolGeo = trackGeo(new THREE.PlaneGeometry(7.6, 9.0));
   lampPoolGeo.rotateX(-Math.PI / 2);
-  const lampConeGeo = trackGeo(new THREE.ConeGeometry(3.0, 6.0, 12, 1, true));
-  lampConeGeo.translate(0, -3.0, 0);
+  const lampConeGeo = trackGeo(new THREE.ConeGeometry(2.15, 5.2, 16, 1, true));
+  lampConeGeo.translate(0, -2.6, 0);
 
   // --- Pedestrian Bollard Path Light ---
   const bLightBaseRaw = new THREE.CylinderGeometry(0.115, 0.138, 0.06, 10);
@@ -598,6 +771,149 @@ export function buildCityStreetPropsRig(
   const tmRoofGeo = trackGeo(new THREE.BoxGeometry(0.52, 0.085, 1.32));
   tmRoofGeo.translate(0, 2.68, 0);
 
+  // --- City Turn/Intersection Traffic Light (flanged steel pole, mast arm, overhead + side-turn 3-lens housings, glowing RED lenses) ---
+  // Built in local space assuming left-side placement (-X); right-side mirrors via yaw = Math.PI? No! Keep Z facing +Z oncoming!
+  // We construct a symmetric left/right arm via scale.x (-1 or +1) OR explicit local +X inward arm so lens faces +Z on BOTH sides!
+  const sigBaseRaw = new THREE.CylinderGeometry(0.22, 0.28, 0.18, 10);
+  sigBaseRaw.translate(0, 0.09, 0);
+  const sigPlinthRaw = new THREE.CylinderGeometry(0.145, 0.19, 0.72, 10);
+  sigPlinthRaw.translate(0, 0.54, 0);
+  const sigPoleRaw = new THREE.CylinderGeometry(0.088, 0.128, 5.15, 10);
+  sigPoleRaw.translate(0, 3.45, 0);
+  const sigCapRaw = new THREE.CylinderGeometry(0.105, 0.095, 0.10, 10);
+  sigCapRaw.translate(0, 6.06, 0);
+  const sigArmRaw = new THREE.BoxGeometry(2.05, 0.12, 0.12);
+  sigArmRaw.rotateZ(0.05);
+  sigArmRaw.translate(1.02, 5.56, 0);
+  const sigArmBrace = new THREE.BoxGeometry(1.15, 0.06, 0.06);
+  sigArmBrace.rotateZ(0.46);
+  sigArmBrace.translate(0.52, 5.20, 0);
+  const sigPoleGeo = mergePartGeos([
+    sigBaseRaw,
+    sigPlinthRaw,
+    sigPoleRaw,
+    sigCapRaw,
+    sigArmRaw,
+    sigArmBrace,
+  ]);
+
+  const sigHeadMain = new THREE.BoxGeometry(0.42, 1.24, 0.34);
+  sigHeadMain.translate(1.88, 5.22, 0.10);
+  const sigHeadPole = new THREE.BoxGeometry(0.36, 1.04, 0.28);
+  sigHeadPole.translate(0.0, 3.12, 0.22);
+  const sigHeadSide = new THREE.BoxGeometry(0.26, 0.92, 0.34);
+  sigHeadSide.translate(0.20, 3.65, -0.02);
+  const sigVisorTopMain = new THREE.BoxGeometry(0.34, 0.04, 0.24);
+  sigVisorTopMain.translate(1.88, 5.66, 0.35);
+  const sigVisorMidMain = new THREE.BoxGeometry(0.34, 0.04, 0.20);
+  sigVisorMidMain.translate(1.88, 5.28, 0.34);
+  const sigVisorLowMain = new THREE.BoxGeometry(0.34, 0.04, 0.20);
+  sigVisorLowMain.translate(1.88, 4.90, 0.34);
+  const sigVisorTopPole = new THREE.BoxGeometry(0.28, 0.035, 0.18);
+  sigVisorTopPole.translate(0.0, 3.50, 0.42);
+  const sigHousingGeo = mergePartGeos([
+    sigHeadMain,
+    sigHeadPole,
+    sigHeadSide,
+    sigVisorTopMain,
+    sigVisorMidMain,
+    sigVisorLowMain,
+    sigVisorTopPole,
+  ]);
+
+  const sigPlateMain = new THREE.BoxGeometry(0.54, 1.36, 0.04);
+  sigPlateMain.translate(1.88, 5.22, -0.04);
+  const sigPlatePole = new THREE.BoxGeometry(0.46, 1.14, 0.035);
+  sigPlatePole.translate(0.0, 3.12, 0.09);
+  const sigBackplateGeo = mergePartGeos([sigPlateMain, sigPlatePole]);
+
+  const sigRedMain = new THREE.CylinderGeometry(0.145, 0.145, 0.07, 16);
+  sigRedMain.rotateX(Math.PI / 2);
+  sigRedMain.translate(1.88, 5.56, 0.26);
+  const sigRedPole = new THREE.CylinderGeometry(0.118, 0.118, 0.06, 16);
+  sigRedPole.rotateX(Math.PI / 2);
+  sigRedPole.translate(0.0, 3.40, 0.35);
+  const sigRedSide = new THREE.CylinderGeometry(0.105, 0.105, 0.06, 14);
+  sigRedSide.rotateZ(Math.PI / 2);
+  sigRedSide.translate(0.33, 3.90, -0.02);
+  const sigRedLensGeo = mergePartGeos([sigRedMain, sigRedPole, sigRedSide]);
+
+  const sigAmberMain = new THREE.CylinderGeometry(0.135, 0.135, 0.05, 14);
+  sigAmberMain.rotateX(Math.PI / 2);
+  sigAmberMain.translate(1.88, 5.22, 0.25);
+  const sigAmberPole = new THREE.CylinderGeometry(0.11, 0.11, 0.045, 14);
+  sigAmberPole.rotateX(Math.PI / 2);
+  sigAmberPole.translate(0.0, 3.12, 0.34);
+  const sigAmberSide = new THREE.CylinderGeometry(0.095, 0.095, 0.045, 12);
+  sigAmberSide.rotateZ(Math.PI / 2);
+  sigAmberSide.translate(0.32, 3.65, -0.02);
+  const sigAmberLensGeo = mergePartGeos([sigAmberMain, sigAmberPole, sigAmberSide]);
+
+  const sigGreenMain = new THREE.CylinderGeometry(0.135, 0.135, 0.05, 14);
+  sigGreenMain.rotateX(Math.PI / 2);
+  sigGreenMain.translate(1.88, 4.88, 0.25);
+  const sigGreenPole = new THREE.CylinderGeometry(0.11, 0.11, 0.045, 14);
+  sigGreenPole.rotateX(Math.PI / 2);
+  sigGreenPole.translate(0.0, 2.84, 0.34);
+  const sigGreenSide = new THREE.CylinderGeometry(0.095, 0.095, 0.045, 12);
+  sigGreenSide.rotateZ(Math.PI / 2);
+  sigGreenSide.translate(0.32, 3.40, -0.02);
+  const sigGreenLensGeo = mergePartGeos([sigGreenMain, sigGreenPole, sigGreenSide]);
+
+  const sigRedHaloMain = new THREE.PlaneGeometry(1.18, 1.18);
+  sigRedHaloMain.translate(1.88, 5.56, 0.31);
+  const sigRedHaloPole = new THREE.PlaneGeometry(0.88, 0.88);
+  sigRedHaloPole.translate(0.0, 3.40, 0.40);
+  const sigRedHaloGeo = mergePartGeos([sigRedHaloMain, sigRedHaloPole]);
+
+  const sigRedPoolGeo = trackGeo(new THREE.PlaneGeometry(5.8, 7.2));
+  sigRedPoolGeo.rotateX(-Math.PI / 2);
+
+  // Build properly wound X-mirrored geometry for right-side (+X) curb traffic lights (avoids negative scale winding bugs)
+  const mirrorGeoX = (src: THREE.BufferGeometry): THREE.BufferGeometry => {
+    const g = src.index ? src.toNonIndexed() : src.clone();
+    const pos = g.attributes.position as THREE.BufferAttribute;
+    const norm = g.attributes.normal as THREE.BufferAttribute | undefined;
+    const uv = g.attributes.uv as THREE.BufferAttribute | undefined;
+    for (let i = 0; i < pos.count; i += 3) {
+      // Negate X coordinates
+      const x0 = -pos.getX(i), y0 = pos.getY(i), z0 = pos.getZ(i);
+      const x1 = -pos.getX(i + 1), y1 = pos.getY(i + 1), z1 = pos.getZ(i + 1);
+      const x2 = -pos.getX(i + 2), y2 = pos.getY(i + 2), z2 = pos.getZ(i + 2);
+      // Swap vertex 1 and 2 to keep counter-clockwise outward winding
+      pos.setXYZ(i, x0, y0, z0);
+      pos.setXYZ(i + 1, x2, y2, z2);
+      pos.setXYZ(i + 2, x1, y1, z1);
+      if (norm) {
+        const nx0 = -norm.getX(i), ny0 = norm.getY(i), nz0 = norm.getZ(i);
+        const nx1 = -norm.getX(i + 1), ny1 = norm.getY(i + 1), nz1 = norm.getZ(i + 1);
+        const nx2 = -norm.getX(i + 2), ny2 = norm.getY(i + 2), nz2 = norm.getZ(i + 2);
+        norm.setXYZ(i, nx0, ny0, nz0);
+        norm.setXYZ(i + 1, nx2, ny2, nz2);
+        norm.setXYZ(i + 2, nx1, ny1, nz1);
+      }
+      if (uv) {
+        const u1 = uv.getX(i + 1), v1 = uv.getY(i + 1);
+        const u2 = uv.getX(i + 2), v2 = uv.getY(i + 2);
+        uv.setXY(i + 1, u2, v2);
+        uv.setXY(i + 2, u1, v1);
+      }
+    }
+    pos.needsUpdate = true;
+    if (norm) norm.needsUpdate = true;
+    if (uv) uv.needsUpdate = true;
+    g.computeBoundingSphere();
+    return trackGeo(g);
+  };
+
+  const sigPoleGeoR = mirrorGeoX(sigPoleGeo);
+  const sigHousingGeoR = mirrorGeoX(sigHousingGeo);
+  const sigBackplateGeoR = mirrorGeoX(sigBackplateGeo);
+  const sigRedLensGeoR = mirrorGeoX(sigRedLensGeo);
+  const sigAmberLensGeoR = mirrorGeoX(sigAmberLensGeo);
+  const sigGreenLensGeoR = mirrorGeoX(sigGreenLensGeo);
+  const sigRedHaloGeoR = mirrorGeoX(sigRedHaloGeo);
+
   const umbrellaPalette = [0x1f3a34, 0x223047, 0x4b2a22, 0x3b2f2a, 0x2b3d4f];
   const shrubPalette = [0x2d5431, 0x38663a, 0x234427, 0x436f3e];
 
@@ -629,6 +945,7 @@ export function buildCityStreetPropsRig(
 
   let totalSummary: StreetPropPlacementSummary = {
     lampCount: 0,
+    trafficSignalCount: 0,
     bollardLightCount: 0,
     cafeTableCount: 0,
     chairCount: 0,
@@ -643,7 +960,7 @@ export function buildCityStreetPropsRig(
   const buildSpan = (name: string, minZ: number, maxZ: number, trackStats: boolean): THREE.Group => {
     const group = new THREE.Group();
     group.name = name;
-    const layout = computeStreetPropLayout(minZ, maxZ);
+    const layout = computeStreetPropLayout(minZ, maxZ, options.crossStreetBands);
     const y0 = FOOTPATH_PROP_BASE_Y;
 
     const dummy = new THREE.Object3D();
@@ -680,6 +997,18 @@ export function buildCityStreetPropsRig(
         lampPools.push(compose(headX, y0 + 0.025, z));
         lampCones.push(compose(headX, y0 + 6.14, z));
       }
+    }
+
+    // Turn/Intersection Red Traffic Lights mounted on both curb corners facing oncoming +Z traffic & side streets
+    const sigRootsL: THREE.Matrix4[] = [];
+    const sigRootsR: THREE.Matrix4[] = [];
+    const sigPools: THREE.Matrix4[] = [];
+    for (let i = 0; i < layout.trafficSignalZs.length; i++) {
+      const tz = layout.trafficSignalZs[i];
+      sigRootsL.push(compose(-TRAFFIC_SIGNAL_X, y0, tz));
+      sigRootsR.push(compose(TRAFFIC_SIGNAL_X, y0, tz));
+      sigPools.push(compose(-(TRAFFIC_SIGNAL_X - 2.1), y0 + 0.032, tz + 1.4));
+      sigPools.push(compose(TRAFFIC_SIGNAL_X - 2.1, y0 + 0.032, tz + 1.4));
     }
 
     const bLightMats: THREE.Matrix4[] = [];
@@ -843,9 +1172,29 @@ export function buildCityStreetPropsRig(
     addPart(makeInstanced(tmRoofGeo, brushedSteelMat, tmMats, undefined, false, false));
     addPart(makeInstanced(tmScreenGeo, totemScreenMat, tmScreens, undefined, false, false));
 
+    // Turn/Intersection Red Traffic Lights (left & right properly wound outward meshes)
+    addPart(makeInstanced(sigPoleGeo, poleMetalMat, sigRootsL, undefined, false, receiveShadow));
+    addPart(makeInstanced(sigHousingGeo, signalHousingMat, sigRootsL, undefined, false, false));
+    addPart(makeInstanced(sigBackplateGeo, signalBackplateMat, sigRootsL, undefined, false, false));
+    addPart(makeInstanced(sigRedLensGeo, trafficRedLensMat, sigRootsL, undefined, false, false));
+    addPart(makeInstanced(sigAmberLensGeo, trafficAmberOffMat, sigRootsL, undefined, false, false));
+    addPart(makeInstanced(sigGreenLensGeo, trafficGreenOffMat, sigRootsL, undefined, false, false));
+    addPart(makeInstanced(sigRedHaloGeo, trafficRedHaloMat, sigRootsL, undefined, false, false));
+
+    addPart(makeInstanced(sigPoleGeoR, poleMetalMat, sigRootsR, undefined, false, receiveShadow));
+    addPart(makeInstanced(sigHousingGeoR, signalHousingMat, sigRootsR, undefined, false, false));
+    addPart(makeInstanced(sigBackplateGeoR, signalBackplateMat, sigRootsR, undefined, false, false));
+    addPart(makeInstanced(sigRedLensGeoR, trafficRedLensMat, sigRootsR, undefined, false, false));
+    addPart(makeInstanced(sigAmberLensGeoR, trafficAmberOffMat, sigRootsR, undefined, false, false));
+    addPart(makeInstanced(sigGreenLensGeoR, trafficGreenOffMat, sigRootsR, undefined, false, false));
+    addPart(makeInstanced(sigRedHaloGeoR, trafficRedHaloMat, sigRootsR, undefined, false, false));
+
+    addPart(makeInstanced(sigRedPoolGeo, trafficRedPoolMat, sigPools, undefined, false, false));
+
     if (trackStats) {
       totalSummary = {
         lampCount: lampRoots.length,
+        trafficSignalCount: sigRootsL.length + sigRootsR.length,
         bollardLightCount: bLightMats.length,
         cafeTableCount: tblMats.length,
         chairCount: chairSeats.length,
@@ -877,6 +1226,9 @@ export function buildCityStreetPropsRig(
     lampConeMat,
     bollardLedMat,
     totemScreenMat,
+    trafficRedLensMat,
+    trafficRedHaloMat,
+    trafficRedPoolMat,
     weatherSurfaceMats,
     summary: totalSummary,
     createTileProps: (tileIndex: number) => {
@@ -911,11 +1263,14 @@ export function updateStreetPropsAtmosphere(
   const wetRoughFactor = weather === 'storm' ? 0.56 : weather === 'rain' ? 0.72 : 1.0;
   const wetEnvBoost = weather === 'storm' ? 1.32 : weather === 'rain' ? 1.18 : 1.0;
 
-  const targetLensEmissive = (isNight ? 3.2 : isEvening ? 1.85 : 0.45) * rainBoost;
-  const targetBollardEmissive = (isNight ? 2.6 : isEvening ? 1.4 : 0.35) * rainBoost;
-  const targetPoolOpacity = Math.min(0.46, (isNight ? 0.32 : isEvening ? 0.16 : 0.03) * rainBoost);
-  const targetConeOpacity = Math.min(0.11, (isNight ? 0.068 : isEvening ? 0.032 : 0.008) * rainBoost);
-  const targetTotemEmissive = isNight ? 1.55 : isEvening ? 1.05 : 0.52;
+  const targetLensEmissive = (isNight ? 2.8 : isEvening ? 1.65 : 0.45) * rainBoost;
+  const targetBollardEmissive = (isNight ? 1.85 : isEvening ? 1.15 : 0.35) * rainBoost;
+  const targetPoolOpacity = Math.min(0.42, (isNight ? 0.27 : isEvening ? 0.14 : 0.03) * rainBoost);
+  const targetConeOpacity = Math.min(0.08, (isNight ? 0.048 : isEvening ? 0.022 : 0.0) * rainBoost);
+  const targetTotemEmissive = isNight ? 1.25 : isEvening ? 0.92 : 0.52;
+  const targetTrafficRedEmissive = (isNight ? 3.8 : isEvening ? 4.2 : 3.4) * (weather === 'storm' ? 1.15 : 1.0);
+  const targetTrafficRedHalo = isNight ? 0.72 : isEvening ? 0.62 : 0.44;
+  const targetTrafficRedPool = (isNight ? 0.24 : isEvening ? 0.14 : 0.04) * rainBoost;
 
   const firstSurf = rig.weatherSurfaceMats[0];
   const targetFirstRough = firstSurf ? (firstSurf.userData.baseRoughness ?? 1.0) * wetRoughFactor : 1.0;
@@ -926,6 +1281,8 @@ export function updateStreetPropsAtmosphere(
     Math.abs(targetPoolOpacity - rig.lampGlowPoolMat.opacity) < 0.003 &&
     Math.abs(targetConeOpacity - rig.lampConeMat.opacity) < 0.002 &&
     Math.abs(targetTotemEmissive - rig.totemScreenMat.emissiveIntensity) < 0.004 &&
+    (!rig.trafficRedLensMat ||
+      Math.abs(targetTrafficRedEmissive - rig.trafficRedLensMat.emissiveIntensity) < 0.01) &&
     (!firstSurf || Math.abs(targetFirstRough - firstSurf.roughness) < 0.005)
   ) {
     return;
@@ -938,6 +1295,16 @@ export function updateStreetPropsAtmosphere(
   rig.lampConeMat.opacity += (targetConeOpacity - rig.lampConeMat.opacity) * alpha;
   rig.totemScreenMat.emissiveIntensity +=
     (targetTotemEmissive - rig.totemScreenMat.emissiveIntensity) * alpha;
+  if (rig.trafficRedLensMat) {
+    rig.trafficRedLensMat.emissiveIntensity +=
+      (targetTrafficRedEmissive - rig.trafficRedLensMat.emissiveIntensity) * alpha;
+  }
+  if (rig.trafficRedHaloMat) {
+    rig.trafficRedHaloMat.opacity += (targetTrafficRedHalo - rig.trafficRedHaloMat.opacity) * alpha;
+  }
+  if (rig.trafficRedPoolMat) {
+    rig.trafficRedPoolMat.opacity += (targetTrafficRedPool - rig.trafficRedPoolMat.opacity) * alpha;
+  }
 
   for (const mat of rig.weatherSurfaceMats) {
     const baseR = mat.userData.baseRoughness ?? 1.0;

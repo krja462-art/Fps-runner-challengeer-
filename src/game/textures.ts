@@ -2412,35 +2412,41 @@ export function createProceduralTextures(
   robotArmorBump.wrapT = THREE.RepeatWrapping;
   robotArmorBump.anisotropy = maxAnisotropy;
 
-  // 16. High-Resolution 512x512 Crisp Photorealistic Lunar Surface (Maria + Rim-Lit Craters + Tycho Rays)
+  // 16. High-Resolution 512x512 Crisp Photorealistic Lunar Surface (Maria + Rim-Lit Craters + Tycho Rays + Limb Darkening)
   const moonCanvas = document.createElement('canvas');
   moonCanvas.width = 512;
   moonCanvas.height = 512;
   const mctx = moonCanvas.getContext('2d')!;
-  mctx.fillStyle = '#f1f5f9';
+  const baseMoonGrad = mctx.createRadialGradient(220, 220, 24, 256, 256, 260);
+  baseMoonGrad.addColorStop(0.0, '#f8fafc');
+  baseMoonGrad.addColorStop(0.55, '#e2e8f0');
+  baseMoonGrad.addColorStop(0.86, '#cbd5e1');
+  baseMoonGrad.addColorStop(1.0, '#94a3b8');
+  mctx.fillStyle = baseMoonGrad;
   mctx.fillRect(0, 0, 512, 512);
 
   // Fine crisp lunar regolith grain
-  for (let i = 0; i < 2200; i++) {
+  for (let i = 0; i < 2800; i++) {
     const gx = Math.floor(hashFloat(i * 3 + 90100) * 512);
     const gy = Math.floor(hashFloat(i * 3 + 90101) * 512);
-    mctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.16)' : 'rgba(71,85,105,0.12)';
+    mctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.14)' : 'rgba(51,65,85,0.14)';
     mctx.fillRect(gx, gy, 2, 2);
   }
 
   // Iconic dark basaltic lunar maria (Sea of Tranquility, Oceanus Procellarum, Mare Imbrium)
   const maria: Array<[number, number, number, number, number]> = [
-    [168, 178, 92, 68, 0.32],
-    [264, 210, 74, 58, 0.3],
-    [330, 260, 68, 52, 0.28],
-    [205, 290, 82, 50, 0.24],
-    [125, 250, 62, 58, 0.28],
-    [378, 178, 56, 44, 0.25],
+    [164, 174, 96, 72, 0.42],
+    [268, 206, 78, 60, 0.38],
+    [332, 260, 72, 56, 0.35],
+    [206, 294, 86, 54, 0.32],
+    [122, 252, 66, 60, 0.34],
+    [380, 176, 60, 48, 0.30],
+    [248, 134, 62, 42, 0.28],
   ];
   for (const [mx, my, rx, ry, alpha] of maria) {
     const mg = mctx.createRadialGradient(mx, my, 8, mx, my, Math.max(rx, ry));
-    mg.addColorStop(0, `rgba(71, 85, 105, ${alpha})`);
-    mg.addColorStop(0.7, `rgba(100, 116, 139, ${alpha * 0.72})`);
+    mg.addColorStop(0, `rgba(51, 65, 85, ${alpha})`);
+    mg.addColorStop(0.65, `rgba(71, 85, 105, ${alpha * 0.72})`);
     mg.addColorStop(1, 'rgba(148, 163, 184, 0)');
     mctx.fillStyle = mg;
     mctx.beginPath();
@@ -2449,21 +2455,21 @@ export function createProceduralTextures(
   }
 
   // Crisp shadowed craters with bright sunlit northwest rims
-  for (let i = 0; i < 68; i++) {
+  for (let i = 0; i < 82; i++) {
     const mx = hashFloat(i * 4 + 91000) * 512;
     const my = hashFloat(i * 4 + 91001) * 512;
-    const mr = 4 + hashFloat(i * 4 + 91002) * 24;
+    const mr = 3.5 + hashFloat(i * 4 + 91002) * 23;
     // Outer bright ejecta rim
-    mctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
-    mctx.lineWidth = Math.max(1.2, mr * 0.14);
+    mctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+    mctx.lineWidth = Math.max(1.1, mr * 0.13);
     mctx.beginPath();
     mctx.arc(mx - mr * 0.08, my - mr * 0.08, mr, 0, Math.PI * 2);
     mctx.stroke();
 
     // Inner recessed bowl shadow
-    const g = mctx.createRadialGradient(mx + mr * 0.16, my + mr * 0.16, mr * 0.1, mx, my, mr);
-    g.addColorStop(0, 'rgba(71, 85, 105, 0.45)');
-    g.addColorStop(0.72, 'rgba(100, 116, 139, 0.26)');
+    const g = mctx.createRadialGradient(mx + mr * 0.18, my + mr * 0.18, mr * 0.08, mx, my, mr);
+    g.addColorStop(0, 'rgba(51, 65, 85, 0.48)');
+    g.addColorStop(0.7, 'rgba(100, 116, 139, 0.25)');
     g.addColorStop(1, 'rgba(226, 232, 240, 0)');
     mctx.fillStyle = g;
     mctx.beginPath();
@@ -2474,31 +2480,41 @@ export function createProceduralTextures(
   // Bright Tycho crater ray burst on southern hemisphere
   const tychoX = 290;
   const tychoY = 382;
-  mctx.strokeStyle = 'rgba(255, 255, 255, 0.36)';
-  mctx.lineWidth = 2;
+  mctx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
+  mctx.lineWidth = 1.8;
   for (let r = 0; r < 14; r++) {
     const a = (r / 14) * Math.PI * 2 + 0.2;
-    const len = 36 + (r % 3) * 28;
+    const len = 34 + (r % 3) * 28;
     mctx.beginPath();
     mctx.moveTo(tychoX + Math.cos(a) * 6, tychoY + Math.sin(a) * 6);
     mctx.lineTo(tychoX + Math.cos(a) * len, tychoY + Math.sin(a) * len);
     mctx.stroke();
   }
+
+  // Subtle realistic spherical terminator shade across lower-right lunar limb
+  const limbShade = mctx.createLinearGradient(96, 96, 468, 468);
+  limbShade.addColorStop(0.0, 'rgba(255, 255, 255, 0.08)');
+  limbShade.addColorStop(0.58, 'rgba(15, 23, 42, 0.0)');
+  limbShade.addColorStop(1.0, 'rgba(15, 23, 42, 0.28)');
+  mctx.fillStyle = limbShade;
+  mctx.fillRect(0, 0, 512, 512);
+
   const moonAlbedo = new THREE.CanvasTexture(moonCanvas);
   moonAlbedo.colorSpace = THREE.SRGBColorSpace;
   moonAlbedo.anisotropy = maxAnisotropy;
 
-  // 16b. Crisp Smooth Radial Celestial Corona Glow Texture (eliminates harsh flat-circle blur around Sun & Moon)
+  // 16b. Ultra-Smooth Inverse-Square Radial Celestial Corona Texture (zero harsh white ring artifacts)
   const celCanvas = document.createElement('canvas');
   celCanvas.width = 256;
   celCanvas.height = 256;
   const celCtx = celCanvas.getContext('2d')!;
-  const celGrad = celCtx.createRadialGradient(128, 128, 4, 128, 128, 126);
-  celGrad.addColorStop(0.0, 'rgba(255, 255, 255, 1.0)');
-  celGrad.addColorStop(0.22, 'rgba(255, 252, 235, 0.85)');
-  celGrad.addColorStop(0.45, 'rgba(255, 240, 200, 0.28)');
-  celGrad.addColorStop(0.72, 'rgba(255, 225, 175, 0.07)');
-  celGrad.addColorStop(1.0, 'rgba(255, 220, 160, 0.0)');
+  const celGrad = celCtx.createRadialGradient(128, 128, 2, 128, 128, 126);
+  celGrad.addColorStop(0.0, 'rgba(255, 255, 255, 0.92)');
+  celGrad.addColorStop(0.14, 'rgba(255, 251, 232, 0.52)');
+  celGrad.addColorStop(0.32, 'rgba(255, 238, 198, 0.16)');
+  celGrad.addColorStop(0.56, 'rgba(255, 224, 175, 0.045)');
+  celGrad.addColorStop(0.82, 'rgba(255, 215, 160, 0.01)');
+  celGrad.addColorStop(1.0, 'rgba(255, 215, 160, 0.0)');
   celCtx.fillStyle = celGrad;
   celCtx.fillRect(0, 0, 256, 256);
   const celestialGlow = new THREE.CanvasTexture(celCanvas);

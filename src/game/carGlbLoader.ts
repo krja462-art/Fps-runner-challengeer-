@@ -18,16 +18,20 @@ export interface CarGlbPaintSwatch {
 }
 
 export const CAR_GLB_PAINT_PALETTE: readonly CarGlbPaintSwatch[] = [
-  { name: 'Porsche Chalk Grey', hex: 0xbec4ca, metalness: 0.48, roughness: 0.24, clearcoat: 1.0, clearcoatRoughness: 0.055 },
-  { name: 'Rosso Corsa Metallic', hex: 0x9e1b24, metalness: 0.72, roughness: 0.22, clearcoat: 1.0, clearcoatRoughness: 0.05 },
-  { name: 'Mineral White Pearl', hex: 0xe6ebf0, metalness: 0.44, roughness: 0.21, clearcoat: 1.0, clearcoatRoughness: 0.05 },
-  { name: 'Obsidian Black Metallic', hex: 0x15181e, metalness: 0.84, roughness: 0.19, clearcoat: 1.0, clearcoatRoughness: 0.045 },
-  { name: 'Tanzanite Blue Metallic', hex: 0x1d3b66, metalness: 0.78, roughness: 0.21, clearcoat: 1.0, clearcoatRoughness: 0.05 },
-  { name: 'Champagne Titanium', hex: 0xa6967a, metalness: 0.76, roughness: 0.23, clearcoat: 0.96, clearcoatRoughness: 0.06 },
-  { name: 'British Racing Green', hex: 0x184734, metalness: 0.74, roughness: 0.22, clearcoat: 1.0, clearcoatRoughness: 0.055 },
-  { name: 'Burnt Copper Metallic', hex: 0x9b4d2e, metalness: 0.74, roughness: 0.23, clearcoat: 0.98, clearcoatRoughness: 0.06 },
-  { name: 'Iridium Silver Metallic', hex: 0xaab2bd, metalness: 0.88, roughness: 0.20, clearcoat: 1.0, clearcoatRoughness: 0.05 },
-  { name: 'Nardo Slate Blue', hex: 0x455a70, metalness: 0.68, roughness: 0.23, clearcoat: 1.0, clearcoatRoughness: 0.055 },
+  { name: 'Rosso Corsa Metallic', hex: 0xc41e2a, metalness: 0.72, roughness: 0.21, clearcoat: 1.0, clearcoatRoughness: 0.045 },
+  { name: 'Miami Riviera Blue', hex: 0x1b6ec2, metalness: 0.70, roughness: 0.20, clearcoat: 1.0, clearcoatRoughness: 0.045 },
+  { name: 'Emerald Racing Green', hex: 0x146b48, metalness: 0.74, roughness: 0.21, clearcoat: 1.0, clearcoatRoughness: 0.05 },
+  { name: 'Papaya Sunset Orange', hex: 0xd95f18, metalness: 0.68, roughness: 0.21, clearcoat: 1.0, clearcoatRoughness: 0.05 },
+  { name: 'Sunburst Racing Yellow', hex: 0xdcb01c, metalness: 0.58, roughness: 0.20, clearcoat: 1.0, clearcoatRoughness: 0.05 },
+  { name: 'Mineral Glacier White', hex: 0xe8edf2, metalness: 0.42, roughness: 0.20, clearcoat: 1.0, clearcoatRoughness: 0.045 },
+  { name: 'Obsidian Black Metallic', hex: 0x14171d, metalness: 0.84, roughness: 0.18, clearcoat: 1.0, clearcoatRoughness: 0.04 },
+  { name: 'Royal Amethyst Pearl', hex: 0x5b2d7a, metalness: 0.76, roughness: 0.21, clearcoat: 1.0, clearcoatRoughness: 0.05 },
+  { name: 'Electric Lagoon Teal', hex: 0x127885, metalness: 0.72, roughness: 0.21, clearcoat: 1.0, clearcoatRoughness: 0.05 },
+  { name: 'Guards Cobalt Blue', hex: 0x1e438a, metalness: 0.78, roughness: 0.20, clearcoat: 1.0, clearcoatRoughness: 0.045 },
+  { name: 'Crimson Burgundy Pearl', hex: 0x7a162d, metalness: 0.76, roughness: 0.21, clearcoat: 1.0, clearcoatRoughness: 0.05 },
+  { name: 'Champagne Bronze Metallic', hex: 0xb09168, metalness: 0.78, roughness: 0.22, clearcoat: 0.98, clearcoatRoughness: 0.055 },
+  { name: 'Iridium Liquid Silver', hex: 0xb4bcc7, metalness: 0.88, roughness: 0.19, clearcoat: 1.0, clearcoatRoughness: 0.045 },
+  { name: 'Porsche Chalk Grey', hex: 0xc0c6cc, metalness: 0.48, roughness: 0.22, clearcoat: 1.0, clearcoatRoughness: 0.05 },
 ] as const;
 
 export interface CarGlbPaintVariant {
@@ -199,6 +203,17 @@ function isBodyShellPaintMesh(obj: THREE.Object3D): boolean {
   return false;
 }
 
+export function isVehicleGlassMaterialName(name?: string | null): boolean {
+  const lower = (name || '').toLowerCase();
+  return (
+    lower.includes('glass') ||
+    lower.includes('window') ||
+    lower.includes('windshield') ||
+    lower.includes('glazing') ||
+    lower.includes('tinted')
+  );
+}
+
 export async function loadCarGlbRig(options: LoadCarGlbOptions = {}): Promise<CarGlbRig> {
   const url = resolveClientUrl(options.url ?? CAR_GLB_LOCAL_URL);
   const maxAniso = Math.min(16, Math.max(1, options.maxAnisotropy ?? 8));
@@ -279,16 +294,32 @@ export async function loadCarGlbRig(options: LoadCarGlbOptions = {}): Promise<Ca
       if (!mat || uniqueMaterials.has(mat)) continue;
       uniqueMaterials.add(mat);
 
-      if (mat instanceof THREE.MeshPhysicalMaterial && mat.transmission > 0) {
-        if (isSoftwareGl) {
+      const isGlassByName = isVehicleGlassMaterialName(mat.name);
+      const isTransmissiveGlass =
+        mat instanceof THREE.MeshPhysicalMaterial && mat.transmission > 0;
+
+      if (isTransmissiveGlass || (isGlassByName && mat instanceof THREE.MeshStandardMaterial)) {
+        // Glossy limo-black opaque tinted glass: hides interior details & eliminates transmission double-render pass
+        if (mat instanceof THREE.MeshPhysicalMaterial) {
           mat.transmission = 0;
-          mat.transparent = true;
-          mat.opacity = 0.54;
-          mat.depthWrite = false;
+          mat.clearcoat = 1.0;
+          mat.clearcoatRoughness = 0.04;
+          mat.reflectivity = 0.92;
         }
-        mat.clearcoat = 1.0;
-        mat.clearcoatRoughness = 0.04;
-        mat.envMapIntensity = Math.max(mat.envMapIntensity ?? 1, 2.05);
+        mat.transparent = false;
+        mat.opacity = 1.0;
+        mat.depthWrite = true;
+        mat.map = null;
+        mat.alphaMap = null;
+        mat.color.setHex(0x05070c);
+        mat.emissive.setHex(0x000000);
+        mat.emissiveIntensity = 0;
+        mat.metalness = 0.78;
+        mat.roughness = 0.08;
+        mat.envMapIntensity = 0.94;
+        mat.userData.baseEnvMapIntensity = 0.94;
+        mat.needsUpdate = true;
+        continue;
       }
 
       if (mat instanceof THREE.MeshStandardMaterial) {
@@ -301,20 +332,24 @@ export async function loadCarGlbRig(options: LoadCarGlbOptions = {}): Promise<Ca
             uniqueTextures.add(tex);
             tex.anisotropy = Math.max(tex.anisotropy || 1, maxAniso);
             tex.minFilter = THREE.LinearMipmapLinearFilter;
+            tex.magFilter = THREE.LinearFilter;
             tex.needsUpdate = true;
           }
+        }
+        if (mat.normalMap) {
+          mat.normalScale.set(
+            Math.max(Math.abs(mat.normalScale.x), 1.28),
+            Math.max(Math.abs(mat.normalScale.y), 1.28),
+          );
         }
         if (mat.map) mat.map.colorSpace = THREE.SRGBColorSpace;
         if (mat.emissiveMap) mat.emissiveMap.colorSpace = THREE.SRGBColorSpace;
 
         const matLower = (mat.name || '').toLowerCase();
-        if (matLower.includes('glass') || matLower.includes('window') || matLower.includes('windshield')) {
-          mat.roughness = Math.min(mat.roughness, 0.08);
-          mat.envMapIntensity = Math.max(mat.envMapIntensity ?? 1, 2.0);
-        } else if (matLower.includes('tire') || matLower.includes('rubber')) {
-          mat.roughness = Math.max(mat.roughness, 0.80);
-          mat.metalness = Math.min(mat.metalness, 0.08);
-          mat.envMapIntensity = 0.55;
+        if (matLower.includes('tire') || matLower.includes('rubber')) {
+          mat.roughness = Math.max(mat.roughness, 0.84);
+          mat.metalness = Math.min(mat.metalness, 0.06);
+          mat.envMapIntensity = 0.36;
         } else if (
           matLower.includes('chrome') ||
           matLower.includes('rim') ||
@@ -322,12 +357,13 @@ export async function loadCarGlbRig(options: LoadCarGlbOptions = {}): Promise<Ca
           matLower.includes('brake') ||
           matLower.includes('disc')
         ) {
-          mat.metalness = Math.max(mat.metalness, 0.86);
-          mat.roughness = Math.min(mat.roughness, 0.20);
-          mat.envMapIntensity = Math.max(mat.envMapIntensity ?? 1, 1.85);
+          mat.metalness = Math.max(mat.metalness, 0.84);
+          mat.roughness = Math.min(mat.roughness, 0.22);
+          mat.envMapIntensity = 1.18;
         } else {
-          mat.envMapIntensity = Math.max(mat.envMapIntensity ?? 1, 1.5);
+          mat.envMapIntensity = Math.min(mat.envMapIntensity ?? 1, 1.05);
         }
+        mat.userData.baseEnvMapIntensity = mat.envMapIntensity;
         mat.needsUpdate = true;
       }
     }
@@ -344,8 +380,9 @@ export async function loadCarGlbRig(options: LoadCarGlbOptions = {}): Promise<Ca
         cloned.roughness = swatch.roughness;
         cloned.clearcoat = swatch.clearcoat;
         cloned.clearcoatRoughness = swatch.clearcoatRoughness;
-        cloned.reflectivity = 0.92;
-        cloned.envMapIntensity = 1.88;
+        cloned.reflectivity = 0.78;
+        cloned.envMapIntensity = 1.24;
+        cloned.userData.baseEnvMapIntensity = 1.24;
         cloned.needsUpdate = true;
         return cloned;
       }
@@ -366,10 +403,11 @@ export async function loadCarGlbRig(options: LoadCarGlbOptions = {}): Promise<Ca
           roughness: swatch.roughness,
           clearcoat: swatch.clearcoat,
           clearcoatRoughness: swatch.clearcoatRoughness,
-          reflectivity: 0.92,
-          envMapIntensity: 1.88,
+          reflectivity: 0.78,
+          envMapIntensity: 1.24,
           side: baseMat.side,
         });
+        physical.userData.baseEnvMapIntensity = 1.24;
         physical.needsUpdate = true;
         return physical;
       }

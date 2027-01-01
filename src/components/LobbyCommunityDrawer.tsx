@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { LobbyPageBackdrop } from './LobbyBackdrop';
 import { PlayerRankTag } from './PlayerRankTag';
+import { LevelBadge } from './LevelBadge';
 import type { User } from 'firebase/auth';
 import {
   Check,
@@ -479,7 +480,7 @@ export function LobbyChatPanel({
           className="flex-1 min-h-0 overflow-y-auto flex flex-col gap-2.5 pr-0.5 py-0.5"
         >
           {visibleMessages.length === 0 ? (
-            <div className="my-auto rounded-2xl bg-[#081326]/90 border-2 border-cyan-400/45 px-5 py-7 flex flex-col items-center justify-center text-center gap-2 shadow-[0_0_20px_rgba(34,211,238,0.14)]">
+            <div className="my-auto rounded-2xl bg-[#070e1c]/90 backdrop-blur-sm border border-cyan-400/30 px-5 py-7 flex flex-col items-center justify-center text-center gap-2 shadow-[0_12px_32px_rgba(0,0,0,0.45)]">
               {activeTab === 'friends' ? (
                 <Lock className="w-8 h-8 text-emerald-300/90" />
               ) : (
@@ -532,8 +533,8 @@ export function LobbyChatPanel({
                     data-room-code={inviteCode}
                     className={`relative flex flex-col gap-2 rounded-xl border px-3 py-2.5 transition-all ${
                       isActiveChallenge
-                        ? 'bg-[#0b182e]/95 border-amber-400/45 border-l-2 border-l-amber-300 shadow-[0_8px_24px_rgba(0,0,0,0.45)]'
-                        : 'bg-[#081120]/90 border-white/10 opacity-80'
+                        ? 'bg-[#0a1426]/94 border-amber-400/40 shadow-[0_8px_24px_rgba(0,0,0,0.45)]'
+                        : 'bg-[#060c18]/90 border-white/[0.09] opacity-80'
                     }`}
                   >
                     <div className="flex items-center gap-2.5">
@@ -696,10 +697,10 @@ export function LobbyChatPanel({
 
               const isAlert = !isSelf && isAlertMessage(msg.text);
               const cardStyle = isSelf
-                ? 'bg-[#11192c]/95 border-amber-400/35 border-l-2 border-l-amber-300'
+                ? 'bg-[#0e1526]/94 border-amber-400/30'
                 : isAlert
-                  ? 'bg-[#1a1120]/95 border-rose-400/35 border-l-2 border-l-rose-400'
-                  : 'bg-[#081324]/94 border-white/10 hover:border-cyan-400/25';
+                  ? 'bg-[#170f1d]/94 border-rose-400/35'
+                  : 'bg-[#070d19]/92 border-white/[0.09] hover:border-cyan-400/25';
 
               return (
                 <article
@@ -974,10 +975,11 @@ interface DailyLeaderboardModalProps {
 }
 
 function RgShieldBadgeSvg({ className = 'w-9 h-9' }: { className?: string }) {
+  const metalId = `rgLbMetal_${useId().replace(/[:]/g, '_')}`;
   return (
     <svg viewBox="0 0 64 64" className={className} aria-hidden="true">
       <defs>
-        <linearGradient id="rgLbMetal" x1="0%" y1="0%" x2="100%" y2="100%">
+        <linearGradient id={metalId} x1="0%" y1="0%" x2="100%" y2="100%">
           <stop offset="0%" stopColor="#f8fafc" />
           <stop offset="50%" stopColor="#94a3b8" />
           <stop offset="100%" stopColor="#475569" />
@@ -986,7 +988,7 @@ function RgShieldBadgeSvg({ className = 'w-9 h-9' }: { className?: string }) {
       <path
         d="M32 6 L54 16 L48 44 L32 58 L16 44 L10 16 Z"
         fill="#0b1328"
-        stroke="url(#rgLbMetal)"
+        stroke={`url(#${metalId})`}
         strokeWidth="3.5"
       />
       <path
@@ -1986,6 +1988,7 @@ export function DailyLeaderboardModal({
                 <span className="text-xs sm:text-lg font-black uppercase tracking-wide text-amber-300 truncate">
                   YOU ({save.playerName})
                 </span>
+                <LevelBadge level={runnerLevel} size="sm" />
                 <PlayerRankTag level={runnerLevel} />
                 {localTrophy && <DailyTrophyIndicator tier={localTrophy} size="sm" />}
                 {localStreakDays > 0 && (

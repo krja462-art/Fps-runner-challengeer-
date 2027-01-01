@@ -110,32 +110,36 @@ export function resolveFlyingCarAlignment(
   };
 }
 
+/** Upper elevated train bridge rail top is 12.76m; train roof & parapet reach ~17.5m. Keep all flying cars well above. */
+export const FLYING_CAR_MIN_BRIDGE_CLEARANCE_Y = 19.2;
+
 /**
- * Generates staggered sky-corridor traffic slots safely ABOVE streetlights (6.4m)
- * and overhead road gantries (~8.5m) while staying cleanly INSIDE the brick/limestone
- * canyon walls (±10m) so every clone glides visibly across the upper viewport.
+ * Generates staggered sky-corridor traffic slots safely ABOVE the double-deck
+ * elevated commuter train bridge (lower rail 8.16m, upper rail 12.76m, train roof ~16.2m,
+ * upper parapet/catenary ~17.5m) while staying cleanly INSIDE the brick/limestone
+ * canyon walls (±10m) so every clone glides visibly overhead above the bridge.
  */
 export function buildAerialTrafficSlots(count: number): AerialTrafficSlot[] {
   const safeCount = Math.max(2, Math.min(16, Math.trunc(count)));
   const lanes: Array<{ x: number; y: number; dir: 1 | -1; speed: number; bank: number }> = [
-    { x: -5.4, y: 12.2, dir: 1, speed: 25, bank: 0.05 },
-    { x: 5.5, y: 14.0, dir: -1, speed: 21, bank: 0.045 },
-    { x: -2.6, y: 17.4, dir: -1, speed: 27, bank: 0.052 },
-    { x: 3.1, y: 19.2, dir: 1, speed: 30, bank: 0.048 },
-    { x: -5.1, y: 21.8, dir: 1, speed: 33, bank: 0.055 },
-    { x: 5.2, y: 23.2, dir: -1, speed: 29, bank: 0.045 },
+    { x: -5.2, y: 19.4, dir: 1, speed: 24, bank: 0.045 },
+    { x: 5.3, y: 20.8, dir: -1, speed: 22, bank: 0.042 },
+    { x: -2.6, y: 22.6, dir: -1, speed: 28, bank: 0.05 },
+    { x: 3.1, y: 24.1, dir: 1, speed: 31, bank: 0.046 },
+    { x: -4.8, y: 25.8, dir: 1, speed: 33, bank: 0.052 },
+    { x: 5.0, y: 27.2, dir: -1, speed: 29, bank: 0.044 },
   ];
 
   const slots: AerialTrafficSlot[] = [];
   const spanZ = 260;
   for (let i = 0; i < safeCount; i++) {
     const lane = lanes[i % lanes.length];
-    // Stagger initial Z positions across the canyon so colors breathe naturally
+    // Stagger initial Z positions across the canyon so colors breathe naturally above the bridge
     const t = i / safeCount;
-    const zOffset = -36 - t * spanZ;
+    const zOffset = -44 - t * spanZ;
     slots.push({
       laneX: lane.x + ((i % 3) - 1) * 0.25,
-      altitudeY: lane.y + (i % 2) * 0.5,
+      altitudeY: lane.y + (i % 2) * 0.55,
       direction: lane.dir,
       speed: lane.speed + (i % 4) * 2.5,
       variantIndex: i % FLYING_CAR_PAINT_PALETTE.length,
@@ -295,24 +299,33 @@ export async function loadFlyingCarGlbRig(
           if (tex) {
             uniqueTextures.add(tex);
             tex.anisotropy = Math.max(tex.anisotropy || 1, maxAniso);
+            tex.minFilter = THREE.LinearMipmapLinearFilter;
+            tex.magFilter = THREE.LinearFilter;
             tex.needsUpdate = true;
           }
+        }
+        if (mat.normalMap) {
+          mat.normalScale.set(
+            Math.max(Math.abs(mat.normalScale.x), 1.24),
+            Math.max(Math.abs(mat.normalScale.y), 1.24),
+          );
         }
         if (mat.map) mat.map.colorSpace = THREE.SRGBColorSpace;
         if (mat.emissiveMap) mat.emissiveMap.colorSpace = THREE.SRGBColorSpace;
 
         const mName = (mat.name || '').toLowerCase();
         if (mName.includes('canopy') || mName.includes('glass')) {
-          mat.roughness = Math.min(mat.roughness, 0.05);
-          mat.envMapIntensity = 2.0;
+          mat.roughness = Math.min(mat.roughness, 0.08);
+          mat.envMapIntensity = 1.18;
         } else if (mName.includes('led_headlight') || mName.includes('led_taillight') || mName.includes('nav_light')) {
-          mat.emissiveIntensity = Math.max(mat.emissiveIntensity || 1, 2.2);
-          mat.toneMapped = false;
+          mat.emissiveIntensity = Math.min(mat.emissiveIntensity || 1.25, 1.32);
+          mat.toneMapped = true;
         } else if (mName.includes('chrome') || mName.includes('alloy') || mName.includes('brake')) {
-          mat.envMapIntensity = 1.8;
+          mat.envMapIntensity = 1.15;
         } else {
-          mat.envMapIntensity = Math.max(mat.envMapIntensity ?? 1, 1.35);
+          mat.envMapIntensity = Math.min(mat.envMapIntensity ?? 1, 0.96);
         }
+        mat.userData.baseEnvMapIntensity = mat.envMapIntensity;
         mat.needsUpdate = true;
       }
     }
@@ -370,10 +383,11 @@ export async function loadFlyingCarGlbRig(
         roughness: swatch.roughness,
         clearcoat: swatch.clearcoat,
         clearcoatRoughness: swatch.clearcoatRoughness,
-        reflectivity: 0.95,
-        envMapIntensity: 1.9,
+        reflectivity: 0.78,
+        envMapIntensity: 1.22,
         side: baseMat.side,
       });
+      m.userData.baseEnvMapIntensity = 1.22;
       m.needsUpdate = true;
       return m;
     }

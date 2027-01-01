@@ -26,6 +26,7 @@ import {
   computeScreenShakeIntensity,
   computeCrossTrainInterval,
   computeTargetSpeedForDistance,
+  computeTrafficSpeedScaleForDistance,
   createObstacle,
   createRunnerWorld,
   computeCrossingGateOpenTarget,
@@ -562,14 +563,14 @@ test('player speed launches from 0 km/h, ramps with distance up to 100 km/h, and
   const boardLv5Kmh = world.player.speed * 3.6;
   assert.ok(boardLv5Kmh >= 97 && boardLv5Kmh <= 100.01, `Lv.5 hoverboard (${boardLv5Kmh.toFixed(1)} km/h) should target 100 km/h`);
 
-  // Maxed hoverboard (Lv.5) + Nitro STILL strictly caps at 100 km/h MAX
-  world.player.nitroTimer = 6;
+  // Maxed hoverboard (Lv.5) + Sky Drone STILL strictly caps at 100 km/h MAX
+  world.player.droneTimer = 6;
   for (let i = 0; i < 180; i++) {
     world.player.invulnTimer = 5;
     stepRunnerSimulation(world, 1 / 60);
   }
   assert.ok(world.player.speed <= footMaxMps + 0.001, `combined speed (${(world.player.speed * 3.6).toFixed(1)} km/h) must NEVER exceed 100 km/h`);
-  assert.ok(world.player.speed * 3.6 >= 97, `maxed hoverboard + nitro should ride at 100 km/h MAX`);
+  assert.ok(world.player.speed * 3.6 >= 97, `maxed hoverboard + fly drone should ride at 100 km/h MAX`);
 });
 
 test('foot running speed increases strictly monotonically from 0 toward 100 km/h with zero drop after 50 km/h', () => {
@@ -1555,64 +1556,106 @@ test('rapid double-swipe lane queue, slide-to-jump spring cancel, and fast-fall 
   assert.ok(landImpact >= 0.9, `fast-fall slam landingImpact (${landImpact.toFixed(2)}) should reflect high-energy touchdown`);
 });
 
-test('collectible nitro booster grants hypersonic speed burst, full invulnerability, smashes obstacles safely, and updates HUD', () => {
+test('collectible fly drone lifts runner high above city bridges, spawns sky coins/magnets & oncoming flying cars, and crashes on collision', () => {
   const world = createRunnerWorld(createDefaultSaveData(), 777);
   world.obstacles = [];
+  world.coins = [];
   world.powerUps = [
     {
       id: 9001,
-      type: 'nitro',
+      type: 'drone',
       lane: 0,
-      y: 1.05,
+      y: 1.25,
       z: world.player.z - 0.5,
       collected: false,
     },
   ];
-  const baseSpeedBefore = world.player.speed;
 
-  // Step to collect the Nitro Booster item on track
+  // Collect the Fly Drone pickup on track
   const pickupEvents = stepRunnerSimulation(world, 1 / 60);
-  assert.equal(pickupEvents.nitroActivated, true, 'collecting nitro canister should emit nitroActivated');
-  assert.ok(pickupEvents.powerUpsCollected.includes('nitro'));
-  assert.ok(world.player.nitroTimer > 4.0, 'nitro booster should activate multi-second hypersonic timer');
-  assert.ok(world.player.invulnTimer >= world.player.nitroTimer, 'nitro booster should grant full invulnerability');
+  assert.equal(pickupEvents.droneActivated, true, 'collecting fly drone should emit droneActivated');
+  assert.ok(pickupEvents.powerUpsCollected.includes('drone'));
+  assert.ok(world.player.droneTimer > 8.0, 'fly drone should activate multi-second aerial flight');
+  assert.ok(
+    world.coins.some((c) => c.y >= 18),
+    'collecting fly drone should spawn sky coin ribbons at flight altitude',
+  );
+  assert.ok(
+    world.powerUps.some((pu) => pu.type === 'magnet' && pu.y >= 18),
+    'collecting fly drone should spawn a sky Magnet pickup at flight altitude',
+  );
+  assert.ok(world.skyCars.length >= 1, 'collecting fly drone should spawn oncoming flying car traffic');
 
-  // Run 0.5s into nitro burst so overdrive engages cleanly while strictly capped at 100 km/h MAX
-  for (let i = 0; i < 30; i++) {
+  // Advance ~1.4s so the player climbs smoothly to sky flight altitude (~22m above city bridges)
+  for (let i = 0; i < 85; i++) {
+    world.skyCars = [];
     stepRunnerSimulation(world, 1 / 60);
   }
   assert.ok(
-    world.player.speed > baseSpeedBefore + 5 && world.player.speed <= 100 / 3.6 + 0.001,
-    `nitro speed (${(world.player.speed * 3.6).toFixed(1)} km/h) should surge strongly and strictly cap at 100 km/h`,
+    world.player.y >= 18,
+    `fly drone altitude (${world.player.y.toFixed(1)}m) should soar high above bridges`,
   );
 
-  // Place an oncoming car directly in the player's lane during Nitro — player must smash through invulnerably!
-  const scoreBeforeSmash = world.player.score;
-  const targetCar = {
-    id: 9002,
-    type: 'car' as const,
-    lane: 0 as const,
-    z: world.player.z - 0.6,
-    length: 4.2,
-    width: 1.9,
-    minY: 0,
-    maxY: 1.6,
-    speedZ: 0,
-    destroyed: false,
-  };
-  world.obstacles = [targetCar];
-  const smashEvents = stepRunnerSimulation(world, 1 / 60);
-  assert.equal(smashEvents.crashed, false, 'runner must be completely invulnerable during Nitro Booster');
-  assert.equal(world.player.alive, true);
-  assert.equal(smashEvents.nitroSmashedCount, 1, 'smashing through traffic during Nitro should increment nitroSmashedCount');
-  assert.equal(targetCar.destroyed, true, 'collided obstacle should be demolished during Nitro');
-  assert.ok(world.player.score > scoreBeforeSmash + 70, 'smashing traffic during Nitro should award bonus points');
+  // Ground obstacle directly below player must be safely cleared overhead
+  world.obstacles = [
+    {
+      id: 9002,
+      type: 'car',
+      lane: 0,
+      z: world.player.z - 0.4,
+      length: 4.2,
+      width: 1.9,
+      minY: 0,
+      maxY: 1.6,
+      speedZ: 0,
+      destroyed: false,
+    },
+  ];
+  const groundCheck = stepRunnerSimulation(world, 1 / 60);
+  assert.equal(groundCheck.crashed, false, 'flying runner must soar safely over street traffic');
 
-  // Verify HUD snapshot reports active Nitro state
-  const hud = extractHUDState(world.player);
-  assert.equal(hud.nitroActive, true);
-  assert.ok(hud.nitroRemaining > 0 && hud.nitroMax >= 4.0);
-  assert.equal(hud.invulnActive, true);
+  // Verify HUD snapshot reports active Fly Drone state before crash
+  const hud = extractHUDState(world.player, 'auto', 'auto', 0, new Date(), undefined, 0, [
+    {
+      id: 9100,
+      lane: 1,
+      x: 3.2,
+      y: world.player.y,
+      z: world.player.z - 28,
+      speedZ: 20,
+      width: 2.1,
+      height: 1.2,
+      length: 4.5,
+      variantIndex: 1,
+      destroyed: false,
+    },
+  ]);
+  assert.equal(hud.droneActive, true);
+  assert.ok(hud.droneRemaining > 0 && hud.droneMax >= 8.0);
+  assert.ok(hud.droneAltitudeM >= 18);
+  assert.equal(hud.droneWarningLane, 1);
+
+  // Oncoming flying car in the player's sky lane MUST trigger Game Over!
+  world.player.invulnTimer = 0;
+  world.skyCars = [
+    {
+      id: 9101,
+      lane: 0,
+      x: world.player.x,
+      y: world.player.y,
+      z: world.player.z - 0.4,
+      speedZ: 20,
+      width: 2.1,
+      height: 1.2,
+      length: 4.5,
+      variantIndex: 0,
+      destroyed: false,
+    },
+  ];
+  const crashEvents = stepRunnerSimulation(world, 1 / 60);
+  assert.equal(crashEvents.crashed, true, 'colliding with an oncoming flying car must crash');
+  assert.equal(crashEvents.flyingCarCrash, true, 'flying car collision must emit flyingCarCrash');
+  assert.equal(world.player.alive, false);
 });
 
 test('jump takeoff delivers upward plantar push-off and hip-slide applies realistic roll and crouch pitch', () => {
@@ -1724,3 +1767,25 @@ test('gameplay spawning never generates flying cars (hover_car) or bikes (cyber_
   assert.equal(seenTypes.has('hover_car'), false);
   assert.equal(seenTypes.has('cyber_bike'), false);
 });
+
+test('computeTrafficSpeedScaleForDistance escalates smoothly with distance, amplifies in traffic_frenzy, and exposes HUD boost percentage', () => {
+  const s0 = computeTrafficSpeedScaleForDistance(0, 'classic', false);
+  const s600 = computeTrafficSpeedScaleForDistance(600, 'classic', false);
+  const s1200 = computeTrafficSpeedScaleForDistance(1200, 'classic', false);
+  const s2400 = computeTrafficSpeedScaleForDistance(2400, 'classic', false);
+  const sFrenzy = computeTrafficSpeedScaleForDistance(1200, 'classic', true);
+
+  assert.ok(s600 > s0, `traffic speed at 600m (${s600}) should exceed 0m (${s0})`);
+  assert.ok(s1200 > s600, `traffic speed at 1200m (${s1200}) should exceed 600m (${s600})`);
+  assert.ok(s2400 > s1200, `traffic speed at 2400m (${s2400}) should exceed 1200m (${s1200})`);
+  assert.ok(sFrenzy > s1200 * 1.15, `traffic_frenzy should significantly amplify traffic speed (${sFrenzy} vs ${s1200})`);
+
+  const world = createRunnerWorld(createDefaultSaveData(), 111);
+  world.player.distance = 1400;
+  const hud = extractHUDState(world.player);
+  assert.ok(
+    typeof hud.trafficSpeedBoostPct === 'number' && hud.trafficSpeedBoostPct > 0,
+    `HUD trafficSpeedBoostPct should report positive boost at 1400m, got ${hud.trafficSpeedBoostPct}`,
+  );
+});
+
