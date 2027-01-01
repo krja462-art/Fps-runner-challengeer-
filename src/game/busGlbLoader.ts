@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { fetchGlbArrayBuffer } from './glbFetch';
+import { batchStaticMeshesByMaterial } from './meshBatcher';
 import type { SharedAssets } from './models';
 import { downscaleTexturesForSoftwareGl } from './softwareGlTextureCap';
 
@@ -343,25 +345,17 @@ function resolveClientUrl(relOrAbs: string): string {
 }
 
 export async function loadBusGlbRig(options: LoadBusGlbOptions = {}): Promise<BusGlbRig> {
-  const url = resolveClientUrl(options.url ?? BUS_GLB_LOCAL_URL);
   const maxAniso = Math.min(16, Math.max(1, options.maxAnisotropy ?? 8));
   const isSoftwareGl = Boolean(options.isSoftwareGl);
   const castShadow = options.castShadow ?? !isSoftwareGl;
   const receiveShadow = options.receiveShadow ?? true;
 
-  const response = await fetch(url, { credentials: 'same-origin' });
-  if (!response.ok) {
-    throw new Error(`Failed to fetch bus.glb (HTTP ${response.status})`);
-  }
-  const buffer = await response.arrayBuffer();
-  if (buffer.byteLength < 1024) {
-    throw new Error(`bus.glb too small (${buffer.byteLength} bytes)`);
-  }
-
-  const magic = new DataView(buffer).getUint32(0, true);
-  if (magic !== 0x46546c67) {
-    throw new Error(`Invalid bus.glb binary header (0x${magic.toString(16)})`);
-  }
+  const buffer = await fetchGlbArrayBuffer(options.url ?? BUS_GLB_LOCAL_URL, {
+    label: 'bus.glb',
+    priority: 2,
+    attempts: 3,
+    timeoutMs: 40_000,
+  });
 
   const loader = new GLTFLoader();
   loader.setCrossOrigin('anonymous');
@@ -569,10 +563,54 @@ export async function loadBusGlbRig(options: LoadBusGlbOptions = {}): Promise<Bu
     group.userData.paintVariantName = chosen.name;
   };
 
+  // Extract the 4 wheel groups into wrapper-relative space so they spin cleanly around X axle
+  const wheelNameSet = new Set<string>(BUS_GLB_WHEEL_NAMES);
+  const wheelsTemplateRoot = new THREE.Group();
+  wheelsTemplateRoot.name = 'BatchedBusWheels';
+  wrapper.updateMatrixWorld(true);
+  const wrapperInv = new THREE.Matrix4().copy(wrapper.matrixWorld).invert();
+  for (const wheelName of BUS_GLB_WHEEL_NAMES) {
+    const wObj = wrapper.getObjectByName(wheelName);
+    if (!wObj) continue;
+    const wheelClone = new THREE.Group();
+    wheelClone.name = wheelName;
+    const localMat = new THREE.Matrix4().multiplyMatrices(wrapperInv, wObj.matrixWorld);
+    localMat.decompose(wheelClone.position, wheelClone.quaternion, wheelClone.scale);
+    const wheelBatched = batchStaticMeshesByMaterial(wObj, {
+      castShadow,
+      receiveShadow,
+    });
+    wheelBatched.mergedGeometries.forEach((g) => geometries.push(g));
+    wheelClone.add(wheelBatched.mergedGroup);
+    wheelsTemplateRoot.add(wheelClone);
+  }
+
+  // Batch all static non-wheel meshes by material + paint slot (~1,363 meshes -> ~30 draw calls!)
+  const batchedBody = batchStaticMeshesByMaterial(wrapper, {
+    shouldSkipSubtree: (obj) => wheelNameSet.has(obj.name || ''),
+    getBucketTag: (mesh) =>
+      typeof mesh.userData.glbBusPaintSlot === 'number'
+        ? `buspaint_${mesh.userData.glbBusPaintSlot}`
+        : undefined,
+    onMergedMesh: (mesh, sampleData) => {
+      if (typeof sampleData.glbBusPaintSlot === 'number') {
+        mesh.userData.glbBusPaintSlot = sampleData.glbBusPaintSlot;
+      }
+    },
+    castShadow,
+    receiveShadow,
+  });
+  batchedBody.mergedGeometries.forEach((g) => geometries.push(g));
+
+  const optimizedWrapper = new THREE.Group();
+  optimizedWrapper.name = 'busGlbBatchedTemplate';
+  optimizedWrapper.scale.setScalar(alignment.scale);
+  optimizedWrapper.add(batchedBody.mergedGroup, wheelsTemplateRoot);
+
   return {
-    template: wrapper,
+    template: optimizedWrapper,
     alignment,
-    meshCount,
+    meshCount: batchedBody.mergedMeshCount,
     textureCount: textures.length,
     wheelRadius: 0.5 * alignment.scale,
     paintVariants,
@@ -600,7 +638,7 @@ export async function loadBusGlbRig(options: LoadBusGlbOptions = {}): Promise<Bu
       contactShadow.position.set(0, 0.024, 0);
       group.add(contactShadow);
 
-      const chassis = wrapper.clone(true);
+      const chassis = optimizedWrapper.clone(true);
       group.add(chassis);
 
       // Map all body & roof meshes so bus livery paint clones swap cleanly & zero-GC

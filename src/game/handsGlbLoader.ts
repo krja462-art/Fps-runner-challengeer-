@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { fetchGlbArrayBuffer } from './glbFetch';
 import type { PlayerArmsRig } from './models';
 import type { HandsSkinBindings } from './skinMaterials';
 
@@ -152,25 +153,17 @@ export function resetInternalElbowPose(armRoot: THREE.Object3D): void {
 export async function loadHandsGlbRig(
   options: LoadHandsGlbOptions = {},
 ): Promise<HandsGlbRig> {
-  const url = resolveClientUrl(options.url ?? HANDS_GLB_LOCAL_URL);
   const maxAniso = Math.min(16, Math.max(1, options.maxAnisotropy ?? 8));
   const isSoftwareGl = Boolean(options.isSoftwareGl);
   const castShadow = options.castShadow ?? false;
   const receiveShadow = options.receiveShadow ?? !isSoftwareGl;
 
-  const response = await fetch(url, { credentials: 'same-origin' });
-  if (!response.ok) {
-    throw new Error(`Failed to fetch hands.glb (HTTP ${response.status})`);
-  }
-  const buffer = await response.arrayBuffer();
-  if (buffer.byteLength < 1024) {
-    throw new Error(`hands.glb too small (${buffer.byteLength} bytes)`);
-  }
-
-  const magic = new DataView(buffer).getUint32(0, true);
-  if (magic !== 0x46546c67) {
-    throw new Error(`Invalid hands.glb binary header (0x${magic.toString(16)})`);
-  }
+  const buffer = await fetchGlbArrayBuffer(options.url ?? HANDS_GLB_LOCAL_URL, {
+    label: 'hands.glb',
+    priority: 0,
+    attempts: 3,
+    timeoutMs: 35_000,
+  });
 
   const loader = new GLTFLoader();
   loader.setCrossOrigin('anonymous');

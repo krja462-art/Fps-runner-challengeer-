@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { fetchGlbArrayBuffer } from './glbFetch';
+import { batchStaticMeshesByMaterial } from './meshBatcher';
 
 export const FLY_DRONE_GLB_DRIVE_FILE_ID = '12hUlDjyzXugFYWtoPk5JQUW0-QvPfXEi';
 export const FLY_DRONE_GLB_LOCAL_URL = './assets/fly_drone.glb';
@@ -262,10 +264,18 @@ function collectCloneRotors(root: THREE.Object3D): DroneRotorEntry[] {
 export async function loadFlyDroneGlbRig(
   options: LoadFlyDroneGlbOptions = {},
 ): Promise<FlyDroneGlbRig> {
-  const url = resolveClientUrl(options.url ?? FLY_DRONE_GLB_LOCAL_URL);
   const maxAnisotropy = Math.max(1, options.maxAnisotropy ?? 4);
+  const buffer = await fetchGlbArrayBuffer(options.url ?? FLY_DRONE_GLB_LOCAL_URL, {
+    label: 'fly_drone.glb',
+    priority: 1,
+    attempts: 3,
+    timeoutMs: 30_000,
+  });
   const loader = new GLTFLoader();
-  const gltf = await loader.loadAsync(url);
+  loader.setCrossOrigin('anonymous');
+  const gltf = await new Promise<{ scene: THREE.Group }>((resolve, reject) => {
+    loader.parse(buffer, '', (parsed) => resolve(parsed), reject);
+  });
 
   const rawRoot = gltf.scene;
   rawRoot.updateMatrixWorld(true);
@@ -331,7 +341,32 @@ export async function loadFlyDroneGlbRig(
   if (gripRObj) new THREE.Box3().setFromObject(gripRObj).getCenter(unitGripR);
   const unitGripMid = unitGripL.clone().add(unitGripR).multiplyScalar(0.5);
 
-  const rotorNames = collectCloneRotors(rawRoot).length;
+  // Collect rotor blade assemblies in aligned space so they stay independently animated
+  const rotorClonesRoot = new THREE.Group();
+  rotorClonesRoot.name = 'BatchedDroneRotors';
+  const alignedInv = new THREE.Matrix4().copy(alignedRoot.matrixWorld).invert();
+  rawRoot.traverse((obj) => {
+    if (!isDroneRotorBladeGroupName(obj.name || '')) return;
+    const rotorClone = obj.clone(true);
+    const localMat = new THREE.Matrix4().multiplyMatrices(alignedInv, obj.matrixWorld);
+    localMat.decompose(rotorClone.position, rotorClone.quaternion, rotorClone.scale);
+    rotorClone.name = obj.name;
+    rotorClonesRoot.add(rotorClone);
+  });
+
+  // Batch all static non-rotor meshes by material (~287 meshes -> ~15 draw calls per drone!)
+  const batchedBody = batchStaticMeshesByMaterial(alignedRoot, {
+    shouldSkipSubtree: (obj) => isDroneRotorBladeGroupName(obj.name || ''),
+    castShadow: false,
+    receiveShadow: false,
+  });
+  batchedBody.mergedGeometries.forEach((g) => geometries.add(g));
+
+  const optimizedTemplate = new THREE.Group();
+  optimizedTemplate.name = 'MantisH6DroneBatched';
+  optimizedTemplate.add(batchedBody.mergedGroup, rotorClonesRoot);
+
+  const rotorNames = collectCloneRotors(optimizedTemplate).length;
 
   const buildClone = (targetSpan: number, anchorAtGripBar: boolean): FlyDroneClone => {
     const rawSize = new THREE.Vector3();
@@ -342,7 +377,7 @@ export async function loadFlyDroneGlbRig(
     const cloneGroup = new THREE.Group();
     cloneGroup.name = anchorAtGripBar ? 'FlyDroneCarriedClone' : 'FlyDronePickupClone';
 
-    const inner = alignedRoot.clone(true);
+    const inner = optimizedTemplate.clone(true);
     inner.scale.setScalar(s);
     if (anchorAtGripBar) {
       // Anchor directly at the midpoint of the player's grab bar (0, 0, 0) so hands grip it tightly!
@@ -367,9 +402,9 @@ export async function loadFlyDroneGlbRig(
   };
 
   return {
-    template: alignedRoot,
+    template: optimizedTemplate,
     alignment,
-    meshCount,
+    meshCount: batchedBody.mergedMeshCount + rotorNames,
     textureCount: textures.size,
     rotorCount: rotorNames,
     leftGripLocal: unitGripL.clone().sub(unitGripMid).multiplyScalar(alignment.scale),

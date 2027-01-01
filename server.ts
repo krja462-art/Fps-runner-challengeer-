@@ -186,6 +186,13 @@ async function startServer(): Promise<void> {
     void handleCityGlbRequest(req, res);
   });
 
+  app.get('/assets/*.glb', (req, res, next) => {
+    res.setHeader('Content-Type', 'model/gltf-binary');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    next();
+  });
+
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -198,8 +205,22 @@ async function startServer(): Promise<void> {
     app.use(vite.middlewares);
   } else {
     const distDir = path.join(__dirname, 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
+    app.use(
+      express.static(distDir, {
+        setHeaders: (res, filePath) => {
+          if (filePath.toLowerCase().endsWith('.glb')) {
+            res.setHeader('Content-Type', 'model/gltf-binary');
+            res.setHeader('Cache-Control', 'public, max-age=86400');
+            res.setHeader('X-Content-Type-Options', 'nosniff');
+          }
+        },
+      }),
+    );
+    app.get('*', (req, res) => {
+      if (req.path.startsWith('/assets/')) {
+        res.status(404).end();
+        return;
+      }
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }

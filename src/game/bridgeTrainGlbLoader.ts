@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { fetchGlbArrayBuffer } from './glbFetch';
 import type { ActiveTimeOfDay } from './types';
 import { downscaleTexturesForSoftwareGl } from './softwareGlTextureCap';
 
@@ -189,25 +190,18 @@ function bakeToTransform(
 export async function loadBridgeTrainGlbRig(
   options: LoadBridgeTrainGlbOptions = {},
 ): Promise<BridgeTrainGlbRig> {
-  const url = resolveClientUrl(options.url ?? BRIDGE_TRAIN_GLB_LOCAL_URL);
   const maxAniso = Math.min(16, Math.max(1, options.maxAnisotropy ?? 8));
   const isSoftwareGl = Boolean(options.isSoftwareGl);
   const castShadow = options.castShadow ?? false;
   const receiveShadow = options.receiveShadow ?? !isSoftwareGl;
   const scale = options.scale ?? BRIDGE_TRAIN_SCALE;
 
-  const response = await fetch(url, { credentials: 'same-origin' });
-  if (!response.ok) {
-    throw new Error(`Failed to fetch city_bridge_train.glb (HTTP ${response.status})`);
-  }
-  const buffer = await response.arrayBuffer();
-  if (buffer.byteLength < 1024) {
-    throw new Error(`city_bridge_train.glb too small (${buffer.byteLength} bytes)`);
-  }
-  const magic = new DataView(buffer).getUint32(0, true);
-  if (magic !== 0x46546c67) {
-    throw new Error(`Invalid city_bridge_train.glb binary header (0x${magic.toString(16)})`);
-  }
+  const buffer = await fetchGlbArrayBuffer(options.url ?? BRIDGE_TRAIN_GLB_LOCAL_URL, {
+    label: 'city_bridge_train.glb',
+    priority: 2,
+    attempts: 3,
+    timeoutMs: 35_000,
+  });
 
   const loader = new GLTFLoader();
   loader.setCrossOrigin('anonymous');

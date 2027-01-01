@@ -460,15 +460,15 @@ export function createObstacle(
       type,
       lane: 0,
       z,
-      length: 3.05,
-      width: 14.0,
+      length: 3.45,
+      width: 14.48,
       minY: 0,
-      maxY: 4.2,
+      maxY: 4.88,
       speedZ: 0,
       destroyed: false,
       crossDir: id % 2 === 0 ? 1 : -1,
       gapCenterX: 0,
-      gapWidth: 3.28,
+      gapWidth: 4.35,
       crossSpeed: entrySpeed,
       crossMaxSpeed: entrySpeed,
       crossRange: LANE_WIDTH * 1.65 + 14.0,
@@ -507,7 +507,7 @@ export function createObstacle(
 
 function getObstacleLength(type: ObstacleType): number {
   if (type === 'train') return 12.6;
-  if (type === 'cross_train') return 3.05;
+  if (type === 'cross_train') return 3.45;
   if (type === 'car') return 5.15;
   if (type === 'hover_car') return 5.04;
   if (type === 'cyber_bike') return 3.60;
@@ -1057,7 +1057,7 @@ function spawnTrackPattern(world: RunnerWorld, z: number): void {
     crossObs.crossDir = dir;
     crossObs.targetGapX = targetGapX;
     crossObs.gapCenterX = targetGapX - dir * entryDist;
-    crossObs.gapWidth = Math.max(3.16, 3.34 - roadIntensity * 0.14);
+    crossObs.gapWidth = Math.max(4.1, 4.45 - roadIntensity * 0.25);
     crossObs.crossMaxSpeed = entrySpeed;
     crossObs.crossSpeed = 0;
     crossObs.crossStopped = false;

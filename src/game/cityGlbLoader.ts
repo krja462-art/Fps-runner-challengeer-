@@ -745,7 +745,7 @@ async function downloadCityGlbBuffer(
           const chunks: Uint8Array[] = new Array(meta.chunkCount);
           let loadedBytes = 0;
           let nextIdx = 0;
-          const workerCount = Math.min(4, meta.chunkCount);
+          const workerCount = Math.min(2, meta.chunkCount);
           const workers = Array.from({ length: workerCount }, async () => {
             while (nextIdx < meta.chunkCount!) {
               const i = nextIdx++;

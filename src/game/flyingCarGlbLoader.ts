@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { fetchGlbArrayBuffer } from './glbFetch';
+import { batchStaticMeshesByMaterial } from './meshBatcher';
 
 export const FLYING_CAR_GLB_DRIVE_FILE_ID = '14xMZ7AkD-77av4mX1jCN3j87RgiMaW0z';
 export const FLYING_CAR_GLB_LOCAL_URL = './assets/flying_car.glb';
@@ -207,21 +209,14 @@ function isPrimaryBodyShellMesh(obj: THREE.Object3D, matNameLower: string): bool
 export async function loadFlyingCarGlbRig(
   options: LoadFlyingCarGlbOptions = {},
 ): Promise<FlyingCarGlbRig> {
-  const url = resolveClientUrl(options.url ?? FLYING_CAR_GLB_LOCAL_URL);
   const maxAniso = Math.min(8, Math.max(1, options.maxAnisotropy ?? 4));
 
-  const response = await fetch(url, { credentials: 'same-origin' });
-  if (!response.ok) {
-    throw new Error(`Failed to fetch flying_car.glb (HTTP ${response.status})`);
-  }
-  const buffer = await response.arrayBuffer();
-  if (buffer.byteLength < 1024) {
-    throw new Error(`flying_car.glb too small (${buffer.byteLength} bytes)`);
-  }
-  const magic = new DataView(buffer).getUint32(0, true);
-  if (magic !== 0x46546c67) {
-    throw new Error(`Invalid flying_car.glb binary header (0x${magic.toString(16)})`);
-  }
+  const buffer = await fetchGlbArrayBuffer(options.url ?? FLYING_CAR_GLB_LOCAL_URL, {
+    label: 'flying_car.glb',
+    priority: 2,
+    attempts: 3,
+    timeoutMs: 35_000,
+  });
 
   const loader = new GLTFLoader();
   loader.setCrossOrigin('anonymous');
@@ -448,10 +443,48 @@ export async function loadFlyingCarGlbRig(
     group.userData.paintVariantName = chosen.name;
   };
 
+  // Extract spinning fan-blade assemblies into wrapper-relative space
+  const fanRotorsRoot = new THREE.Group();
+  fanRotorsRoot.name = 'BatchedFlyingCarRotors';
+  wrapper.updateMatrixWorld(true);
+  const wrapperInv = new THREE.Matrix4().copy(wrapper.matrixWorld).invert();
+  const isFanBladeNode = (obj: THREE.Object3D): boolean =>
+    Boolean(obj.name && obj.name.endsWith('_FanBlades'));
+  wrapper.traverse((child) => {
+    if (!isFanBladeNode(child)) return;
+    const fanClone = child.clone(true);
+    const localMat = new THREE.Matrix4().multiplyMatrices(wrapperInv, child.matrixWorld);
+    localMat.decompose(fanClone.position, fanClone.quaternion, fanClone.scale);
+    fanClone.name = child.name;
+    fanRotorsRoot.add(fanClone);
+  });
+
+  // Batch all static non-rotor meshes by material + paint slot tag (~331 meshes -> ~20 draw calls!)
+  const batchedChassis = batchStaticMeshesByMaterial(wrapper, {
+    shouldSkipSubtree: isFanBladeNode,
+    getBucketTag: (mesh) => {
+      if (typeof mesh.userData.fcBodySlot === 'number') return `body_${mesh.userData.fcBodySlot}`;
+      if (typeof mesh.userData.fcAccentSlot === 'number') return `accent_${mesh.userData.fcAccentSlot}`;
+      return undefined;
+    },
+    onMergedMesh: (mesh, sampleData) => {
+      if (typeof sampleData.fcBodySlot === 'number') mesh.userData.fcBodySlot = sampleData.fcBodySlot;
+      if (typeof sampleData.fcAccentSlot === 'number') mesh.userData.fcAccentSlot = sampleData.fcAccentSlot;
+    },
+    castShadow: false,
+    receiveShadow: false,
+  });
+  batchedChassis.mergedGeometries.forEach((g) => geometries.push(g));
+
+  const optimizedWrapper = new THREE.Group();
+  optimizedWrapper.name = 'flyingCarGlbBatchedTemplate';
+  optimizedWrapper.scale.setScalar(alignment.scale);
+  optimizedWrapper.add(batchedChassis.mergedGroup, fanRotorsRoot);
+
   return {
-    template: wrapper,
+    template: optimizedWrapper,
     alignment,
-    meshCount,
+    meshCount: batchedChassis.mergedMeshCount,
     textureCount: textures.length,
     paintVariants,
     textures,
@@ -461,7 +494,7 @@ export async function loadFlyingCarGlbRig(
     createFlyingCarClone: (variant: number) => {
       const group = new THREE.Group();
       group.name = `flyingCarClone_${variant}`;
-      const chassis = wrapper.clone(true);
+      const chassis = optimizedWrapper.clone(true);
       group.add(chassis);
 
       const fcBodyTargets: Array<{ mesh: THREE.Mesh; slot: number }> = [];

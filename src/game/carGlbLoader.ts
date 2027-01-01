@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { fetchGlbArrayBuffer } from './glbFetch';
+import { batchStaticMeshesByMaterial } from './meshBatcher';
 import type { SharedAssets } from './models';
 
 export const CAR_GLB_DRIVE_FILE_ID = '1OWMg_nqE_KSnCxiCTMMBEmMtP9MfD1ND';
@@ -215,25 +217,17 @@ export function isVehicleGlassMaterialName(name?: string | null): boolean {
 }
 
 export async function loadCarGlbRig(options: LoadCarGlbOptions = {}): Promise<CarGlbRig> {
-  const url = resolveClientUrl(options.url ?? CAR_GLB_LOCAL_URL);
   const maxAniso = Math.min(16, Math.max(1, options.maxAnisotropy ?? 8));
   const isSoftwareGl = Boolean(options.isSoftwareGl);
   const castShadow = options.castShadow ?? !isSoftwareGl;
   const receiveShadow = options.receiveShadow ?? true;
 
-  const response = await fetch(url, { credentials: 'same-origin' });
-  if (!response.ok) {
-    throw new Error(`Failed to fetch cars.glb (HTTP ${response.status})`);
-  }
-  const buffer = await response.arrayBuffer();
-  if (buffer.byteLength < 1024) {
-    throw new Error(`cars.glb too small (${buffer.byteLength} bytes)`);
-  }
-
-  const magic = new DataView(buffer).getUint32(0, true);
-  if (magic !== 0x46546c67) {
-    throw new Error(`Invalid cars.glb binary header (0x${magic.toString(16)})`);
-  }
+  const buffer = await fetchGlbArrayBuffer(options.url ?? CAR_GLB_LOCAL_URL, {
+    label: 'cars.glb',
+    priority: 1,
+    attempts: 3,
+    timeoutMs: 30_000,
+  });
 
   const loader = new GLTFLoader();
   loader.setCrossOrigin('anonymous');
@@ -444,10 +438,55 @@ export async function loadCarGlbRig(options: LoadCarGlbOptions = {}): Promise<Ca
     group.userData.paintVariantName = chosen.name;
   };
 
+  // Extract the 4 wheel pivots into wrapper-relative space so they rotate smoothly on X axle
+  const carWheelNames = ['Wheel_FL_pivot', 'Wheel_FR_pivot', 'Wheel_RL_pivot', 'Wheel_RR_pivot'];
+  const carWheelSet = new Set<string>(carWheelNames);
+  const wheelsTemplateRoot = new THREE.Group();
+  wheelsTemplateRoot.name = 'BatchedCarWheels';
+  wrapper.updateMatrixWorld(true);
+  const wrapperInv = new THREE.Matrix4().copy(wrapper.matrixWorld).invert();
+  for (const wheelPivotName of carWheelNames) {
+    const wObj = wrapper.getObjectByName(wheelPivotName);
+    if (!wObj) continue;
+    const wheelClone = new THREE.Group();
+    wheelClone.name = wheelPivotName;
+    const localMat = new THREE.Matrix4().multiplyMatrices(wrapperInv, wObj.matrixWorld);
+    localMat.decompose(wheelClone.position, wheelClone.quaternion, wheelClone.scale);
+    const wheelBatched = batchStaticMeshesByMaterial(wObj, {
+      castShadow,
+      receiveShadow,
+    });
+    wheelBatched.mergedGeometries.forEach((g) => geometries.push(g));
+    wheelClone.add(wheelBatched.mergedGroup);
+    wheelsTemplateRoot.add(wheelClone);
+  }
+
+  // Batch all static non-wheel meshes by material + paint slot (~224 meshes -> ~20 draw calls!)
+  const batchedBody = batchStaticMeshesByMaterial(wrapper, {
+    shouldSkipSubtree: (obj) => carWheelSet.has(obj.name || ''),
+    getBucketTag: (mesh) =>
+      typeof mesh.userData.glbPaintSlot === 'number'
+        ? `carpaint_${mesh.userData.glbPaintSlot}`
+        : undefined,
+    onMergedMesh: (mesh, sampleData) => {
+      if (typeof sampleData.glbPaintSlot === 'number') {
+        mesh.userData.glbPaintSlot = sampleData.glbPaintSlot;
+      }
+    },
+    castShadow,
+    receiveShadow,
+  });
+  batchedBody.mergedGeometries.forEach((g) => geometries.push(g));
+
+  const optimizedWrapper = new THREE.Group();
+  optimizedWrapper.name = 'carGlbBatchedTemplate';
+  optimizedWrapper.scale.setScalar(alignment.scale);
+  optimizedWrapper.add(batchedBody.mergedGroup, wheelsTemplateRoot);
+
   return {
-    template: wrapper,
+    template: optimizedWrapper,
     alignment,
-    meshCount,
+    meshCount: batchedBody.mergedMeshCount,
     textureCount: textures.length,
     paintVariants,
     textures,
@@ -474,7 +513,7 @@ export async function loadCarGlbRig(options: LoadCarGlbOptions = {}): Promise<Ca
       contactShadow.position.set(0, 0.025, 0);
       group.add(contactShadow);
 
-      const chassis = wrapper.clone(true);
+      const chassis = optimizedWrapper.clone(true);
       group.add(chassis);
 
       // Map all cloned BodyShell / RoofAndPillars meshes so paint variants swap cleanly & zero-GC

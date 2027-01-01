@@ -42,6 +42,10 @@ import {
   type FlyDroneGlbRig,
 } from './flyDroneGlbLoader';
 import {
+  loadTrainCrossingGlbRig,
+  type TrainCrossingGlbRig,
+} from './trainCrossingGlbLoader';
+import {
   ELEVATED_BRIDGE_TRACKS,
   computeBridgeTrainCycleX,
   computeBridgeTrainTrackY,
@@ -55,6 +59,16 @@ import {
   loadHandsGlbRig,
   type HandsGlbRig,
 } from './handsGlbLoader';
+import {
+  computeCarriedDroneCameraTransform,
+  computeDroneGripArmPose,
+  createHandsPhysicsState,
+  resetHandsPhysicsState,
+  stepSpringScalar,
+  type CarriedDroneTransform,
+  type DroneGripArmPose,
+  type HandsPhysicsState,
+} from './firstPersonKinematics';
 import { InfiniteTrackGenerator } from './infiniteTrackGenerator';
 import {
   buildBillboardAdPool,
@@ -550,6 +564,8 @@ export class RunnerEngine {
   private aerialTrafficGroup: THREE.Group | null = null;
   private bridgeTrainGlbRig: BridgeTrainGlbRig | null = null;
   private bridgeTrainGlbPromise: Promise<void> | null = null;
+  private trainCrossingGlbRig: TrainCrossingGlbRig | null = null;
+  private trainCrossingGlbPromise: Promise<void> | null = null;
   private handsGlbRig: HandsGlbRig | null = null;
   private handsGlbLoading = true;
   private handsGlbFailed = false;
@@ -741,6 +757,38 @@ export class RunnerEngine {
   private armPrevLaneVel = 0;
   private armWristImpulseX = 0;
   private armWristImpulseZ = 0;
+  private handsPhysics: HandsPhysicsState = createHandsPhysicsState();
+  private carriedDroneTf: CarriedDroneTransform = {
+    posX: 0,
+    posY: 0,
+    posZ: -1.35,
+    rotX: 0,
+    rotY: 0,
+    rotZ: 0,
+    scale: 1,
+    cameraPullbackZ: 0,
+    cameraLookLiftY: 0,
+    fovKickDeg: 0,
+  };
+  private droneGripPose: DroneGripArmPose = {
+    leftShoulderX: 0,
+    rightShoulderX: 0,
+    leftShoulderZ: 0,
+    rightShoulderZ: 0,
+    leftForearmX: 0,
+    rightForearmX: 0,
+    leftHandX: 0,
+    rightHandX: 0,
+    leftHandY: 0,
+    rightHandY: 0,
+    leftHandZ: 0,
+    rightHandZ: 0,
+    armGroupY: 0,
+    armGroupZ: 0,
+    armGroupPitchX: 0,
+  };
+  private districtUpdateTimer = 0;
+  private trackSegmentsHiddenForGlb = false;
 
   private frameId = 0;
   private lastTime = 0;
@@ -1521,14 +1569,15 @@ export class RunnerEngine {
     this.syncWorldMeshes(0, 0.016);
     this.updateDistrictAndWeather(0.016, 86, 0, 0);
     this.renderer.render(this.scene, this.camera);
-    this.cityGlbPromise = this.initCityGlbWorld();
-    this.carGlbPromise = this.initCarGlbWorld();
-    this.busGlbPromise = this.initBusGlbWorld();
-    this.hoverboardGlbPromise = this.initHoverboardGlbWorld();
-    this.flyingCarGlbPromise = this.initFlyingCarGlbWorld();
-    this.flyDroneGlbPromise = this.initFlyDroneGlbWorld();
-    this.bridgeTrainGlbPromise = this.initBridgeTrainGlbWorld();
     this.handsGlbPromise = this.initHandsGlbWorld();
+    this.hoverboardGlbPromise = this.initHoverboardGlbWorld();
+    this.carGlbPromise = this.initCarGlbWorld();
+    this.flyDroneGlbPromise = this.initFlyDroneGlbWorld();
+    this.busGlbPromise = this.initBusGlbWorld();
+    this.flyingCarGlbPromise = this.initFlyingCarGlbWorld();
+    this.bridgeTrainGlbPromise = this.initBridgeTrainGlbWorld();
+    this.trainCrossingGlbPromise = this.initTrainCrossingGlbWorld();
+    this.cityGlbPromise = this.initCityGlbWorld();
   }
 
   private setProceduralCityVisible(visible: boolean): void {
@@ -2019,47 +2068,60 @@ export class RunnerEngine {
   }
 
   private async initFlyingCarGlbWorld(): Promise<void> {
-    if (this.disposed) return;
-    try {
-      const maxAniso = this.renderer?.capabilities?.getMaxAnisotropy?.() ?? 8;
-      const rig = await loadFlyingCarGlbRig({
-        maxAnisotropy: this.isSoftwareGl ? 1 : this.isMobileDevice ? Math.min(8, maxAniso) : Math.min(16, maxAniso),
-      });
-      if (this.disposed) {
-        rig.dispose();
+    const maxAttempts = 3;
+    let lastError: unknown = null;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      if (this.disposed) return;
+      try {
+        const maxAniso = this.renderer?.capabilities?.getMaxAnisotropy?.() ?? 8;
+        const rig = await loadFlyingCarGlbRig({
+          maxAnisotropy: this.isSoftwareGl ? 1 : this.isMobileDevice ? Math.min(8, maxAniso) : Math.min(16, maxAniso),
+        });
+        if (this.disposed) {
+          rig.dispose();
+          return;
+        }
+        this.flyingCarGlbRig = rig;
+
+        if (this.aerialTrafficGroup) {
+          this.scene.remove(this.aerialTrafficGroup);
+        }
+        const group = new THREE.Group();
+        group.name = 'aerialFlyingCarTraffic';
+        const cloneCount = this.isSoftwareGl ? 4 : this.isMobileDevice ? 4 : 6;
+        const slots = buildAerialTrafficSlots(cloneCount);
+        const refZ = this.getCurrentRefZ();
+
+        this.aerialFlyingCars = slots.map((slot) => {
+          const { group: carGroup, rotorGroups } = rig.createFlyingCarClone(slot.variantIndex);
+          carGroup.position.set(slot.laneX, slot.altitudeY, refZ + slot.zOffset);
+          carGroup.rotation.y = slot.direction === 1 ? 0 : Math.PI;
+          group.add(carGroup);
+          return {
+            group: carGroup,
+            slot,
+            rotorGroups,
+            baseZ: slot.zOffset,
+          };
+        });
+
+        this.aerialTrafficGroup = group;
+        this.scene.add(group);
+        this.lastVehicleReflectionTod = null;
+        this.syncVehicleGlbNightReflections(this.currentActiveTimeOfDay);
+        console.info(
+          `[FlyingCarGLB] Loaded flying_car.glb (${rig.meshCount} meshes, ${rig.paintVariants.length} color clones, ${this.aerialFlyingCars.length} active in sky lanes)`,
+        );
         return;
+      } catch (err) {
+        lastError = err;
+        console.warn(`[FlyingCarGLB] Load attempt ${attempt + 1}/${maxAttempts} failed:`, err);
+        if (attempt < maxAttempts - 1 && !this.disposed) {
+          await new Promise((resolve) => setTimeout(resolve, 650 * (attempt + 1)));
+        }
       }
-      this.flyingCarGlbRig = rig;
-
-      const group = new THREE.Group();
-      group.name = 'aerialFlyingCarTraffic';
-      const cloneCount = this.isSoftwareGl ? 4 : this.isMobileDevice ? 4 : 6;
-      const slots = buildAerialTrafficSlots(cloneCount);
-      const refZ = this.getCurrentRefZ();
-
-      this.aerialFlyingCars = slots.map((slot) => {
-        const { group: carGroup, rotorGroups } = rig.createFlyingCarClone(slot.variantIndex);
-        carGroup.position.set(slot.laneX, slot.altitudeY, refZ + slot.zOffset);
-        carGroup.rotation.y = slot.direction === 1 ? 0 : Math.PI;
-        group.add(carGroup);
-        return {
-          group: carGroup,
-          slot,
-          rotorGroups,
-          baseZ: slot.zOffset,
-        };
-      });
-
-      this.aerialTrafficGroup = group;
-      this.scene.add(group);
-      this.lastVehicleReflectionTod = null;
-      this.syncVehicleGlbNightReflections(this.currentActiveTimeOfDay);
-      console.info(
-        `[FlyingCarGLB] Loaded flying_car.glb (${rig.meshCount} meshes, ${rig.paintVariants.length} color clones, ${this.aerialFlyingCars.length} active in sky lanes)`,
-      );
-    } catch (err) {
-      console.warn('[FlyingCarGLB] Failed to load flying_car.glb:', err);
     }
+    console.warn('[FlyingCarGLB] Failed to load flying_car.glb:', lastError);
   }
 
   private updateAerialFlyingCars(refZ: number, timeSec: number, dt: number): void {
@@ -2100,59 +2162,69 @@ export class RunnerEngine {
   }
 
   private async initFlyDroneGlbWorld(): Promise<void> {
-    if (this.disposed) return;
-    try {
-      const maxAniso = this.renderer?.capabilities?.getMaxAnisotropy?.() ?? 8;
-      const rig = await loadFlyDroneGlbRig({
-        maxAnisotropy: this.isSoftwareGl ? 1 : this.isMobileDevice ? Math.min(8, maxAniso) : Math.min(16, maxAniso),
-      });
-      if (this.disposed) {
-        rig.dispose();
-        return;
-      }
-      this.flyDroneGlbRig = rig;
+    const maxAttempts = 3;
+    let lastError: unknown = null;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      if (this.disposed) return;
+      try {
+        const maxAniso = this.renderer?.capabilities?.getMaxAnisotropy?.() ?? 8;
+        const rig = await loadFlyDroneGlbRig({
+          maxAnisotropy: this.isSoftwareGl ? 1 : this.isMobileDevice ? Math.min(8, maxAniso) : Math.min(16, maxAniso),
+        });
+        if (this.disposed) {
+          rig.dispose();
+          return;
+        }
+        this.flyDroneGlbRig = rig;
 
-      // Mount overhead carried hexacopter drone directly inside camera space
-      const carried = rig.createCarriedClone();
-      this.carriedDroneClone = carried;
-      this.carriedDronePivot.clear();
-      this.carriedDronePivot.add(carried.group);
-      this.carriedDronePivot.visible = false;
+        // Mount overhead carried hexacopter drone directly inside camera space
+        const carried = rig.createCarriedClone();
+        this.carriedDroneClone = carried;
+        this.carriedDronePivot.clear();
+        this.carriedDronePivot.add(carried.group);
+        this.carriedDronePivot.visible = false;
 
-      // Upgrade pooled & active 'drone' pickup meshes with real Mantis H6 GLB clones
-      const oldPool = this.freePowerUpPool.drone;
-      for (let i = 0; i < oldPool.length; i++) {
-        this.scene.remove(oldPool[i]);
-      }
-      oldPool.length = 0;
-      for (let i = 0; i < 4; i++) {
-        const clone = rig.createPickupClone();
-        clone.group.userData.isGlbFlyDronePickup = true;
-        clone.group.userData.droneRotors = clone.rotors;
-        clone.group.visible = false;
-        this.scene.add(clone.group);
-        oldPool.push(clone.group);
-      }
-      for (const [id, mesh] of this.powerUpMeshes.entries()) {
-        if (this.powerUpMeshTypes.get(id) === 'drone' && !mesh.userData.isGlbFlyDronePickup) {
+        // Upgrade pooled & active 'drone' pickup meshes with real Mantis H6 GLB clones
+        const oldPool = this.freePowerUpPool.drone;
+        for (let i = 0; i < oldPool.length; i++) {
+          this.scene.remove(oldPool[i]);
+        }
+        oldPool.length = 0;
+        for (let i = 0; i < 2; i++) {
           const clone = rig.createPickupClone();
           clone.group.userData.isGlbFlyDronePickup = true;
           clone.group.userData.droneRotors = clone.rotors;
-          clone.group.position.copy(mesh.position);
-          clone.group.rotation.copy(mesh.rotation);
-          clone.group.visible = mesh.visible;
-          this.scene.remove(mesh);
+          clone.group.visible = false;
           this.scene.add(clone.group);
-          this.powerUpMeshes.set(id, clone.group);
+          oldPool.push(clone.group);
+        }
+        for (const [id, mesh] of this.powerUpMeshes.entries()) {
+          if (this.powerUpMeshTypes.get(id) === 'drone' && !mesh.userData.isGlbFlyDronePickup) {
+            const clone = rig.createPickupClone();
+            clone.group.userData.isGlbFlyDronePickup = true;
+            clone.group.userData.droneRotors = clone.rotors;
+            clone.group.position.copy(mesh.position);
+            clone.group.rotation.copy(mesh.rotation);
+            clone.group.visible = mesh.visible;
+            this.scene.remove(mesh);
+            this.scene.add(clone.group);
+            this.powerUpMeshes.set(id, clone.group);
+          }
+        }
+
+        console.info(
+          `[FlyDroneGLB] Loaded fly_drone.glb (${rig.meshCount} meshes, ${rig.rotorCount} rotors, ${rig.textureCount} textures)`,
+        );
+        return;
+      } catch (err) {
+        lastError = err;
+        console.warn(`[FlyDroneGLB] Load attempt ${attempt + 1}/${maxAttempts} failed:`, err);
+        if (attempt < maxAttempts - 1 && !this.disposed) {
+          await new Promise((resolve) => setTimeout(resolve, 650 * (attempt + 1)));
         }
       }
-
-      console.info(
-        `[FlyDroneGLB] Loaded fly_drone.glb (${rig.meshCount} meshes, ${rig.rotorCount} rotors, ${rig.textureCount} textures)`,
-      );
-    } catch (err) {
-      console.warn('[FlyDroneGLB] Failed to load fly_drone.glb:', err);
     }
+    console.warn('[FlyDroneGLB] Failed to load fly_drone.glb:', lastError);
   }
 
   private createSkyCarFallbackMesh(variantIndex: number): {
@@ -2244,54 +2316,118 @@ export class RunnerEngine {
     }
   }
 
-  private async initBridgeTrainGlbWorld(): Promise<void> {
-    if (this.disposed) return;
-    try {
-      const allowShadows =
-        !this.isSoftwareGl && !this.isMobileDevice && this.graphicsQuality !== 'low';
-      const rig = await loadBridgeTrainGlbRig({
-        maxAnisotropy: Math.min(8, Math.max(1, this.effectiveAnisotropy)),
-        isSoftwareGl: this.isSoftwareGl,
-        castShadow: false,
-        receiveShadow: allowShadows,
-      });
-      if (this.disposed) {
-        rig.dispose();
-        return;
-      }
+  private async initTrainCrossingGlbWorld(): Promise<void> {
+    const maxAttempts = 3;
+    let lastError: unknown = null;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      if (this.disposed) return;
+      try {
+        const maxAniso = this.renderer?.capabilities?.getMaxAnisotropy?.() ?? 4;
+        const rig = await loadTrainCrossingGlbRig({
+          maxAnisotropy: this.isSoftwareGl ? 1 : this.isMobileDevice ? Math.min(4, maxAniso) : Math.min(6, maxAniso),
+        });
+        if (this.disposed) {
+          rig.dispose();
+          return;
+        }
+        this.trainCrossingGlbRig = rig;
 
-      if (!this.webglContextLost && !this.isSoftwareGl) {
-        const batchSize = this.isMobileDevice ? 4 : 8;
-        for (let i = 0; i < rig.textures.length; i += batchSize) {
-          if (this.disposed || this.webglContextLost) break;
-          const end = Math.min(rig.textures.length, i + batchSize);
-          for (let j = i; j < end; j++) {
-            try {
-              this.renderer.initTexture(rig.textures[j]);
-            } catch {
-              // Non-fatal deferred upload
-            }
+        // Upgrade pooled & active cross_train obstacles with real batched FreightCar_PassThrough model
+        const oldPool = this.freeObstaclePool.cross_train;
+        for (let i = 0; i < oldPool.length; i++) {
+          this.scene.remove(oldPool[i]);
+        }
+        oldPool.length = 0;
+        for (let i = 0; i < 2; i++) {
+          const inst = rig.createCrossingInstance();
+          inst.visible = false;
+          this.scene.add(inst);
+          oldPool.push(inst);
+        }
+        for (const [id, mesh] of this.obstacleMeshes.entries()) {
+          if (this.obstacleMeshTypes.get(id) === 'cross_train' && !mesh.userData.isGlbTrainCrossing) {
+            const inst = rig.createCrossingInstance();
+            inst.position.copy(mesh.position);
+            inst.visible = mesh.visible;
+            this.scene.remove(mesh);
+            this.scene.add(inst);
+            this.obstacleMeshes.set(id, inst);
           }
-          await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        }
+
+        console.info(
+          `[TrainCrossingGLB] Loaded train_crossing.glb (${rig.sourceMeshCount} source meshes -> ${rig.drawCallCount} draw calls, ${rig.textureCount} textures)`,
+        );
+        return;
+      } catch (err) {
+        lastError = err;
+        console.warn(`[TrainCrossingGLB] Load attempt ${attempt + 1}/${maxAttempts} failed:`, err);
+        if (attempt < maxAttempts - 1 && !this.disposed) {
+          await new Promise((resolve) => setTimeout(resolve, 650 * (attempt + 1)));
         }
       }
-      if (this.disposed) {
-        rig.dispose();
-        return;
-      }
-
-      this.bridgeTrainGlbRig = rig;
-      for (const [idx, tile] of this.cityGlbTiles.entries()) {
-        this.attachBridgeTrainsToTile(idx, tile);
-      }
-      updateBridgeTrainAtmosphere(rig, this.currentActiveTimeOfDay, 1.0);
-      this.updateBridgeTrains(this.lastSyncTimeSec);
-      console.info(
-        `[BridgeTrainGLB] Loaded city_bridge_train.glb (${rig.sourceMeshCount} source meshes -> ${rig.mergedDrawCalls} draw calls, 2 decks active)`,
-      );
-    } catch (err) {
-      console.warn('[BridgeTrainGLB] Failed to load city_bridge_train.glb:', err);
     }
+    console.warn('[TrainCrossingGLB] Falling back to procedural crossing train:', lastError);
+  }
+
+  private async initBridgeTrainGlbWorld(): Promise<void> {
+    const maxAttempts = 3;
+    let lastError: unknown = null;
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      if (this.disposed) return;
+      try {
+        const allowShadows =
+          !this.isSoftwareGl && !this.isMobileDevice && this.graphicsQuality !== 'low';
+        const rig = await loadBridgeTrainGlbRig({
+          maxAnisotropy: Math.min(8, Math.max(1, this.effectiveAnisotropy)),
+          isSoftwareGl: this.isSoftwareGl,
+          castShadow: false,
+          receiveShadow: allowShadows,
+        });
+        if (this.disposed) {
+          rig.dispose();
+          return;
+        }
+
+        if (!this.webglContextLost && !this.isSoftwareGl) {
+          const batchSize = this.isMobileDevice ? 4 : 8;
+          for (let i = 0; i < rig.textures.length; i += batchSize) {
+            if (this.disposed || this.webglContextLost) break;
+            const end = Math.min(rig.textures.length, i + batchSize);
+            for (let j = i; j < end; j++) {
+              try {
+                this.renderer.initTexture(rig.textures[j]);
+              } catch {
+                // Non-fatal deferred upload
+              }
+            }
+            await new Promise<void>((resolve) => setTimeout(resolve, 0));
+          }
+        }
+        if (this.disposed) {
+          rig.dispose();
+          return;
+        }
+
+        this.bridgeTrainGlbRig = rig;
+        for (const [idx, tile] of this.cityGlbTiles.entries()) {
+          this.attachBridgeTrainsToTile(idx, tile);
+        }
+        updateBridgeTrainAtmosphere(rig, this.currentActiveTimeOfDay, 1.0);
+        this.updateBridgeTrains(this.lastSyncTimeSec);
+        console.info(
+          `[BridgeTrainGLB] Loaded city_bridge_train.glb (${rig.sourceMeshCount} source meshes -> ${rig.mergedDrawCalls} draw calls, 2 decks active)`,
+        );
+        return;
+      } catch (err) {
+        lastError = err;
+        console.warn(`[BridgeTrainGLB] Load attempt ${attempt + 1}/${maxAttempts} failed:`, err);
+        if (attempt < maxAttempts - 1 && !this.disposed) {
+          await new Promise((resolve) => setTimeout(resolve, 650 * (attempt + 1)));
+        }
+      }
+    }
+    console.warn('[BridgeTrainGLB] Failed to load city_bridge_train.glb:', lastError);
   }
 
   private attachBridgeTrainsToTile(tileIndex: number, tile: THREE.Group): void {
@@ -2598,11 +2734,22 @@ export class RunnerEngine {
       (this.handsGlbRig || this.handsGlbFailed
         ? Promise.resolve()
         : (this.handsGlbPromise = this.initHandsGlbWorld()));
+    const flyDronePromise =
+      this.flyDroneGlbPromise ??
+      (this.flyDroneGlbRig ? Promise.resolve() : (this.flyDroneGlbPromise = this.initFlyDroneGlbWorld()));
+    const flyingCarPromise =
+      this.flyingCarGlbPromise ??
+      (this.flyingCarGlbRig ? Promise.resolve() : (this.flyingCarGlbPromise = this.initFlyingCarGlbWorld()));
     const bridgeTrainPromise =
       this.bridgeTrainGlbPromise ??
       (this.bridgeTrainGlbRig
         ? Promise.resolve()
         : (this.bridgeTrainGlbPromise = this.initBridgeTrainGlbWorld()));
+    const trainCrossingPromise =
+      this.trainCrossingGlbPromise ??
+      (this.trainCrossingGlbRig
+        ? Promise.resolve()
+        : (this.trainCrossingGlbPromise = this.initTrainCrossingGlbWorld()));
 
     let latestTexProgress: TexturePreloadProgress = this.textureManager.getStats();
     let texDone = false;
@@ -2651,31 +2798,50 @@ export class RunnerEngine {
       const busDone = !this.busGlbLoading;
       const hbDone = !this.hoverboardGlbLoading;
       const handsDone = !this.handsGlbLoading;
-      const allReady = texDone && cityDone && carDone && busDone && hbDone && handsDone;
+      const droneDone = Boolean(this.flyDroneGlbRig);
+      const bridgeTrainDone = Boolean(this.bridgeTrainGlbRig);
+      const trainCrossingDone = Boolean(this.trainCrossingGlbRig);
+      const allReady =
+        texDone &&
+        cityDone &&
+        carDone &&
+        busDone &&
+        hbDone &&
+        handsDone &&
+        droneDone &&
+        bridgeTrainDone &&
+        trainCrossingDone;
       const combined = Math.min(
         1,
-        (texDone ? 1 : latestTexProgress.progress) * 0.12 +
-          (cityDone ? 1 : this.cityGlbProgress) * 0.45 +
-          (carDone ? 1 : this.carGlbProgress) * 0.10 +
-          (busDone ? 1 : this.busGlbProgress) * 0.13 +
+        (texDone ? 1 : latestTexProgress.progress) * 0.10 +
+          (cityDone ? 1 : this.cityGlbProgress) * 0.36 +
+          (handsDone ? 1 : this.handsGlbProgress) * 0.12 +
           (hbDone ? 1 : this.hoverboardGlbProgress) * 0.10 +
-          (handsDone ? 1 : this.handsGlbProgress) * 0.10,
+          (carDone ? 1 : this.carGlbProgress) * 0.10 +
+          (busDone ? 1 : this.busGlbProgress) * 0.10 +
+          (droneDone ? 1 : 0.25) * 0.04 +
+          (bridgeTrainDone ? 1 : 0.25) * 0.04 +
+          (trainCrossingDone ? 1 : 0.25) * 0.04,
       );
       onProgress({
         ...latestTexProgress,
         ready: allReady,
         progress: allReady ? 1 : Math.min(0.98, combined),
-        currentAssetLabel: !cityDone
-          ? this.cityGlbStageLabel || 'LOADING NEW 3D CITY'
-          : !carDone
-            ? this.carGlbStageLabel || 'LOADING 3D CARS'
-            : !busDone
-              ? this.busGlbStageLabel || 'LOADING 3D BUS'
-              : !hbDone
-                ? this.hoverboardGlbStageLabel || 'LOADING 3D HOVERBOARD'
-                : !handsDone
-                  ? this.handsGlbStageLabel || 'LOADING 3D HANDS'
-                  : latestTexProgress.currentAssetLabel,
+        currentAssetLabel: !handsDone
+          ? this.handsGlbStageLabel || 'LOADING 3D HANDS'
+          : !hbDone
+            ? this.hoverboardGlbStageLabel || 'LOADING 3D HOVERBOARD'
+            : !carDone
+              ? this.carGlbStageLabel || 'LOADING 3D CARS'
+              : !busDone
+                ? this.busGlbStageLabel || 'LOADING 3D BUS'
+                : !cityDone
+                  ? this.cityGlbStageLabel || 'LOADING NEW 3D CITY'
+                  : !droneDone
+                    ? 'LOADING 3D DRONE...'
+                    : !bridgeTrainDone || !trainCrossingDone
+                      ? 'LOADING 3D TRAINS...'
+                      : latestTexProgress.currentAssetLabel,
       });
     };
 
@@ -2709,35 +2875,56 @@ export class RunnerEngine {
       const carWaitPromise = this.carGlbLoading && !this.disposed
         ? Promise.race([
             carPromise,
-            new Promise<void>((resolve) => window.setTimeout(resolve, 20000)),
+            new Promise<void>((resolve) => window.setTimeout(resolve, 35000)),
           ])
         : Promise.resolve();
 
       const busWaitPromise = this.busGlbLoading && !this.disposed
         ? Promise.race([
             busPromise,
-            new Promise<void>((resolve) => window.setTimeout(resolve, 25000)),
+            new Promise<void>((resolve) => window.setTimeout(resolve, 40000)),
           ])
         : Promise.resolve();
 
       const hoverboardWaitPromise = this.hoverboardGlbLoading && !this.disposed
         ? Promise.race([
             hoverboardPromise,
-            new Promise<void>((resolve) => window.setTimeout(resolve, 20000)),
+            new Promise<void>((resolve) => window.setTimeout(resolve, 35000)),
           ])
         : Promise.resolve();
 
       const handsWaitPromise = this.handsGlbLoading && !this.disposed
         ? Promise.race([
             handsPromise,
-            new Promise<void>((resolve) => window.setTimeout(resolve, 20000)),
+            new Promise<void>((resolve) => window.setTimeout(resolve, 35000)),
+          ])
+        : Promise.resolve();
+
+      const flyDroneWaitPromise = !this.flyDroneGlbRig && !this.disposed
+        ? Promise.race([
+            flyDronePromise,
+            new Promise<void>((resolve) => window.setTimeout(resolve, 35000)),
+          ])
+        : Promise.resolve();
+
+      const flyingCarWaitPromise = !this.flyingCarGlbRig && !this.disposed
+        ? Promise.race([
+            flyingCarPromise,
+            new Promise<void>((resolve) => window.setTimeout(resolve, 35000)),
           ])
         : Promise.resolve();
 
       const bridgeTrainWaitPromise = !this.bridgeTrainGlbRig && !this.disposed
         ? Promise.race([
             bridgeTrainPromise,
-            new Promise<void>((resolve) => window.setTimeout(resolve, 15000)),
+            new Promise<void>((resolve) => window.setTimeout(resolve, 35000)),
+          ])
+        : Promise.resolve();
+
+      const trainCrossingWaitPromise = !this.trainCrossingGlbRig && !this.disposed
+        ? Promise.race([
+            trainCrossingPromise,
+            new Promise<void>((resolve) => window.setTimeout(resolve, 35000)),
           ])
         : Promise.resolve();
 
@@ -2748,7 +2935,10 @@ export class RunnerEngine {
         busWaitPromise,
         hoverboardWaitPromise,
         handsWaitPromise,
+        flyDroneWaitPromise,
+        flyingCarWaitPromise,
         bridgeTrainWaitPromise,
+        trainCrossingWaitPromise,
       ]);
       result = texRes;
     } finally {
@@ -2898,13 +3088,13 @@ export class RunnerEngine {
     // Generous pre-warmed pools so high-speed difficulty ramps NEVER allocate new Three.js meshes mid-frame
     const prewarmCounts: Record<ObstacleType, number> = {
       train: 8,
-      cross_train: 3,
-      car: 14,
-      low_barrier: 12,
-      high_barrier: 10,
+      cross_train: 2,
+      car: 12,
+      low_barrier: 10,
+      high_barrier: 8,
       hover_car: 0,
       cyber_bike: 0,
-      drone: 10,
+      drone: 8,
     };
     for (const t of obstacleTypes) {
       const count = prewarmCounts[t];
@@ -4584,7 +4774,9 @@ export class RunnerEngine {
     }
     if (type === 'drone') return buildClassicDroneGroup(this.assets, id, true);
     if (type === 'cross_train') {
-      return buildCrossingTrainGroup(this.assets, this.effectiveAnisotropy, this.isLowMemoryDevice);
+      return this.trainCrossingGlbRig
+        ? this.trainCrossingGlbRig.createCrossingInstance()
+        : buildCrossingTrainGroup(this.assets, this.effectiveAnisotropy, this.isLowMemoryDevice);
     }
     if (type === 'low_barrier') return buildLowBarrierGroup(this.assets);
     return buildHighBarrierGroup(this.assets, id);
@@ -4692,13 +4884,18 @@ export class RunnerEngine {
     if (this.mountainWaterfallRig) {
       this.mountainWaterfallRig.group.visible = this.cityGlbFailed;
     }
-    for (const seg of this.trackSegments) {
-      if (!this.cityGlbFailed) {
-        seg.visible = false;
-        continue;
+    if (!this.cityGlbFailed) {
+      if (!this.trackSegmentsHiddenForGlb) {
+        for (let i = 0; i < this.trackSegments.length; i++) {
+          this.trackSegments[i].visible = false;
+        }
+        this.trackSegmentsHiddenForGlb = true;
       }
-      // Distance-cull secondary segment animations behind camera or beyond 120m to save CPU matrix work
-      if (seg.position.z > refZ + 18 || seg.position.z < refZ - 122) continue;
+    } else {
+      this.trackSegmentsHiddenForGlb = false;
+      for (const seg of this.trackSegments) {
+        // Distance-cull secondary segment animations behind camera or beyond 120m to save CPU matrix work
+        if (seg.position.z > refZ + 18 || seg.position.z < refZ - 122) continue;
 
       const elevators = seg.userData.animatedElevators as THREE.Mesh[] | undefined;
       if (elevators) {
@@ -4749,6 +4946,7 @@ export class RunnerEngine {
         monorailTrain.position.x = cycle * dir;
         monorailTrain.rotation.y = dir >= 0 ? 0 : Math.PI;
       }
+      }
     }
     if (this.assets?.monorailMaglevMat) {
       this.assets.monorailMaglevMat.emissiveIntensity = 0.62 + Math.sin(timeSec * 4.5) * 0.14;
@@ -4797,6 +4995,8 @@ export class RunnerEngine {
         const gapWidth = obs.gapWidth ?? 3.4;
         const halfGap = gapWidth * 0.5;
         const carLen = 10.6 * 1.24;
+        const isGlbCross = Boolean(mesh.userData.isGlbTrainCrossing);
+        const carGroup = mesh.userData.carGroup as THREE.Group | undefined;
         const leftCar = mesh.userData.leftCar as THREE.Group | undefined;
         const rightCar = mesh.userData.rightCar as THREE.Group | undefined;
         const gapGroup = mesh.userData.gapGroup as THREE.Group | undefined;
@@ -4807,18 +5007,23 @@ export class RunnerEngine {
         // Hide crossing train cars completely until the high-speed arrival trigger fires,
         // so the train never sits visibly parked on the track as the runner approaches!
         const trainHasEntered = Boolean(obs.crossStopped || (obs.crossSpeed ?? 0) > 0.01);
-        if (leftCar) {
-          leftCar.visible = trainHasEntered;
-          leftCar.position.x = gapCenter - halfGap - carLen * 0.5;
-        }
-        if (rightCar) {
-          rightCar.visible = trainHasEntered;
-          rightCar.position.x = gapCenter + halfGap + carLen * 0.5;
-        }
-        if (gapGroup) {
-          gapGroup.visible = trainHasEntered;
-          gapGroup.position.x = gapCenter;
-          gapGroup.scale.x = gapWidth / 3.4;
+        if (isGlbCross && carGroup) {
+          carGroup.visible = trainHasEntered;
+          carGroup.position.x = gapCenter;
+        } else {
+          if (leftCar) {
+            leftCar.visible = trainHasEntered;
+            leftCar.position.x = gapCenter - halfGap - carLen * 0.5;
+          }
+          if (rightCar) {
+            rightCar.visible = trainHasEntered;
+            rightCar.position.x = gapCenter + halfGap + carLen * 0.5;
+          }
+          if (gapGroup) {
+            gapGroup.visible = trainHasEntered;
+            gapGroup.position.x = gapCenter;
+            gapGroup.scale.x = gapWidth / 3.4;
+          }
         }
         if (jumpStripMat) {
           jumpStripMat.opacity = 0.62 + 0.34 * Math.sin(timeSec * 8.5 + obs.id);
@@ -4833,6 +5038,7 @@ export class RunnerEngine {
           Math.abs(obs.targetGapX - gapCenter) <= 6.5;
         // Subtle realistic brake-squat lean when slamming pneumatic brakes into exact road-lane stop
         const targetPitchZ = isBraking ? -crossDir * 0.014 : 0;
+        if (carGroup) carGroup.rotation.z += (targetPitchZ - carGroup.rotation.z) * Math.min(1, dt * 11);
         if (leftCar) leftCar.rotation.z += (targetPitchZ - leftCar.rotation.z) * Math.min(1, dt * 11);
         if (rightCar) rightCar.rotation.z += (targetPitchZ - rightCar.rotation.z) * Math.min(1, dt * 11);
 
@@ -5575,7 +5781,7 @@ export class RunnerEngine {
         false,
         this.isMobileDevice,
       );
-      const baseDpr = Math.min(rawDpr, this.isMobileDevice ? 1.15 : 1.5);
+      const baseDpr = Math.min(rawDpr, this.isMobileDevice ? 1.1 : 1.35);
       if (Math.abs(this.renderer.getPixelRatio() - baseDpr) > 0.02) {
         this.renderer.setPixelRatio(baseDpr);
       }
@@ -5583,6 +5789,16 @@ export class RunnerEngine {
     this.lastTime = performance.now();
     this.scheduleNextTick(this.isSoftwareGl);
     this.hudSyncTimer = 0;
+    this.districtUpdateTimer = 0;
+    this.trackSegmentsHiddenForGlb = false;
+    resetHandsPhysicsState(this.handsPhysics);
+    this.armSmoothPosX = 0;
+    this.armSmoothPosY = 0;
+    this.armSmoothPitchX = 0;
+    this.armSmoothRollZ = 0;
+    this.armPrevLaneVel = 0;
+    this.armWristImpulseX = 0;
+    this.armWristImpulseZ = 0;
     this.slideSparkTimer = 0;
     this.lastFootstepIndex = 0;
     this.afterburnerIntensity = 0;
@@ -6313,9 +6529,41 @@ export class RunnerEngine {
         const camMotion = getSprintCameraMotion(p, timeSec, this.screenShakeIntensity);
         const eyeY = getPlayerEyeHeight(p);
 
+        const armSpeedRatio = THREE.MathUtils.clamp(
+          (p.speed - p.baseSpeed) / Math.max(1, p.maxSpeed - p.baseSpeed),
+          0,
+          1.25,
+        );
+        const droneCamBlend = THREE.MathUtils.clamp(p.droneFlightBlend || 0, 0, 1);
+        computeCarriedDroneCameraTransform(
+          {
+            droneBlend: droneCamBlend,
+            aspect: this.camera.aspect,
+            laneCutVec: THREE.MathUtils.clamp((laneToX(p.targetLane) - p.x) * 0.28, -0.38, 0.38),
+            speedRatio: armSpeedRatio,
+            timeSec,
+          },
+          this.carriedDroneTf,
+        );
+
         // First-Person HD Cybernetic Robot Arms synced to Stride, Real Parkour Hand-Grab Vault, Athletic Jump, Slide & Hoverboard
         this.playerArms = this.robotArms;
         this.playerArms.group.visible = p.alive;
+        // Update smooth desktop pointer parallax once per frame (gently recenters when idle or on mobile)
+        this.pointerIdleSec += dt;
+        const pointerActive = !this.isMobileDevice && this.pointerIdleSec < 3.5;
+        const pxTarget = pointerActive ? this.pointerTargetX : 0;
+        const pyTarget = pointerActive ? this.pointerTargetY : 0;
+        const ptrAlpha = 1 - Math.exp(-6.5 * dt);
+        this.pointerSmoothX += (pxTarget - this.pointerSmoothX) * ptrAlpha;
+        this.pointerSmoothY += (pyTarget - this.pointerSmoothY) * ptrAlpha;
+        const isDesktopWideFrame = !this.isMobileDevice && this.camera.aspect >= 1.25;
+        const sharedPtrParallax = computePointerParallax(
+          this.pointerSmoothX,
+          this.pointerSmoothY,
+          !this.isMobileDevice,
+        );
+
         if (p.alive) {
           const isVaulting = p.vaultTimer > 0 && p.vaultStyle !== 'none';
           const armBlend = 1 - Math.exp(-(isVaulting ? 26 : 18) * dt);
@@ -6335,62 +6583,48 @@ export class RunnerEngine {
           let targetArmGroupY = 0;
           let targetArmGroupPitchX = 0;
           const laneCutVec = THREE.MathUtils.clamp((laneToX(p.targetLane) - p.x) * 0.28, -0.38, 0.38);
+          const ptrParallax = sharedPtrParallax;
 
-          // Update smooth desktop pointer parallax (gently recenters when idle or on mobile)
-          this.pointerIdleSec += dt;
-          const pointerActive = !this.isMobileDevice && this.pointerIdleSec < 3.5;
-          const pxTarget = pointerActive ? this.pointerTargetX : 0;
-          const pyTarget = pointerActive ? this.pointerTargetY : 0;
-          const ptrAlpha = 1 - Math.exp(-6.5 * dt);
-          this.pointerSmoothX += (pxTarget - this.pointerSmoothX) * ptrAlpha;
-          this.pointerSmoothY += (pyTarget - this.pointerSmoothY) * ptrAlpha;
-          const ptrParallax = computePointerParallax(
-            this.pointerSmoothX,
-            this.pointerSmoothY,
-            !this.isMobileDevice,
-          );
-
-          // Sync overhead carried Fly Drone (Mantis H6 GLB) in camera space when flying
-          const droneBlend = THREE.MathUtils.clamp(p.droneFlightBlend || 0, 0, 1);
+          // Sync overhead carried Fly Drone (Mantis H6 GLB) in camera space with front nose & rotors clearly framed
+          const droneBlend = droneCamBlend;
           const showCarriedDrone = p.alive && droneBlend > 0.01 && this.carriedDroneClone !== null;
           this.carriedDronePivot.visible = showCarriedDrone;
           if (showCarriedDrone && this.carriedDroneClone) {
-            const hoverBob = Math.sin(timeSec * 4.4) * 0.024 * droneBlend;
-            const entryLiftY = (1 - droneBlend) * 0.65;
-            const isNarrow = this.camera.aspect < 0.9;
-            this.carriedDronePivot.position.set(
-              -laneCutVec * 0.10,
-              (isNarrow ? 0.30 : 0.28) + entryLiftY + hoverBob,
-              isNarrow ? -0.96 : -0.88,
-            );
-            this.carriedDronePivot.rotation.set(
-              0.08 * droneBlend + Math.cos(timeSec * 3.1) * 0.02,
-              -laneCutVec * 0.16,
-              -laneCutVec * 0.55 + Math.sin(timeSec * 2.4) * 0.03,
-            );
-            spinDroneRotors(this.carriedDroneClone.rotors, dt, 44);
+            const dtf = this.carriedDroneTf;
+            this.carriedDronePivot.position.set(dtf.posX, dtf.posY, dtf.posZ);
+            this.carriedDronePivot.rotation.set(dtf.rotX, dtf.rotY, dtf.rotZ);
+            this.carriedDronePivot.scale.setScalar(dtf.scale);
+            spinDroneRotors(this.carriedDroneClone.rotors, dt, 46);
           }
 
           if (droneBlend > 0.08) {
-            // Both hands reach UP overhead gripping the Fly Drone's horizontal Grab Bar tightly
-            const gripVib = Math.sin(timeSec * 22.0) * 0.008 * droneBlend;
-            const bank = laneCutVec * 0.32;
-            const hoverPull = Math.sin(timeSec * 4.4) * 0.018 * droneBlend;
-            targetLShoulderX = 1.48 * droneBlend + hoverPull + gripVib;
-            targetRShoulderX = 1.48 * droneBlend + hoverPull - gripVib;
-            targetLShoulderZ = -0.14 * droneBlend - bank * 0.35;
-            targetRShoulderZ = 0.14 * droneBlend - bank * 0.35;
-            targetLForearmX = 0.18 + Math.max(0, bank) * 0.08;
-            targetRForearmX = 0.18 + Math.max(0, -bank) * 0.08;
-            targetLHandX = -0.24;
-            targetRHandX = -0.24;
-            targetLHandY = -0.06;
-            targetRHandY = 0.06;
-            targetLHandZ = 0.16;
-            targetRHandZ = -0.16;
-            targetArmGroupY = (0.14 + hoverPull * 0.8) * droneBlend;
-            targetArmGroupZ = -0.08 * droneBlend;
-            targetArmGroupPitchX = -0.10 * droneBlend;
+            // Both hands angle forward-and-up gripping the drone grab bar while framing the front nose above
+            const gripPose = computeDroneGripArmPose(
+              {
+                droneBlend,
+                aspect: this.camera.aspect,
+                laneCutVec,
+                speedRatio: armSpeedRatio,
+                timeSec,
+                droneRollZ: this.carriedDroneTf.rotZ,
+              },
+              this.droneGripPose,
+            );
+            targetLShoulderX = gripPose.leftShoulderX;
+            targetRShoulderX = gripPose.rightShoulderX;
+            targetLShoulderZ = gripPose.leftShoulderZ;
+            targetRShoulderZ = gripPose.rightShoulderZ;
+            targetLForearmX = gripPose.leftForearmX;
+            targetRForearmX = gripPose.rightForearmX;
+            targetLHandX = gripPose.leftHandX;
+            targetRHandX = gripPose.rightHandX;
+            targetLHandY = gripPose.leftHandY;
+            targetRHandY = gripPose.rightHandY;
+            targetLHandZ = gripPose.leftHandZ;
+            targetRHandZ = gripPose.rightHandZ;
+            targetArmGroupY = gripPose.armGroupY;
+            targetArmGroupZ = gripPose.armGroupZ;
+            targetArmGroupPitchX = gripPose.armGroupPitchX;
           } else if (p.hoverboardTimer > 0) {
             const surfWave = Math.sin(timeSec * 3.4);
             const carveMicro = Math.cos(timeSec * 2.1) * 0.04;
@@ -6627,75 +6861,124 @@ export class RunnerEngine {
               -0.026 * driveRatio - droneBoost * 0.034 + landBrace * 0.072 - slidePush * 0.048;
           }
 
-          // Secondary spring-damper inertia: wrists whip naturally on lane-cuts, landings, jumps & high-speed wind buffet
-          const rawLaneAccel = (laneCutVec - this.armPrevLaneVel) / Math.max(0.008, dt);
+          // 2nd-order critically/lightly damped spring-damper hand physics:
+          // shoulders drive with athletic authority, forearms lag slightly with momentum, and wrists whip naturally on lane-cuts/landings
+          const hp = this.handsPhysics;
+          const rawLaneAccel = (laneCutVec - hp.prevLaneCut) / Math.max(0.008, dt);
+          hp.prevLaneCut = laneCutVec;
+          const rawVertAccel = (p.vy - hp.prevVy) / Math.max(0.008, dt);
+          hp.prevVy = p.vy;
           this.armPrevLaneVel = laneCutVec;
-          const wristDecay = Math.exp(-9.5 * dt);
-          this.armWristImpulseZ = this.armWristImpulseZ * wristDecay + THREE.MathUtils.clamp(-rawLaneAccel * 0.008, -0.09, 0.09);
+
+          const wristDecay = Math.exp(-9.2 * dt);
+          this.armWristImpulseZ =
+            this.armWristImpulseZ * wristDecay + THREE.MathUtils.clamp(-rawLaneAccel * 0.011, -0.12, 0.12);
           this.armWristImpulseX =
             this.armWristImpulseX * wristDecay +
-            THREE.MathUtils.clamp((p.landingImpulse * 0.14 - p.jumpTakeoffImpulse * 0.10) * dt * 16, -0.12, 0.12);
-          const windBuffet =
-            p.alive && speedKmh > 88
-              ? Math.min(1, (speedKmh - 88) / 95) * (p.droneTimer > 0 ? 1.4 : 1.0)
+            THREE.MathUtils.clamp(
+              (p.landingImpulse * 0.18 - p.jumpTakeoffImpulse * 0.13) * dt * 18 +
+                THREE.MathUtils.clamp(rawVertAccel * -0.0012, -0.05, 0.05),
+              -0.16,
+              0.16,
+            );
+
+          // Grounded heel-strike impact recoil synced to each footfall
+          const strideSinAbs = Math.abs(Math.sin(p.bobPhase * 0.5));
+          const footStrikePulse =
+            p.isGrounded && !p.isSliding && !isVaulting && p.hoverboardTimer <= 0 && droneBlend < 0.08
+              ? Math.pow(strideSinAbs, 2.3) * (0.022 + armSpeedRatio * 0.016)
               : 0;
-          const breathWave = Math.sin(timeSec * (p.isGrounded ? 4.2 : 2.8)) * 0.008;
-          const buffetHandL = Math.sin(timeSec * 29.0) * 0.011 * windBuffet;
-          const buffetHandR = Math.cos(timeSec * 31.5) * 0.011 * windBuffet;
+          hp.strideImpactEnergy += (footStrikePulse - hp.strideImpactEnergy) * (1 - Math.exp(-24 * dt));
+
+          const windBuffet =
+            p.alive && speedKmh > 80
+              ? Math.min(1, (speedKmh - 80) / 95) * (p.droneTimer > 0 ? 1.45 : 1.0)
+              : 0;
+          const breathWave = Math.sin(timeSec * (p.isGrounded ? 4.2 : 2.6)) * 0.009;
+          const buffetHandL = Math.sin(timeSec * 29.0) * 0.013 * windBuffet;
+          const buffetHandR = Math.cos(timeSec * 31.5) * 0.013 * windBuffet;
+
+          // Tuned stiffness/damping per mode: crisp snap on vault, taut grip on drone, weighty momentum on sprint/jump
+          const shoulderK = isVaulting ? 420 : droneBlend > 0.1 ? 260 : 210;
+          const shoulderD = isVaulting ? 34 : droneBlend > 0.1 ? 24 : 20;
+          const forearmK = isVaulting ? 380 : droneBlend > 0.1 ? 235 : 175;
+          const forearmD = isVaulting ? 32 : droneBlend > 0.1 ? 22 : 17;
+          const wristK = droneBlend > 0.1 ? 290 : 145;
+          const wristD = droneBlend > 0.1 ? 26 : 15;
 
           const armRig = this.playerArms;
           const isGlbHands = Boolean(armRig.group.userData.isGlbHands);
-          const glbFXL = isGlbHands ? (targetLHandX + this.armWristImpulseX + buffetHandL) * 0.25 : 0;
-          const glbFXR = isGlbHands ? (targetRHandX + this.armWristImpulseX + buffetHandR) * 0.25 : 0;
-          const glbFYL = isGlbHands ? targetLHandY * 0.3 : 0;
-          const glbFYR = isGlbHands ? targetRHandY * 0.3 : 0;
-          const glbFZL = isGlbHands ? (targetLHandZ + this.armWristImpulseZ) * 0.35 : 0;
-          const glbFZR = isGlbHands ? (targetRHandZ + this.armWristImpulseZ) * 0.35 : 0;
-          armRig.leftShoulder.rotation.x += (targetLShoulderX - armRig.leftShoulder.rotation.x) * armBlend;
-          armRig.rightShoulder.rotation.x += (targetRShoulderX - armRig.rightShoulder.rotation.x) * armBlend;
-          armRig.leftShoulder.rotation.z += (targetLShoulderZ - armRig.leftShoulder.rotation.z) * armBlend;
-          armRig.rightShoulder.rotation.z += (targetRShoulderZ - armRig.rightShoulder.rotation.z) * armBlend;
-          armRig.leftForearm.rotation.x += (targetLForearmX + glbFXL - armRig.leftForearm.rotation.x) * armBlend;
-          armRig.rightForearm.rotation.x += (targetRForearmX + glbFXR - armRig.rightForearm.rotation.x) * armBlend;
+
+          const smoothLSX = stepSpringScalar(hp.leftShoulderX, targetLShoulderX, shoulderK, shoulderD, dt);
+          const smoothRSX = stepSpringScalar(hp.rightShoulderX, targetRShoulderX, shoulderK, shoulderD, dt);
+          const smoothLSZ = stepSpringScalar(hp.leftShoulderZ, targetLShoulderZ, shoulderK * 0.9, shoulderD, dt);
+          const smoothRSZ = stepSpringScalar(hp.rightShoulderZ, targetRShoulderZ, shoulderK * 0.9, shoulderD, dt);
+          const smoothLFX = stepSpringScalar(hp.leftForearmX, targetLForearmX, forearmK, forearmD, dt);
+          const smoothRFX = stepSpringScalar(hp.rightForearmX, targetRForearmX, forearmK, forearmD, dt);
+          const smoothLWX = stepSpringScalar(hp.leftWristX, targetLHandX + this.armWristImpulseX + buffetHandL, wristK, wristD, dt);
+          const smoothRWX = stepSpringScalar(hp.rightWristX, targetRHandX + this.armWristImpulseX + buffetHandR, wristK, wristD, dt);
+          const smoothLWZ = stepSpringScalar(hp.leftWristZ, targetLHandZ + this.armWristImpulseZ, wristK, wristD, dt);
+          const smoothRWZ = stepSpringScalar(hp.rightWristZ, targetRHandZ + this.armWristImpulseZ, wristK, wristD, dt);
+
+          const glbFXL = isGlbHands ? smoothLWX * 0.28 : 0;
+          const glbFXR = isGlbHands ? smoothRWX * 0.28 : 0;
+          const glbFYL = isGlbHands ? targetLHandY * 0.34 : 0;
+          const glbFYR = isGlbHands ? targetRHandY * 0.34 : 0;
+          const glbFZL = isGlbHands ? smoothLWZ * 0.36 : 0;
+          const glbFZR = isGlbHands ? smoothRWZ * 0.36 : 0;
+
+          armRig.leftShoulder.rotation.x = smoothLSX;
+          armRig.rightShoulder.rotation.x = smoothRSX;
+          armRig.leftShoulder.rotation.z = smoothLSZ;
+          armRig.rightShoulder.rotation.z = smoothRSZ;
+          armRig.leftForearm.rotation.x = smoothLFX + glbFXL;
+          armRig.rightForearm.rotation.x = smoothRFX + glbFXR;
           if (isGlbHands) {
             armRig.leftForearm.rotation.y += (glbFYL - armRig.leftForearm.rotation.y) * armBlend;
             armRig.rightForearm.rotation.y += (glbFYR - armRig.rightForearm.rotation.y) * armBlend;
-            armRig.leftForearm.rotation.z += (glbFZL - armRig.leftForearm.rotation.z) * armBlend;
-            armRig.rightForearm.rotation.z += (glbFZR - armRig.rightForearm.rotation.z) * armBlend;
+            armRig.leftForearm.rotation.z = glbFZL;
+            armRig.rightForearm.rotation.z = glbFZR;
           }
           if (armRig.leftHand) {
-            armRig.leftHand.rotation.x += (targetLHandX + this.armWristImpulseX + buffetHandL - armRig.leftHand.rotation.x) * armBlend;
+            armRig.leftHand.rotation.x = smoothLWX;
             armRig.leftHand.rotation.y += (targetLHandY - armRig.leftHand.rotation.y) * armBlend;
-            armRig.leftHand.rotation.z += (targetLHandZ + this.armWristImpulseZ - armRig.leftHand.rotation.z) * armBlend;
+            armRig.leftHand.rotation.z = smoothLWZ;
           }
           if (armRig.rightHand) {
-            armRig.rightHand.rotation.x += (targetRHandX + this.armWristImpulseX + buffetHandR - armRig.rightHand.rotation.x) * armBlend;
+            armRig.rightHand.rotation.x = smoothRWX;
             armRig.rightHand.rotation.y += (targetRHandY - armRig.rightHand.rotation.y) * armBlend;
-            armRig.rightHand.rotation.z += (targetRHandZ + this.armWristImpulseZ - armRig.rightHand.rotation.z) * armBlend;
+            armRig.rightHand.rotation.z = smoothRWZ;
           }
-          const swayBlend = 1 - Math.exp(-10.5 * dt);
+
           const strideCounterX =
-            p.isGrounded && !p.isSliding && !isVaulting && p.hoverboardTimer <= 0
-              ? Math.sin(p.bobPhase * 0.5) * 0.013
+            p.isGrounded && !p.isSliding && !isVaulting && p.hoverboardTimer <= 0 && droneBlend < 0.08
+              ? Math.sin(p.bobPhase * 0.5) * 0.015
               : 0;
-          const targetArmPosX = -laneCutVec * 0.088 + strideCounterX + ptrParallax.handShiftX;
-          const targetArmPosY = camMotion.offsetY * 0.44 + targetArmGroupY + ptrParallax.handShiftY + breathWave;
-          const targetArmRoll = p.cameraRoll * 0.58 + camMotion.rollOffset * 0.78 + this.armWristImpulseZ * 0.45;
-          this.armSmoothPosX += (targetArmPosX - this.armSmoothPosX) * swayBlend;
-          this.armSmoothPosY += (targetArmPosY - this.armSmoothPosY) * swayBlend;
-          this.armSmoothPitchX += (targetArmGroupPitchX - this.armSmoothPitchX) * swayBlend;
-          this.armSmoothRollZ += (targetArmRoll - this.armSmoothRollZ) * swayBlend;
+          const targetArmPosX = -laneCutVec * 0.095 + strideCounterX + ptrParallax.handShiftX;
+          const targetArmPosY =
+            camMotion.offsetY * 0.44 +
+            targetArmGroupY +
+            ptrParallax.handShiftY +
+            breathWave -
+            hp.strideImpactEnergy;
+          const targetArmRoll = p.cameraRoll * 0.62 + camMotion.rollOffset * 0.82 + this.armWristImpulseZ * 0.48;
+          const isSprintArmCycle =
+            p.isGrounded && !p.isSliding && !isVaulting && p.hoverboardTimer <= 0 && droneBlend < 0.08;
+          const targetTorsoTwistY = isSprintArmCycle
+            ? Math.sin(p.bobPhase * 0.5) * 0.048 + laneCutVec * 0.072
+            : laneCutVec * (droneBlend > 0.1 ? 0.09 : 0.078);
+
+          this.armSmoothPosX = stepSpringScalar(hp.groupX, targetArmPosX, 165, 19, dt);
+          this.armSmoothPosY = stepSpringScalar(hp.groupY, targetArmPosY, 180, 19, dt);
+          this.armSmoothPitchX = stepSpringScalar(hp.groupPitchX, targetArmGroupPitchX, 165, 18, dt);
+          this.armSmoothRollZ = stepSpringScalar(hp.groupRollZ, targetArmRoll, 175, 19, dt);
 
           armRig.group.position.x = this.armSmoothPosX;
           armRig.group.position.y = this.armSmoothPosY;
-          armRig.group.position.z += (targetArmGroupZ - armRig.group.position.z) * armBlend;
-          armRig.group.rotation.x = this.armSmoothPitchX + camMotion.pitchOffset * 0.30 + this.armWristImpulseX * 0.35;
+          armRig.group.position.z = stepSpringScalar(hp.groupZ, targetArmGroupZ, 190, 21, dt);
+          armRig.group.rotation.x = this.armSmoothPitchX + camMotion.pitchOffset * 0.30 + this.armWristImpulseX * 0.32;
           armRig.group.rotation.z = this.armSmoothRollZ;
-          const isSprintArmCycle = p.isGrounded && !p.isSliding && !isVaulting && p.hoverboardTimer <= 0;
-          const targetTorsoTwistY = isSprintArmCycle
-            ? Math.sin(p.bobPhase * 0.5) * 0.042 + laneCutVec * 0.068
-            : laneCutVec * 0.075;
-          armRig.group.rotation.y += (targetTorsoTwistY - armRig.group.rotation.y) * armBlend;
+          armRig.group.rotation.y = stepSpringScalar(hp.groupYawY, targetTorsoTwistY, 160, 18, dt);
 
           // Dynamic Glowing LED Status Strips on First-Person Cybernetic Arm (sky drone cyan -> Zone Event -> overdrive -> cyan)
           if (armRig.ledStatusMat) {
@@ -6815,16 +7098,14 @@ export class RunnerEngine {
         const lookAlphaY = 1 - Math.exp(-13.0 * dt);
         const rollAlpha = 1 - Math.exp(-13.5 * dt);
         const isSprintingGround = p.alive && p.isGrounded && !p.isSliding && p.hoverboardTimer <= 0;
-        const isDesktopWide = !this.isMobileDevice && this.camera.aspect >= 1.25;
+        const isDesktopWide = isDesktopWideFrame;
         const strideYawLook = isSprintingGround
           ? Math.cos(p.bobPhase * 0.5) *
             ((isDesktopWide ? 0.095 : 0.14) + Math.min(1, speedRatio) * (isDesktopWide ? 0.07 : 0.11))
           : 0;
-        const camPtrParallax = computePointerParallax(
-          this.pointerSmoothX,
-          this.pointerSmoothY,
-          isDesktopWide,
-        );
+        const camPtrParallax = isDesktopWide
+          ? sharedPtrParallax
+          : { lookX: 0, lookY: 0, handShiftX: 0, handShiftY: 0 };
         const targetLookX =
           p.x * 0.94 +
           camMotion.offsetX * (isDesktopWide ? 0.22 : 0.28) +
@@ -6852,11 +7133,10 @@ export class RunnerEngine {
         const boardCamBackZ = this.hoverboardCamPullback * 1.08 + hbAirCam * 0.40;
         const boardCamLiftY = this.hoverboardCamPullback * 0.18 + hbAirCam * 0.30;
 
-        // Forward athletic chest-lean pushes camera slightly downrange at high speed; subtle pullback while flying drone
-        const droneCamBlend = p.droneFlightBlend || 0;
+        // Forward athletic chest-lean pushes camera slightly downrange at high speed; sky-flight pullback while flying drone
         const forwardLeanZ =
           (isSprintingGround ? -0.18 * Math.min(1.25, speedRatio) : 0) +
-          droneCamBlend * 0.65 +
+          this.carriedDroneTf.cameraPullbackZ +
           boardCamBackZ;
         const lookAheadDist = THREE.MathUtils.lerp(
           24.5 + speedRatio * 9.5,
@@ -6873,7 +7153,7 @@ export class RunnerEngine {
           this.camSmoothLookY -
             this.hoverboardCamPullback * 0.38 +
             hbAirCam * 0.10 +
-            droneCamBlend * 0.22 +
+            this.carriedDroneTf.cameraLookLiftY +
             camMotion.shakeY * 0.42 +
             impactY * 0.34 +
             buffetY * 0.30,
@@ -6889,7 +7169,7 @@ export class RunnerEngine {
           ? Math.sin(p.bobPhase - 0.35) * (0.42 + speedRatio * 0.38)
           : 0;
         const zoneEventFovKick = (activeEventCfg?.fovBoostDeg ?? 0) * p.zoneSpeedBlend * 0.72;
-        const droneFovKick = droneCamBlend * (isPortraitView ? 7.5 : 8.5);
+        const droneFovKick = this.carriedDroneTf.fovKickDeg;
         const slideFovPulse = this.hoverboardCamPullback < 0.1 ? p.slideBlend * 6.4 : 0;
         const airHeightRatio = !p.isGrounded && droneCamBlend < 0.1 ? THREE.MathUtils.clamp(p.y / 2.5, 0, 1) : 0;
         const takeoffFovSnap = Math.min(1, p.jumpTakeoffImpulse) * (2.4 + this.hoverboardCamPullback * 1.4);
@@ -6999,7 +7279,12 @@ export class RunnerEngine {
         this.updateHoverboardThrusterTrail(dt);
         this.updateAfterburnerParticles(dt);
         this.updateScrapMetalParticles(dt);
-        this.updateDistrictAndWeather(dt, speedKmh, p.z, timeSec);
+        this.districtUpdateTimer += dt;
+        if (this.snapAtmosphere || this.districtUpdateTimer >= 0.05) {
+          const stepAtmoDt = this.snapAtmosphere ? dt : this.districtUpdateTimer;
+          this.districtUpdateTimer = 0;
+          this.updateDistrictAndWeather(stepAtmoDt, speedKmh, p.z, timeSec);
+        }
         this.syncWorldMeshes(timeSec, dt);
 
         this.hudSyncTimer += dt;
@@ -7711,6 +7996,10 @@ export class RunnerEngine {
     if (this.bridgeTrainGlbRig) {
       this.bridgeTrainGlbRig.dispose();
       this.bridgeTrainGlbRig = null;
+    }
+    if (this.trainCrossingGlbRig) {
+      this.trainCrossingGlbRig.dispose();
+      this.trainCrossingGlbRig = null;
     }
     if (this.handsGlbRig) {
       this.handsGlbRig.dispose();
