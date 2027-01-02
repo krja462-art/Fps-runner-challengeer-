@@ -1,8 +1,10 @@
 import React from 'react';
-import { Keyboard, LogOut, Maximize2, Minimize2, Music, Play, RotateCcw, Volume2, VolumeX } from 'lucide-react';
+import { Keyboard, LogOut, Maximize2, Minimize2, Music, Play, RotateCcw, Smartphone, Volume2, VolumeX } from 'lucide-react';
+import type { DeviceControlMode } from '../game/deviceControls';
 
 interface PauseModalProps {
   muted: boolean;
+  controlMode?: DeviceControlMode;
   musicVolume?: number;
   sfxVolume?: number;
   isFullscreen?: boolean;
@@ -16,16 +18,24 @@ interface PauseModalProps {
 }
 
 const KEY_HINTS = [
-  { keys: 'A/D · Q/D · ←/→', label: 'Lane' },
-  { keys: 'W · Z · ↑', label: 'Jump' },
+  { keys: 'A/D · ←/→', label: 'Lane' },
+  { keys: 'W · ↑', label: 'Jump' },
   { keys: 'S · ↓', label: 'Slide' },
   { keys: 'Space', label: 'Hoverboard' },
   { keys: 'P', label: 'Pause / Resume' },
   { keys: 'F', label: 'Fullscreen' },
 ] as const;
 
+const TOUCH_HINTS = [
+  { keys: 'Tap ◀ / ▶', label: 'Lane' },
+  { keys: 'Tap ▲ / Swipe ↑', label: 'Jump' },
+  { keys: 'Tap ▼ / Swipe ↓', label: 'Slide' },
+  { keys: 'Board Button', label: 'Hoverboard' },
+] as const;
+
 export function PauseModal({
   muted,
+  controlMode = 'desktop',
   musicVolume = 0.78,
   sfxVolume = 0.85,
   isFullscreen = false,
@@ -37,6 +47,8 @@ export function PauseModal({
   onToggleMute,
   onRequestExit,
 }: PauseModalProps) {
+  const isMobileControls = controlMode === 'mobile';
+  const activeHints = isMobileControls ? TOUCH_HINTS : KEY_HINTS;
   return (
     <div
       className="fixed inset-0 z-30 flex items-center justify-center bg-slate-950/78 p-4"
@@ -120,14 +132,18 @@ export function PauseModal({
           </label>
         </div>
 
-        {/* Compact Keybindings Cheat Sheet */}
+        {/* Device-Specific Controls Cheat Sheet */}
         <div className="rounded-xl bg-[#05080f]/80 border border-white/10 p-3">
           <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400 mb-2">
-            <Keyboard className="w-3.5 h-3.5 text-sky-300" />
-            <span>Controls (Desktop & Touch)</span>
+            {isMobileControls ? (
+              <Smartphone className="w-3.5 h-3.5 text-sky-300" />
+            ) : (
+              <Keyboard className="w-3.5 h-3.5 text-sky-300" />
+            )}
+            <span>{isMobileControls ? 'Mobile Touch Controls' : 'PC Keyboard Controls'}</span>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-            {KEY_HINTS.map((item) => (
+          <div className={`grid gap-1.5 ${isMobileControls ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-3'}`}>
+            {activeHints.map((item) => (
               <div
                 key={item.label}
                 className="rounded-lg bg-white/[0.04] border border-white/10 px-2.5 py-1.5 flex flex-col"

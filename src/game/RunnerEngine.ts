@@ -6,6 +6,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { computeTunnelAcousticLevel, soundEngine, triggerHaptic } from './audio';
+import { isMobileControlMode } from './deviceControls';
 import mountainWaterfallHorizonUrl from '../assets/images/alpine_waterfall_ultra_hd_1798166847517.jpg';
 import {
   RunnerAssetManager,
@@ -862,16 +863,7 @@ export class RunnerEngine {
   }
 
   private detectMobileOrCapacitorDevice(): boolean {
-    try {
-      const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } })
-        .Capacitor;
-      if (cap?.isNativePlatform?.()) return true;
-      const ua = navigator.userAgent || '';
-      if (/Android|iPhone|iPad|iPod|Mobile/i.test(ua)) return true;
-      return Boolean(window.matchMedia?.('(pointer: coarse)').matches);
-    } catch {
-      return false;
-    }
+    return isMobileControlMode();
   }
 
   private initThree(): void {
@@ -904,8 +896,8 @@ export class RunnerEngine {
       isUltraLowRamPhone
         ? 1.0
         : this.isMobileDevice
-          ? 1.15
-          : 1.5,
+          ? 1.1
+          : 1.35,
     );
     this.renderer.setPixelRatio(startupDpr);
     this.renderer.setSize(width, height);

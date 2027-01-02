@@ -3,12 +3,32 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { ActiveTimeOfDay, ActiveWeather } from './types';
 import { downscaleTexturesForSoftwareGl } from './softwareGlTextureCap';
+import { buildGlbCandidateUrls, isValidGlbBuffer } from './glbFetch';
 
 export const CITY_GLB_DRIVE_FILE_ID = '1xmUeC90nyOZTiRgYqLvBH26ZxIu5zj2y';
 export const CITY_GLB_REMOTE_URL = `https://drive.usercontent.google.com/download?id=${CITY_GLB_DRIVE_FILE_ID}&export=download&confirm=t`;
+export const CITY_GLB_STATIC_URL = './assets/city.glb';
 export const CITY_GLB_LOCAL_URL = './api/city-glb';
 export const CITY_GLB_META_URL = './api/city-glb/meta';
 export const CITY_GLB_CHUNK_URL_PREFIX = './api/city-glb/chunk';
+
+/**
+ * Ordered direct-fetch fallback URLs for `city.glb` used whenever the chunked Express proxy
+ * (`/api/city-glb/meta`) is unavailable — e.g. GitHub Pages, static hosts, Vercel/Netlify, or Capacitor.
+ */
+export function buildCityGlbFallbackUrls(customUrl?: string): string[] {
+  if (customUrl) {
+    return buildGlbCandidateUrls(customUrl);
+  }
+  const ordered: string[] = [];
+  const pushUnique = (u: string) => {
+    if (u && !ordered.includes(u)) ordered.push(u);
+  };
+  for (const u of buildGlbCandidateUrls(CITY_GLB_STATIC_URL)) pushUnique(u);
+  for (const u of buildGlbCandidateUrls(CITY_GLB_LOCAL_URL)) pushUnique(u);
+  pushUnique(CITY_GLB_REMOTE_URL);
+  return ordered;
+}
 
 /** Full native 1:1 world scale for `new city.glb`. */
 export const CITY_GLB_SCALE = 1.0;
@@ -768,18 +788,35 @@ async function downloadCityGlbBuffer(
     }
   }
 
-  const targetUrl = resolveClientUrl(customUrl ?? CITY_GLB_LOCAL_URL);
-  const response = await fetch(targetUrl, { credentials: 'same-origin' });
-  if (!response.ok) {
-    throw new Error(`Failed to download new city.glb (HTTP ${response.status})`);
+  const fallbackUrls = buildCityGlbFallbackUrls(customUrl);
+  let lastError: unknown = new Error('Failed to download new city.glb from all candidate sources');
+  for (let i = 0; i < fallbackUrls.length; i++) {
+    const candidate = fallbackUrls[i];
+    const isRemote = /^https?:\/\//i.test(candidate) && candidate === CITY_GLB_REMOTE_URL;
+    try {
+      const response = await fetch(candidate, {
+        credentials: isRemote ? 'omit' : 'same-origin',
+        cache: 'default',
+      });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status} from ${candidate}`);
+      }
+      const ctype = (response.headers.get('content-type') || '').toLowerCase();
+      if (ctype.includes('text/html')) {
+        throw new Error(`Received HTML instead of binary city GLB from ${candidate}`);
+      }
+      const buffer = await response.arrayBuffer();
+      if (!isValidGlbBuffer(buffer, 1024)) {
+        throw new Error(`Invalid or truncated city GLB buffer (${buffer.byteLength} bytes) from ${candidate}`);
+      }
+      onProgress?.(0.44, 'PARSING 3D CITY GEOMETRY...');
+      return buffer;
+    } catch (err) {
+      lastError = err;
+      console.warn(`[CityGLB] Fallback source failed (${candidate}):`, err);
+    }
   }
-  const ctype = (response.headers.get('content-type') || '').toLowerCase();
-  if (ctype.includes('text/html')) {
-    throw new Error(`Received HTML instead of binary new city.glb from ${targetUrl}`);
-  }
-  const buffer = await response.arrayBuffer();
-  onProgress?.(0.44, 'PARSING 3D CITY GEOMETRY...');
-  return buffer;
+  throw lastError instanceof Error ? lastError : new Error(String(lastError));
 }
 
 export async function loadCityGlbRig(options: LoadCityGlbOptions = {}): Promise<CityGlbRig> {
@@ -1242,10 +1279,19 @@ export function updateCityGlbAtmosphere(
   const roadTintR = timeOfDay === 'night' ? 0.38 : timeOfDay === 'evening' ? 0.84 : 1.0;
   const roadTintG = timeOfDay === 'night' ? 0.42 : timeOfDay === 'evening' ? 0.72 : 1.0;
   const roadTintB = timeOfDay === 'night' ? 0.54 : timeOfDay === 'evening' ? 0.66 : 1.0;
-  for (let i = 0; i < rig.roadMaterials.length; i++) {
-    const mat = rig.roadMaterials[i];
+  const cacheRig = rig as unknown as {
+    __roadOnlyMats?: THREE.MeshStandardMaterial[];
+  };
+  let roadOnlyMats = cacheRig.__roadOnlyMats;
+  if (!roadOnlyMats) {
+    const facadeSet = new Set<THREE.MeshStandardMaterial>(rig.facadeMaterials);
+    roadOnlyMats = rig.roadMaterials.filter((m) => !facadeSet.has(m));
+    cacheRig.__roadOnlyMats = roadOnlyMats;
+  }
+  for (let i = 0; i < roadOnlyMats.length; i++) {
+    const mat = roadOnlyMats[i];
     const baseCol = mat.userData.baseColor as THREE.Color | undefined;
-    if (!baseCol || rig.facadeMaterials.includes(mat)) continue;
+    if (!baseCol) continue;
     _cityFacadeGoalColor.setRGB(baseCol.r * roadTintR, baseCol.g * roadTintG, baseCol.b * roadTintB);
     maxDelta = Math.max(
       maxDelta,

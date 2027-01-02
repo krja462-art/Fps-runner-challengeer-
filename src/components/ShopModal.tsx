@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { LobbyPageBackdrop } from './LobbyBackdrop';
+import shopArmoryBackdropImg from '../assets/images/shop_armory_backdrop_1798874413174.jpg';
 import {
   Check,
   Film,
@@ -233,10 +233,31 @@ export function ShopModal({
       data-testid="shop-modal"
       className="fixed inset-0 z-[55] w-screen h-[100dvh] bg-[#050914] text-white flex flex-col overflow-hidden"
     >
-      <LobbyPageBackdrop />
-      <div className="relative z-10 w-full max-w-5xl mx-auto h-full flex flex-col bg-[#060b14]/88 backdrop-blur-md border-x border-white/[0.09] text-white overflow-hidden">
+      <div aria-hidden="true" className="fixed inset-0 z-0 pointer-events-none overflow-hidden bg-[#040812]">
+        <img
+          src={shopArmoryBackdropImg}
+          alt=""
+          referrerPolicy="no-referrer"
+          className="w-full h-full object-cover object-center scale-[1.01] select-none pointer-events-none"
+        />
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'linear-gradient(to bottom, rgba(4,8,18,0.82) 0%, rgba(4,8,18,0.44) 36%, rgba(4,8,18,0.56) 68%, rgba(3,6,14,0.88) 100%)',
+          }}
+        />
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(ellipse 76% 62% at 50% 42%, transparent 24%, rgba(2,5,14,0.74) 100%)',
+          }}
+        />
+      </div>
+      <div className="relative z-10 w-full max-w-5xl mx-auto h-full flex flex-col bg-[#050a14]/56 backdrop-blur-[3px] border-x border-white/[0.10] shadow-[0_0_60px_rgba(0,0,0,0.65)] text-white overflow-hidden">
         {/* Clean Top Header */}
-        <header className="flex items-center justify-between gap-3 px-4 sm:px-5 pt-[max(0.85rem,env(safe-area-inset-top))] pb-3.5 border-b border-white/[0.09] bg-[#040811]/92 shrink-0">
+        <header className="flex items-center justify-between gap-3 px-4 sm:px-5 pt-[max(0.85rem,env(safe-area-inset-top))] pb-3.5 border-b border-white/[0.10] bg-[#040811]/72 shrink-0">
           <div className="min-w-0">
             <h2 className="text-base sm:text-xl font-black tracking-wide text-white truncate">
               RGM Armory Shop
@@ -278,7 +299,7 @@ export function ShopModal({
         </header>
 
         {/* Clean Single-Line 3-Tab Navigation (Avatars, Frames, Boosters) */}
-        <div className="px-4 sm:px-5 py-2.5 border-b border-white/[0.08] bg-[#060c18]/92 shrink-0">
+        <div className="px-4 sm:px-5 py-2.5 border-b border-white/[0.08] bg-[#050b16]/62 shrink-0">
           <div
             role="tablist"
             aria-label="Shop categories"
@@ -352,8 +373,8 @@ export function ShopModal({
         {activeTab === 'avatars' || activeTab === 'frames' ? (
           <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
             {/* Crisp Pinned Spotlight Stage: Live Combined Avatar + Frame Preview */}
-            <div className="shrink-0 px-5 py-3.5 sm:py-4 border-b border-white/[0.09] bg-[#070d1a]/92 flex flex-row items-center gap-4 sm:gap-5">
-              <div className="relative flex items-center justify-center p-2.5 sm:p-3.5 rounded-2xl bg-[#04070f] border border-white/[0.1] shrink-0">
+            <div className="shrink-0 px-5 py-3.5 sm:py-4 border-b border-white/[0.09] bg-[#060c18]/52 flex flex-row items-center gap-4 sm:gap-5">
+              <div className="relative flex items-center justify-center p-2.5 sm:p-3.5 rounded-2xl bg-[#04070f]/75 border border-cyan-300/20 shadow-[0_12px_32px_rgba(0,0,0,0.45)] shrink-0">
                 <PlayerAvatarSvg
                   className="w-20 h-20 sm:w-28 sm:h-28"
                   avatarId={activeAvatar.id}
@@ -462,7 +483,7 @@ export function ShopModal({
             </div>
 
             {/* Series Filter Bar (All / Series I / Series II) — responsive zero-clip layout on APK */}
-            <div className="shrink-0 px-3.5 sm:px-5 py-2 border-b border-white/[0.08] bg-[#050a14]/92 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5">
+            <div className="shrink-0 px-3.5 sm:px-5 py-2 border-b border-white/[0.08] bg-[#040913]/62 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5">
               <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-slate-400">
                 Collection Filter
               </span>

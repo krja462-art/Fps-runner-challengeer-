@@ -19,6 +19,7 @@ import { soundEngine } from '../game/audio';
 import { isCrazyGamesHosted } from '../game/crazyGamesService';
 import type { CrazyGamesUser } from '../game/crazyAuth';
 import { MAX_PLAYER_NAME_LENGTH, sanitizePhotoUrl } from '../game/economy';
+import { useDeviceControlMode } from '../game/useDeviceControlMode';
 import type { AvatarSource, AvatarStyle, PersistentSaveData } from '../game/types';
 import { AVATAR_PORTRAITS, GoogleMarkSvg, PlayerAvatarSvg } from './GameIcons';
 import lobbyMetroBackdropImg from '../assets/images/lobby_metro_backdrop_1796398259719.jpg';
@@ -98,6 +99,7 @@ export function SplashScreen({
   revealImmediately = false,
 }: SplashScreenProps) {
   const [entered, setEntered] = useState(revealImmediately);
+  const controlMode = useDeviceControlMode();
   const [lang, setLang] = useState<'en' | 'hi'>('en');
   const [modal, setModal] = useState<LoginModalMode>(null);
   const [draftName, setDraftName] = useState(save.playerName);
@@ -447,9 +449,11 @@ export function SplashScreen({
           </div>
         )}
 
-        {/* Clean Controls Hint Footer (Replaces APK Terms Wall) */}
+        {/* Device-Specific Controls Hint Footer */}
         <p className="pt-1 text-[10px] font-bold uppercase tracking-[0.2em] text-slate-300/75 drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
-          A/D Lane · ↑ Jump · ↓ Slide · Space Board
+          {controlMode === 'mobile'
+            ? 'Swipe or Tap Buttons · Board Shield'
+            : 'A/D Lane · ↑ Jump · ↓ Slide · Space Board'}
         </p>
       </footer>
 

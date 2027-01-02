@@ -20,6 +20,7 @@ import { SquadMatchModal } from './components/SquadMatchModal';
 import { TitleScreen } from './components/TitleScreen';
 import { IncomingGameInviteCard, OutgoingGameInviteBanner } from './components/GameInviteCard';
 import type { ChatChannelTab } from './components/LobbyCommunityDrawer';
+import { useDeviceControlMode } from './game/useDeviceControlMode';
 import {
   addFriendInFirestore,
   auth,
@@ -285,6 +286,7 @@ export default function App() {
   const engineRef = useRef<RunnerEngine | null>(null);
   const stateManagerRef = useRef<GameStateManager>(new GameStateManager(initialScreen));
   const voiceChatRef = useRef<LiveVoiceChatController | null>(null);
+  const controlMode = useDeviceControlMode();
   const [voiceState, setVoiceState] = useState<VoiceChatState>(INITIAL_VOICE_CHAT_STATE);
 
   const [save, setSave] = useState<PersistentSaveData>(() => initialSaveRef.current!);
@@ -3923,6 +3925,8 @@ export default function App() {
           onPause={handlePause}
           onReviveInMatch={handleReviveInMatch}
           onFastForwardMatch={handleFastForwardMatch}
+          controlMode={controlMode}
+          onControlAction={(action) => engineRef.current?.triggerAction(action)}
           isFullscreen={isFullscreen}
           onToggleFullscreen={canUseFullscreen ? handleToggleFullscreen : undefined}
         />
@@ -3964,6 +3968,7 @@ export default function App() {
       {gameState === 'paused' && (
         <PauseModal
           muted={save.muted}
+          controlMode={controlMode}
           musicVolume={save.musicVolume ?? soundEngine.getMusicVolume()}
           sfxVolume={save.sfxVolume ?? soundEngine.getSfxVolume()}
           onChangeMusicVolume={(val) => {

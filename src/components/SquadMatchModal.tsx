@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { Check, Copy, Link2, RefreshCw, Wifi, X } from 'lucide-react';
-import matchmakingArenaBgImg from '../assets/images/matchmaking_arena_bg_1797923130603.jpg';
+import matchmakingArenaBgImg from '../assets/images/matchmaking_arena_bg_v2_1798874412780.jpg';
 import type { OpenSquadRoomSummary } from '../firebase/squadMatchService';
 import { isCrazyGamesHosted } from '../game/crazyGamesService';
 import { soundEngine } from '../game/audio';
@@ -447,20 +447,21 @@ export function SquadMatchModal({
         <img
           src={matchmakingArenaBgImg}
           alt=""
-          className="w-full h-full object-cover object-center scale-[1.02] select-none pointer-events-none"
+          referrerPolicy="no-referrer"
+          className="w-full h-full object-cover object-center scale-[1.01] select-none pointer-events-none"
         />
         <div
           className="absolute inset-0"
           style={{
             background:
-              'linear-gradient(to bottom, rgba(3,6,16,0.78) 0%, rgba(3,6,16,0.28) 38%, rgba(3,6,16,0.34) 64%, rgba(3,6,16,0.88) 100%)',
+              'linear-gradient(to bottom, rgba(3,7,18,0.72) 0%, rgba(3,7,18,0.18) 38%, rgba(3,7,18,0.28) 65%, rgba(2,5,14,0.84) 100%)',
           }}
         />
         <div
           className="absolute inset-0"
           style={{
             background:
-              'radial-gradient(ellipse 72% 65% at 50% 48%, transparent 32%, rgba(2,5,14,0.72) 100%)',
+              'radial-gradient(ellipse 76% 64% at 50% 46%, transparent 30%, rgba(2,5,14,0.68) 100%)',
           }}
         />
       </div>

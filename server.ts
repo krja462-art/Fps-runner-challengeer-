@@ -11,6 +11,7 @@ const __dirname = path.dirname(__filename);
 
 const CITY_GLB_DRIVE_URL =
   'https://drive.usercontent.google.com/download?id=1xmUeC90nyOZTiRgYqLvBH26ZxIu5zj2y&export=download&confirm=t';
+const BUNDLED_CITY_GLB_PATH = path.join(__dirname, 'public', 'assets', 'city.glb');
 const CITY_GLB_CACHE_PATH = '/tmp/rgm-new-city.glb';
 const CITY_GLB_TEMP_PATH = '/tmp/rgm-new-city.glb.part';
 const MIN_CITY_GLB_BYTES = 30_000_000;
@@ -37,6 +38,9 @@ async function isValidCachedCityGlb(filePath: string): Promise<boolean> {
 }
 
 async function downloadAndCacheCityGlb(): Promise<string> {
+  if (await isValidCachedCityGlb(BUNDLED_CITY_GLB_PATH)) {
+    return BUNDLED_CITY_GLB_PATH;
+  }
   if (await isValidCachedCityGlb(CITY_GLB_CACHE_PATH)) {
     return CITY_GLB_CACHE_PATH;
   }

@@ -3,6 +3,10 @@ import {
   AlertTriangle,
   Award,
   Car,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
   Coins,
   Crosshair,
   FastForward,
@@ -22,6 +26,7 @@ import {
   VolumeX,
   Zap,
 } from 'lucide-react';
+import type { DeviceControlMode } from '../game/deviceControls';
 import { getTrailConfig } from '../game/economy';
 import {
   computeTeamSummary,
@@ -79,6 +84,8 @@ interface GameHUDProps {
   onFastForwardMatch: () => void;
   isFullscreen?: boolean;
   onToggleFullscreen?: () => void;
+  controlMode?: DeviceControlMode;
+  onControlAction?: (action: 'left' | 'right' | 'jump' | 'slide' | 'hoverboard') => void;
 }
 
 function SquadMemberCard({
@@ -108,10 +115,10 @@ function SquadMemberCard({
   const cardSurface = !runner.alive
     ? 'bg-[#060b14]/80 border-white/[0.07] opacity-70'
     : runner.isLocalPlayer
-      ? 'bg-[#060b14]/82 backdrop-blur-md border-sky-400/28 shadow-[0_6px_18px_rgba(0,0,0,0.42)]'
+      ? 'bg-[#060b14]/90 border-sky-400/28 shadow-[0_6px_18px_rgba(0,0,0,0.42)]'
       : isAlly
-        ? 'bg-[#060b14]/80 backdrop-blur-md border-white/[0.10] shadow-[0_6px_18px_rgba(0,0,0,0.40)]'
-        : 'bg-[#0e080e]/82 backdrop-blur-md border-rose-400/26 shadow-[0_6px_18px_rgba(0,0,0,0.42)]';
+        ? 'bg-[#060b14]/88 border-white/[0.10] shadow-[0_6px_18px_rgba(0,0,0,0.40)]'
+        : 'bg-[#0e080e]/90 border-rose-400/26 shadow-[0_6px_18px_rgba(0,0,0,0.42)]';
 
   const avatarBorder = !runner.alive
     ? 'border-slate-600 grayscale'
@@ -247,7 +254,10 @@ export const GameHUD = React.memo(function GameHUD({
   onFastForwardMatch,
   isFullscreen = false,
   onToggleFullscreen,
+  controlMode = 'desktop',
+  onControlAction,
 }: GameHUDProps) {
+  const isMobileControls = controlMode === 'mobile';
   const trail = getTrailConfig(equippedTrail);
   const yourSummary = computeTeamSummary(squadMatch.runners, squadMatch.userTeam);
   const oppSummary = computeTeamSummary(squadMatch.runners, getOpponentTeam(squadMatch.userTeam));
@@ -440,7 +450,7 @@ export const GameHUD = React.memo(function GameHUD({
       {hud.droneActive && hud.droneWarningLane !== null && (
         <div
           data-testid="hud-sky-car-warning"
-          className="fixed top-[20%] left-1/2 -translate-x-1/2 pointer-events-none flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-600/88 border border-rose-300/60 shadow-[0_8px_24px_rgba(244,63,94,0.45)] backdrop-blur-sm"
+          className="fixed top-[20%] left-1/2 -translate-x-1/2 pointer-events-none flex items-center gap-1.5 px-3 py-1 rounded-full bg-rose-600/92 border border-rose-300/60 shadow-[0_8px_24px_rgba(244,63,94,0.45)]"
         >
           <AlertTriangle className="w-3.5 h-3.5 text-amber-200 shrink-0" />
           <span className="text-[10px] font-black uppercase tracking-[0.14em] text-white whitespace-nowrap">
@@ -472,7 +482,7 @@ export const GameHUD = React.memo(function GameHUD({
         >
           {hitFlash === 'death' && (
             <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 flex justify-center">
-              <div className="relative overflow-hidden px-6 py-3 rounded-2xl bg-[#0b070e]/92 backdrop-blur-md border border-rose-500/45 text-center shadow-[0_24px_60px_rgba(0,0,0,0.85)]">
+              <div className="relative overflow-hidden px-6 py-3 rounded-2xl bg-[#0b070e]/95 border border-rose-500/45 text-center shadow-[0_24px_60px_rgba(0,0,0,0.85)]">
                 <span
                   aria-hidden="true"
                   className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-rose-400/80 to-transparent"
@@ -498,7 +508,7 @@ export const GameHUD = React.memo(function GameHUD({
             className="contents sm:flex sm:flex-col sm:gap-1 sm:min-w-0 sm:order-1"
           >
             <div className="order-1 flex flex-col gap-1 min-w-0 sm:order-none">
-              <div className="flex items-center justify-between px-2.5 py-1 rounded-lg bg-[#060b14]/76 backdrop-blur-sm border border-white/[0.08] text-[9.5px] font-semibold uppercase tracking-[0.14em]">
+              <div className="flex items-center justify-between px-2.5 py-1 rounded-lg bg-[#060b14]/88 border border-white/[0.10] text-[9.5px] font-semibold uppercase tracking-[0.14em]">
                 <span className="text-sky-300/95 truncate">YOU</span>
                 <span
                   className="text-slate-300 tabular-nums shrink-0 text-[9px]"
@@ -706,7 +716,7 @@ export const GameHUD = React.memo(function GameHUD({
           {/* Top-Center: Clean Slim HD Distance & Speed Telemetry Card (Row 2 full-width strip + Pause on mobile; Center col on desktop!) */}
           <div className="order-3 col-span-2 flex flex-row items-center justify-center gap-1.5 w-full min-w-0 sm:order-2 sm:col-span-1 sm:flex-col sm:w-auto sm:justify-self-center">
             <div
-              className={`relative flex-1 max-w-[300px] sm:flex-none sm:max-w-none sm:w-fit sm:min-w-[276px] flex flex-col items-center px-3.5 py-1.5 sm:px-5 sm:py-2 rounded-2xl bg-[#060b14]/84 backdrop-blur-md border shadow-[0_12px_28px_rgba(0,0,0,0.46)] overflow-visible transition-colors duration-150 ${
+              className={`relative flex-1 max-w-[300px] sm:flex-none sm:max-w-none sm:w-fit sm:min-w-[276px] flex flex-col items-center px-3.5 py-1.5 sm:px-5 sm:py-2 rounded-2xl bg-[#060b14]/90 border shadow-[0_12px_28px_rgba(0,0,0,0.46)] overflow-visible transition-colors duration-150 ${
                 hud.droneActive
                   ? 'border-cyan-400/55'
                   : coinPulseActive
@@ -1040,7 +1050,7 @@ export const GameHUD = React.memo(function GameHUD({
             className="contents sm:flex sm:flex-col sm:gap-1 sm:min-w-0 sm:order-3"
           >
             <div className="order-2 flex flex-col gap-1 min-w-0 sm:order-none">
-              <div className="flex items-center justify-between px-2.5 py-1 rounded-lg bg-[#0e080e]/76 backdrop-blur-sm border border-white/[0.08] text-[9.5px] font-semibold uppercase tracking-[0.14em]">
+              <div className="flex items-center justify-between px-2.5 py-1 rounded-lg bg-[#0e080e]/86 border border-white/[0.10] text-[9.5px] font-semibold uppercase tracking-[0.14em]">
                 <span className="text-rose-300/95 truncate">
                   {oppSummary.totalCount > 0 ? 'OPPONENT' : 'SOLO RUN'}
                 </span>
@@ -1070,7 +1080,7 @@ export const GameHUD = React.memo(function GameHUD({
                       return (
                         <div
                           data-testid="hud-duel-gap"
-                          className={`flex items-center justify-between gap-1.5 px-2.5 py-1 rounded-lg backdrop-blur-md border text-[8.5px] sm:text-[9.5px] font-bold uppercase tracking-[0.12em] tabular-nums whitespace-nowrap ${
+                          className={`flex items-center justify-between gap-1.5 px-2.5 py-1 rounded-lg border text-[8.5px] sm:text-[9.5px] font-bold uppercase tracking-[0.12em] tabular-nums whitespace-nowrap ${
                             gapM > 0
                               ? 'bg-[#061412]/84 border-emerald-400/35 text-emerald-300'
                               : gapM < 0
@@ -1091,7 +1101,7 @@ export const GameHUD = React.memo(function GameHUD({
                     })()}
                   </>
                 ) : (
-                  <div className="relative overflow-hidden px-3 py-2 rounded-xl border border-white/[0.11] bg-[#060b14]/82 backdrop-blur-md shadow-[0_8px_20px_rgba(0,0,0,0.45)] flex flex-col items-center text-center leading-tight">
+                  <div className="relative overflow-hidden px-3 py-2 rounded-xl border border-white/[0.12] bg-[#060b14]/90 shadow-[0_8px_20px_rgba(0,0,0,0.45)] flex flex-col items-center text-center leading-tight">
                     <span
                       aria-hidden="true"
                       className="pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent via-sky-300/45 to-transparent"
@@ -1172,7 +1182,7 @@ export const GameHUD = React.memo(function GameHUD({
         {localEliminatedWhileTeamAlive && (
           <div
             data-testid="squad-spectate-bar"
-            className="pointer-events-auto relative overflow-hidden mx-auto mt-1 w-full max-w-md rounded-2xl bg-[#070c16]/92 backdrop-blur-md border border-amber-300/35 px-4 py-3.5 shadow-[0_18px_44px_rgba(0,0,0,0.78)] flex flex-col items-center gap-2 text-center"
+            className="pointer-events-auto relative overflow-hidden mx-auto mt-1 w-full max-w-md rounded-2xl bg-[#070c16]/94 border border-amber-300/35 px-4 py-3.5 shadow-[0_18px_44px_rgba(0,0,0,0.78)] flex flex-col items-center gap-2 text-center"
           >
             <span
               aria-hidden="true"
@@ -1210,6 +1220,73 @@ export const GameHUD = React.memo(function GameHUD({
         )}
       </div>
 
+      {/* Mobile-Only Ergonomic Touch Action Controls (Never rendered on PC/desktop) */}
+      {isMobileControls && !localEliminatedWhileTeamAlive && (
+        <div
+          data-testid="mobile-touch-controls"
+          className="pointer-events-none flex items-end justify-between w-full mb-2 px-0.5"
+        >
+          <div className="pointer-events-auto flex items-center gap-2">
+            <button
+              type="button"
+              data-testid="mobile-btn-left"
+              aria-label="Move Left"
+              onTouchStart={(e) => e.stopPropagation()}
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                onControlAction?.('left');
+              }}
+              className="w-13 h-13 rounded-2xl bg-[#060c18]/72 active:bg-sky-500/35 border border-white/[0.18] active:border-sky-300/70 text-slate-100 flex items-center justify-center shadow-[0_8px_20px_rgba(0,0,0,0.45)] touch-none select-none active:scale-95 transition-transform"
+            >
+              <ChevronLeft className="w-7 h-7 stroke-[2.5]" />
+            </button>
+            <button
+              type="button"
+              data-testid="mobile-btn-right"
+              aria-label="Move Right"
+              onTouchStart={(e) => e.stopPropagation()}
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                onControlAction?.('right');
+              }}
+              className="w-13 h-13 rounded-2xl bg-[#060c18]/72 active:bg-sky-500/35 border border-white/[0.18] active:border-sky-300/70 text-slate-100 flex items-center justify-center shadow-[0_8px_20px_rgba(0,0,0,0.45)] touch-none select-none active:scale-95 transition-transform"
+            >
+              <ChevronRight className="w-7 h-7 stroke-[2.5]" />
+            </button>
+          </div>
+          <div className="pointer-events-auto flex flex-col items-end gap-2">
+            <button
+              type="button"
+              data-testid="mobile-btn-jump"
+              aria-label="Jump"
+              onTouchStart={(e) => e.stopPropagation()}
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                onControlAction?.('jump');
+              }}
+              className="w-13 h-13 rounded-2xl bg-[#060c18]/72 active:bg-emerald-500/35 border border-emerald-300/25 active:border-emerald-300/75 text-emerald-200 flex items-center justify-center shadow-[0_8px_20px_rgba(0,0,0,0.45)] touch-none select-none active:scale-95 transition-transform"
+            >
+              <ChevronUp className="w-7 h-7 stroke-[2.5]" />
+            </button>
+            {!hud.hoverboardActive && (
+              <button
+                type="button"
+                data-testid="mobile-btn-slide"
+                aria-label="Slide"
+                onTouchStart={(e) => e.stopPropagation()}
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  onControlAction?.('slide');
+                }}
+                className="w-13 h-13 rounded-2xl bg-[#060c18]/72 active:bg-amber-500/35 border border-amber-300/25 active:border-amber-300/75 text-amber-200 flex items-center justify-center shadow-[0_8px_20px_rgba(0,0,0,0.45)] touch-none select-none active:scale-95 transition-transform"
+              >
+                <ChevronDown className="w-7 h-7 stroke-[2.5]" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Bottom Executive Obsidian Telemetry Footer (Zero Center Road Obstruction) */}
       <div className="relative flex items-end justify-between gap-2.5 sm:gap-4 w-full">
         {/* Bottom-Left: Active Power-Up Rails + Unified Environment & Run Coin Telemetry Module */}
@@ -1217,7 +1294,7 @@ export const GameHUD = React.memo(function GameHUD({
           {hud.droneActive && hud.droneRemaining > 0 && (
             <div
               data-testid="hud-drone-bar"
-              className="relative overflow-hidden flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-[#060b14]/86 backdrop-blur-md border border-cyan-400/45 shadow-[0_10px_24px_rgba(0,0,0,0.55)]"
+              className="relative overflow-hidden flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-[#060b14]/90 border border-cyan-400/45 shadow-[0_10px_24px_rgba(0,0,0,0.55)]"
             >
               <span
                 aria-hidden="true"
@@ -1244,7 +1321,7 @@ export const GameHUD = React.memo(function GameHUD({
           )}
 
           {hud.magnetRemaining > 0 && (
-            <div className="relative overflow-hidden flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-[#060b14]/86 backdrop-blur-md border border-sky-400/30 shadow-[0_10px_24px_rgba(0,0,0,0.52)]">
+            <div className="relative overflow-hidden flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-[#060b14]/90 border border-sky-400/30 shadow-[0_10px_24px_rgba(0,0,0,0.52)]">
               <span
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-x-3 top-0 h-px bg-gradient-to-r from-transparent via-sky-300/70 to-transparent"
@@ -1270,7 +1347,7 @@ export const GameHUD = React.memo(function GameHUD({
           {hud.multiplierRemaining > 0 && (
             <div
               key={`mult_bar_${comboPulseSeq}`}
-              className={`relative overflow-hidden flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-[#060b14]/86 backdrop-blur-md border border-amber-400/30 shadow-[0_10px_24px_rgba(0,0,0,0.52)] ${
+              className={`relative overflow-hidden flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-[#060b14]/90 border border-amber-400/30 shadow-[0_10px_24px_rgba(0,0,0,0.52)] ${
                 comboPulseSeq > 0 ? 'hud-combo-badge-pulse' : ''
               }`}
             >
@@ -1297,7 +1374,7 @@ export const GameHUD = React.memo(function GameHUD({
           )}
 
           {/* Unified Obsidian Bottom-Left Dock: Live Run Coins + District & Weather */}
-          <div className="relative flex items-center rounded-xl bg-[#060b14]/84 backdrop-blur-md border border-white/[0.11] shadow-[0_12px_28px_rgba(0,0,0,0.54)] overflow-hidden">
+          <div className="relative flex items-center rounded-xl bg-[#060b14]/90 border border-white/[0.12] shadow-[0_12px_28px_rgba(0,0,0,0.54)] overflow-hidden">
             <span
               aria-hidden="true"
               className="pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent"
@@ -1345,12 +1422,12 @@ export const GameHUD = React.memo(function GameHUD({
           </div>
         </div>
 
-        {/* Bottom-Center (Desktop): Refined Frosted Keycap Guide (Auto-fades after 220m) */}
-        {!localEliminatedWhileTeamAlive && hud.distance < 220 && (
+        {/* Bottom-Center (PC/Desktop ONLY): Refined Keycap Guide (Auto-fades after 220m) */}
+        {!isMobileControls && !localEliminatedWhileTeamAlive && hud.distance < 220 && (
           <div
             data-testid="hud-mini-tutorial"
-            className="pointer-events-none hidden md:flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-[#060b14]/78 backdrop-blur-md border border-white/[0.10] text-[9.5px] font-semibold uppercase tracking-[0.12em] text-slate-300 whitespace-nowrap shadow-[0_10px_24px_rgba(0,0,0,0.46)] transition-opacity duration-300 shrink-0"
-            style={{ opacity: hud.distance > 165 ? Math.max(0, (220 - hud.distance) / 55) : 0.92 }}
+            className="pointer-events-none flex items-center gap-2.5 px-3.5 py-2 rounded-xl bg-[#060b14]/88 border border-white/[0.12] text-[9.5px] font-semibold uppercase tracking-[0.12em] text-slate-300 whitespace-nowrap shadow-[0_10px_24px_rgba(0,0,0,0.46)] transition-opacity duration-300 shrink-0"
+            style={{ opacity: hud.distance > 165 ? Math.max(0, (220 - hud.distance) / 55) : 0.94 }}
           >
             <span className="inline-flex items-center gap-1">
               <kbd className="px-1.5 py-0.5 rounded bg-white/[0.08] border border-white/[0.14] text-[9px] font-bold text-sky-300 leading-none">
@@ -1391,10 +1468,10 @@ export const GameHUD = React.memo(function GameHUD({
           </div>
         )}
 
-        {/* Bottom-Right: Executive Obsidian Hoverboard Shield Module with Charge Pips */}
-        <div className="pointer-events-none shrink-0">
+        {/* Bottom-Right: Executive Obsidian Hoverboard Shield Module (Tappable on Mobile ONLY) */}
+        <div className={`${isMobileControls ? 'pointer-events-auto' : 'pointer-events-none'} shrink-0`}>
           {hud.hoverboardActive ? (
-            <div className="relative overflow-hidden flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[#060b14]/88 backdrop-blur-md border border-sky-400/40 shadow-[0_12px_28px_rgba(0,0,0,0.56)]">
+            <div className="relative overflow-hidden flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[#060b14]/92 border border-sky-400/40 shadow-[0_12px_28px_rgba(0,0,0,0.56)]">
               <span
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent via-sky-300/75 to-transparent"
@@ -1417,10 +1494,74 @@ export const GameHUD = React.memo(function GameHUD({
                 </div>
               </div>
             </div>
+          ) : isMobileControls ? (
+            <button
+              type="button"
+              data-testid="hud-board-status"
+              onTouchStart={(e) => e.stopPropagation()}
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                if (hud.hoverboardCharges > 0) onControlAction?.('hoverboard');
+              }}
+              className={`relative overflow-hidden flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[#060b14]/90 border shadow-[0_12px_28px_rgba(0,0,0,0.54)] touch-none select-none active:scale-95 transition-transform ${
+                hud.hoverboardCharges > 0
+                  ? 'border-sky-400/40 text-slate-100 active:bg-sky-500/25'
+                  : 'border-white/[0.08] text-slate-500'
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className={`pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent ${
+                  hud.hoverboardCharges > 0 ? 'via-sky-300/60' : 'via-white/10'
+                } to-transparent`}
+              />
+              <div
+                className={`w-8 h-8 rounded-lg border flex items-center justify-center shrink-0 ${
+                  hud.hoverboardCharges > 0
+                    ? 'bg-sky-500/18 border-sky-400/40'
+                    : 'bg-white/[0.04] border-white/[0.08]'
+                }`}
+              >
+                <HoverboardSvgIcon
+                  className="w-4.5 h-4.5"
+                  accent={hud.hoverboardCharges > 0 ? '#38bdf8' : '#64748b'}
+                />
+              </div>
+              <div className="flex flex-col text-left leading-tight">
+                <div className="flex items-center gap-2">
+                  <span className="font-display text-[11px] font-bold uppercase tracking-[0.08em]">
+                    Board
+                  </span>
+                  <span
+                    className="flex items-center gap-1"
+                    aria-label={`${hud.hoverboardCharges} charges remaining`}
+                  >
+                    {[0, 1, 2].map((slot) => (
+                      <span
+                        key={slot}
+                        className={`h-1.5 w-2.5 rounded-full transition-colors ${
+                          slot < Math.min(3, hud.hoverboardCharges)
+                            ? 'bg-sky-300'
+                            : 'bg-white/[0.12]'
+                        }`}
+                      />
+                    ))}
+                  </span>
+                  {hud.hoverboardCharges > 3 && (
+                    <span className="text-[9.5px] font-bold text-sky-300 tabular-nums">
+                      +{hud.hoverboardCharges - 3}
+                    </span>
+                  )}
+                </div>
+                <div className="mt-1 text-[8.5px] text-sky-300 font-semibold uppercase tracking-[0.12em]">
+                  Tap · {hud.hoverboardCharges} Left
+                </div>
+              </div>
+            </button>
           ) : (
             <div
               data-testid="hud-board-status"
-              className={`relative overflow-hidden flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[#060b14]/84 backdrop-blur-md border shadow-[0_12px_28px_rgba(0,0,0,0.54)] ${
+              className={`relative overflow-hidden flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[#060b14]/90 border shadow-[0_12px_28px_rgba(0,0,0,0.54)] ${
                 hud.hoverboardCharges > 0
                   ? 'border-white/[0.14] text-slate-100'
                   : 'border-white/[0.08] text-slate-500'
@@ -1471,8 +1612,7 @@ export const GameHUD = React.memo(function GameHUD({
                   )}
                 </div>
                 <div className="mt-1 text-[8.5px] text-slate-400 font-semibold uppercase tracking-[0.12em]">
-                  <span className="hidden sm:inline">Space · Double Tap</span>
-                  <span className="sm:hidden">2x Tap · {hud.hoverboardCharges} Left</span>
+                  Press Space
                 </div>
               </div>
             </div>

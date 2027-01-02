@@ -9,6 +9,7 @@ import {
   CITY_GLB_LOCAL_URL,
   CITY_GLB_META_URL,
   CITY_GLB_REMOTE_URL,
+  CITY_GLB_STATIC_URL,
   CITY_SHOULDER_APRON_Y,
   CITY_THREE_LANE_CURB_X,
   CITY_THREE_LANE_DIVIDER_X,
@@ -17,6 +18,7 @@ import {
   CITY_THREE_LANE_ROAD_Y,
   CITY_TILE_WORLD_LENGTH,
   assembleGlbChunks,
+  buildCityGlbFallbackUrls,
   classifyCityNodeKind,
   clipTriangleBufferGeometryToZRange,
   computeCityTileIndices,
@@ -26,11 +28,24 @@ import {
   isRoadCenterSkylineBlocker,
 } from './cityGlbLoader';
 
-test('defines local downloaded asset path and exact Google Drive source URL for new city.glb', () => {
+test('defines local downloaded asset path, static GitHub asset path, and ordered fallback URLs for city.glb', () => {
+  assert.equal(CITY_GLB_STATIC_URL, './assets/city.glb');
   assert.equal(CITY_GLB_LOCAL_URL, './api/city-glb');
   assert.equal(CITY_GLB_META_URL, './api/city-glb/meta');
   assert.ok(CITY_GLB_REMOTE_URL.includes('1xmUeC90nyOZTiRgYqLvBH26ZxIu5zj2y'));
   assert.ok(CITY_GLB_REMOTE_URL.startsWith('https://drive.usercontent.google.com/download?'));
+
+  const fallbacks = buildCityGlbFallbackUrls();
+  const staticIdx = fallbacks.findIndex((u) => u.includes('./assets/city.glb') || u.endsWith('/assets/city.glb'));
+  const proxyIdx = fallbacks.findIndex((u) => u.includes('/api/city-glb') || u === './api/city-glb');
+  const remoteIdx = fallbacks.indexOf(CITY_GLB_REMOTE_URL);
+  assert.ok(staticIdx >= 0, 'static ./assets/city.glb must be included');
+  assert.ok(proxyIdx > staticIdx, 'static ./assets/city.glb should precede ./api/city-glb fallback');
+  assert.ok(remoteIdx > proxyIdx, 'Google Drive URL must be the final fallback');
+  assert.equal(new Set(fallbacks).size, fallbacks.length, 'fallback URLs must be deduplicated');
+  assert.deepEqual(buildCityGlbFallbackUrls('https://example.com/custom.glb'), [
+    'https://example.com/custom.glb',
+  ]);
 });
 
 test('assembleGlbChunks concatenates binary chunks into an exact-length glTF buffer', () => {
